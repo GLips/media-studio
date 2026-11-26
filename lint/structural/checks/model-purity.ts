@@ -28,7 +28,7 @@ export const MODEL_PACKAGE_ALLOWLIST: Readonly<Record<string, readonly string[] 
     'Vector2', 'Vector3', 'Matrix3', 'Matrix4', 'Quaternion', 'Euler', 'MathUtils', 'Color', 'BackSide', 'DoubleSide',
     'Object3D', 'Group', 'Mesh', 'BufferGeometry', 'BufferAttribute', 'Float32BufferAttribute',
     'BoxGeometry', 'CircleGeometry', 'CylinderGeometry', 'ExtrudeGeometry', 'LatheGeometry', 'ShapeGeometry', 'SphereGeometry', 'TubeGeometry',
-    'Shape', 'CurvePath', 'LineCurve3', 'CubicBezierCurve3', 'CatmullRomCurve3',
+    'Box3', 'Shape', 'Curve', 'CurvePath', 'LineCurve3', 'QuadraticBezierCurve3', 'CubicBezierCurve3', 'CatmullRomCurve3',
     'Material', 'NodeMaterial', 'MeshBasicNodeMaterial', 'Node', 'ConstNode', 'VarNode',
   ],
   'three/tsl': 'every-export',
