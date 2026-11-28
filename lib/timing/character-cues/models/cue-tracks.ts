@@ -21,7 +21,12 @@ import { cueSecondsOf, cueTimeSeconds, type CueClock, type CueNamesOfClock, type
  * palette cue keeping the phase. Whatever draws the character redraws on `drawings` rather than keeping a clock of its own.
  */
 export type CueScore<C extends AnyCueCharacter, L extends LookCatalog, Camera extends CueState> = {
-  readonly sample: (t: number) => CueFrame<C, L, Camera>;
+  /**
+   * The frame showing at scene time `t`. A stage averaging a shutter passes each exposure's moment (t + dt) as
+   * `exposure`: the character keeps the drawings showing at `t`, exposed whole like a cel, while the camera and a live
+   * look's unclaimed controls follow the exposure. Sampling `t + dt` alone double-exposes a drawing change.
+   */
+  readonly sample: (t: number, exposure?: number) => CueFrame<C, L, Camera>;
   readonly drawings: DrawingSchedule;
 };
 
@@ -200,19 +205,20 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
 
   return {
     drawings,
-    sample(t) {
+    sample(t, exposure = t) {
       const span = looks.findLast((s) => s.start <= t + CUE_TIME_SLACK) ?? looks[0];
       const drawing = drawings.at(t), columns = exposures.map((exposureAt) => exposureAt(drawing.time));
+      const lookTime = drawings.poseAt(t, exposure);
       const leaves = schema.paths.map((path, leaf) => {
-        if (path.startsWith('camera.')) return drawnAt(leaf, t);
+        if (path.startsWith('camera.')) return drawnAt(leaf, exposure);
         const column = plan.leafColumn[leaf];
-        if (column === undefined) return drawnAt(leaf, drawing.time);
+        if (column === undefined) return drawnAt(leaf, lookTime);
         return drawnAt(leaf, columns[column].time, undefined, columns[column].landed);
       });
       const stage = stageOf(leaves);
       const inBetween = columnLeaves.map((ofColumn, c) => !columns[c].landed && ofColumn.some((leaf) => cueTrackTravelling(drawn[leaf], columns[c].time)));
       return {
-        t, drawing: drawing.index, drawingTime: drawing.time, look: span.look, palette: span.palette,
+        t, drawing: drawing.index, drawingTime: lookTime, look: span.look, palette: span.palette,
         // SAFETY: the character's subtree was read from its own initial state, so it rebuilds as that state's type.
         character: stage.character as CueCharacterState<C>,
         // SAFETY: the camera's subtree was read from the cast's camera, so it rebuilds as Camera.

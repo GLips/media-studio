@@ -98,18 +98,18 @@ export type CueCast<C extends AnyCueCharacter, L extends LookCatalog, Camera ext
 
 /** One frame of a performance, all plain data. */
 export type CueFrame<C extends AnyCueCharacter, L extends LookCatalog, Camera extends CueState> = {
-  /** The scene time sampled. */
+  /** The scene time sampled: the frame's own, never a shutter exposure's. */
   readonly t: number;
   /** The character's controls, each sampled at its column's drawing within the look's (`drawingTime`). */
   readonly character: CueCharacterState<C>;
   /** Whole-body squash and where it stands, sampled with the root column's drawing, so a held foot stays planted. */
   readonly squash: number;
   readonly position: CueVector;
-  /** The camera, live at `t`, so a held drawing's camera never steps. */
+  /** The camera, live at the exposure sampled (`t` unless given), so a held drawing's camera never steps. */
   readonly camera: Camera;
   /** Which drawing of the current look this is, from 0 at its cut: a seed for boil. */
   readonly drawing: number;
-  /** When this drawing was taken: `t` for a live look, the drawing's start for a held one. */
+  /** When this drawing was taken: the exposure for a live look, the drawing's start for a held one. */
   readonly drawingTime: number;
   /** By the character's column: what its drawing shows, for a review naming what supplied each part of the pose. */
   readonly columns: Readonly<Record<string, CueColumnCell>>;

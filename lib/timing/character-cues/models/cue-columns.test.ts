@@ -107,3 +107,13 @@ test('a column\'s drawing is an in-between while its key is blending in or a mov
   // On twos, the ease from frame 30 is drawn at 30, 32 and 34 and lands at 36; the rise plays from 51 to 63.
   assert.deepEqual([28, 30, 34, 36, 50, 52, 63, 70].map(inBetween), [false, true, true, false, false, true, false, false]);
 });
+
+test('a shutter straddling a drawing change exposes the frame\'s own drawing whole, while the camera blurs', () => {
+  const score = compileCueScore(a, cast, [
+    { at: { from: 'go', offset: { frames: 1 } }, pose: 'up', position: [6, 0, 0], camera: { turn: 30 }, by: linear(6) },
+  ]);
+  // Frame 33 starts a body drawing; a 180° shutter centred on it opens a quarter frame before, during the drawing of 31.
+  const frame33 = score.sample(frame(33)), opening = score.sample(frame(33), frame(33) - 1 / 120);
+  assert.deepEqual([opening.character, opening.position, opening.drawingTime], [frame33.character, frame33.position, frame33.drawingTime - 1 / 120]);
+  close(opening.camera.turn, frame33.camera.turn - 30 / 6 / 4, 'the camera a quarter frame back');
+});
