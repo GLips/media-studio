@@ -30,6 +30,8 @@ const SQUASH_FLOOR = 0.05;
 
 type Write = {
   readonly start: number;
+  /** When its key is reached: what a held exposure draws. A move's end, or its start while it plays on. */
+  readonly lands: number;
   readonly row: number;
   readonly target: (t: number) => CueLeaf;
   readonly curve: CueBlendCurve;
@@ -55,12 +57,12 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
     for (const leaf of cueSchemaLeaves(schema, prefix)) {
       if (skip?.has(leaf)) continue;
       const value = cuePatchLeaf(patch, schema.paths[leaf].slice(prefix.length + 1));
-      if (value !== undefined) tracks[leaf].push({ start: seconds, row, target: () => value, curve });
+      if (value !== undefined) tracks[leaf].push({ start: seconds, lands: seconds, row, target: () => value, curve });
     }
   };
 
   // Each move's entry: the whole character as it stood just before the move began, read lazily once the tracks exist.
-  const moves: { row: number; begins: number; ends: number; returns: readonly number[]; end: CueMoveEnd }[] = [];
+  const moves: { row: number; begins: number; ends: number; leaves: readonly number[]; returns: readonly number[]; end: CueMoveEnd }[] = [];
 
   const rowSeconds = cueRowSeconds(rows, at, clock.fps, where);
   rows.forEach((row, n) => {
@@ -83,7 +85,7 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
       const slider = character.sliders[name];
       if (!(value >= slider.min && value <= slider.max)) throw new Error(`${where(n)}: ${name} ${value} is outside ${slider.min}–${slider.max}`);
       const leaf = schema.index.get(`character.${slider.path}`)!;
-      tracks[leaf].push({ start: seconds, row: n, target: () => value, curve: curveOf(row.by, seconds) });
+      tracks[leaf].push({ start: seconds, lands: seconds, row: n, target: () => value, curve: curveOf(row.by, seconds) });
     }
     if (row.position) writePatch(n, seconds, 'actor', { position: row.position }, row.by);
     if (row.squash !== undefined) {
@@ -103,7 +105,7 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
       const leaves = leavesOf(move.writes), returns = move.returns ? leavesOf(move.returns) : leaves;
       if (returns.some((leaf) => !leaves.includes(leaf))) throw new Error(`${where(n)}: move ${call.name} returns a control it doesn't write`);
       if (call.end !== undefined && call.end !== 'hold' && ends === Infinity) throw new Error(`${where(n)}: move ${call.name} plays on until a cue ends it, so it returns only with an until`);
-      const index = moves.push({ row: n, begins, ends, returns, end: call.end ?? 'hold' }) - 1;
+      const index = moves.push({ row: n, begins, ends, leaves, returns, end: call.end ?? 'hold' }) - 1;
       const local = (t: number) => Math.min(Math.max(t - begins, 0), ends - begins) * rate;
       let memo: { seconds: number; patch: CuePatch<CueState> } | undefined;
       const sampleAt = (t: number) => {
@@ -115,7 +117,7 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
       const curve = curveOf(row.by, begins);
       for (const leaf of leaves) {
         const path = schema.paths[leaf].slice('character.'.length);
-        tracks[leaf].push({ start: begins, row: n, curve, target: (t) => cuePatchLeaf(sampleAt(t), path) ?? entryLeaves(index)[leaf] });
+        tracks[leaf].push({ start: begins, lands: Number.isFinite(ends) ? ends : begins, row: n, curve, target: (t) => cuePatchLeaf(sampleAt(t), path) ?? entryLeaves(index)[leaf] });
       }
     }
   });
@@ -127,20 +129,32 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
     const curve = curveOf(end.return, move.ends);
     for (const leaf of move.returns) {
       if (tracks[leaf].some((w) => w.row !== move.row && w.start > move.begins && w.start <= move.ends)) continue;
-      tracks[leaf].push({ start: move.ends, row: move.row, curve, target: () => entryLeaves(index)[leaf] });
+      tracks[leaf].push({ start: move.ends, lands: move.ends, row: move.row, curve, target: () => entryLeaves(index)[leaf] });
     }
   }
 
   for (const track of tracks) track.sort((a, b) => a.start - b.start);
   checkCueTracks(tracks, schema.paths, clock.id);
-  const plan = planCueColumns(cast.character.columns, schema, clock.fps, clock.id);
-  const drawn = lagCueTracks(tracks, plan, (row) => rows[row].overlap === false);
+  const plan = planCueColumns(cast.character.columns, schema, clock.id);
+  const exposureOf = (row: number) => ({ on: rows[row].on, kills: rows[row].overlap === false });
+  const drawn = lagCueTracks(tracks, plan, exposureOf, clock.fps);
   checkCueTracks(drawn, schema.paths, clock.id);
-  const exposures = cueColumnExposures(plan, drawn, (row) => rows[row].on, clock.fps, clock.id);
+  const exposures = cueColumnExposures(plan, drawn, exposureOf, clock.fps, clock.id);
+  const exposing = new Set(tracks.flatMap((track, leaf) => plan.leafColumn[leaf] === undefined ? [] : track.map((w) => w.row)));
+  rows.forEach((row, n) => {
+    if ((row.on !== undefined || row.overlap === false) && !exposing.has(n)) throw new Error(`${where(n)}: its on and overlap expose columns, but it writes nothing a column claims`);
+  });
+  for (const move of moves) {
+    const held = move.ends === Infinity && move.leaves.some((leaf) => {
+      const column = plan.leafColumn[leaf];
+      return column !== undefined && exposures[column](move.begins).landed;
+    });
+    if (held) throw new Error(`${where(move.row)}: a held column shows a move where it lands, but this one plays on until a cue ends it`);
+  }
 
   // Moves' entries and returns read the score as written; frames read it as drawn, each column's overlap landed late.
   const leafAt = cueTrackReader(tracks, start);
-  const drawnAt = plan.lags.some((lag) => lag > 0) ? cueTrackReader(drawn, start) : leafAt;
+  const drawnAt = plan.overlaps.some((overlap) => overlap > 0) ? cueTrackReader(drawn, start) : leafAt;
   // SAFETY: the schema was read from a StageState, so its leaves rebuild that shape, each mixed from a leaf of its own.
   const stageOf = (leaves: readonly CueLeaf[]) => cueStateFromLeaves(schema, leaves) as StageState;
   const characterLeaves = cueSchemaLeaves(schema, 'character');
@@ -209,8 +223,10 @@ function cueTrackReader(tracks: readonly (readonly Write[])[], start: readonly C
     let k = upto - 1;
     while (k >= 0 && track[k].start > t + CUE_TIME_SLACK) k--;
     if (k < 0) return start[leaf];
-    const write = track[k], s = Math.max(0, t - write.start), target = write.target(t);
-    if (landed || s >= write.curve.settles) return target;
+    const write = track[k];
+    if (landed) return write.target(write.lands);
+    const s = Math.max(0, t - write.start), target = write.target(t);
+    if (s >= write.curve.settles) return target;
     let from = snapshots[leaf].get(k);
     if (from === undefined) snapshots[leaf].set(k, (from = read(leaf, write.start, k)));
     return mixCueLeaf(from, target, write.curve.progress(s), s >= write.curve.arrives);
@@ -238,7 +254,9 @@ function cueRowSeconds(rows: readonly TimedRow[], at: (time: CueTime<string>) =>
     if (!(to - from > CUE_TIME_SLACK)) throw new Error(`${name} sits between rows ${before + 1} and ${after + 1}, but row ${after + 1} doesn't land after row ${before + 1}`);
     const between = keys.findIndex((key, m) => isPoseKey(m) && key > from + CUE_TIME_SLACK && key < to - CUE_TIME_SLACK);
     if (between >= 0) throw new Error(`${name} sits between rows ${before + 1} and ${after + 1}, but row ${between + 1}'s pose lands between them`);
-    return Math.round((from + bias * (to - from)) * fps) / fps;
+    const place = Math.round((from + bias * (to - from)) * fps) / fps;
+    if (!(place - from > CUE_TIME_SLACK && to - place > CUE_TIME_SLACK)) throw new Error(`${name}: at bias ${bias} it rounds onto a key's frame, for rows ${before + 1} and ${after + 1} land too close to pass between`);
+    return place;
   });
 }
 

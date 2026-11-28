@@ -52,6 +52,9 @@ test('each column draws at its own rate from its cell\'s own frame, overlapping 
   assert.deepEqual([score.sample(frame(61)).character.face.look, score.sample(frame(62)).character.face.look], [0, 1]);
   close(score.sample(frame(63)).character.face.smile, 0.5, 'an unclaimed control is drawn live');
   assert.deepEqual([score.sample(frame(69)).character.face.look, score.sample(frame(70)).character.face.look], [1, -1]);
+  // A killed key a frame after a lagging one takes the control for good: the late landing it overtook never shows.
+  const killed = compileCueScore(a, cast, [{ at: 'hit', expression: 'notice' }, { at: { from: 'hit', offset: { frames: 1 } }, set: { look: -1 }, overlap: false }]);
+  assert.deepEqual([60, 61, 62, 90].map((n) => killed.sample(frame(n)).character.face.look), [0, -1, -1, -1]);
 });
 
 test('a breakdown keeps its proportional place between its keys as they move, and its drag parts hold the earlier key', () => {
@@ -78,4 +81,7 @@ test('an anticipation pulls back from where it is going, then lands on the cue i
   // It begins at frame 51; on twos its drawing of frame 57 is the windup's end, a quarter of the way back.
   close(score.sample(frame(57)).character.body.lean, -2.5, 'the windup');
   close(score.sample(frame(61)).character.body.lean, 10, 'the landing');
+  // On a held column the move is one cell, drawn as it lands.
+  const held = compileCueScore(a, { ...cast, character: { ...puppet, columns: { body: { writes: ['body'], on: 'hold' } } } }, [{ at: 'hit', move: { name: 'rise', align: 'hit' } }]);
+  assert.deepEqual([50, 51, 90].map((n) => held.sample(frame(n)).character.body.lean), [0, 10, 10]);
 });

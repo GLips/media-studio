@@ -2,20 +2,23 @@
 // its own drawingSchedule: every cell (a write on one of its controls) starts a fresh exposure at its own time, so a key
 // lands on its exact frame, then holds or steps on ones or twos until the next. A column's overlap lands its writes that
 // many of its drawings late. Leaves no column claims are left to the look's drawing.
+//
+// A column draws within the look's drawing: under a stepped (painted) look it is never finer than the look, and a cell
+// shows from the look's next drawing, because a painting redraws only on its own schedule.
 
 import { CUE_TIME_SLACK, drawingSchedule, type DrawingCadence, type DrawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import type { AnyCueCharacter, CueExposure } from './cue-character.ts';
 import { cueSchemaLeaves, type CueLeaf, type CueSchema } from './cue-state.ts';
 
-/** What a column needs of a track's write. */
-export type CueColumnWrite = { readonly start: number; readonly row: number; readonly target: (t: number) => CueLeaf };
+/** What a column needs of a track's write. `lands` is when its key is reached, which a held exposure shows: a move's end. */
+export type CueColumnWrite = { readonly start: number; readonly lands: number; readonly row: number; readonly target: (t: number) => CueLeaf };
 
 /** A character's columns read against its schema: which column owns each leaf, and each column's terms. */
 export type CueColumnPlan = {
   readonly names: readonly string[];
   readonly exposures: readonly CueExposure[];
-  /** Each column's overlap, in seconds. */
-  readonly lags: readonly number[];
+  /** Each column's overlap, in drawings of each cell's own exposure. */
+  readonly overlaps: readonly number[];
   /** By schema leaf: the column drawing it, or undefined for the look's drawing. */
   readonly leafColumn: readonly (number | undefined)[];
 };
@@ -28,7 +31,7 @@ function checkExposure(on: CueExposure, owner: string): void {
 }
 
 /** The character's columns against `schema` (whose character sits under `character.`), checked once. */
-export function planCueColumns(columns: AnyCueCharacter['columns'], schema: CueSchema, fps: number, scene: string): CueColumnPlan {
+export function planCueColumns(columns: AnyCueCharacter['columns'], schema: CueSchema, scene: string): CueColumnPlan {
   const entries = Object.entries(columns ?? {});
   const leafColumn: (number | undefined)[] = schema.paths.map(() => undefined);
   // A leaf goes to the column claiming it by the longest path, so `expression.look` takes gaze out of `expression`.
@@ -54,17 +57,28 @@ export function planCueColumns(columns: AnyCueCharacter['columns'], schema: CueS
   return {
     names: entries.map(([name]) => name),
     exposures: entries.map(([, column]) => column.on),
-    lags: entries.map(([, column]) => column.on === 'hold' ? 0 : (column.overlap ?? 0) * column.on / fps),
+    overlaps: entries.map(([, column]) => column.overlap ?? 0),
     leafColumn,
   };
 }
 
-/** The tracks as drawn: each overlapping column's writes landed late, but those from rows that kill overlap. */
-export function lagCueTracks<W extends CueColumnWrite>(tracks: readonly (readonly W[])[], plan: CueColumnPlan, kills: (row: number) => boolean): readonly (readonly W[])[] {
+/** How a row exposes its cells: its own `on`, and whether it kills overlap. */
+export type CueRowExposureOf = (row: number) => { readonly on: CueExposure | undefined; readonly kills: boolean };
+
+/**
+ * The tracks as drawn: each overlapping column's writes landed that many drawings late, but a killing row's. A write
+ * overtaken by one written after it (a killed key landing first) is dropped, since the later key takes the control.
+ */
+export function lagCueTracks<W extends CueColumnWrite>(tracks: readonly (readonly W[])[], plan: CueColumnPlan, exposureOf: CueRowExposureOf, fps: number): readonly (readonly W[])[] {
   return tracks.map((track, leaf) => {
-    const column = plan.leafColumn[leaf], lag = column === undefined ? 0 : plan.lags[column];
-    if (!lag) return track;
-    return track.map((w) => kills(w.row) ? w : { ...w, start: w.start + lag, target: (t: number) => w.target(t - lag) }).toSorted((a, b) => a.start - b.start);
+    const column = plan.leafColumn[leaf], overlap = column === undefined ? 0 : plan.overlaps[column];
+    if (column === undefined || !overlap) return track;
+    const drawn = track.map((w) => {
+      const { on = plan.exposures[column], kills } = exposureOf(w.row);
+      const lag = kills || on === 'hold' ? 0 : overlap * on / fps;
+      return lag ? { ...w, start: w.start + lag, lands: w.lands + lag, target: (t: number) => w.target(t - lag) } : w;
+    });
+    return drawn.filter((w, k) => !drawn.slice(k + 1).some((later) => later.start <= w.start + CUE_TIME_SLACK)).toSorted((a, b) => a.start - b.start);
   });
 }
 
@@ -78,13 +92,13 @@ const cadenceOf = (on: CueExposure, fps: number): DrawingCadence => on === 'hold
  * column's. Two rows starting one column's exposure together must agree on it.
  */
 export function cueColumnExposures(
-  plan: CueColumnPlan, tracks: readonly (readonly CueColumnWrite[])[], onOf: (row: number) => CueExposure | undefined, fps: number, scene: string,
+  plan: CueColumnPlan, tracks: readonly (readonly CueColumnWrite[])[], exposureOf: CueRowExposureOf, fps: number, scene: string,
 ): readonly ((t: number) => CueExposureAt)[] {
   return plan.names.map((name, c) => {
     const cells: { start: number; row: number; on: CueExposure }[] = [];
     for (const [leaf, track] of tracks.entries()) {
       if (plan.leafColumn[leaf] !== c) continue;
-      for (const w of track) cells.push({ start: w.start, row: w.row, on: onOf(w.row) ?? plan.exposures[c] });
+      for (const w of track) cells.push({ start: w.start, row: w.row, on: exposureOf(w.row).on ?? plan.exposures[c] });
     }
     cells.sort((a, b) => a.start - b.start);
     const phases: typeof cells = [];
