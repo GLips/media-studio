@@ -39,7 +39,9 @@ export default defineCommand({
     if (written.strip) console.log(written.strip);
     if (args.play && process.stdout.isTTY) {
       const { spawn } = await import('node:child_process');
-      spawn('ffplay', ['-loop', '0', '-hide_banner', '-loglevel', 'error', '-window_title', named, video], { stdio: 'ignore', detached: true }).unref();
+      const player = spawn('ffplay', ['-loop', '0', '-hide_banner', '-loglevel', 'error', '-window_title', named, video], { stdio: 'ignore', detached: true });
+      player.on('error', (error) => console.error(`  couldn't play it in ffplay (${error.message}): open the video above`));
+      player.unref();
     }
   },
 });

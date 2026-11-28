@@ -26,15 +26,19 @@ export type PlayblastActorTake = { readonly actor: string; readonly exposures: r
 const CROP_MARGIN = 0.12;
 
 /**
- * Each actor's take from `marks`, the frames' marks in any order, by actor in the order they first appear. Frames in a
+ * Each actor's take on each stage from `marks`, the frames' marks in any order, in the order they first appear. Frames in a
  * row sharing an exposure token are one exposure; the token coming back after another starts a new one. The crop is
  * every frame's bounds together, a margin around them, kept within `video`.
  */
 export function playblastActorTakes(marks: readonly ActingFrameMark[], video: { width: number; height: number }): PlayblastActorTake[] {
-  // A frame drawn again (a chunk retried) reports again: its last report stands.
-  const byActor = new Map<string, Map<number, ActingFrameMark>>();
-  for (const mark of marks) byActor.set(mark.actor, (byActor.get(mark.actor) ?? new Map<number, ActingFrameMark>()).set(mark.frame, mark));
-  return [...byActor].map(([actor, frames]) => {
+  // A frame drawn again (a chunk retried) reports again: its last report stands. Two stages (a crossfade's) are two takes.
+  const byTake = new Map<string, Map<number, ActingFrameMark>>();
+  for (const mark of marks) {
+    const take = `${mark.stage}\n${mark.actor}`;
+    byTake.set(take, (byTake.get(take) ?? new Map<number, ActingFrameMark>()).set(mark.frame, mark));
+  }
+  return [...byTake.values()].map((frames) => {
+    const { actor } = frames.values().next().value!;
     const ordered = [...frames.values()].toSorted((a, b) => a.frame - b.frame);
     const runs: ActingFrameMark[][] = [];
     for (const mark of ordered) {

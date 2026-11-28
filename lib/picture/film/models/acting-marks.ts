@@ -23,8 +23,12 @@ export type ActingActorMark = {
 /** A point in the video's pixels. */
 export type ActingPoint = readonly [number, number];
 
-/** One actor in one frame: its mark, each tracked part's place and its bounds, in the video's pixels. */
+/**
+ * One actor in one frame: its mark, each tracked part's place and its bounds, in the video's pixels. `stage` names
+ * the stage that drew it, so a crossfade's two stages showing one actor are two takes.
+ */
 export type ActingFrameMark = ActingActorMark & {
+  readonly stage: string;
   readonly frame: number;
   readonly parts: Readonly<Record<string, ActingPoint>>;
   readonly box: { readonly x: number; readonly y: number; readonly w: number; readonly h: number };

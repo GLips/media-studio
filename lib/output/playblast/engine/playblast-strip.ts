@@ -28,13 +28,13 @@ type Crop = { data: Buffer; w: number; h: number };
 
 /**
  * Writes the strip of `takes` to `out` (a PNG), reading each frame of the take from `frameFile` (the playblast's own
- * pixels, `scale` of the video's size). Returns `out`, or null when no actor was marked.
+ * pixels, `scale` of the video's size, `frame` px). Returns `out`, or null when no actor was marked.
  */
-export async function writePlayblastStrip(takes: readonly PlayblastActorTake[], { frameFile, scale, out }: {
-  frameFile: (frame: number) => string; scale: number; out: string;
+export async function writePlayblastStrip(takes: readonly PlayblastActorTake[], { frameFile, scale, frame, out }: {
+  frameFile: (frame: number) => string; scale: number; frame: { width: number; height: number }; out: string;
 }): Promise<string | null> {
   if (!takes.length) return null;
-  const sections = await Promise.all(takes.map((take) => actorSection(take, frameFile, scale)));
+  const sections = await Promise.all(takes.map((take) => actorSection(take, frameFile, scale, frame)));
   const width = Math.max(...sections.map((s) => s.width)), height = sections.reduce((sum, s) => sum + s.height, 0);
   let top = 0;
   const layers = sections.flatMap((section) => {
@@ -48,9 +48,13 @@ export async function writePlayblastStrip(takes: readonly PlayblastActorTake[], 
 
 type Layer = { input: Buffer; left: number; top: number };
 
-async function actorSection(take: PlayblastActorTake, frameFile: (frame: number) => string, scale: number): Promise<{ width: number; height: number; layers: Layer[] }> {
+async function actorSection(take: PlayblastActorTake, frameFile: (frame: number) => string, scale: number, frame: { width: number; height: number }): Promise<{ width: number; height: number; layers: Layer[] }> {
   const { crop, exposures, actor } = take;
-  const region = { left: Math.round(crop.x * scale), top: Math.round(crop.y * scale), width: Math.max(1, Math.round(crop.w * scale)), height: Math.max(1, Math.round(crop.h * scale)) };
+  // Edges scaled and clamped apiece: rounding an edge and a size apart can run a pixel past the frame.
+  const x0 = Math.min(frame.width - 1, Math.floor(crop.x * scale)), y0 = Math.min(frame.height - 1, Math.floor(crop.y * scale));
+  const x1 = Math.max(x0 + 1, Math.min(frame.width, Math.ceil((crop.x + crop.w) * scale)));
+  const y1 = Math.max(y0 + 1, Math.min(frame.height, Math.ceil((crop.y + crop.h) * scale)));
+  const region = { left: x0, top: y0, width: x1 - x0, height: y1 - y0 };
   const crops = await Promise.all(exposures.map(async ({ from }) => {
     const { data, info } = await sharp(frameFile(from)).extract(region).removeAlpha().raw().toBuffer({ resolveWithObject: true });
     return { data, w: info.width, h: info.height };

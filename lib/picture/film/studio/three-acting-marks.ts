@@ -28,10 +28,12 @@ export function markActingPart(part: Object3D, name: string): void {
 }
 
 /**
- * Every marked actor in `scene` as `camera` sees it on frame `frame`, its points placed in a box `box` of the video's
- * pixels (the stage's). The camera's matrices must be current, as they are once it has rendered.
+ * Every marked actor in `scene` as `camera` sees it on frame `frame`, drawn by stage `stage`, its points placed in a
+ * box `box` of the video's pixels (the stage's). The camera's matrices must be current, as they are once it has rendered.
  */
-export function readActingMarks(scene: Object3D, camera: Camera, frame: number, box: { x: number; y: number; w: number; h: number }): ActingFrameMark[] {
+export function readActingMarks(scene: Object3D, camera: Camera, { stage, frame, box }: {
+  stage: string; frame: number; box: { x: number; y: number; w: number; h: number };
+}): ActingFrameMark[] {
   const toVideo = (world: Vector3): ActingPoint => {
     const ndc = world.clone().project(camera);
     return [box.x + ((ndc.x + 1) / 2) * box.w, box.y + ((1 - ndc.y) / 2) * box.h];
@@ -52,7 +54,7 @@ export function readActingMarks(scene: Object3D, camera: Camera, frame: number, 
     const xs = corners.map(([x]) => x), ys = corners.map(([, y]) => y);
     const [x, y] = [Math.min(...xs), Math.min(...ys)];
     const { failures, ...said } = mark;
-    marks.push({ ...said, ...(failures && { failures: failures() }), frame, parts, box: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y } });
+    marks.push({ ...said, ...(failures && { failures: failures() }), stage, frame, parts, box: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y } });
   });
   return marks;
 }

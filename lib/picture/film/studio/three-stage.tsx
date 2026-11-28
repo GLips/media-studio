@@ -7,7 +7,7 @@
 // bytes depend only on its props. Live or as a draft (picture-draft.ts), it draws one exposure, parts kept for its
 // life; a draft draws at its scale and reports its actors (acting-marks.ts).
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { getRemotionEnvironment, useDelayRender } from 'remotion';
 import {
@@ -98,7 +98,7 @@ export function ThreeStage({
   const canvas = useRef<HTMLCanvasElement>(null);
   const [gpu, setGpu] = useState<ThreeStageGpu | null>(null);
   const { delayRender, continueRender, cancelRender } = useDelayRender();
-  const { fps, ...size } = useVideoFormat(), pictureDrawn = usePictureDrawn(), draft = usePictureDraft(), frameNo = usePageTraceFrame();
+  const { fps, ...size } = useVideoFormat(), pictureDrawn = usePictureDrawn(), draft = usePictureDraft(), frameNo = usePageTraceFrame(), stage = useId();
   const box = given ?? fullFrameRect(size);
   // A draft draws its pixels at its scale, the canvas stretched back over the box: the page is screenshotted that small.
   const scale = draft?.scale ?? 1, w = Math.round(box.w * scale), h = Math.round(box.h * scale), drafting = draft !== null;
@@ -141,7 +141,7 @@ export function ThreeStage({
     };
     // Marks are read off the first exposure, the only one a draft draws, as its camera saw it.
     const report = drafting ? (scene: Scene, camera: PerspectiveCamera) => {
-      const marks = readActingMarks(scene, camera, frameNo, box);
+      const marks = readActingMarks(scene, camera, { stage, frame: frameNo, box });
       if (marks.length) logToRenderHost(ACTING_MARKS_PREFIX, JSON.stringify(marks));
     } : undefined;
     gpu.owner.checked('drawing a three.js stage\'s frame', () => drawThreeStageFrame(gpu, {

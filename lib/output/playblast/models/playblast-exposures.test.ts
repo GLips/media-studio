@@ -5,7 +5,7 @@ import { playblastActorTakes } from './playblast-exposures.ts';
 
 const VIDEO = { width: 1920, height: 1080 };
 const mark = (frame: number, exposure: string, more: Partial<ActingFrameMark> = {}): ActingFrameMark => ({
-  actor: 'clapper', exposure, frame, parts: { 'glove-left': [frame, 100] }, box: { x: 900, y: 400, w: 100, h: 200 }, ...more,
+  actor: 'clapper', stage: 's1', exposure, frame, parts: { 'glove-left': [frame, 100] }, box: { x: 900, y: 400, w: 100, h: 200 }, ...more,
 });
 
 test('a run of frames holding one drawing is one exposure, and the drawing coming back after another is a new one', () => {
@@ -31,4 +31,9 @@ test('the crop holds every frame\'s bounds with a margin, kept within the video'
   const [{ crop }] = playblastActorTakes(marks, VIDEO);
   assert.deepEqual({ x: crop.x, bottom: crop.y + crop.h }, { x: 0, bottom: 1080 });
   assert.ok(crop.x + crop.w > 400 && crop.y < 900);
+});
+
+test('one actor on two stages (a crossfade) is two takes', () => {
+  const takes = playblastActorTakes([mark(10, 'a'), mark(10, 'a', { stage: 's2' }), mark(11, 'a', { stage: 's2' })], VIDEO);
+  assert.deepEqual(takes.map((take) => take.exposures.map(({ from, to }) => [from, to])), [[[10, 10]], [[10, 11]]]);
 });

@@ -493,9 +493,9 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   }
 
   /**
-   * The video's sound alone, or `frames` of it, as a float wav at `out`, or null when it plays none. Every frame from the
-   * start to the end of `frames` is walked for the clips it declares, so a sound declared before `frames` and ringing
-   * into them is heard; then the clips are mixed at the sample rate (sound-mix.ts).
+   * The video's sound alone, or `frames` of it, as a float wav at `out`, or null when it plays none. Frames from the
+   * start to `frames`' end are walked for their clips, so a sound ringing into `frames` is heard, but not one
+   * a later scene places before its own start. The clips are mixed at the sample rate (sound-mix.ts).
    */
   async function gatherSound({ out, inputProps = props(), frames, timeline: given }: { out: string; inputProps?: VideoProps; frames?: RenderSnapshot['frames']; timeline?: TimelineReport }): Promise<string | null> {
     const timeline = given ?? await readTimeline(), sink = soundClipReportSink();

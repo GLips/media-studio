@@ -33,13 +33,13 @@ export async function renderPlayblast(session: RenderSession, { span, video, str
     inputProps: session.props({ captions: true, draft: { scale: PLAYBLAST_SCALE } }), onProgress: renderProgress(video),
     onPageLine: (text) => void marks.push(...(actingMarksOf(text) ?? [])),
   });
-  const takes = playblastActorTakes(marks, timeline);
+  const takes = playblastActorTakes(marks, timeline), width = Math.round(timeline.width * PLAYBLAST_SCALE);
   if (!takes.length) return { video, strip: null };
   // The strip reads the frames back from the video it's beside, so it shows just what plays.
   return withStudioTemp('playblast', async (dir) => {
     await runFfmpegAsync(['-y', '-v', 'error', '-i', video, '-start_number', String(frames.from), join(dir, '%d.png')]);
     const drawn = readdirSync(dir).length;
     if (drawn !== frames.end - frames.from) throw new Error(`the playblast ${video} holds ${drawn} frames, not the ${frames.end - frames.from} drawn`);
-    return { video, strip: await writePlayblastStrip(takes, { frameFile: (frame) => join(dir, `${frame}.png`), scale: PLAYBLAST_SCALE, out: strip }) };
+    return { video, strip: await writePlayblastStrip(takes, { frameFile: (frame) => join(dir, `${frame}.png`), scale: PLAYBLAST_SCALE, frame: { width, height: Math.round((timeline.height * width) / timeline.width) }, out: strip }) };
   });
 }
