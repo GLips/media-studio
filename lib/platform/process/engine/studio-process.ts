@@ -65,7 +65,8 @@ export function processPidAlive(pid: number): boolean {
 /** When each of `pids` that runs started, ms since the epoch, as ps tells it (to the second). */
 function processStartTimes(pids: readonly number[]): Map<number, number> {
   // ps lists the pids it finds and exits 1 when it finds none, so its listing is read whatever its status.
-  const { stdout } = spawnSync('ps', ['-o', 'pid=,lstart=', '-p', pids.join(',')], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
+  const { stdout, error } = spawnSync('ps', ['-o', 'pid=,lstart=', '-p', pids.join(',')], { encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' } });
+  if (error) throw error;
   return new Map(stdout.split('\n').flatMap((line) => {
     const match = /^\s*(\d+)\s+(\S.*?)\s*$/.exec(line);
     return match ? [[Number(match[1]), Date.parse(match[2])] as const] : [];
