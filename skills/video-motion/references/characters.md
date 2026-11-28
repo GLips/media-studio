@@ -15,8 +15,9 @@ the plan names for it.
 
 ## What a row sets
 
-- `pose`, `expression`, `set: { <slider>: n, <choice>: '<value>' }`: only what the character declares, so a typo fails
-  the typecheck. A choice is a control set by name (a gaze target, a glove); a choice's move ignores the row's `by`.
+- `pose`, `expression`, `set: { <slider>: n, <choice>: '<value>' }`: only what the character declares; a typo fails
+  the typecheck. A choice is set by name (a gaze, a glove); its move ignores `by`. A row's `set` and `move` override
+  its own `pose`, never another row's on that frame.
 - `move: { name, align: 'hit', rate, end }`: a ready-made performance. Align it on its marker so the contact lands
   on the beat; `rate` 1.7 fits a 0.8 s snap into a half-second rhythm. `end: 'hold'` keeps its last pose,
   `{ return: blend }` goes back. A later row takes only the controls it sets; the rest of the move plays on.
@@ -38,7 +39,7 @@ starting on its own frame. A row's `on` re-exposes from that key.
 - Anticipation, settle, moving hold: `cueAnticipationMove`, `cueSettleMove`, `cueMovingHoldMove`.
 - The `root: true` column carries the character's position, so a planted foot holds.
 
-A note ("notice earlier, hesitate longer") is key and breakdown edits, never rows of in-betweens.
+A note ("notice earlier, hesitate longer") is key and breakdown edits, not in-between rows.
 
 An imported model's poses and moves are clips: leave their `by` a cut, since the clip fades itself in and an eased
 clip would scrub its playhead. A character only does what it was built with: an imported model has its clips and morph targets, not the clapper's

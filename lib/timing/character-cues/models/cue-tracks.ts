@@ -148,7 +148,12 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
     }
   }
 
-  for (const track of tracks) track.sort((a, b) => a.start - b.start);
+  // Within one row a later field overrides an earlier one on the same control (a pose, then its row's glove choice or
+  // move), so the row's writes on a control collapse to its last; the sort is stable, keeping their order.
+  for (const [leaf, track] of tracks.entries()) {
+    track.sort((a, b) => a.start - b.start);
+    tracks[leaf] = track.filter((w, k) => !track.slice(k + 1).some((later) => later.row === w.row && later.start - w.start <= CUE_TIME_SLACK));
+  }
   checkCueTracks(tracks, schema.paths, clock.id);
   const plan = planCueColumns(cast.character.columns, schema, clock.id);
   const exposureOf = (row: number) => ({ on: rows[row].on, kills: rows[row].overlap === false });
