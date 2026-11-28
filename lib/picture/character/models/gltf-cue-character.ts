@@ -6,7 +6,7 @@
 // time is only ever its own. A move fades its clip in inside `sample`, so its time is exact through the fade: leave
 // its cue's `by` a cut. What it fades out holds at the time it had when the move began.
 
-import { defineCueCharacter, type CueCharacter, type CueMove, type CueSlider } from '#lib/timing/character-cues/models/cue-character.ts';
+import { defineCueCharacter, type CueCharacter, type CueColumn, type CueMove, type CueSlider } from '#lib/timing/character-cues/models/cue-character.ts';
 import type { CuePatch, CuePath } from '#lib/timing/character-cues/models/cue-state.ts';
 
 /**
@@ -55,6 +55,7 @@ type GltfDeclaration<M extends GltfCueManifest, P, V, E> = {
   readonly expressions: { readonly [K in keyof E]: CuePatch<GltfCueState<M>> };
   readonly sliders: { readonly [K in GltfMorphName<M>]: CueSlider<GltfCueState<M>> };
   readonly moves: { readonly [K in keyof V]: CueMove<GltfCueState<M>> & Pick<V[K], 'markers' & keyof V[K]> };
+  readonly columns?: { readonly [name: string]: CueColumn<GltfCueState<M>> };
 };
 
 const mapValues = <K extends string, A, B>(record: { readonly [key in K]: A }, f: (value: A, key: K) => B): { [key in K]: B } =>
@@ -63,14 +64,17 @@ const mapValues = <K extends string, A, B>(record: { readonly [key in K]: A }, f
 
 /**
  * A model as a CueCharacter: it starts in `rest`'s first frame; `poses` are clip stills, `moves` clips playing,
- * `expressions` morph patches, and every morph is a 0–1 slider by its manifest name.
+ * `expressions` morph patches, and every morph is a 0–1 slider by its manifest name. `columns` is its exposure sheet.
  */
 export function gltfCueCharacter<
   const M extends GltfCueManifest,
   const P extends { readonly [name: string]: GltfClipPose<M> },
   const V extends { readonly [name: string]: GltfClipMove<M> },
   const E extends { readonly [name: string]: GltfMorphPatch<M> },
->(manifest: M, options: { readonly rest: GltfClipName<M>; readonly poses: P; readonly moves: V; readonly expressions: E }): CueCharacter<GltfCueState<M>, GltfDeclaration<M, P, V, E>> {
+>(manifest: M, options: {
+  readonly rest: GltfClipName<M>; readonly poses: P; readonly moves: V; readonly expressions: E;
+  readonly columns?: { readonly [name: string]: CueColumn<GltfCueState<M>> };
+}): CueCharacter<GltfCueState<M>, GltfDeclaration<M, P, V, E>> {
   type S = GltfCueState<M>;
   // SAFETY: M's clip keys are GltfClipName<M> by definition; the readonly record only loses that literal view.
   const clips = manifest.clips as { readonly [C in GltfClipName<M>]: number };
@@ -101,6 +105,7 @@ export function gltfCueCharacter<
     expressions: mapValues(options.expressions, (patch) => ({ morphs: patch })),
     sliders: mapValues(morphNames, (_, name) => ({ path: `morphs.${name}`, min: 0, max: 1 })),
     moves: mapValues(options.moves, move),
+    ...(options.columns && { columns: options.columns }),
   } as GltfDeclaration<M, P, V, E>);
 }
 

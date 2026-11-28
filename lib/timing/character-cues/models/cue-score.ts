@@ -1,12 +1,14 @@
 // cue-score.ts: a character directed by one flat score. Each row lands at a storyboard moment and sets things about the
 // character there: a pose, an expression, sliders, a move, its place and squash, the camera, its look and palette.
+// Read as an exposure sheet, each row is a cell in the columns its character declares (CueColumn), held until the
+// next; a breakdown row is a passing pose placed between two keys.
 // The score compiles into one track per control (cue-tracks.ts); sampling them at a scene time gives a plain-data
 // frame, a pure function of that time alone, so frames draw in any order and in parallel tabs.
 
 import type { LookCatalog, LookPaletteOf } from '#lib/paint/looks/models/look-catalog.ts';
 import type { CueBlend } from './cue-blend.ts';
-import type { AnyCueCharacter, CueCharacterState } from './cue-character.ts';
-import type { CuePatch, CueState } from './cue-state.ts';
+import type { AnyCueCharacter, CueCharacterState, CueExposure } from './cue-character.ts';
+import type { CuePatch, CuePath, CueState } from './cue-state.ts';
 import type { CueTime } from './cue-time.ts';
 
 export type CueVector = readonly [number, number, number];
@@ -37,13 +39,8 @@ export type CuePaintCommand<L extends LookCatalog> =
   | { [K in keyof L & string]: { readonly look: K; readonly palette?: LookPaletteOf<L, K> } }[keyof L & string]
   | { readonly look?: never; readonly palette: { [K in keyof L & string]: { readonly look: K; readonly name: LookPaletteOf<L, K> } }[keyof L & string] };
 
-/**
- * One row of a score: when (`at`), how its controls travel there (`by`, a cut unless given), and what it sets. Looks
- * and palettes always cut; a move's controls start at once and `by` blends its entrance.
- */
-export type CueRow<C extends AnyCueCharacter, L extends LookCatalog, Camera extends CueState, Cue extends string> = {
-  readonly at: CueTime<Cue>;
-  readonly by?: CueBlend;
+/** What a key row sets, beside its time. */
+type CueRowSets<C extends AnyCueCharacter, L extends LookCatalog, Camera extends CueState, Cue extends string> = {
   readonly pose?: keyof C['poses'] & string;
   readonly expression?: keyof C['expressions'] & string;
   readonly set?: { readonly [K in keyof C['sliders']]?: number };
@@ -54,6 +51,37 @@ export type CueRow<C extends AnyCueCharacter, L extends LookCatalog, Camera exte
   readonly squash?: number;
   readonly camera?: CuePatch<Camera>;
 } & CuePaintCommand<L>;
+
+/** How a row's cells are exposed: `on` overrides its columns' exposure until their next cell; `overlap: false` kills their overlap. */
+type CueRowExposure = { readonly on?: CueExposure; readonly overlap?: false };
+
+/**
+ * A key: when (`at`), how its controls travel there (`by`, a cut unless given), and what it sets. Looks and palettes
+ * always cut; a move's controls start at once and `by` blends its entrance.
+ */
+export type CueKeyRow<C extends AnyCueCharacter, L extends LookCatalog, Camera extends CueState, Cue extends string> = {
+  readonly at: CueTime<Cue>;
+  readonly by?: CueBlend;
+  readonly breakdown?: never;
+} & CueRowExposure & CueRowSets<C, L, Camera, Cue>;
+
+/**
+ * A breakdown: a named passing pose between the pose keys listed nearest before and after it, `bias` of the way from
+ * the first (half unless given), so it keeps its place when either moves. Its `drag` parts skip it and hold the
+ * earlier key until the next one takes them.
+ */
+export type CueBreakdownRow<C extends AnyCueCharacter> = {
+  readonly breakdown: keyof C['poses'] & string;
+  readonly bias?: number;
+  readonly drag?: readonly CuePath<CueCharacterState<C>>[];
+  readonly by?: CueBlend;
+  readonly at?: never;
+} & CueRowExposure & { readonly [K in keyof CueRowSets<C, LookCatalog, CueState, string>]?: never };
+
+/** One row of a score, or one cell of its exposure sheet: a key, or a breakdown between two. */
+export type CueRow<C extends AnyCueCharacter, L extends LookCatalog, Camera extends CueState, Cue extends string> =
+  | CueKeyRow<C, L, Camera, Cue>
+  | CueBreakdownRow<C>;
 
 /** What a score directs: a character, the looks it can be drawn in, and the camera's controls, if the shot has any. */
 export type CueCast<C extends AnyCueCharacter, L extends LookCatalog, Camera extends CueState> = {
@@ -66,12 +94,12 @@ export type CueCast<C extends AnyCueCharacter, L extends LookCatalog, Camera ext
 export type CueFrame<C extends AnyCueCharacter, L extends LookCatalog, Camera extends CueState> = {
   /** The scene time sampled. */
   readonly t: number;
-  /** The character's controls, sampled at `drawingTime`. */
+  /** The character's controls, each sampled at its column's drawing within the look's (`drawingTime`). */
   readonly character: CueCharacterState<C>;
-  /** Whole-body squash, sampled at `drawingTime` with the character. */
+  /** Whole-body squash and where it stands, sampled with the root column's drawing, so a held foot stays planted. */
   readonly squash: number;
-  /** Where it stands, and the camera: both live at `t`, so a held look's camera never steps. */
   readonly position: CueVector;
+  /** The camera, live at `t`, so a held drawing's camera never steps. */
   readonly camera: Camera;
   /** Which drawing of the current look this is, from 0 at its cut: a seed for boil. */
   readonly drawing: number;

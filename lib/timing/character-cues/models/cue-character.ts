@@ -21,11 +21,31 @@ export type CueMove<S extends CueState> = {
   readonly sample: (seconds: number, entry: S) => CuePatch<S>;
 };
 
+/**
+ * How long each drawing of a column is exposed, in video frames: `1` on ones, `2` on twos; `'hold'` takes one
+ * drawing per cell, the cell's key as it lands, and keeps it until the next.
+ */
+export type CueExposure = number | 'hold';
+
+/**
+ * An exposure sheet column: the controls it owns (`writes`, the most specific claim winning), drawn `on` its exposure.
+ * Each cell (a row writing them) starts a fresh exposure on its own frame. `overlap` lands cells that many drawings
+ * late, unless a row says `overlap: false`. The `root` column also carries position and squash.
+ */
+export type CueColumn<S extends CueState> = {
+  readonly writes: readonly CuePath<S>[];
+  readonly on: CueExposure;
+  readonly overlap?: number;
+  readonly root?: true;
+};
+
 export type CueCharacterDeclaration<S extends CueState> = {
   readonly poses: { readonly [name: string]: CuePatch<S> };
   readonly expressions: { readonly [name: string]: CuePatch<S> };
   readonly sliders: { readonly [name: string]: CueSlider<S> };
   readonly moves: { readonly [name: string]: CueMove<S> };
+  /** Its exposure sheet's columns. A control no column claims is drawn with the look, every drawing of it. */
+  readonly columns?: { readonly [name: string]: CueColumn<S> };
 };
 
 /** A character: its state's starting value, and what it declares. */
@@ -33,7 +53,8 @@ export type CueCharacter<S extends CueState = CueState, D extends CueCharacterDe
 
 /**
  * Declares a character from its starting state and what it can be told: `poses` and `expressions` are named patches
- * over the state, `sliders` name single number controls, `moves` are performances (CueMove).
+ * over the state, `sliders` name single number controls, `moves` are performances (CueMove), `columns` its exposure
+ * sheet (CueColumn).
  */
 export const defineCueCharacter = <S extends CueState, const D extends CueCharacterDeclaration<S>>(initial: S, declaration: D): CueCharacter<S, D> =>
   ({ ...declaration, initial });
@@ -55,6 +76,9 @@ export type AnyCueCharacter = {
       readonly seconds?: number;
       readonly sample: (seconds: number, entry: never) => CuePatch<CueState>;
     };
+  };
+  readonly columns?: {
+    readonly [name: string]: { readonly writes: readonly string[]; readonly on: CueExposure; readonly overlap?: number; readonly root?: true };
   };
 };
 
