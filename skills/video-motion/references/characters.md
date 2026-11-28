@@ -21,8 +21,23 @@ the plan names for it.
   `{ return: blend }` goes back. A later row takes only the controls it sets; the rest of the move plays on.
 - `position`, `squash` (whole body, constant volume), `camera`.
 - `look` (and `palette`): the look catalog's. Looks and palettes cut. A painted look redraws at its own rate (12 fps)
-  and the pose steps with it, while the camera stays smooth.
+  and the pose and where the character stands step with it, so a planted foot holds, while the camera stays smooth.
 - `by`: a cut unless given; `{ ease: { seconds } }` or `{ spring: { duration, bounce } }` (curves.md's springs).
+
+## Acting as an exposure sheet
+
+Act pose to pose, never in per-frame maths. A character may declare `columns` (body, gaze, each glove…), each
+drawn `on: 1`, `on: 2` or `on: 'hold'`; a row is a cell in the columns it writes, held until the next, its exposure
+starting on its own frame. A row's `on` re-exposes from that key.
+
+- The body cell is a whole `pose`; other columns are sparse overrides that carry forward.
+- A column's `overlap: n` drags its cells n drawings late; a key's `overlap: false` kills it.
+- `{ breakdown: 'pass', bias: 0.3, drag: ['armLeft'] }` has no `at`: it sits 0.3 of the way between the pose keys
+  listed either side, moving with them. Its `drag` parts skip it.
+- Anticipation, settle, moving hold: `cueAnticipationMove`, `cueSettleMove`, `cueMovingHoldMove`.
+- The `root: true` column carries the character's position, so a planted foot holds.
+
+A note ("notice earlier, hesitate longer") is key and breakdown edits, never rows of in-betweens.
 
 An imported model's poses and moves are clips: leave their `by` a cut, since the clip fades itself in and an eased
 clip would scrub its playhead. A character only does what it was built with: an imported model has its clips and morph targets, not the clapper's
