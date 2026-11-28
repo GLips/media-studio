@@ -6,8 +6,11 @@
 /** Marks a console line as a frame's acting marks: JSON of the ActingFrameMarks one stage drew follows. */
 export const ACTING_MARKS_PREFIX = '[studio acting] ';
 
-/** A failed check on an actor's pose: the tracked `part` it names (a limb's end), and what failed, for the strip. */
-export type ActingFailure = { readonly part: string; readonly text: string };
+/**
+ * A check on an actor's pose that it failed (`error`) or only strained (`warn`, an in-between past a limit a key may
+ * not pass): the tracked `part` it names (a limb's end), and what it found, for the strip.
+ */
+export type ActingFailure = { readonly part: string; readonly text: string; readonly severity?: 'error' | 'warn' };
 
 /**
  * What a scene says of one actor it draws (markActingActor): its name, the identity of the drawing it shows (frames

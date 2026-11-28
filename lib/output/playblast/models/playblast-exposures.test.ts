@@ -18,11 +18,11 @@ test('a run of frames holding one drawing is one exposure, and the drawing comin
 });
 
 test('a frame drawn again counts once, and failures any frame of an exposure reports are listed once', () => {
-  const failure = { part: 'glove-left', text: 'stretch 1.9' };
-  const marks = [mark(10, 'a', { failures: [failure] }), mark(11, 'a', { failures: [failure] }), mark(11, 'a', { failures: [failure] })];
+  const finding = { part: 'glove-left', text: 'stretch 1.9', severity: 'error' } as const;
+  const marks = [mark(10, 'a', { failures: [finding] }), mark(11, 'a', { failures: [finding] }), mark(11, 'a', { failures: [finding] })];
   const [take] = playblastActorTakes(marks, VIDEO);
   assert.equal(take.exposures.length, 1);
-  assert.deepEqual(take.exposures[0].failures, [failure]);
+  assert.deepEqual(take.exposures[0].failures, [finding]);
   assert.equal(take.exposures[0].parts['glove-left'].length, 2);
 });
 

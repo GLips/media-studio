@@ -13,7 +13,7 @@ export type PlayblastExposure = {
   readonly from: number;
   readonly to: number;
   readonly rows: Readonly<Record<string, string>>;
-  /** Every failure any of its frames reported, once each. */
+  /** Every finding any of its frames reported, once each. */
   readonly failures: readonly ActingFailure[];
   /** Each tracked part's place on each of its frames, in frame order. */
   readonly parts: Readonly<Record<string, readonly ActingPoint[]>>;
@@ -52,7 +52,7 @@ export function playblastActorTakes(marks: readonly ActingFrameMark[], video: { 
 
 function exposureOf(run: readonly ActingFrameMark[]): PlayblastExposure {
   const [first] = run, failures = new Map<string, ActingFailure>();
-  for (const failure of run.flatMap((mark) => mark.failures ?? [])) failures.set(`${failure.part}\n${failure.text}`, failure);
+  for (const finding of run.flatMap((mark) => mark.failures ?? [])) failures.set(`${finding.severity ?? 'error'}\n${finding.part}\n${finding.text}`, finding);
   const names = [...new Set(run.flatMap((mark) => Object.keys(mark.parts)))];
   return {
     exposure: first.exposure, from: first.frame, to: run.at(-1)!.frame, rows: first.rows ?? {}, failures: [...failures.values()],

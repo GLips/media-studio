@@ -116,10 +116,10 @@ export type CueFrame<C extends AnyCueCharacter, L extends LookCatalog, Camera ex
 } & CueLookShowing<L>;
 
 /**
- * A column's cell on a frame: the score row that started its exposure, numbered from 1 as the score's errors name rows
- * (null before its first cell), and when its drawing was taken. Frames sharing both show one drawing of the column.
+ * The row starting this exposure (one-based, null before its first cell) and its drawing time identify a column's
+ * drawing. An in-between is still blending or playing a move. A held or landed key is graded at full severity.
  */
-export type CueColumnCell = { readonly rowNumber: number | null; readonly drawingTime: number };
+export type CueColumnCell = { readonly rowNumber: number | null; readonly drawingTime: number; readonly rowTime?: number | null; readonly inBetween?: boolean };
 
 /** The look showing and its palette, paired, so a renderer reads the palette as its own look's. */
 export type CueLookShowing<L extends LookCatalog> = { [K in keyof L & string]: { readonly look: K; readonly palette: LookPaletteOf<L, K> } }[keyof L & string];

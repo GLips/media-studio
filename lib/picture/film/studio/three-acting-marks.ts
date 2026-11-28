@@ -21,7 +21,7 @@ export function markActingActor(root: Object3D, mark: ActingActorMarking): void 
 
 /**
  * Marks `part` (a glove, a shoe, a stick's tip) as tracked: its origin's path is drawn as a trail on the strip, and a
- * failure naming `name` rings it. Its nearest marked ancestor is the actor it belongs to.
+ * finding naming `name` rings it. Its nearest marked ancestor is the actor it belongs to.
  */
 export function markActingPart(part: Object3D, name: string): void {
   partNames.set(part, name);

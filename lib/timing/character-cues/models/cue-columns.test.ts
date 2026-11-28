@@ -97,3 +97,13 @@ test('a frame names the row behind each column\'s drawing, and when that drawing
   assert.deepEqual(cells(45), { body: [1, 44], gaze: [null, 45], glove: [1, 30] });
   assert.deepEqual(cells(63).gaze, [2, 63]);
 });
+
+test('a column\'s drawing is an in-between while its key is blending in or a move plays it, and a key once it lands', () => {
+  const score = compileCueScore(a, cast, [
+    { at: 'go', pose: 'up', by: linear(6) },
+    { at: 'hit', move: { name: 'rise', align: 'hit' } },
+  ]);
+  const inBetween = (n: number) => score.sample(frame(n)).columns.body.inBetween;
+  // On twos, the ease from frame 30 is drawn at 30, 32 and 34 and lands at 36; the rise plays from 51 to 63.
+  assert.deepEqual([28, 30, 34, 36, 50, 52, 63, 70].map(inBetween), [false, true, true, false, false, true, false, false]);
+});

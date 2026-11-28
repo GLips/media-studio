@@ -1,7 +1,7 @@
 // playblast-strip.ts: a playblast's still strip, for judging motion from one image. For each actor marked in the take,
 // it draws an onion skin of every exposure over the shot's still background, with each tracked part's trail, then a
 // tile per exposure: its drawing with the one before ghosted under it, the trails so far, the frames it holds, the
-// score rows supplying it, and a red ring on any part a failure names. Node only.
+// score rows supplying it, and a ring on any part a finding names, red for an error and amber for a warning. Node only.
 //
 // sharp draws it, with SVG for the lines and words (contact-sheet.ts says why not ffmpeg).
 import sharp from 'sharp';
@@ -17,7 +17,7 @@ const LINE_H = 17, FONT = 13, PAD = 8;
 const BACKDROP = { r: 0x1e, g: 0x1c, b: 0x1b };
 /** Each tracked part's trail colour, in the order parts are first named. */
 const TRAIL_COLOURS = ['#4fd1ff', '#ffb547', '#8dff7a', '#ff7ae0', '#c9a3ff', '#ffffff'];
-const FAILURE = '#ff3b30';
+const FINDING_COLOURS = { error: '#ff3b30', warn: '#ffb020' } as const;
 /** How strongly the exposure before shows under a tile. */
 const GHOST = 0.35;
 /** A pixel this far (summed over RGB) from the take's still background is the actor's. */
@@ -84,7 +84,8 @@ async function actorSection(take: PlayblastActorTake, frameFile: (frame: number)
 
   // A tile per exposure: its drawing, the one before ghosted under it, the trails up to it.
   const tileFit = tileW / crop.w, tileAt = toTile(tileFit);
-  const labelLines = Math.max(...exposures.map((e) => 1 + Object.keys(e.rows).length + e.failures.length));
+  const labels = exposures.map((e, i) => exposureLabel(i, e, tileW));
+  const labelLines = Math.max(...labels.map(lines => lines.length));
   const cellH = tileH + labelLines * LINE_H + 2 * PAD;
   const tiles = await Promise.all(exposures.map(async (exposure, i): Promise<Layer[]> => {
     const left = PAD + (i % columns) * (tileW + PAD), cellTop = top + Math.floor(i / columns) * cellH;
@@ -93,10 +94,10 @@ async function actorSection(take: PlayblastActorTake, frameFile: (frame: number)
       colour: colour(part),
       points: exposures.slice(0, i + 1).flatMap((e) => e.parts[part] ?? []).map(tileAt),
       dots: (exposure.parts[part]?.[0] ? [{ at: tileAt(exposure.parts[part][0]), label: '' }] : []),
-    })), ringsOf(exposure, tileAt), exposure.failures.length > 0);
+    })), ringsOf(exposure, tileAt), frameColourOf(exposure));
     return [
       { input: await sharp(picture.data, { raw: { width: picture.w, height: picture.h, channels: 3 } }).resize(tileW, tileH).composite([{ input: trails }]).png().toBuffer(), left, top: cellTop },
-      { input: textSvg(exposureLabel(i, exposure), tileW), left, top: cellTop + tileH + 2 },
+      { input: textSvg(labels[i], tileW), left, top: cellTop + tileH + 2 },
     ];
   }));
   layers.push(...tiles.flat());
@@ -105,18 +106,34 @@ async function actorSection(take: PlayblastActorTake, frameFile: (frame: number)
 }
 
 /** An exposure's label: its number and frames, the score row behind each column, and its failures. */
-function exposureLabel(i: number, { from, to, rows, failures }: PlayblastExposure) {
+function exposureLabel(i: number, { from, to, rows, failures }: PlayblastExposure, width: number) {
   const held = to - from + 1;
   return [
     { text: `#${i + 1}  f ${from === to ? from : `${from}–${to}`}  (${held} ${held === 1 ? 'frame' : 'frames'})`, colour: '#f2efe9', bold: true },
     ...Object.entries(rows).map(([column, row]) => ({ text: `${column}: ${row}`, colour: '#c9c2b8', bold: false })),
-    ...failures.map(({ part, text }) => ({ text: `✗ ${part}: ${text}`, colour: FAILURE, bold: true })),
+    ...failures.flatMap(({ part, text, severity }) => {
+      const lines = [`${severity === 'warn' ? '!' : '✗'} ${part}`];
+      for (const word of text.split(' ')) {
+        const last = lines.length - 1, next = `${lines[last]} ${word}`;
+        if (next.length * FONT * 0.62 > width - PAD) lines.push(word);
+        else lines[last] = next;
+      }
+      return lines.map(line => ({ text: line, colour: FINDING_COLOURS[severity ?? 'error'], bold: true }));
+    }),
   ];
 }
 
-/** A red ring on each part a failure of `exposure` names, at the part's place on its first frame. */
-const ringsOf = (exposure: PlayblastExposure, at: (p: ActingPoint) => ActingPoint): ActingPoint[] =>
-  exposure.failures.flatMap(({ part }) => (exposure.parts[part]?.[0] ? [at(exposure.parts[part][0])] : []));
+/** A ring on each part a finding of `exposure` names, at the part's place on its first frame, in the finding's colour. */
+const ringsOf = (exposure: PlayblastExposure, at: (p: ActingPoint) => ActingPoint): Ring[] =>
+  exposure.failures.flatMap(({ part, severity }) => (exposure.parts[part]?.[0] ? [{ at: at(exposure.parts[part][0]), colour: FINDING_COLOURS[severity ?? 'error'] }] : []));
+
+type Ring = { readonly at: ActingPoint; readonly colour: string };
+
+/** The colour framing a tile: an error's if it has one, else a warning's, else none. */
+const frameColourOf = ({ failures }: PlayblastExposure): string | undefined => {
+  if (!failures.length) return undefined;
+  return failures.some(f => f.severity !== 'warn') ? FINDING_COLOURS.error : FINDING_COLOURS.warn;
+};
 
 /** `current` with `before` laid under it at GHOST: an onion skin of one drawing back. */
 function ghosted(current: Crop, before: Crop): Crop {
@@ -152,15 +169,15 @@ type Trail = { colour: string; points: readonly ActingPoint[]; dots: readonly { 
 
 const svgPoint = ([x, y]: ActingPoint) => `${x.toFixed(1)},${y.toFixed(1)}`;
 
-function trailSvg(w: number, h: number, trails: readonly Trail[], rings: readonly ActingPoint[], framed = false): Buffer {
+function trailSvg(w: number, h: number, trails: readonly Trail[], rings: readonly Ring[], frame?: string): Buffer {
   const body = [
     ...trails.flatMap(({ colour, points, dots }) => [
       points.length > 1 ? `<polyline points="${points.map(svgPoint).join(' ')}" fill="none" stroke="${colour}" stroke-width="1.5" stroke-opacity="0.85"/>` : '',
       ...dots.map(({ at: [x, y], label }) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.5" fill="${colour}" stroke="#000" stroke-width="0.8"/>`
         + (label ? `<text x="${(x + 5).toFixed(1)}" y="${(y - 4).toFixed(1)}" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="${colour}" stroke="#000" stroke-width="0.4">${label}</text>` : '')),
     ]),
-    ...rings.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="14" fill="none" stroke="${FAILURE}" stroke-width="3"/>`),
-    framed ? `<rect x="1.5" y="1.5" width="${w - 3}" height="${h - 3}" fill="none" stroke="${FAILURE}" stroke-width="3"/>` : '',
+    ...rings.map(({ at: [x, y], colour }) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="14" fill="none" stroke="${colour}" stroke-width="3"/>`),
+    frame ? `<rect x="1.5" y="1.5" width="${w - 3}" height="${h - 3}" fill="none" stroke="${frame}" stroke-width="3"/>` : '',
   ];
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${body.join('')}</svg>`);
 }

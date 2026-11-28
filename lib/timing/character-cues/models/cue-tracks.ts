@@ -35,6 +35,7 @@ type Write = {
   readonly row: number;
   readonly target: (t: number) => CueLeaf;
   readonly curve: CueBlendCurve;
+  readonly openMove?: boolean;
 };
 
 type StageState = { character: CueState; actor: { position: CueVector; squash: number }; camera: CueState };
@@ -92,7 +93,7 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
     const curve = curveOf(by, begins);
     for (const leaf of leaves) {
       const path = schema.paths[leaf].slice('character.'.length);
-      tracks[leaf].push({ start: begins, lands: Number.isFinite(ends) ? ends : begins, row: n, curve, target: (t) => cuePatchLeaf(sampleAt(t), path) ?? entryLeaves(index)[leaf] });
+      tracks[leaf].push({ start: begins, lands: Number.isFinite(ends) ? ends : begins, openMove: ends === Infinity, row: n, curve, target: (t) => cuePatchLeaf(sampleAt(t), path) ?? entryLeaves(index)[leaf] });
     }
   }
 
@@ -193,6 +194,8 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
   }
   const entryOf = (index: number): CueState => stageOf(entryLeaves(index)).character;
 
+  const columnLeaves = plan.names.map((_, c) => schema.paths.flatMap((_path, leaf) => plan.leafColumn[leaf] === c ? [leaf] : []));
+
   const { spans: looks, drawings } = lookSpans(cast.looks, rows.map((row, n) => ({ ...row, seconds: rowSeconds[n] })), clock);
 
   return {
@@ -207,6 +210,7 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
         return drawnAt(leaf, columns[column].time, undefined, columns[column].landed);
       });
       const stage = stageOf(leaves);
+      const inBetween = columnLeaves.map((ofColumn, c) => !columns[c].landed && ofColumn.some((leaf) => cueTrackTravelling(drawn[leaf], columns[c].time)));
       return {
         t, drawing: drawing.index, drawingTime: drawing.time, look: span.look, palette: span.palette,
         // SAFETY: the character's subtree was read from its own initial state, so it rebuilds as that state's type.
@@ -214,7 +218,7 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
         // SAFETY: the camera's subtree was read from the cast's camera, so it rebuilds as Camera.
         camera: stage.camera as Camera,
         position: stage.actor.position, squash: Math.max(SQUASH_FLOOR, stage.actor.squash),
-        columns: Object.fromEntries(plan.names.map((name, c) => [name, { rowNumber: columns[c].rowNumber, drawingTime: columns[c].time }])),
+        columns: Object.fromEntries(plan.names.map((name, c) => [name, { rowNumber: columns[c].rowNumber, rowTime: columns[c].rowTime, drawingTime: columns[c].time, inBetween: inBetween[c] }])),
       };
     },
   };
@@ -253,6 +257,12 @@ function cueTrackReader(tracks: readonly (readonly Write[])[], start: readonly C
     return mixCueLeaf(from, target, write.curve.progress(s), s >= write.curve.arrives);
   };
   return read;
+}
+
+/** Whether a control is still on its way to a key at `t`: its write there is blending in, or a move is playing it. */
+function cueTrackTravelling(track: readonly Write[], t: number): boolean {
+  const write = track.findLast((w) => w.start <= t + CUE_TIME_SLACK);
+  return write !== undefined && (write.openMove === true || t - write.start < write.curve.settles - CUE_TIME_SLACK || t < write.lands - CUE_TIME_SLACK);
 }
 
 type TimedRow = { readonly breakdown?: undefined; readonly at: CueTime<string>; readonly pose?: string }
