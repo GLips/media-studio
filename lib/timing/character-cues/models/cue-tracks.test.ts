@@ -78,15 +78,16 @@ test('a discrete control switches when its spring arrives, and its bounce never 
   assert.equal(frames.at(-1)!.angle, 90);
 });
 
-test('a held look draws the character at its drawing times, from its own cut, while the camera stays live', () => {
+test('a held look draws the character and where it stands at its drawing times, from its own cut, while the camera stays live', () => {
   const score = compileCueScore(a, cast, [
-    { at: 'go', look: 'paint', pose: 'up', by: { ease: { seconds: 1 }, curve: 'linear' } },
+    { at: 'go', look: 'paint', pose: 'up', position: [10, 0, 0], by: { ease: { seconds: 1 }, curve: 'linear' } },
     { at: 'go', camera: { turn: 30 }, by: { ease: { seconds: 1 }, curve: 'linear' } },
     { at: 'hit', look: 'toon', palette: 'night' },
   ]);
   const mid = score.sample(1.27);
   assert.deepEqual([mid.look, mid.palette, mid.drawing, mid.drawingTime], ['paint', 'warm', 2, 1.2]);
   assert.ok(Math.abs(mid.character.arm.angle - 18) < 1e-9 && Math.abs(mid.camera.turn - 8.1) < 1e-9);
+  assert.ok(Math.abs(mid.position[0] - 2) < 1e-9, 'a planted foot holds with its drawing');
   assert.deepEqual([score.sample(2).look, score.sample(2).palette, score.sample(2).drawing], ['toon', 'night', 0]);
   assert.throws(() => compileCueScore(a, cast, [{ at: 'go', palette: { look: 'paint', name: 'cool' } }]), /palette cool is paint's, but toon is showing/);
 });

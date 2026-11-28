@@ -114,3 +114,26 @@ export function mixCueLeaf(a: CueLeaf, b: CueLeaf, t: number, arrived: boolean):
   if (Array.isArray(a) && Array.isArray(b)) return a.map((x: number, k) => x + (b[k] - x) * t);
   return arrived ? b : a;
 }
+
+/** Every dot path to a leaf a patch sets. */
+export function cuePatchLeafPaths(patch: CuePatch<CueState>, prefix = ''): string[] {
+  return Object.entries(patch).flatMap(([key, value]) => {
+    if (value === undefined) return [];
+    const path = prefix ? `${prefix}.${key}` : key;
+    return isLeaf(value) ? [path] : cuePatchLeafPaths(value, path);
+  });
+}
+
+/** `patch`'s leaves mixed `t` of the way from `state`'s (mixCueLeaf), nested as `patch` nests them. */
+export function mixCuePatch(state: CueState, patch: CuePatch<CueState>, t: number, arrived: boolean): CuePatch<CueState> {
+  const mixed: { [key: string]: CueLeaf | CuePatch<CueState> } = {};
+  for (const [key, value] of Object.entries(patch)) {
+    const from = state[key];
+    if (value === undefined) continue;
+    if (from === undefined) throw new Error(`cue state: no control or group "${key}"`);
+    if (isLeaf(value) !== isLeaf(from)) throw new Error(`cue state: a patch and the state disagree on whether "${key}" is a control`);
+    // SAFETY: both sides were just checked to be leaves, or both groups.
+    mixed[key] = isLeaf(value) ? mixCueLeaf(from as CueLeaf, value, t, arrived) : mixCuePatch(from as CueState, value, t, arrived);
+  }
+  return mixed;
+}

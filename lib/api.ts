@@ -88,9 +88,12 @@ export { defineVideo, videoFormatOf, type ScenePrevis, type VideoSound } from '#
 export type { LineSpan, SceneClock } from '#lib/timing/timeline/models/video-layout.ts';
 export { sceneForTimelineClock } from '#lib/picture/video/studio/timeline-scene.tsx';
 export { sceneCueSeconds } from '#lib/timing/timeline/models/scene-cue-seconds.ts';
-export { defineCueCharacter, type AnyCueCharacter, type CueCharacter, type CueCharacterState, type CueMove, type CueSlider } from '#lib/timing/character-cues/models/cue-character.ts';
+export {
+  defineCueCharacter, type AnyCueCharacter, type CueCharacter, type CueCharacterState, type CueColumn, type CueExposure, type CueMove, type CueSlider,
+} from '#lib/timing/character-cues/models/cue-character.ts';
+export { cueAnticipationMove, cueMovingHoldMove, cueSettleMove } from '#lib/timing/character-cues/models/cue-acting-moves.ts';
 export type { CueBlend, CueEaseCurve, CueSpring } from '#lib/timing/character-cues/models/cue-blend.ts';
-export type { CueCast, CueFrame, CueMoveCall, CueMoveEnd, CueRow, CueVector } from '#lib/timing/character-cues/models/cue-score.ts';
+export type { CueBreakdownRow, CueCast, CueFrame, CueKeyRow, CueMoveCall, CueMoveEnd, CueRow, CueVector } from '#lib/timing/character-cues/models/cue-score.ts';
 export type { CueLeaf, CueLeafPath, CueNumberPath, CuePatch, CuePath, CueState } from '#lib/timing/character-cues/models/cue-state.ts';
 export { cueSecondsOf, cueTimeSeconds, type CueAnchor, type CueClock, type CueNamesOfClock, type CueOffset, type CueSeconds, type CueTime } from '#lib/timing/character-cues/models/cue-time.ts';
 export { compileCueScore, type CueScore } from '#lib/timing/character-cues/models/cue-tracks.ts';
