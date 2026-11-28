@@ -85,3 +85,15 @@ test('an anticipation pulls back from where it is going, then lands on the cue i
   const held = compileCueScore(a, { ...cast, character: { ...puppet, columns: { body: { writes: ['body'], on: 'hold' } } } }, [{ at: 'hit', move: { name: 'rise', align: 'hit' } }]);
   assert.deepEqual([50, 51, 90].map((n) => held.sample(frame(n)).character.body.lean), [0, 10, 10]);
 });
+
+test('a frame names the row behind each column\'s drawing, and when that drawing was taken', () => {
+  const score = compileCueScore(a, cast, [
+    { at: 'go', pose: 'up' },
+    { at: 'hit', expression: 'notice' },
+  ]);
+  // Gaze overlaps two of its drawings, so row 2's cell at frame 60 lands on frame 62.
+  const cells = (n: number) => Object.fromEntries(Object.entries(score.sample(frame(n)).columns).map(([column, { rowNumber, drawingTime }]) =>
+    [column, [rowNumber, Math.round(drawingTime * 30)]]));
+  assert.deepEqual(cells(45), { body: [1, 44], gaze: [null, 45], glove: [1, 30] });
+  assert.deepEqual(cells(63).gaze, [2, 63]);
+});

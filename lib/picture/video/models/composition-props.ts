@@ -1,6 +1,7 @@
 // composition-props.ts: what Node hands the compositions Root.tsx registers (lib/picture/composition/studio/Root.tsx),
 // and how it renders them: the contract between the renderer (lib/output/render/engine/) and the composition.
 
+import type { PictureDraft } from '#lib/picture/frame/models/picture-draft.ts';
 import type { LensMode } from '#lib/picture/lens/models/lens-mode.ts';
 import type { TraceDetail } from '#lib/platform/trace/models/trace-detail.ts';
 
@@ -26,6 +27,8 @@ export type VideoProps = {
   paintingValues?: PaintingValuesProp;
   /** Draw the picture (the default); off for a pass that only measures frames or gathers sound (video-format.ts). */
   picture?: boolean;
+  /** Draw the picture as a draft (picture-draft.ts), as `studio playblast` does; the real picture when left out. */
+  draft?: PictureDraft;
   /** Report each frame's sound clips, for a render's sound walk (sound-clip.tsx's SoundClipProbe). */
   soundClips?: boolean;
   /** Where the render serves the placements it made once in Node, for each page to adopt (render-placements.ts). */

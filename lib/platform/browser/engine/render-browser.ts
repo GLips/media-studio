@@ -1,12 +1,13 @@
 // render-browser.ts: the browser every render runs in, and the GPU backends it actually got. Node only.
 //
 // Chrome silently falls back to SwiftShader, its software GL, when it can't have the GPU, and renders many times
-// slower. So each render's browser is asked which renderer WebGL gets and which adapter WebGPU gets, before the render
-// and after; a missing or software one fails it (painting draws with WebGPU, but software GL composites the page in
-// software). The page asked is served over loopback HTTP, as Remotion's are: WebGPU needs a secure context.
+// slower. So each render's browser is asked which renderer WebGL and WebGPU get, before the render and after; a
+// missing or software one fails it. The page asked is served over loopback HTTP, as Remotion's are: WebGPU needs a
+// secure context.
 //
 // Under a browser keeper (kept-render-browsers.ts, a remote-render container) a render borrows the keeper's browsers
-// and takes no GPU lease: they are the machine's GPU.
+// and takes no GPU lease: they are the machine's GPU. A render on the CPU (render-device.ts) opens its own, takes no
+// lease either, and is held to SwiftShader instead.
 import { createServer } from 'node:http';
 import type { HeadlessBrowser } from '@remotion/renderer';
 import { acquireStudioGpuLease } from '#lib/platform/gpu/engine/gpu-lease.ts';
@@ -17,6 +18,7 @@ import { wholeBrowserPageError } from './browser-page-error.ts';
 import { borrowKeptRenderBrowser, KEPT_RENDER_BROWSERS_ENV, type KeptRenderBrowserLoan } from './kept-render-browsers.ts';
 import { listenOnRenderLoopback } from './render-loopback.ts';
 import { openRenderBrowser, RENDER_CHROME_MODE, RENDER_CHROMIUM } from './render-browser-launch.ts';
+import { SWIFTSHADER_WEBGPU_ARCHITECTURE, type RenderDevice } from '../models/render-device.ts';
 import type { TraceCollector } from '#lib/platform/trace/engine/trace-collector.ts';
 
 /**
@@ -103,6 +105,13 @@ function assertHardwareGpu({ gl, webgpu }: GpuBackends, when: 'before' | 'after'
   if (webgpu.fallback) throw gpuBackendError(`the render's browser ${what} a software WebGPU adapter, which renders many times slower`, fellBack);
 }
 
+/** Refuses a CPU render's browser whose WebGPU isn't SwiftShader's: drawn elsewhere, it isn't the device it asked for. */
+function assertSwiftShader({ webgpu }: GpuBackends, when: 'before' | 'after') {
+  if (webgpu?.architecture !== SWIFTSHADER_WEBGPU_ARCHITECTURE) {
+    throw gpuBackendError(`the CPU render's browser ${when === 'before' ? 'has' : 'ended with'} ${webgpu ? `WebGPU on ${webgpu.vendor} ${webgpu.architecture}` : 'no WebGPU adapter'}, not SwiftShader's`, when === 'after');
+  }
+}
+
 /** Where a render browser's opening is timed: in `trace`, under span `parent`. */
 export type RenderBrowserTrace = { readonly trace: TraceCollector; readonly parent: string };
 
@@ -111,12 +120,12 @@ const tracedStep = <T,>(traced: RenderBrowserTrace | undefined, name: string, wo
   (traced ? traced.trace.run(name, work, { parent: traced.parent }) : work());
 
 /**
- * A browser of this process's own, opened once it holds the GPU lease (gpu-lease.ts), and closed when given back; its
- * launch timed in `traced`.
+ * A browser of this process's own on `device`, opened once it holds the GPU lease (gpu-lease.ts) when that's the GPU,
+ * and closed when given back; its launch timed in `traced`.
  */
-async function openOwnRenderBrowser(traced?: RenderBrowserTrace): Promise<KeptRenderBrowserLoan> {
-  const waited = await acquireStudioGpuLease();
-  const browser = await tracedStep(traced, 'browser launch', openRenderBrowser);
+async function openOwnRenderBrowser(device: RenderDevice, traced?: RenderBrowserTrace): Promise<KeptRenderBrowserLoan> {
+  const waited = device === 'gpu' ? await acquireStudioGpuLease() : 0;
+  const browser = await tracedStep(traced, 'browser launch', () => openRenderBrowser(device));
   return { browser, waited, giveBack: () => browser.close({ silent: true }) };
 }
 
@@ -134,21 +143,22 @@ function renderBrowserClosed(browser: HeadlessBrowser): Promise<never> {
 }
 
 /**
- * Runs `render` in a browser of its own or a keeper's (KEPT_RENDER_BROWSERS_ENV), told its GPU backends, and closes or
- * gives it back after; `waited` is the seconds it queued. Refuses software GL or WebGPU, before and after. A page's
- * error keeps its whole message. Launch and GPU probes are timed in `traced`, when given.
+ * Runs `render` in a browser of its own or, on the GPU, a keeper's (KEPT_RENDER_BROWSERS_ENV), told its GPU backends,
+ * and closes or gives it back after; `waited` is the seconds it queued. Refuses, before and after, software GL or
+ * WebGPU on the GPU, anything but SwiftShader on the CPU. Launch and probes are timed in `traced`, when given.
  */
-export async function inRenderBrowser<T>(render: (browser: HeadlessBrowser, gpu: string) => Promise<T>, traced?: RenderBrowserTrace): Promise<{ result: T; gpu: string; waited: number }> {
-  const keeper = process.env[KEPT_RENDER_BROWSERS_ENV];
-  const { browser, waited, giveBack } = keeper ? await borrowKeptRenderBrowser(keeper) : await openOwnRenderBrowser(traced);
+export async function inRenderBrowser<T>(render: (browser: HeadlessBrowser, gpu: string) => Promise<T>, { traced, device = 'gpu' }: { traced?: RenderBrowserTrace; device?: RenderDevice } = {}): Promise<{ result: T; gpu: string; waited: number }> {
+  const keeper = device === 'gpu' ? process.env[KEPT_RENDER_BROWSERS_ENV] : undefined;
+  const { browser, waited, giveBack } = keeper ? await borrowKeptRenderBrowser(keeper) : await openOwnRenderBrowser(device, traced);
+  const assertDevice = device === 'gpu' ? assertHardwareGpu : assertSwiftShader;
   const closed = renderBrowserClosed(browser), settling = settleRenderPagesOnClose(browser);
   const probe = (name: string) => tracedStep(traced, name, () => Promise.race([readGpuBackends(browser), closed]));
   let broken = false;
   try {
     const before = await probe('GPU probe');
-    assertHardwareGpu(before, 'before');
+    assertDevice(before, 'before');
     const result = await render(browser, describeGpu(before)).catch((error: Error) => Promise.reject(wholeBrowserPageError(error)));
-    assertHardwareGpu(await probe('GPU probe after'), 'after');
+    assertDevice(await probe('GPU probe after'), 'after');
     return { result, gpu: describeGpu(before), waited };
   } catch (error) {
     broken = error instanceof Error && isRenderBrowserFailure(error.message);

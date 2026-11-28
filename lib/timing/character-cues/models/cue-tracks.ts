@@ -214,6 +214,7 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
         // SAFETY: the camera's subtree was read from the cast's camera, so it rebuilds as Camera.
         camera: stage.camera as Camera,
         position: stage.actor.position, squash: Math.max(SQUASH_FLOOR, stage.actor.squash),
+        columns: Object.fromEntries(plan.names.map((name, c) => [name, { rowNumber: columns[c].rowNumber, drawingTime: columns[c].time }])),
       };
     },
   };

@@ -41,6 +41,8 @@ starting on its own frame. A row's `on` re-exposes from that key.
 
 A note ("notice earlier, hesitate longer") is key and breakdown edits, not in-between rows.
 
+Review each acting change with `studio playblast <project> --scene <id>`, and read its strip.
+
 An imported model's poses and moves are clips: leave their `by` a cut, since the clip fades itself in and an eased
 clip would scrub its playhead. A character only does what it was built with: an imported model has its clips and morph targets, not the clapper's
 brows. Don't promise a control the model lacks.

@@ -82,8 +82,11 @@ export function lagCueTracks<W extends CueColumnWrite>(tracks: readonly (readonl
   });
 }
 
-/** When a column's drawing at a time was taken, and whether it was a hold, which shows its cell's key as it landed. */
-export type CueExposureAt = { readonly time: number; readonly landed: boolean };
+/**
+ * When a column's drawing at a time was taken, whether it was a hold (which shows its cell's key as it landed), and
+ * the score row whose cell started its exposure, numbered from 1 as the score's errors name rows (null before any).
+ */
+export type CueExposureAt = { readonly time: number; readonly landed: boolean; readonly rowNumber: number | null };
 
 const cadenceOf = (on: CueExposure, fps: number): DrawingCadence => on === 'hold' ? 'held' : { fps: fps / on };
 
@@ -115,7 +118,7 @@ export function cueColumnExposures(
     return (t: number) => {
       const phase = phases.findLast((p) => p.start <= t + CUE_TIME_SLACK);
       // Before its first cell a column has nothing to draw but its start, and a hold's first drawing (at 0) mustn't run ahead of `t`.
-      return { time: Math.min(schedule.at(t).time, t), landed: (phase?.on ?? plan.exposures[c]) === 'hold' };
+      return { time: Math.min(schedule.at(t).time, t), landed: (phase?.on ?? plan.exposures[c]) === 'hold', rowNumber: phase ? phase.row + 1 : null };
     };
   });
 }

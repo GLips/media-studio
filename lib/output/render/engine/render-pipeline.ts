@@ -14,7 +14,8 @@ import { buildMotionGraph, motionGraphBackdropFrame, type MotionGraphSpace } fro
 import { assembleMotionTracks, formatMotionReport, motionArtifactName, type FrameMotion, type MotionTracks } from '#lib/picture/measurement/models/motion-tracks.ts';
 import { measureLoudness } from '#lib/platform/ffmpeg/engine/loudness.ts';
 import { withStudioTemp } from '#lib/platform/temp/engine/studio-temp.ts';
-import { artifactSink, DELIVERY_AUDIO_CODEC, DELIVERY_ENCODING, formatRenderSpans, TIMELINE_REPORT_NAME, type RenderSession } from './render-session.ts';
+import { artifactSink, DELIVERY_AUDIO_CODEC, DELIVERY_ENCODING, TIMELINE_REPORT_NAME, type RenderSession } from './render-session.ts';
+import { formatRenderSpans } from './render-span-table.ts';
 import { renderSnapshotPath } from './render-snapshot.ts';
 import { renderSliceFramesOf } from '../models/render-splice.ts';
 import type { RenderLedger } from './render-ledger.ts';

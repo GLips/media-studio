@@ -5,6 +5,7 @@
 // On Linux (a cloud NVIDIA GPU, remote-render) Chrome is Chrome for Testing with ANGLE over Vulkan, and is asked for
 // its GPU info once before any page asks WebGPU for an adapter.
 import { openBrowser, type ChromiumOptions, type HeadlessBrowser } from '@remotion/renderer';
+import type { RenderDevice } from '../models/render-device.ts';
 
 const LINUX = process.platform === 'linux';
 
@@ -14,6 +15,9 @@ const LINUX = process.platform === 'linux';
  * Chrome 157 lists the card but hands WebGPU only SwiftShader.
  */
 export const RENDER_CHROMIUM: ChromiumOptions = LINUX ? { gl: 'vulkan' } : { gl: 'angle' };
+
+/** The Chrome options a render on `device` opens with: SwiftShader under ANGLE for the CPU, whose WebGPU it backs too. */
+export const renderChromiumFor = (device: RenderDevice): ChromiumOptions => (device === 'cpu' ? { gl: 'swangle' } : RENDER_CHROMIUM);
 
 /**
  * The Chrome a render opens, told to every Remotion call so none fetches another. On Linux it's Chrome for Testing:
@@ -28,9 +32,9 @@ export function sendRenderBrowserCommand(browser: HeadlessBrowser, method: strin
   return (browser.connection.send as (method: string) => Promise<{ value: object }>)(method);
 }
 
-/** Opens a render browser of its own, its GPU process ready for a page's first WebGPU adapter. */
-export async function openRenderBrowser(): Promise<HeadlessBrowser> {
-  const browser = await openBrowser('chrome', { chromiumOptions: RENDER_CHROMIUM, chromeMode: RENDER_CHROME_MODE });
+/** Opens a render browser of its own on `device`, its GPU process ready for a page's first WebGPU adapter. */
+export async function openRenderBrowser(device: RenderDevice = 'gpu'): Promise<HeadlessBrowser> {
+  const browser = await openBrowser('chrome', { chromiumOptions: renderChromiumFor(device), chromeMode: RENDER_CHROME_MODE });
   // On Linux a page's first requestAdapter answers null until the GPU process has reported in; SystemInfo.getInfo
   // waits for that report.
   if (LINUX) await sendRenderBrowserCommand(browser, 'SystemInfo.getInfo');

@@ -8,6 +8,7 @@
 import type { HeadlessBrowser } from '@remotion/renderer';
 import { isRenderBrowserFailure, renderBrowserFailureCause } from '#lib/platform/browser/models/render-browser-failure.ts';
 import { inWatchedRenderBrowser, type RenderWatch } from '#lib/platform/browser/engine/render-watch.ts';
+import type { RenderDevice } from '#lib/platform/browser/models/render-device.ts';
 import { traceClock, type TraceCollector, type TraceSpanHandle } from '#lib/platform/trace/engine/trace-collector.ts';
 import { TRACE_WINDOW_KIND } from '#lib/platform/trace/models/trace-model.ts';
 import { recordRenderGpuWait, RENDER_SPAN_KINDS } from './render-ledger.ts';
@@ -20,8 +21,8 @@ import { recordRenderGpuWait, RENDER_SPAN_KINDS } from './render-ledger.ts';
 export const RENDER_CHUNK_FRAMES = 900;
 
 /**
- * The fewest frames a lane of browsers drawing at once is given: its cold start (the lake's, ~10-20 s) costs more
- * than a shorter share of the frames saves.
+ * The fewest frames a lane of browsers drawing at once is given, unless a render says otherwise: its cold start (the
+ * lake's, ~10-20 s) costs more than a shorter share of the frames saves.
  */
 const RENDER_LANE_MIN_FRAMES = 100;
 
@@ -75,26 +76,28 @@ function recordChunkPhases(trace: TraceCollector, chunk: TraceSpanHandle, { star
 export type RenderChunkSpans = { readonly trace: TraceCollector; readonly parent: TraceSpanHandle };
 
 /**
- * `frames` split into at most `browsers` lanes, each of at least RENDER_LANE_MIN_FRAMES (all in one when fewer), in
- * order: a lane is a run of frames, so its page solves each painting forward from one cold start.
+ * `frames` split into at most `browsers` lanes, each of at least `laneMinFrames` (all in one when fewer), in order: a
+ * lane is a run of frames, so its page solves each painting forward from one cold start.
  */
-function renderLanesOf(frames: readonly number[], browsers: number): (readonly number[])[] {
-  const lanes = Math.max(1, Math.min(browsers, Math.floor(frames.length / RENDER_LANE_MIN_FRAMES)));
+function renderLanesOf(frames: readonly number[], browsers: number, laneMinFrames: number): (readonly number[])[] {
+  const lanes = Math.max(1, Math.min(browsers, Math.floor(frames.length / laneMinFrames)));
   return renderChunksOf(frames, Math.ceil(frames.length / lanes));
 }
 
 /**
- * Draws `frames` in `browsers` lanes at once (renderLanesOf), each in chunks of `chunkFrames`, each piece in a
- * watched browser given to `draw`, and again as renderPieceRetries says when its browser failed. Hands each piece to
- * `take` as its lane's next draws, a lane's spans on a track. Returns the first piece's GPU and each piece's result in
- * frame order.
+ * Draws `frames` in `browsers` lanes at once (renderLanesOf), in chunks of `chunkFrames`, each piece in a watched
+ * browser on `device` given to `draw`, retried as renderPieceRetries says. Hands each piece to `take` as its lane's
+ * next draws, a lane's spans on a track. Returns the first piece's GPU and each piece's result in frame order.
  */
-export async function renderInChunks<T>(frames: readonly number[], draw: RenderChunkDraw<T>, { take, chunkFrames = RENDER_CHUNK_FRAMES, browsers = 1, stallMs, describeFrame = async (frame) => `frame ${frame}`, spans }: {
-  take?: (frames: readonly number[], drawn: T) => Promise<void>; chunkFrames?: number; browsers?: number; stallMs?: number; describeFrame?: (frame: number) => Promise<string>; spans?: RenderChunkSpans;
+export async function renderInChunks<T>(frames: readonly number[], draw: RenderChunkDraw<T>, {
+  take, chunkFrames = RENDER_CHUNK_FRAMES, browsers = 1, laneMinFrames = RENDER_LANE_MIN_FRAMES, stallMs, describeFrame = async (frame) => `frame ${frame}`, spans, device,
+}: {
+  take?: (frames: readonly number[], drawn: T) => Promise<void>; chunkFrames?: number; browsers?: number; laneMinFrames?: number; stallMs?: number;
+  describeFrame?: (frame: number) => Promise<string>; spans?: RenderChunkSpans; device?: RenderDevice;
 } = {}): Promise<{ gpu: string; drawn: { frames: readonly number[]; result: T }[] }> {
   const drawn: { frames: readonly number[]; result: T }[] = [];
   let gpu: string | null = null;
-  const lanes = renderLanesOf(frames, browsers);
+  const lanes = renderLanesOf(frames, browsers, laneMinFrames);
   const takings = await Promise.all(lanes.map(async (lane, index) => {
     const [track, packingTrack] = lanes.length === 1 ? ['main', 'packing'] : [`browser ${index + 1}`, `browser ${index + 1} packing`];
     let taking = Promise.resolve();
@@ -114,7 +117,7 @@ export async function renderInChunks<T>(frames: readonly number[], draw: RenderC
           watch.frameDrawn(frame);
         },
       }), {
-        pass: framesText(piece), frames: piece, ...(stallMs !== undefined && { stallMs }),
+        pass: framesText(piece), frames: piece, ...(stallMs !== undefined && { stallMs }), ...(device && { device }),
         ...(spans && chunk && { trace: { trace: spans.trace, parent: chunk.id, name: framesText(piece) } }),
       }).catch((error: Error) => error);
       if (spans && chunk) {
