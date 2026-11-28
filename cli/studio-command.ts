@@ -8,7 +8,7 @@ import type { StudioVerbGroups } from './command-help.ts';
 export const STUDIO_VERB_GROUPS = {
   make: ['new', 'library', 'grade', 'capture', 'voice', 'audition', 'music', 'sfx', 'gen', 'paint', 'brushes', 'still', 'stills', 'render'],
   inspect: ['look', 'check', 'clock', 'mix', 'probe', 'transcribe', 'study', 'repeatable', 'profile', 'trace', 'api', 'gpu'],
-  review: ['review', 'preview', 'app'],
+  review: ['review', 'preview', 'playblast', 'app'],
   setup: ['freeze', 'thaw', 'workspace', 'hosts', 'remote', 'home', 'recorder', 'camera', 'light'],
 } as const satisfies StudioVerbGroups;
 
@@ -40,6 +40,7 @@ export const studioCommand = defineCommand({
     music: () => import('./commands/music.ts').then((m) => m.default),
     sfx: () => import('./commands/sfx.ts').then((m) => m.default),
     preview: () => import('./commands/preview.ts').then((m) => m.default),
+    playblast: () => import('./commands/playblast.ts').then((m) => m.default),
     look: () => import('./commands/look.ts').then((m) => m.default),
     clock: () => import('./commands/clock.ts').then((m) => m.default),
     still: () => import('./commands/still.ts').then((m) => m.default),

@@ -116,6 +116,8 @@ export { STILL_FEED_SIZES, STILL_PRESETS, type StillFitReport, type StillPreset 
 export { CoverImage, FitText, STILL_CARD_TILT, StillCard, StillHud, defineStills, stillDesign, useStillFrame, type StillAxes, type StillCardTilt, type StillDesign, type StillFocus, type StillImage, type StillsDef } from '#lib/picture/stills/studio/stills.tsx';
 export { checkSourcePins, fitTake, onTake, pinnedSourceTime, sceneTimeOf, takeFrameAt, takeMouseAt, takeShot, takeTimeAt, type Take, type TakeFit, type TakeFrame, type TakeMark } from '#lib/footage/capture/studio/take.ts';
 export { ThreeStage, softboxEnvironment, type ThreeBloom, type ThreeEnvironment, type ThreeFrame, type ThreeLens, type ThreeSample } from '#lib/picture/film/studio/three-stage.tsx';
+export { markActingActor, markActingPart, type ActingActorMarking } from '#lib/picture/film/studio/three-acting-marks.ts';
+export type { ActingFailure } from '#lib/picture/film/models/acting-marks.ts';
 // Stamp painting: a recipe of opaque and glaze groups of passages of applications, written against a style and
 // painted on the GPU with its brushes (the paint skill).
 export { stampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe.ts';

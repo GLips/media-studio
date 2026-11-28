@@ -5,7 +5,7 @@
 //
 // Offsets follow the exposure's index, and only the device, targets and rooms outlive a frame, so a frame's
 // bytes depend only on its props. Live or as a draft (picture-draft.ts), it draws one exposure, parts kept for its
-// life; a draft draws at its scale.
+// life; a draft draws at its scale and reports its actors (acting-marks.ts).
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -18,6 +18,10 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { fullFrameRect, type FrameSize } from '#lib/picture/frame/models/frame.ts';
 import { usePictureDrawn } from '#lib/picture/frame/studio/picture-drawn.ts';
 import { usePictureDraft } from '#lib/picture/frame/studio/picture-draft.ts';
+import { usePageTraceFrame } from '#lib/picture/profiling/studio/page-trace-context.ts';
+import { logToRenderHost } from '#lib/platform/browser/studio/render-page-log.ts';
+import { ACTING_MARKS_PREFIX } from '../models/acting-marks.ts';
+import { readActingMarks } from './three-acting-marks.ts';
 import { useVideoFormat } from '#lib/picture/frame/studio/video-format.ts';
 import { unmeasuredAttrs } from '#lib/picture/measurement/studio/motion-tag.ts';
 import type { ShotCamera } from '#lib/picture/shot-camera/models/shot-camera.ts';
@@ -94,7 +98,7 @@ export function ThreeStage({
   const canvas = useRef<HTMLCanvasElement>(null);
   const [gpu, setGpu] = useState<ThreeStageGpu | null>(null);
   const { delayRender, continueRender, cancelRender } = useDelayRender();
-  const { fps, ...size } = useVideoFormat(), pictureDrawn = usePictureDrawn(), draft = usePictureDraft();
+  const { fps, ...size } = useVideoFormat(), pictureDrawn = usePictureDrawn(), draft = usePictureDraft(), frameNo = usePageTraceFrame();
   const box = given ?? fullFrameRect(size);
   // A draft draws its pixels at its scale, the canvas stretched back over the box: the page is screenshotted that small.
   const scale = draft?.scale ?? 1, w = Math.round(box.w * scale), h = Math.round(box.h * scale), drafting = draft !== null;
@@ -135,9 +139,14 @@ export function ThreeStage({
       if (open) continueRender(handle);
       open = false;
     };
+    // Marks are read off the first exposure, the only one a draft draws, as its camera saw it.
+    const report = drafting ? (scene: Scene, camera: PerspectiveCamera) => {
+      const marks = readActingMarks(scene, camera, frameNo, box);
+      if (marks.length) logToRenderHost(ACTING_MARKS_PREFIX, JSON.stringify(marks));
+    } : undefined;
     gpu.owner.checked('drawing a three.js stage\'s frame', () => drawThreeStageFrame(gpu, {
       draw, samples: THREE_STAGE_LIVE || drafting ? 1 : samples, live: THREE_STAGE_LIVE || drafting, shutter, lens, softShadows, shadows, environment, fps, w, h,
-      look: { toneMapping, exposure, bloom, transparent, backdrop },
+      look: { toneMapping, exposure, bloom, transparent, backdrop }, report,
     })).then(release, (error: Error) => {
       if (live) cancelRender(error);
     });
@@ -160,14 +169,18 @@ const THREE_STAGE_LIVE = !getRemotionEnvironment().isRendering;
 const threeStageCanvasesInUse = new WeakMap<HTMLCanvasElement, Promise<void>>();
 const threeStageCanvasFreed = (canvas: HTMLCanvasElement) => threeStageCanvasesInUse.get(canvas) ?? Promise.resolve();
 
-/** One frame's drawing. `live` keeps parts for the stage's life rather than the frame's. */
+/**
+ * One frame's drawing. `live` keeps parts for the stage's life rather than the frame's. `report` is shown the first
+ * exposure's scene and camera once it has rendered.
+ */
 type ThreeStageFrame = {
   draw: (sample: ThreeSample) => ThreeFrame; samples: number; live: boolean; shutter: number; lens: ThreeLens | undefined; softShadows: number; shadows: boolean;
   environment: boolean | ThreeEnvironment; fps: number; w: number; h: number; look: ThreeStageLook;
+  report: ((scene: Scene, camera: PerspectiveCamera) => void) | undefined;
 };
 
 /** One frame: every exposure drawn and added, then the average shown. */
-function drawThreeStageFrame(stage: ThreeStageGpu, { draw, samples, live, shutter, lens, softShadows, shadows, environment, fps, w, h, look }: ThreeStageFrame) {
+function drawThreeStageFrame(stage: ThreeStageGpu, { draw, samples, live, shutter, lens, softShadows, shadows, environment, fps, w, h, look, report }: ThreeStageFrame) {
   const { renderer } = stage;
   renderer.shadowMap.enabled = shadows;
   renderer.shadowMap.type = PCFShadowMap;
@@ -193,6 +206,7 @@ function drawThreeStageFrame(stage: ThreeStageGpu, { draw, samples, live, shutte
     renderer.setClearColor(0x000000, look.transparent ? 0 : 1);
     renderer.clear();
     renderer.render(scene, camera);
+    if (index === 0) report?.(scene, camera);
     restore();
     frame.addExposure();
 

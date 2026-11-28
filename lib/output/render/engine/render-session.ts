@@ -144,10 +144,12 @@ export function muxDeliveredSound(picture: string, soundtrack: string, out: stri
 /**
  * How frames are drawn: of `inputProps`, in `compose`'s composition (the video's unless given), `width` px wide (the
  * composition's unless given), in `tabs` (workersFor's unless given); each drawn told to `onFrame`, its artifacts to
- * `onArtifact`, and each frame the pages send to `take`. Without `take`, the pages send none: a pass that measures.
+ * `onArtifact`, every console line its pages log to `onPageLine`, and each frame the pages send to `take`. Without
+ * `take`, the pages send none: a pass that measures.
  */
 type FrameDraw = {
   readonly width?: number; readonly tabs?: number; readonly onFrame?: (frame: number) => void; readonly onArtifact?: OnArtifact;
+  readonly onPageLine?: (text: string) => void;
   readonly take?: (frame: RenderFrame) => Promise<void>;
 } & (
   | { readonly inputProps: VideoProps }
@@ -251,13 +253,16 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
    * Returns the tabs it drew in at once, and whether any frame played sound.
    */
   async function drawFrames(browser: HeadlessBrowser, watch: RenderWatch, frames: readonly number[], draw: FrameDraw): Promise<{ concurrency: number; heard: boolean }> {
-    const { width, onFrame, onArtifact, take } = draw;
+    const { width, onFrame, onArtifact, onPageLine, take } = draw;
     const compose = 'compose' in draw ? draw.compose : (b: HeadlessBrowser) => selectVideo(draw.inputProps, b);
     const route = take ? frameSink.open(take) : null, inputProps = route ? { ...draw.inputProps, frameSink: route.url } : draw.inputProps;
     try {
       const composition = await (watch.trace ? trace.run('composition select', () => compose(browser), { parent: watch.trace.parent }) : compose(browser)), concurrency = Math.min('compose' in draw ? draw.tabs : (draw.tabs ?? workersFor(composition, draw.inputProps)), frames.length);
       const { assetsInfo } = await renderFrames({
-        ...RENDER_PAGE_OPTIONS, ...watchedRenderFrames(watch, onFrame), imageFormat: 'none', ...(onArtifact && { onArtifact }), composition, serveUrl,
+        ...RENDER_PAGE_OPTIONS, ...watchedRenderFrames(onPageLine ? { ...watch, onBrowserLog: (log) => {
+          onPageLine(log.text);
+          watch.onBrowserLog(log);
+        } } : watch, onFrame), imageFormat: 'none', ...(onArtifact && { onArtifact }), composition, serveUrl,
         puppeteerInstance: browser, inputProps, outputDir: null, frames: [...frames], concurrency, scale: (width ?? composition.width) / composition.width, onStart: () => {},
       });
       await route?.awaitFramesTaken(frames);
@@ -297,18 +302,18 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   }
 
   /**
-   * Frames `from`–`end` (exclusive) of `timeline` drawn chunk by chunk, each piece's frames streamed in order into its
-   * packings in `dir`: FFV1 (with alpha when `alpha`) when `lossless`, H.264 given an `encoding`. A piece's encodes
-   * finish as the next draws. Returns each packing's concat list (null when not asked for), the GPU, and whether a
-   * frame played sound.
+   * Frames `from`–`end` (exclusive) of `timeline`, `width` px wide (the video's unless given), drawn chunk by chunk and
+   * streamed in order into packings in `dir`: FFV1 (alpha when `alpha`) when `lossless`, H.264 given an `encoding`. A
+   * piece encodes as the next draws. Returns each packing's concat list (or null), the GPU, and whether sound played.
    */
-  async function drawPacked(pass: string, { from, end }: RenderSnapshot['frames'], { inputProps, dir, timeline, lossless, alpha = false, encoding, onProgress, onArtifact }: {
-    inputProps: VideoProps; dir: string; timeline: TimelineReport; lossless: boolean; alpha?: boolean; encoding?: VideoEncoding;
-    onProgress?: (p: { progress: number }) => void; onArtifact?: OnArtifact;
+  async function drawPacked(pass: string, { from, end }: RenderSnapshot['frames'], { inputProps, dir, timeline, width, lossless, alpha = false, encoding, onProgress, onArtifact, onPageLine }: {
+    inputProps: VideoProps; dir: string; timeline: TimelineReport; width?: number; lossless: boolean; alpha?: boolean; encoding?: VideoEncoding;
+    onProgress?: (p: { progress: number }) => void; onArtifact?: OnArtifact; onPageLine?: (text: string) => void;
   }): Promise<{ lossless: string | null; encoded: string | null; gpu: string; heard: boolean }> {
     const frames = Array.from({ length: end - from }, (_, i) => from + i), seen = new Set<number>(), measured = measuredRenderFrames();
     mkdirSync(dir, { recursive: true });
-    const input = ['-y', '-v', 'error', ...rawRenderFrameInput(timeline, timeline.fps)];
+    const size = width === undefined ? timeline : { width, height: Math.round((timeline.height * width) / timeline.width) };
+    const input = ['-y', '-v', 'error', ...rawRenderFrameInput(size, timeline.fps)];
     return trace.run(pass, async (span) => {
       let used = 0;
       const { gpu, drawn } = await renderInChunks<{ heard: boolean; files: { kept: string | null; encoded: string | null }; finish: () => Promise<void> }>(frames, async (browser, piece, watch) => {
@@ -317,10 +322,10 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
           ...(files.kept ? [openFfmpegInput([...input, '-c:v', 'ffv1', '-level', '3', '-slices', '16', '-pix_fmt', alpha ? 'bgra' : 'bgr0', files.kept])] : []),
           ...(files.encoded && encoding ? [openFfmpegInput([...input, ...h264Args(encoding), files.encoded])] : []),
         ];
-        const { take, next } = renderFramesInOrder(piece[0], timeline, async (rgba) => void (await Promise.all(packings.map((packing) => packing.write(rgba)))));
+        const { take, next } = renderFramesInOrder(piece[0], size, async (rgba) => void (await Promise.all(packings.map((packing) => packing.write(rgba)))));
         try {
           const { concurrency, heard } = await drawFrames(browser, watch, piece, {
-            inputProps, ...(onArtifact && { onArtifact }), take: alpha ? take : measured.take(take),
+            inputProps, ...(width !== undefined && { width }), ...(onArtifact && { onArtifact }), ...(onPageLine && { onPageLine }), take: alpha ? take : measured.take(take),
             onFrame: (frame) => onProgress?.({ progress: seen.add(frame).size / frames.length }),
           });
           if (next() !== piece.at(-1)! + 1) throw new Error(`${pass}: frames ${piece[0]}–${piece.at(-1)} drew, but only up to ${next() - 1} reached their encodes`);
@@ -398,14 +403,14 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   }
 
   /**
-   * The video, or `frames` of it, as H.264 at `out` encoded as `encoding` says, with its snapshot. `approve` runs
-   * after the picture renders, before `out` is written: it may refuse by throwing, and returns a `soundtrack` wav to
-   * mux in and any `motion` it measured.
+   * The video, or `frames` of it, as H.264 at `out` encoded as `encoding` says, `width` px wide (the video's unless
+   * given), with its snapshot. `approve` runs after the picture renders, before `out` is written: it may refuse by
+   * throwing, and returns a `soundtrack` wav to mux in and any `motion` it measured.
    */
-  async function renderVideo({ out, frames, sound, encoding, timeline: given, approve, inputProps = props(), onProgress, onArtifact }: {
-    out: string; frames?: RenderSnapshot['frames']; sound: VideoSound; encoding: VideoEncoding; timeline?: TimelineReport; inputProps?: VideoProps;
+  async function renderVideo({ out, frames, sound, encoding, width, timeline: given, approve, inputProps = props(), onProgress, onArtifact, onPageLine }: {
+    out: string; frames?: RenderSnapshot['frames']; sound: VideoSound; encoding: VideoEncoding; width?: number; timeline?: TimelineReport; inputProps?: VideoProps;
     approve?: (rendered: { sound?: string }) => Promise<{ soundtrack?: string; motion?: MotionTracks }>;
-    onProgress?: (p: { progress: number }) => void; onArtifact?: OnArtifact;
+    onProgress?: (p: { progress: number }) => void; onArtifact?: OnArtifact; onPageLine?: (text: string) => void;
   }): Promise<string> {
     const timeline = given ?? await readTimeline(), span = frames ?? { from: 0, end: timeline.durationInFrames };
     const name = basename(out), count = span.end - span.from;
@@ -416,7 +421,7 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
       const apart = sound === 'apart' ? renderAudio(soundOf) : null, own = sound === 'own' ? gatherSound(soundOf) : null;
       for (const gathering of [apart, own]) gathering?.catch(() => {});
       const drawn = await drawPacked(`${name} frames`, span, {
-        inputProps, dir: tmp, timeline, lossless: false, encoding, ...(onProgress && { onProgress }), ...(onArtifact && { onArtifact }),
+        inputProps, dir: tmp, timeline, ...(width !== undefined && { width }), lossless: false, encoding, ...(onProgress && { onProgress }), ...(onArtifact && { onArtifact }), ...(onPageLine && { onPageLine }),
       });
       const picture = join(tmp, name);
       // SAFETY: drawPacked lists what it encoded when given an encoding, as here.
