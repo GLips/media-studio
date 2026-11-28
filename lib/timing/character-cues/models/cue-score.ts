@@ -105,7 +105,15 @@ export type CueFrame<C extends AnyCueCharacter, L extends LookCatalog, Camera ex
   readonly drawing: number;
   /** When this drawing was taken: `t` for a live look, the drawing's start for a held one. */
   readonly drawingTime: number;
+  /** By the character's column: what its drawing shows, for a review naming what supplied each part of the pose. */
+  readonly columns: Readonly<Record<string, CueColumnCell>>;
 } & CueLookShowing<L>;
+
+/**
+ * A column's cell on a frame: the score row that started its exposure, numbered from 1 as the score's errors name rows
+ * (null before its first cell), and when its drawing was taken. Frames sharing both show one drawing of the column.
+ */
+export type CueColumnCell = { readonly rowNumber: number | null; readonly drawingTime: number };
 
 /** The look showing and its palette, paired, so a renderer reads the palette as its own look's. */
 export type CueLookShowing<L extends LookCatalog> = { [K in keyof L & string]: { readonly look: K; readonly palette: LookPaletteOf<L, K> } }[keyof L & string];

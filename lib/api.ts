@@ -93,7 +93,7 @@ export {
 } from '#lib/timing/character-cues/models/cue-character.ts';
 export { cueAnticipationMove, cueMovingHoldMove, cueSettleMove } from '#lib/timing/character-cues/models/cue-acting-moves.ts';
 export type { CueBlend, CueEaseCurve, CueSpring } from '#lib/timing/character-cues/models/cue-blend.ts';
-export type { CueBreakdownRow, CueCast, CueFrame, CueKeyRow, CueMoveCall, CueMoveEnd, CueRow, CueVector } from '#lib/timing/character-cues/models/cue-score.ts';
+export type { CueBreakdownRow, CueCast, CueColumnCell, CueFrame, CueKeyRow, CueMoveCall, CueMoveEnd, CueRow, CueVector } from '#lib/timing/character-cues/models/cue-score.ts';
 export type { CueLeaf, CueLeafPath, CueNumberPath, CuePatch, CuePath, CueState } from '#lib/timing/character-cues/models/cue-state.ts';
 export { cueSecondsOf, cueTimeSeconds, type CueAnchor, type CueClock, type CueNamesOfClock, type CueOffset, type CueSeconds, type CueTime } from '#lib/timing/character-cues/models/cue-time.ts';
 export { compileCueScore, type CueScore } from '#lib/timing/character-cues/models/cue-tracks.ts';
