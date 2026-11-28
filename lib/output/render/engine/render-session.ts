@@ -118,6 +118,17 @@ const CPU_LANE_MIN_FRAMES = 12;
  */
 const RENDER_NICENESS = 10;
 
+// Yielding the CPU is a courtesy to the other agents on the machine. A sandbox (Codex's) can refuse even lowering
+// one's own priority; the render still runs then, just at its parent's priority.
+function yieldRenderPriority() {
+  try {
+    setPriority(RENDER_NICENESS);
+  } catch (error) {
+    const code = error instanceof Error && 'code' in error ? error.code : undefined;
+    if (code !== 'EPERM' && code !== 'EACCES') throw error;
+  }
+}
+
 /** A concat list of `files`, for ffmpeg's concat demuxer. */
 export const concatList = (files: readonly string[]) => files.map((file) => `file '${file.replaceAll("'", "'\\''")}'`).join('\n');
 
@@ -190,7 +201,7 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
 } = {}) {
   if (workers !== undefined && !(Number.isInteger(workers) && workers > 0)) throw new Error(`--workers is ${workers}: give a whole number above 0`);
   // Only ever lower: raising a process's priority back takes root.
-  if (getPriority() < RENDER_NICENESS) setPriority(RENDER_NICENESS);
+  if (getPriority() < RENDER_NICENESS) yieldRenderPriority();
   const ledger = opened ?? await openRenderLedger(project), { started, clock, paints, trace, recordGpuWait } = ledger;
   // Placed beside the check: a render the check refuses exits, its workers with it.
   const placing = placeRenderPaintings(project, ledger, paintingValues);
