@@ -393,10 +393,10 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
     const name = basename(out), count = span.end - span.from;
     mkdirSync(dirname(out), { recursive: true });
     return withStudioTemp('video', async (tmp) => {
-      const soundOf = { out: join(tmp, 'sound.wav'), inputProps, frames: span };
-      // Sound apart from the picture is gathered as the frames draw; caught now, so a failure meanwhile isn't unhandled.
-      const apart = sound === 'apart' ? renderAudio(soundOf) : null;
-      apart?.catch(() => {});
+      const soundOf = { out: join(tmp, 'sound.wav'), inputProps, frames: span, timeline };
+      // Sound is gathered as the frames draw; caught now, so a failure meanwhile isn't unhandled.
+      const apart = sound === 'apart' ? renderAudio(soundOf) : null, own = sound === 'own' ? gatherSound(soundOf) : null;
+      for (const gathering of [apart, own]) gathering?.catch(() => {});
       const drawn = await drawPacked(`${name} frames`, span, {
         inputProps, dir: tmp, timeline, lossless: false, encoding, ...(onProgress && { onProgress }), ...(onArtifact && { onArtifact }),
       });
@@ -406,7 +406,7 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
       const encoded = countVideoFrames(picture);
       if (encoded !== count) throw new Error(`${name} encoded ${encoded} frames of the ${count} drawn`);
       if (drawn.heard) throw new Error(REMOTION_SOUND_UNHEARD);
-      const wav = (await apart) ?? (sound === 'own' ? await gatherSound(soundOf) : null) ?? undefined;
+      const wav = (await apart) ?? (await own) ?? undefined;
       const { soundtrack, motion } = (await approve?.({ ...(sound === 'apart' && { sound: wav }) })) ?? {};
       const track = soundtrack ?? (sound === 'own' ? wav : undefined);
       const staged = renderStagingPathOf(out);
@@ -470,25 +470,26 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   }
 
   /**
-   * The video's sound alone, or `frames` of it, as a float wav at `out`, or null when it plays none. The whole video's
-   * frames are walked for the clips they declare, so a sound declared before `frames` and ringing into them is heard;
-   * then the clips are mixed at the sample rate (sound-mix.ts).
+   * The video's sound alone, or `frames` of it, as a float wav at `out`, or null when it plays none. Every frame from the
+   * start to the end of `frames` is walked for the clips it declares, so a sound declared before `frames` and ringing
+   * into them is heard; then the clips are mixed at the sample rate (sound-mix.ts).
    */
-  async function gatherSound({ out, inputProps = props(), frames }: { out: string; inputProps?: VideoProps; frames?: RenderSnapshot['frames'] }): Promise<string | null> {
-    const timeline = await readTimeline(), sink = soundClipReportSink();
+  async function gatherSound({ out, inputProps = props(), frames, timeline: given }: { out: string; inputProps?: VideoProps; frames?: RenderSnapshot['frames']; timeline?: TimelineReport }): Promise<string | null> {
+    const timeline = given ?? await readTimeline(), sink = soundClipReportSink();
+    const { from, end } = frames ?? { from: 0, end: timeline.durationInFrames };
     await inBrowser('sound', async (browser, watch) => {
-      const { concurrency, heard } = await drawFrames(browser, watch, [...Array(timeline.durationInFrames).keys()], { inputProps: { ...inputProps, picture: false, soundClips: true }, onArtifact: sink.onArtifact });
+      const { concurrency, heard } = await drawFrames(browser, watch, [...Array(end).keys()], { inputProps: { ...inputProps, picture: false, soundClips: true }, onArtifact: sink.onArtifact });
       if (heard) throw new Error(REMOTION_SOUND_UNHEARD);
       return { result: undefined, workers: concurrency };
     });
-    const clips = sink.placed(timeline.fps, timeline.durationInFrames), { from, end } = frames ?? { from: 0, end: timeline.durationInFrames };
+    const clips = sink.placed(timeline.fps, end);
     if (!clips.length) return null;
     await trace.run('sound mix', () => mixSoundClips(clips, { from: from / timeline.fps, seconds: (end - from) / timeline.fps, out, fileOf: soundFileOf }));
     return out;
   }
 
   /** The video's sound, as gatherSound, or a silent wav for one that plays none, which mastering refuses. */
-  async function renderAudio(sound: { out: string; inputProps?: VideoProps; frames?: RenderSnapshot['frames'] }): Promise<string> {
+  async function renderAudio(sound: { out: string; inputProps?: VideoProps; frames?: RenderSnapshot['frames']; timeline?: TimelineReport }): Promise<string> {
     if (!(await gatherSound(sound))) await mixSoundClips([], { from: 0, seconds: 1, out: sound.out, fileOf: soundFileOf });
     return sound.out;
   }
