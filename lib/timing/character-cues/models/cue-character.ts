@@ -18,8 +18,22 @@ export type CueMove<S extends CueState> = {
   readonly returns?: readonly CuePath<S>[];
   readonly markers?: { readonly [name: string]: number };
   readonly seconds?: number;
-  readonly sample: (seconds: number, entry: S) => CuePatch<S>;
+  /** `fps` is the score's frame rate, for a move that steps by drawings (a glove's breakdown cels). */
+  readonly sample: (seconds: number, entry: S, fps: number) => CuePatch<S>;
 };
+
+/**
+ * One value of a choice: a patch the row's `by` blends to, or a move that starts on the row and holds where it ends,
+ * reading the state it begins from (a glove change choosing its breakdown cels from the hand it leaves).
+ */
+export type CueChoiceValue<S extends CueState> = CuePatch<S> | CueMove<S>;
+
+/** A control a row sets by name (`set: { gloveLeft: 'open' }`), each name a value: a gaze target, a glove drawing. */
+export type CueChoice<S extends CueState> = { readonly [value: string]: CueChoiceValue<S> };
+
+/** Whether a choice's value is a move: a patch is plain data, so only a move holds a function. */
+export const isCueChoiceMove = <V extends object>(value: V): value is Extract<V, { readonly sample: unknown }> =>
+  'sample' in value && typeof value.sample === 'function';
 
 /**
  * How long each drawing of a column is exposed, in video frames: `1` on ones, `2` on twos; `'hold'` takes one
@@ -43,6 +57,8 @@ export type CueCharacterDeclaration<S extends CueState> = {
   readonly poses: { readonly [name: string]: CuePatch<S> };
   readonly expressions: { readonly [name: string]: CuePatch<S> };
   readonly sliders: { readonly [name: string]: CueSlider<S> };
+  /** Named-value controls a row's `set` takes beside the sliders, a name each (CueChoice). */
+  readonly choices?: { readonly [name: string]: CueChoice<S> };
   readonly moves: { readonly [name: string]: CueMove<S> };
   /** Its exposure sheet's columns. A control no column claims is drawn with the look, every drawing of it. */
   readonly columns?: { readonly [name: string]: CueColumn<S> };
@@ -53,11 +69,14 @@ export type CueCharacter<S extends CueState = CueState, D extends CueCharacterDe
 
 /**
  * Declares a character from its starting state and what it can be told: `poses` and `expressions` are named patches
- * over the state, `sliders` name single number controls, `moves` are performances (CueMove), `columns` its exposure
- * sheet (CueColumn).
+ * over the state, `sliders` name single number controls, `choices` controls set by name (CueChoice), `moves` are
+ * performances (CueMove), `columns` its exposure sheet (CueColumn). A slider and a choice share `set`, so no name is both.
  */
-export const defineCueCharacter = <S extends CueState, const D extends CueCharacterDeclaration<S>>(initial: S, declaration: D): CueCharacter<S, D> =>
-  ({ ...declaration, initial });
+export function defineCueCharacter<S extends CueState, const D extends CueCharacterDeclaration<S>>(initial: S, declaration: D): CueCharacter<S, D> {
+  const both = Object.keys(declaration.choices ?? {}).filter((name) => Object.hasOwn(declaration.sliders, name));
+  if (both.length) throw new Error(`cue character: ${both.join(', ')} is both a slider and a choice, and a row's set can name only one`);
+  return { ...declaration, initial };
+}
 
 /**
  * Any character, whatever its state: what a score's cast is constrained by. A move's `sample` takes `never` here
@@ -74,9 +93,10 @@ export type AnyCueCharacter = {
       readonly returns?: readonly string[];
       readonly markers?: { readonly [name: string]: number };
       readonly seconds?: number;
-      readonly sample: (seconds: number, entry: never) => CuePatch<CueState>;
+      readonly sample: (seconds: number, entry: never, fps: number) => CuePatch<CueState>;
     };
   };
+  readonly choices?: { readonly [name: string]: { readonly [value: string]: CuePatch<CueState> | AnyCueCharacter['moves'][string] } };
   readonly columns?: {
     readonly [name: string]: { readonly writes: readonly string[]; readonly on: CueExposure; readonly overlap?: number; readonly root?: true };
   };

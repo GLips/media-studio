@@ -17,6 +17,12 @@ export type CueVector = readonly [number, number, number];
 export type CueMoveEnd = 'hold' | { readonly return: CueBlend };
 
 type Moves<C> = C extends { moves: infer M } ? M : never;
+type Choices<C> = C extends { choices?: infer H } ? NonNullable<H> : never;
+
+/** A row's `set`: each slider to a number in its range, each choice to one of its value names. */
+export type CueRowSet<C extends AnyCueCharacter> =
+  & { readonly [K in keyof C['sliders']]?: number }
+  & { readonly [K in keyof Choices<C>]?: keyof Choices<C>[K] & string };
 type MarkerOf<M> = M extends { markers: infer K } ? keyof K & string : never;
 
 /**
@@ -43,7 +49,7 @@ export type CuePaintCommand<L extends LookCatalog> =
 type CueRowSets<C extends AnyCueCharacter, L extends LookCatalog, Camera extends CueState, Cue extends string> = {
   readonly pose?: keyof C['poses'] & string;
   readonly expression?: keyof C['expressions'] & string;
-  readonly set?: { readonly [K in keyof C['sliders']]?: number };
+  readonly set?: CueRowSet<C>;
   readonly move?: CueMoveCall<C, Cue>;
   /** Where the whole character stands, in scene units. */
   readonly position?: CueVector;

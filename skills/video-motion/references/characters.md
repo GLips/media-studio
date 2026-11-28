@@ -15,7 +15,8 @@ the plan names for it.
 
 ## What a row sets
 
-- `pose`, `expression`, `set: { <slider>: n }`: only what the character declares, so a typo fails the typecheck.
+- `pose`, `expression`, `set: { <slider>: n, <choice>: '<value>' }`: only what the character declares, so a typo fails
+  the typecheck. A choice is a control set by name (a gaze target, a glove); a choice's move ignores the row's `by`.
 - `move: { name, align: 'hit', rate, end }`: a ready-made performance. Align it on its marker so the contact lands
   on the beat; `rate` 1.7 fits a 0.8 s snap into a half-second rhythm. `end: 'hold'` keeps its last pose,
   `{ return: blend }` goes back. A later row takes only the controls it sets; the rest of the move plays on.

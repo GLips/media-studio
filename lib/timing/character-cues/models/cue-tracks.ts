@@ -8,7 +8,7 @@
 import { lookCadence, type LookCatalog } from '#lib/paint/looks/models/look-catalog.ts';
 import { CUE_TIME_SLACK, drawingSchedule, type DrawingPhase, type DrawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import { cueBlendCurve, type CueBlend, type CueBlendCurve } from './cue-blend.ts';
-import type { AnyCueCharacter, CueCharacterState } from './cue-character.ts';
+import { isCueChoiceMove, type AnyCueCharacter, type CueCharacterState } from './cue-character.ts';
 import { cueColumnExposures, lagCueTracks, planCueColumns } from './cue-columns.ts';
 import type { CueBreakdownRow, CueCast, CueFrame, CueMoveEnd, CueRow, CueVector } from './cue-score.ts';
 import {
@@ -39,6 +39,9 @@ type Write = {
 
 type StageState = { character: CueState; actor: { position: CueVector; squash: number }; camera: CueState };
 
+/** How a row plays a move: a move call's terms, all defaults for a choice's move. */
+type MoveTerms = { readonly align?: string; readonly rate?: number; readonly end?: CueMoveEnd; readonly until?: CueTime<string> };
+
 type LookSpan = { readonly start: number; readonly look: string; readonly palette: string };
 
 export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacter, L extends LookCatalog, Camera extends CueState>(
@@ -64,6 +67,35 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
   // Each move's entry: the whole character as it stood just before the move began, read lazily once the tracks exist.
   const moves: { row: number; begins: number; ends: number; leaves: readonly number[]; returns: readonly number[]; end: CueMoveEnd }[] = [];
 
+  /** Plays `move` from row `n` at `seconds` (its `align` marker landing there), writing its controls' tracks. */
+  function playMove(n: number, seconds: number, label: string, move: AnyCueCharacter['moves'][string], call: MoveTerms, by: CueBlend | undefined) {
+    const rate = call.rate ?? 1;
+    if (!(rate > 0 && Number.isFinite(rate))) throw new Error(`${where(n)}: ${label}'s rate must be positive, not ${rate}`);
+    const marker = call.align === undefined ? 0 : move.markers?.[call.align];
+    if (marker === undefined) throw new Error(`${where(n)}: ${label} has no marker ${call.align}`);
+    const begins = seconds - marker / rate;
+    const ends = call.until === undefined ? begins + (move.seconds ?? Infinity) / rate : at(call.until);
+    if (!(ends > begins)) throw new Error(`${where(n)}: ${label} ends before it begins`);
+    const leavesOf = (paths: readonly string[]) => [...new Set(paths.flatMap((path) => cueSchemaLeaves(schema, `character.${path}`)))];
+    const leaves = leavesOf(move.writes), returns = move.returns ? leavesOf(move.returns) : leaves;
+    if (returns.some((leaf) => !leaves.includes(leaf))) throw new Error(`${where(n)}: ${label} returns a control it doesn't write`);
+    if (call.end !== undefined && call.end !== 'hold' && ends === Infinity) throw new Error(`${where(n)}: ${label} plays on until a cue ends it, so it returns only with an until`);
+    const index = moves.push({ row: n, begins, ends, leaves, returns, end: call.end ?? 'hold' }) - 1;
+    const local = (t: number) => Math.min(Math.max(t - begins, 0), ends - begins) * rate;
+    let memo: { seconds: number; patch: CuePatch<CueState> } | undefined;
+    const sampleAt = (t: number) => {
+      const s = local(t);
+      // SAFETY: a character's moves sample its own state, and entryOf rebuilds exactly that state from its own schema.
+      if (memo?.seconds !== s) memo = { seconds: s, patch: move.sample(s, entryOf(index) as never, clock.fps) };
+      return memo.patch;
+    };
+    const curve = curveOf(by, begins);
+    for (const leaf of leaves) {
+      const path = schema.paths[leaf].slice('character.'.length);
+      tracks[leaf].push({ start: begins, lands: Number.isFinite(ends) ? ends : begins, row: n, curve, target: (t) => cuePatchLeaf(sampleAt(t), path) ?? entryLeaves(index)[leaf] });
+    }
+  }
+
   const rowSeconds = cueRowSeconds(rows, at, clock.fps, where);
   rows.forEach((row, n) => {
     const seconds = rowSeconds[n], { character } = cast;
@@ -82,8 +114,17 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
     if (row.expression !== undefined) writePatch(n, seconds, 'character', character.expressions[row.expression], row.by);
     for (const [name, value] of Object.entries(row.set ?? {})) {
       if (value === undefined) continue;
+      const choice = character.choices?.[name];
+      if (choice) {
+        const picked = typeof value === 'string' ? choice[value] : undefined;
+        if (picked === undefined) throw new Error(`${where(n)}: ${name} has no value ${String(value)}`);
+        // A choice's move times itself from its row, so the row's `by` (an attitude's ease) doesn't slow it.
+        if (isCueChoiceMove(picked)) playMove(n, seconds, `${name} ${String(value)}`, picked, {}, 'cut');
+        else writePatch(n, seconds, 'character', picked, row.by);
+        continue;
+      }
       const slider = character.sliders[name];
-      if (!(value >= slider.min && value <= slider.max)) throw new Error(`${where(n)}: ${name} ${value} is outside ${slider.min}–${slider.max}`);
+      if (typeof value !== 'number' || !(value >= slider.min && value <= slider.max)) throw new Error(`${where(n)}: ${name} ${String(value)} is outside ${slider.min}–${slider.max}`);
       const leaf = schema.index.get(`character.${slider.path}`)!;
       tracks[leaf].push({ start: seconds, lands: seconds, row: n, target: () => value, curve: curveOf(row.by, seconds) });
     }
@@ -93,33 +134,7 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
       writePatch(n, seconds, 'actor', { squash: row.squash }, row.by);
     }
     if (row.camera) writePatch(n, seconds, 'camera', row.camera, row.by);
-    if (row.move) {
-      const call = row.move, move = character.moves[call.name], rate = call.rate ?? 1;
-      if (!(rate > 0 && Number.isFinite(rate))) throw new Error(`${where(n)}: move ${call.name}'s rate must be positive, not ${rate}`);
-      const marker = call.align === undefined ? 0 : move.markers?.[call.align];
-      if (marker === undefined) throw new Error(`${where(n)}: move ${call.name} has no marker ${call.align}`);
-      const begins = seconds - marker / rate;
-      const ends = call.until === undefined ? begins + (move.seconds ?? Infinity) / rate : at(call.until);
-      if (!(ends > begins)) throw new Error(`${where(n)}: move ${call.name} ends before it begins`);
-      const leavesOf = (paths: readonly string[]) => [...new Set(paths.flatMap((path) => cueSchemaLeaves(schema, `character.${path}`)))];
-      const leaves = leavesOf(move.writes), returns = move.returns ? leavesOf(move.returns) : leaves;
-      if (returns.some((leaf) => !leaves.includes(leaf))) throw new Error(`${where(n)}: move ${call.name} returns a control it doesn't write`);
-      if (call.end !== undefined && call.end !== 'hold' && ends === Infinity) throw new Error(`${where(n)}: move ${call.name} plays on until a cue ends it, so it returns only with an until`);
-      const index = moves.push({ row: n, begins, ends, leaves, returns, end: call.end ?? 'hold' }) - 1;
-      const local = (t: number) => Math.min(Math.max(t - begins, 0), ends - begins) * rate;
-      let memo: { seconds: number; patch: CuePatch<CueState> } | undefined;
-      const sampleAt = (t: number) => {
-        const s = local(t);
-        // SAFETY: a character's moves sample its own state, and entryOf rebuilds exactly that state from its own schema.
-        if (memo?.seconds !== s) memo = { seconds: s, patch: move.sample(s, entryOf(index) as never) };
-        return memo.patch;
-      };
-      const curve = curveOf(row.by, begins);
-      for (const leaf of leaves) {
-        const path = schema.paths[leaf].slice('character.'.length);
-        tracks[leaf].push({ start: begins, lands: Number.isFinite(ends) ? ends : begins, row: n, curve, target: (t) => cuePatchLeaf(sampleAt(t), path) ?? entryLeaves(index)[leaf] });
-      }
-    }
+    if (row.move) playMove(n, seconds, `move ${row.move.name}`, character.moves[row.move.name], row.move, row.by);
   });
 
   // A returning move hands each of its controls back only where no later row has taken that control since it began.

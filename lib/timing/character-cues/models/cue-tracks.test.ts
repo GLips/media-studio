@@ -131,3 +131,23 @@ test('catalog sampling and the live scene cadence reject invalid rates at constr
     assert.throws(() => compileCueScore({ ...a, fps }, cast, []), /drawing fps must be finite and positive/);
   }
 });
+
+test('a choice sets a named value: a patch blends by its row, a move starts on its row\'s frame, reading the state it leaves and the frame rate', () => {
+  const chooser = defineCueCharacter(puppet.initial, {
+    ...puppet,
+    choices: {
+      look: { left: { gaze: [-1, 0] }, right: { gaze: [1, 0] } },
+      // Steps through a passing drawing for one frame, then lands: how a glove inserts its breakdown cel.
+      hand: { fist: { writes: ['arm.hand'], seconds: 1, sample: (s, entry, fps) => ({ arm: { hand: s * fps < 1 ? `${entry.arm.hand}-to-fist` : 'fist' } }) } },
+    },
+  });
+  const score = compileCueScore(a, { ...cast, character: chooser }, [
+    { at: 'go', set: { look: 'left', hand: 'fist' }, by: { ease: { frames: 6 }, curve: 'linear' } },
+  ]);
+  assert.ok(Math.abs(score.sample(1 + 3 / 30).character.gaze[0] + 0.5) < 1e-9, 'half way through its row\'s ease');
+  assert.deepEqual([0, 1, 2].map((f) => score.sample(1 + f / 30).character.arm.hand), ['open-to-fist', 'fist', 'fist']);
+  assert.throws(() => compileCueScore(a, { ...cast, character: chooser }, [
+    // @ts-expect-error a choice takes only the values it declares
+    { at: 'go', set: { look: 'up' } },
+  ]), /look has no value up/);
+});
