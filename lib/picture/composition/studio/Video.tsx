@@ -31,6 +31,7 @@ import { captionTrackOfVoice, type CaptionTrack } from '#lib/picture/captions/mo
 import { pillCaptions } from '#lib/picture/captions/studio/pill-captions.tsx';
 import type { CaptionStyle } from '#lib/picture/captions/studio/caption-style.tsx';
 import { PictureDrawnContext } from '#lib/picture/frame/studio/picture-drawn.ts';
+import { PictureDraftContext } from '#lib/picture/frame/studio/picture-draft.ts';
 import { VideoTransparentContext } from '#lib/picture/frame/studio/video-format.ts';
 import { LensModeContext } from '#lib/picture/lens/studio/lens-mode-context.ts';
 
@@ -112,7 +113,7 @@ export type VideoProjectModules = {
 
 // `reportTimeline` is off in the replay composition: its Freeze can land on frame 0 more than once, and Remotion
 // refuses a second artifact with the same name.
-export function Video({ video, previsClips, sfxCues, captions, probe, blockouts, auditionSfxCueList = false, traceDetail, lens = 'fast', picture = true, soundClips = false, reportTimeline = true }: VideoProps & VideoProjectModules & { video: VideoDef; reportTimeline?: boolean }) {
+export function Video({ video, previsClips, sfxCues, captions, probe, blockouts, auditionSfxCueList = false, traceDetail, lens = 'fast', picture = true, draft, soundClips = false, reportTimeline = true }: VideoProps & VideoProjectModules & { video: VideoDef; reportTimeline?: boolean }) {
   const frame = useCurrentFrame();
   const config = useVideoConfig(), { fps } = config;
   const tl = useMemo(() => laidVideoOf(video), [video]);
@@ -134,6 +135,7 @@ export function Video({ video, previsClips, sfxCues, captions, probe, blockouts,
       <PageTraceDetailContext value={traceDetailCovers(traceDetail, frame)}>
       <PageTraceFrameContext value={frame}>
       <PictureDrawnContext value={picture}>
+      <PictureDraftContext value={draft ?? null}>
       <LensModeContext value={lens}>
       <CaptionBandContext value={captioned.style.band}>
       <SfxCueListPlaying.Provider value={playsCueList}>
@@ -148,6 +150,7 @@ export function Video({ video, previsClips, sfxCues, captions, probe, blockouts,
       </SfxCueListPlaying.Provider>
       </CaptionBandContext>
       </LensModeContext>
+      </PictureDraftContext>
       </PictureDrawnContext>
       </PageTraceFrameContext>
       </PageTraceDetailContext>

@@ -2,6 +2,7 @@
 // Imported at the top of command files, so lib modules load inside the helper, only when a command runs.
 import type { PositionalArgDef, StringArgDef } from 'citty';
 import type { RenderLedger } from '#lib/output/render/engine/render-ledger.ts';
+import type { RenderDevice } from '#lib/platform/browser/models/render-device.ts';
 
 export const studioProjectArg = {
   type: 'positional',
@@ -26,11 +27,11 @@ export const renderLensArg = {
 /**
  * Bundles the project a command-line argument names, which must have a video.tsx; `workers` is a --workers value,
  * `lens` a --lens one, `paintings` a --set of `painting.property=value` pairs (painting-value-overrides.ts), `trace`
- * a --trace one (trace-detail.ts). `ledger`,
- * one the command opened already on the project, records the session's spans.
+ * a --trace one (trace-detail.ts). `ledger`, one the command opened already on the project, records the session's
+ * spans. `device` is what its pages draw on (render-device.ts), the GPU unless given.
  */
-export async function openStudioRenderSession(projectArg: string, { workers, lens, paintings, trace, ledger }: {
-  workers?: string; lens?: string; paintings?: string; trace?: string; ledger?: RenderLedger;
+export async function openStudioRenderSession(projectArg: string, { workers, lens, paintings, trace, ledger, device }: {
+  workers?: string; lens?: string; paintings?: string; trace?: string; ledger?: RenderLedger; device?: RenderDevice;
 } = {}) {
   const { resolveStudioProjectWith } = await import('#lib/platform/project/engine/studio-project.ts');
   const { openRenderSession } = await import('#lib/output/render/engine/render-session.ts');
@@ -43,7 +44,7 @@ export async function openStudioRenderSession(projectArg: string, { workers, len
     return (await import('#lib/paint/document/engine/painting-value-overrides.ts')).readPaintingValueOverrides(project, text);
   };
   return openRenderSession(project, {
-    workers: workers === undefined ? undefined : Number(workers), lens: lens === undefined ? undefined : lensModeChecked(lens), ...(ledger && { ledger }),
+    workers: workers === undefined ? undefined : Number(workers), lens: lens === undefined ? undefined : lensModeChecked(lens), ...(ledger && { ledger }), ...(device && { device }),
     ...(paintings !== undefined && { paintingValues: await readOverrides(paintings) }), ...(trace !== undefined && { traceDetail: traceDetailOf(trace) }),
   });
 }

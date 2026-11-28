@@ -36,6 +36,7 @@ import { mixSoundClips } from '#lib/timing/sound/engine/sound-mix.ts';
 import { REMOTION_SOUND_UNHEARD, renderSoundFileOf, soundClipReportSink } from './render-sound.ts';
 import { RENDER_PAGE_OPTIONS } from '#lib/platform/browser/engine/render-browser.ts';
 import { inWatchedRenderBrowser, watchedRenderFrames, type RenderWatch } from '#lib/platform/browser/engine/render-watch.ts';
+import type { RenderDevice } from '#lib/platform/browser/models/render-device.ts';
 import { releaseStudioGpuLease } from '#lib/platform/gpu/engine/gpu-lease.ts';
 import type { MotionTracks } from '#lib/picture/measurement/models/motion-tracks.ts';
 import type { BlockoutSoloProps, CompositionRenderSettings, PaintingValuesProp, ReplayProps, VideoProps } from '#lib/picture/video/models/composition-props.ts';
@@ -97,6 +98,19 @@ export const PAINTING_RENDER_WORKERS = 1;
  * warm, 38.1 s in one, 27.1 s in two.
  */
 const RENDER_BROWSERS = 2;
+
+/**
+ * Tabs a browser on the CPU draws in: one. SwiftShader compiles every tab's shaders on its browser's one GPU process,
+ * so a second tab waits out the first's seconds of compiling, and two tabs drew 31 couch frames slower than one.
+ */
+const CPU_RENDER_WORKERS = 1;
+
+/**
+ * The fewest frames a lane of CPU browsers is given. Each browser compiles its shaders in a GPU process of its own, so
+ * lanes start in parallel; a lane's cold start is ~7 s and its frames ~150 ms each, so a lane under ~12 frames saves
+ * less than another browser's start costs the machine.
+ */
+const CPU_LANE_MIN_FRAMES = 12;
 
 /**
  * The niceness a render runs at, which its browsers and ffmpeg inherit: the machine's own apps come first, and a
@@ -167,10 +181,10 @@ async function placeRenderPaintings(project: string, { trace }: RenderLedger, pa
  * `workers` overrides the video's `renderWorkers` and the default tabs (--workers); `lens`, how every render draws the
  * lens (--lens); `paintingValues`, what its paintings are painted at over the scenes' values (`studio look --set`);
  * `traceDetail`, the frames its renders trace in detail (--trace). `ledger`: one the command opened already (`studio
- * render`, for its history).
+ * render`, for its history). `device`: the GPU unless given.
  */
-export async function openRenderSession(project: string, { workers, lens = 'fast', paintingValues, traceDetail, ledger: opened }: {
-  workers?: number; lens?: LensMode; paintingValues?: PaintingValuesProp; traceDetail?: TraceDetail; ledger?: RenderLedger;
+export async function openRenderSession(project: string, { workers, lens = 'fast', paintingValues, traceDetail, ledger: opened, device = 'gpu' }: {
+  workers?: number; lens?: LensMode; paintingValues?: PaintingValuesProp; traceDetail?: TraceDetail; ledger?: RenderLedger; device?: RenderDevice;
 } = {}) {
   if (workers !== undefined && !(Number.isInteger(workers) && workers > 0)) throw new Error(`--workers is ${workers}: give a whole number above 0`);
   // Only ever lower: raising a process's priority back takes root.
@@ -191,21 +205,25 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   const props = (p: Partial<VideoProps> = {}): VideoProps => ({
     captions: false, probe: false, blockouts: false, lens, libraryMedia, ...(paintingValues && { paintingValues }), ...(traceDetail && { traceDetail }), ...(placements && { stampPlacements: placements.url }), ...(paintCache && { paintCache: paintCache.url }), ...p,
   });
+  /** How chunked passes lay their frames over browsers: on the CPU, shorter lanes (CPU_LANE_MIN_FRAMES). */
+  const lanes = { browsers: RENDER_BROWSERS, device, ...(device === 'cpu' && { laneMinFrames: CPU_LANE_MIN_FRAMES }) };
   const selectVideo = (inputProps: VideoProps, browser: HeadlessBrowser) => selectComposition({ ...RENDER_PAGE_OPTIONS, serveUrl, id: projectSlug(project), inputProps, puppeteerInstance: browser });
   /** The video's composition with `inputProps`, selected in `browser`, or in a watched one of its own, under the GPU lease. */
   async function compositionFor(inputProps: VideoProps, browser?: HeadlessBrowser): Promise<VideoConfig> {
     if (browser) return selectVideo(inputProps, browser);
     const start = traceClock();
-    const { result, waited } = await inWatchedRenderBrowser((own) => selectVideo(inputProps, own), { pass: 'composition' });
+    const { result, waited } = await inWatchedRenderBrowser((own) => selectVideo(inputProps, own), { pass: 'composition', device });
     recordGpuWait(waited, { start, parent: null });
     return result;
   }
 
   /**
-   * Tabs for a render of `composition` with `inputProps`: the session's `workers`, else the video's `renderWorkers`,
-   * else PAINTING_RENDER_WORKERS for a painting project's picture, else the default; never more than RENDER_CORES.
+   * Tabs for a render of `composition` with `inputProps`: the session's `workers`, else CPU_RENDER_WORKERS for a picture on the CPU,
+   * else the video's `renderWorkers`, else PAINTING_RENDER_WORKERS for a painting project's picture, else the default;
+   * never more than RENDER_CORES.
    */
   function workersFor(composition: VideoConfig, { picture = true }: Partial<VideoProps> = {}): number {
+    if (device === 'cpu' && picture) return Math.min(RENDER_CORES, workers ?? CPU_RENDER_WORKERS);
     const { renderWorkers } = composition.defaultProps as CompositionRenderSettings;
     if (renderWorkers !== undefined && !(Number.isInteger(renderWorkers) && renderWorkers > 0)) {
       throw new Error(`the video's renderWorkers is ${renderWorkers}: give a whole number above 0`);
@@ -220,7 +238,7 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   async function inBrowser<T>(pass: string, render: (browser: HeadlessBrowser, watch: RenderWatch) => Promise<{ result: T; workers?: number }>): Promise<T> {
     return trace.run(pass, async (span) => {
       const start = traceClock();
-      const { result: { result, workers: used }, gpu, waited } = await inWatchedRenderBrowser(render, { pass, trace: { trace, parent: span.id, name: pass } });
+      const { result: { result, workers: used }, gpu, waited } = await inWatchedRenderBrowser(render, { pass, trace: { trace, parent: span.id, name: pass }, device });
       recordGpuWait(waited, { start, parent: span });
       span.end({ ...(used !== undefined && { workers: { value: used, unit: 'tabs' } }), gpu });
       return result;
@@ -271,7 +289,7 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
         used = Math.max(used, concurrency);
         return { heard };
       }, {
-        browsers: RENDER_BROWSERS, describeFrame: (frame) => describeRenderFrame(frame, timeline), spans: { trace, parent: span },
+        ...lanes, describeFrame: (frame) => describeRenderFrame(frame, timeline), spans: { trace, parent: span },
       });
       span.end({ workers: { value: used, unit: 'tabs' }, gpu, frames: { value: frames.length, unit: 'frames' } });
       return { gpu, heard: drawn.some(({ result }) => result.heard) };
@@ -313,7 +331,7 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
           throw error;
         }
       }, {
-        take: (_piece, { finish }) => finish(), browsers: RENDER_BROWSERS, describeFrame: (frame) => describeRenderFrame(frame, timeline), spans: { trace, parent: span },
+        take: (_piece, { finish }) => finish(), ...lanes, describeFrame: (frame) => describeRenderFrame(frame, timeline), spans: { trace, parent: span },
       });
       span.end({ workers: { value: used, unit: 'tabs' }, gpu, frames: { value: frames.length, unit: 'frames' } });
       // A transparent video's clear pixels are its design, so only an opaque one is held to having none blank.

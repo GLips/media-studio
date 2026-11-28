@@ -49,27 +49,35 @@ export type GpuDeviceOwner = {
 };
 
 /**
- * A device with the studio's features, or a thrown error naming what the browser lacks. Bare, for a check that
- * runs its own passes (the stamp gate); everything else draws on an owner's.
+ * What a draft's device has (picture-draft.ts): everything but stamp painting's storage formats, which SwiftShader,
+ * the CPU's WebGPU, lacks. Nothing that paints draws on one.
  */
-export async function requestStudioGpuDevice(): Promise<GPUDevice> {
+const DRAFT_GPU_FEATURES: readonly GPUFeatureName[] = STUDIO_GPU_FEATURES.filter((feature) => feature !== TIER2);
+
+/**
+ * A device with the studio's features, or a thrown error naming what the browser lacks. A `draft` device may be a
+ * software adapter's and has DRAFT_GPU_FEATURES: a playblast's, drawing on the CPU. Bare, for a check that runs its own
+ * passes (the stamp gate); everything else draws on an owner's.
+ */
+export async function requestStudioGpuDevice({ draft = false }: { draft?: boolean } = {}): Promise<GPUDevice> {
   if (!navigator.gpu) throw new Error('gpu: this browser has no WebGPU (navigator.gpu), which the studio draws with; it exists only in a secure context');
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('gpu: this browser has no WebGPU adapter');
-  if (adapter.info.isFallbackAdapter) throw new Error('gpu: this browser\'s WebGPU adapter is a software fallback');
-  const missing = STUDIO_GPU_FEATURES.filter((feature) => !adapter.features.has(feature));
+  if (adapter.info.isFallbackAdapter && !draft) throw new Error('gpu: this browser\'s WebGPU adapter is a software fallback, which only a draft (studio playblast) draws on, and nothing painted');
+  const features = draft ? DRAFT_GPU_FEATURES : STUDIO_GPU_FEATURES;
+  const missing = features.filter((feature) => !adapter.features.has(feature));
   if (missing.length) throw new Error(`gpu: this GPU lacks ${missing.join(', ')}`);
   // A painting's stamps sit in one buffer, bound whole as storage, which a large painting takes past WebGPU's
   // defaults (256 MiB a buffer, 128 MiB a binding); a guide render writes several float images at once.
   const { maxBufferSize, maxStorageBufferBindingSize, maxColorAttachmentBytesPerSample } = adapter.limits;
   // Timestamps where the adapter has them, for a trace's GPU times (gpu-step-timer.ts); a device without them draws alike.
   const timed: GPUFeatureName[] = adapter.features.has('timestamp-query') ? ['timestamp-query'] : [];
-  return adapter.requestDevice({ requiredFeatures: [...STUDIO_GPU_FEATURES, ...timed], requiredLimits: { maxBufferSize, maxStorageBufferBindingSize, maxColorAttachmentBytesPerSample } });
+  return adapter.requestDevice({ requiredFeatures: [...features, ...timed], requiredLimits: { maxBufferSize, maxStorageBufferBindingSize, maxColorAttachmentBytesPerSample } });
 }
 
-/** An owner of a new device. */
-export async function createGpuDeviceOwner(): Promise<GpuDeviceOwner> {
-  const webgpu = await requestStudioGpuDevice();
+/** An owner of a new device, a `draft`'s when asked (requestStudioGpuDevice). */
+export async function createGpuDeviceOwner({ draft = false }: { draft?: boolean } = {}): Promise<GpuDeviceOwner> {
+  const webgpu = await requestStudioGpuDevice({ draft });
   let lost: string | null = null, settled = 0;
   const whenLost = new Promise<Error>((resolve) => {
     void webgpu.lost.then(({ reason, message }) => {

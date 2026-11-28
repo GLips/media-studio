@@ -53,11 +53,11 @@ export type ThreeStageGpu = Awaited<ReturnType<typeof createThreeStageGpu>>;
 const LINEAR_IMAGE = 'rgba16float';
 
 /**
- * A stage's device, renderer and canvas, `width` × `height`. What changes between frames (the exposure's share, the
- * look's numbers) goes through uniforms, never a recompile.
+ * A stage's device, renderer and canvas, `width` × `height`, on a draft's device when `draft` (picture-draft.ts). What
+ * changes between frames (the exposure's share, the look's numbers) goes through uniforms, never a recompile.
  */
-export async function createThreeStageGpu(canvas: HTMLCanvasElement, { width, height, transparent }: { width: number; height: number; transparent: boolean }) {
-  const owner: GpuDeviceOwner = await createGpuDeviceOwner();
+export async function createThreeStageGpu(canvas: HTMLCanvasElement, { width, height, transparent, draft }: { width: number; height: number; transparent: boolean; draft: boolean }) {
+  const owner: GpuDeviceOwner = await createGpuDeviceOwner({ draft });
   let three: StudioThreeRenderer, output: GpuCanvasOutput;
   try {
     three = await owner.three();
