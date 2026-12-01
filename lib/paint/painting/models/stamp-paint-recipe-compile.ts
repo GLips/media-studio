@@ -156,6 +156,7 @@ export const stampMixedPainting = ({ paper, mixing, groups }: CompiledStampPaint
  */
 export function compileStampPaintRecipe(recipe: StampPaintRecipe): CompiledStampPaint {
   const seen = new Set<string>(), duplicates = new Set<string>();
+  const { paper, mixing } = recipe.environment, medium = mixing.kind === 'pigment' ? mixing.medium : null;
   /** `id` claimed under `parent`, each of its segments checked (a deposit's name has its iterations' segments). */
   const claim = (id: string, parent?: string) => {
     id.split('/').forEach(checkedStampIdSegment);
@@ -235,7 +236,7 @@ export function compileStampPaintRecipe(recipe: StampPaintRecipe): CompiledStamp
         // A knockout acts on the paint behind the group, which neither a standing before nor the group's wax holds off.
         const reserved = pass.wash?.knockout ? fluid : held(waxed(fluid, step.resist));
         const address = step.mark?.key ?? full;
-        return compileDeposit(full, step, (draws) => action(full, draws), reserved, token === undefined ? address : redrawSeed(address, token), withinOf(step.within));
+        return compileDeposit(full, step, (draws) => action(full, draws), reserved, token === undefined ? address : redrawSeed(address, token), withinOf(step.within), medium);
       };
       const common = { id: passId, ...(clipTo && { clipTo }), within: pass.within ? compileStampArea(pass.within, passId) : null };
       if (!pass.wash) {
@@ -270,7 +271,6 @@ export function compileStampPaintRecipe(recipe: StampPaintRecipe): CompiledStamp
   };
   const groups = resolved.map(({ group }) => compileGroup(group));
   if (duplicates.size) throw new Error(`stamp paint: IDs used twice, which would seed two deposits alike: ${[...duplicates].join(', ')}`);
-  const { paper, mixing } = recipe.environment;
   return { paper, mixing, groups };
 }
 

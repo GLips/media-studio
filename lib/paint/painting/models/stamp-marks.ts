@@ -163,7 +163,8 @@ export function stampGrainOffsets(brush: StampBrush, seed: string) {
 
 /**
  * Everything a mark places, from `seed`: its stamps, its brush's dual's, and its grains' offsets. The one path a
- * stroke or a placement deposit is placed by, so a deposit and anything else built from one mark agree.
+ * stroke or a placement deposit is placed by, so a deposit and anything else built from one mark agree on where its
+ * stamps land. Placed alone it's in no medium, so it never unloads as a deposit in one does.
  */
 export function stampMarkStamps({ brush, diameter, geometry }: Omit<StampMark, 'key'>, seed: string): { stamps: FrozenStampMarks; dualStamps: FrozenStampMarks; grainOffset: ReturnType<typeof stampGrainOffsets> } {
   // The hand's path is worked out once, so the main stamps and the dual's follow the same wobble.

@@ -162,7 +162,7 @@ export { paintMoment, type PaintMoment, type StampGroupFrameState, type StampPai
 export type { StampMaterialKeys } from '#lib/paint/painting/models/stamp-material-keys.ts';
 export type { StampStrokePoint, StampPlacement } from '#lib/paint/brush/models/stamp-placement.ts';
 export { STAMP_PRESSURE_PROFILES, type StampPressureCurve, type StampPressureProfileName, type StampStrokeHand } from '#lib/paint/brush/models/stamp-stroke-hand.ts';
-export { STAMP_BRUSH_LOADED_PULL, type StampBlend, type StampBrush, type StampBrushLoad, type StampBrushMedia } from '#lib/paint/brush/models/stamp-brush.ts';
+export { type StampBlend, type StampBrush, type StampBrushMedia } from '#lib/paint/brush/models/stamp-brush.ts';
 export type { ResolvedStampPaintStyle } from '#lib/paint/style/models/style.ts';
 // Figure shapes (plan 1's shape sources): a figure's named parts, silhouette, interior lines and anchors, as regions and
 // paths a painting fills, clips and pins with, from posed 3D primitives, named 2D construction or SVG path data.

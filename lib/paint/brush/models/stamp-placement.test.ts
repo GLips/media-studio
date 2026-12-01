@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { STAMP_BRUSH_LOADED_PULL } from './stamp-brush.ts';
+import type { StampBrushUnloading } from './stamp-brush.ts';
 import { stampMarksList } from './stamp-mark-rows.ts';
 import { placedStrokeMarks, type StampPlacementBrush, type StampStrokePoint } from './stamp-placement.ts';
 
@@ -28,7 +28,7 @@ test('a stroke at scale 0.5 places its stamps as a stroke half its diameter does
 });
 
 test('a loaded brush unloads along its stroke: full and wider at its start, spent by its reach, its bristles lying across it', () => {
-  const load = STAMP_BRUSH_LOADED_PULL, diameter = 20, path: StampStrokePoint[] = [{ x: 0, y: 0 }, { x: 10 * diameter, y: 0 }];
+  const load: StampBrushUnloading = { reachPx: 120, thins: 0.5, bristles: 16, streaks: 0.9, lean: 0.3, lift: 0.8, swell: 0.12, drift: 0.12 }, diameter = 20, path: StampStrokePoint[] = [{ x: 0, y: 0 }, { x: 10 * diameter, y: 0 }];
   const firm: StampPlacementBrush = { ...brush('spread'), dynamics: {}, falloff: 0, scatter: { count: 1, radius: 0, lateral: 0 }, taper: { ...brush('spread').taper, start: 0, end: 0, size: 1 } };
   const stamps = stampMarksList(placedStrokeMarks(path, { ...firm, load }, diameter, 'loaded'));
   const at = (x: number) => stamps.reduce((near, stamp) => (Math.abs(stamp.x - x) < Math.abs(near.x - x) ? stamp : near));
@@ -36,7 +36,7 @@ test('a loaded brush unloads along its stroke: full and wider at its start, spen
   assert.ok(Math.abs(stamps[0].diameter - diameter * (1 + load.swell)) < 1e-3);
   const loads = [0.5, 2, 4, 5.75].map((d) => at(d * diameter).load);
   assert.ok(loads.every((left, k) => k === 0 || left < loads[k - 1]), `falls along the stroke: ${loads.join(', ')}`);
-  assert.ok(stamps.filter((stamp) => stamp.x >= load.reach * diameter).every((stamp) => stamp.load === 0), 'spent past its reach');
+  assert.ok(stamps.filter((stamp) => stamp.x >= load.reachPx).every((stamp) => stamp.load === 0), 'spent past its reach');
   assert.ok(stamps.every((stamp) => Math.abs(Math.cos(stamp.acrossTurn)) < 1e-6), 'its bristles lie across a level stroke');
   // The same brush unloaded lays every stamp at a full load and its own diameter.
   assert.ok(stampMarksList(placedStrokeMarks(path, firm, diameter, 'loaded')).every((stamp) => stamp.load === 1 && Math.abs(stamp.diameter - diameter) < 1e-3));
@@ -45,6 +45,9 @@ test('a loaded brush unloads along its stroke: full and wider at its start, spen
   const second = twice.filter((stamp) => stamp.y > 50), first = twice.filter((stamp) => stamp.y < 50);
   // Its first stamp lands within a step of the lift's far end, so nearly full.
   assert.ok(second[0].load > 0.9 && second[0].diameter > diameter * (1 + 0.9 * load.swell), `full again after a lift: ${second[0].load}`);
-  assert.ok(first.filter((stamp) => stamp.x >= load.reach * diameter).every((stamp) => stamp.load === 0), 'the first spends its own load');
-  assert.ok(second.filter((stamp) => stamp.x >= load.reach * diameter).every((stamp) => stamp.load === 0), 'the second spends its own load');
+  assert.ok(first.filter((stamp) => stamp.x >= load.reachPx).every((stamp) => stamp.load === 0), 'the first spends its own load');
+  assert.ok(second.filter((stamp) => stamp.x >= load.reachPx).every((stamp) => stamp.load === 0), 'the second spends its own load');
+  // Its reach is paper, not brush widths: a line a tenth as wide lays as far.
+  const fine = stampMarksList(placedStrokeMarks(path, { ...firm, load }, diameter / 10, 'loaded'));
+  assert.ok(fine.filter((stamp) => stamp.x < 0.8 * load.reachPx).every((stamp) => stamp.load > 0), 'a fine line keeps paint as far');
 });

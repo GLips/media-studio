@@ -179,7 +179,7 @@ fn tipNoiseAt(x: u32, y: u32, seed: u32) -> f32 { return f32(pcgHash(x ^ pcgHash
   return a * clamp(0.5 + (pressure - (hi - c * (hi - lo)) * grow) / softness, 0.0, 1.0);
 }`,
   /**
-   * The share of a loaded brush's paint a texel keeps (StampBrushLoad): each bristle runs dry once `load` falls past
+   * The share of a loaded brush's paint a texel keeps (StampBrushUnloading): each bristle runs dry once `load` falls past
    * its own dryness, so paper shows between those still laying. `b`: the texel's place among the bristles, a knot
    * each; `across`: its offset across the stroke in diameters, by which `lean` dries one side first.
    */

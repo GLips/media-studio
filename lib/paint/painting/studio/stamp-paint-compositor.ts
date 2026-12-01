@@ -25,7 +25,7 @@ export function stampPaintTargetWgsl(name: string, binding: number, target: Stam
 
 /**
  * Whether `brush`'s stamps lay tints under `compositor`: its colour dynamics, for a compositor that reads them, or the
- * film a loaded brush lays (StampBrushLoad), which every compositor reads.
+ * film a loaded brush lays (StampBrushUnloading), which every compositor reads.
  */
 export const stampBrushLaysTints = (compositor: Pick<StampPaintCompositor, 'readsStampTints'>, brush: Pick<StampBrush, 'color' | 'load'>) =>
   !!brush.load || (compositor.readsStampTints && !!brush.color);

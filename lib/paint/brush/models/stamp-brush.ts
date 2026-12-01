@@ -324,13 +324,13 @@ export type StampBrushColorDynamics = {
 };
 
 /**
- * How a brush carries its paint along a stroke: dense and covering at first, then its film thins and its bristles run
- * dry one by one, so paper shows in streaks and its tail breaks as it lifts. Only a stroke unloads: a fill lays an
- * even film, and an authored stamp is a dab.
+ * How a brush's paint runs out along a stroke, as its medium says (stampBrushUnloading): dense and covering at first,
+ * then its film thins and its bristles run dry one by one, so paper shows in streaks and its tail breaks as it lifts.
+ * Only a stroke unloads: a fill lays an even film, and an authored stamp is a dab.
  */
-export type StampBrushLoad = {
-  /** Diameters a full load lays before it's spent; past that a stroke lays nothing. */
-  reach: number;
+export type StampBrushUnloading = {
+  /** Pixels of paper a full load lays before it's spent; past that a stroke lays nothing. */
+  reachPx: number;
   /**
    * How far its film thins as the load is spent, 0..1: where a stroke's load is down to `load`, its paint lays
    * 1 − thins × (1 − load) of its pigment, lighter over paper; a bristle running dry thins it further.
@@ -349,12 +349,6 @@ export type StampBrushLoad = {
   /** How far its load wanders along the stroke, 0..1, every couple of diameters, as the paint gives unevenly. */
   drift: number;
 };
-
-/**
- * A full brush of body colour pulled across the paper: covering for its first diameters, then streaking along its
- * bristles, one side first, to a broken tail; a good start for an oil or gouache round or filbert.
- */
-export const STAMP_BRUSH_LOADED_PULL: StampBrushLoad = { reach: 6, thins: 0.5, bristles: 16, streaks: 0.9, lean: 0.3, lift: 0.8, swell: 0.12, drift: 0.12 };
 
 /**
  * How a stroke's own stamps combine. `glaze`: overlaps darken by `build` (0..1): at 0 to the darkest stamp, at 1 to
@@ -441,8 +435,11 @@ export type StampBrush<Image = StampBrushAsset> = StampBrushLayer<Image> & {
   blend: StampBlend;
   /** How its colour varies stamp to stamp and stroke to stroke; none when left out. */
   color?: StampBrushColorDynamics;
-  /** How it unloads along a stroke; left out, a stroke lays one even charge from end to end. */
-  load?: StampBrushLoad;
+  /**
+   * How it runs out along a stroke, set where it's compiled in a medium (stampBrushUnloading), never by an author;
+   * left out, a stroke lays one even charge from end to end.
+   */
+  load?: StampBrushUnloading;
   /**
    * A second, whole brush stamped along the same stroke and combined with the first by `blend`, only where the first
    * has paint: a dry, broken texture inside the main shape. It places its stamps by its own settings, pools by its own

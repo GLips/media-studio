@@ -66,6 +66,12 @@ export type PaintMedium = {
   pickup: number;
   liftResidue: PaintLiftResidue;
   wetting: PaintWetting;
+  /**
+   * How a brush's load of it runs out along a stroke: `never` (a crayon, a pen's reservoir), or over `reachPx` of
+   * paper, a length rather than brush widths, so a fine line lasts as long as a broad pull. Whether it fades evenly or
+   * streaks follows its lightening; a dry brush in it never runs out.
+   */
+  unloading: { kind: 'never' } | { kind: 'runs-out'; reachPx: number };
   /** What it can do besides lay paint (PaintCapability), each named here, never read off the numbers above. */
   capabilities: readonly PaintCapability[];
 };
@@ -150,6 +156,8 @@ export const PAINT_MEDIA = {
     name: 'watercolour', color: { kind: 'glaze', hiding: 0.02 }, body: 1, lightening: { kind: 'water' }, granulation: 0.7, paperContact: { kind: 'valleys', dryBrush: { tooth: 0.85 } }, layering: { kind: 'mixes' }, dryingScatter: 0.1, pickup: 0.5,
     liftResidue: { kind: 'staining', films: 0.6 },
     wetting: { spread: 0.5, drying: 240, openTime: 0, rewetting: 0.35, defaultWater: 0.7, sheen: { shiny: 0.7, damp: 0.35 } },
+    // A wet brush holds a long stroke's worth, so it fades late.
+    unloading: { kind: 'runs-out', reachPx: 900 },
     capabilities: ['wet-history', 'wet-conditions', 'water', 'lift'],
   },
   // Tuned by eye (vid-109), not measured: a stroke mostly lays its own paint over wet paint, and a dark holds its hue
@@ -160,6 +168,8 @@ export const PAINT_MEDIA = {
     paperContact: { kind: 'valleys', dryBrush: { tooth: 0.85 } }, layering: { kind: 'mixes' }, dryingScatter: 0.4, pickup: 0.2, liftResidue: { kind: 'staining', films: 0.6 },
     // A first guess (vid-117): it barely travels, dries fast and re-dissolves once dry.
     wetting: { spread: 0.1, drying: 120, openTime: 0, rewetting: 0.9, defaultWater: 0.4, sheen: { shiny: 0.4, damp: 0.35 } },
+    // Thick paint is spent in a pull or two, tuned by eye on the oil look (vid-257).
+    unloading: { kind: 'runs-out', reachPx: 180 },
     capabilities: ['wet-history', 'wet-conditions', 'water', 'lift'],
   },
   // Tuned by eye (vid-109, vid-124), not measured: a firm hand skips the paper below 85% of its mean height; about
@@ -172,6 +182,7 @@ export const PAINT_MEDIA = {
     // No water and no spread. A lift is an eraser, taking all the wax it reaches but what's pressed in, a
     // twenty-fifth of the coat: 0.6 films of a full one (vid-139). Its sheen only times a wait: no bloom or rim reads it.
     wetting: { spread: 0, drying: 1, openTime: 0, rewetting: 1, defaultWater: 0, sheen: { shiny: 0.7, damp: 0.35 } },
+    unloading: { kind: 'never' },
     // Laid by its own law, pressure and tooth, never the wash's; it takes no water; its eraser lifts.
     capabilities: ['lift', 'burnish'],
   },

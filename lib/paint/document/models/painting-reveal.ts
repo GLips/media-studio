@@ -144,7 +144,7 @@ export type PaintingRevealBandSetting = { readonly brushOf: PaintingBrushOf; rea
 export function paintingRevealBandPx(
   application: AnyApplication & { readonly kind: 'stroke' }, medium: MediumName, { brushOf, wet = true, sheetMedia = [] }: PaintingRevealBandSetting,
 ): number {
-  const { deposit } = compilePaintingDeposit(application, application.key ?? 'band', { id: 'band', wet, brushOf });
+  const { deposit } = compilePaintingDeposit(application, application.key ?? 'band', { id: 'band', wet, medium: PAINT_MEDIA[medium], brushOf });
   let farthest = 0;
   for (const { rows, length } of [deposit.stamps, deposit.dualStamps]) {
     for (let o = 0; o < length * STAMP_MARK_FIELDS; o += STAMP_MARK_FIELDS) {

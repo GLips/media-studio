@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { stampMarksList, type FrozenStampMarks } from '#lib/paint/brush/models/stamp-mark-rows.ts';
 import { test } from 'node:test';
 import { PAINT_MEDIA } from '#lib/paint/materials/models/paint-medium.ts';
 import { STAMP_BRUSH_UNMEASURED, stampLinearDynamics, type StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
@@ -64,6 +65,9 @@ test('a scatter keeps its first marks where they were as it asks for more, insid
   for (const { center, angle } of weighted) assert.ok(center.x < 51 && angle === 0, `a mark at ${center.x}, ${center.y}`);
 });
 
+/** Where each stamp lands and turns. */
+const where = (stamps: FrozenStampMarks) => stampMarksList(stamps).map(({ x, y, rotation }) => [x, y, rotation]);
+
 test('a deposit built from a mark is placed from the mark, whatever its ID, and a key names one mark', () => {
   const mark: StampMark = { key: 'leaf', brush, diameter: 30, geometry: { kind: 'stroke', path: [{ x: 50, y: 50 }, { x: 200, y: 80 }], hand: { profile: 'swell', wobble: { pressure: 0.1, position: 0.2 } } } };
   const painting = compileStampPaintRecipe(stampPaintRecipe(WET, (paint) => paint.group('g', { composite: 'glaze', opacity: 1 }, (group) => {
@@ -72,8 +76,9 @@ test('a deposit built from a mark is placed from the mark, whatever its ID, and 
   })));
   const [a, b] = painting.groups[0].passes.flatMap(stampPassDeposits);
   const placed = stampMarkStamps(mark, mark.key);
+  // Placed alone, a mark has no medium to unload in: where its stamps land agrees, not how much paint they carry.
   for (const deposit of [a, b]) {
-    assert.deepEqual(deposit.stamps, placed.stamps);
+    assert.deepEqual(where(deposit.stamps), where(placed.stamps));
     assert.deepEqual(deposit.grainOffset, placed.grainOffset);
   }
   assert.equal(b.action.kind === 'paint' && b.action.water, 0.6);

@@ -9,6 +9,7 @@
 import type { StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
 import type { StampStrokePoint } from '#lib/paint/brush/models/stamp-placement.ts';
 import type { PaintMaterial } from '#lib/paint/materials/models/paint-material.ts';
+import type { PaintMedium } from '#lib/paint/materials/models/paint-medium.ts';
 import type { CompiledStampArea } from '#lib/paint/painting/models/stamp-area.ts';
 import { compileStampBrushedMask } from '#lib/paint/painting/models/stamp-brushed-mask.ts';
 import { compileDeposit } from '#lib/paint/painting/models/stamp-deposit-compile.ts';
@@ -88,7 +89,7 @@ export type PaintingCompiledDeposit = { deposit: CompiledStampDeposit; anchors: 
  * `fluids`: a sheet's reserves compiled so far by their JSON, so marks reserving the same areas share one state of
  * the fluid: the GPU makes a texture per state, and thousands of marks each stopping at the same parts overran it.
  */
-export type PaintingDepositSetting = { id: string; wet: boolean; brushOf: PaintingBrushOf; fluids?: Map<string, PaintingFluid>; clips?: PaintingClipCache };
+export type PaintingDepositSetting = { id: string; wet: boolean; medium: PaintMedium; brushOf: PaintingBrushOf; fluids?: Map<string, PaintingFluid>; clips?: PaintingClipCache };
 
 /**
  * Clips compiled once per sheet, by their rings' identity and the rest of them: marks feathered at one outline each
@@ -128,7 +129,7 @@ export function compilePaintingDeposit(application: AnyApplication, owner: strin
   const anchoredClips = new Set((application.clips ?? []).flatMap((clip, i) => (clip.anchor === 'paper' ? [i] : [])));
   const compiledAction = (draws: readonly number[]): CompiledStampAction => (wet || action.kind !== 'paint' ? compileWashAction(id, action, brush, draws) : compilePaintAction(id, action, brush, draws));
   const compile = (geometry: StampResolvedGeometry, seed: string, within: readonly CompiledStampArea[]) =>
-    compileDeposit(id, { kind: 'deposit', name: { items: [], id, keys: [] }, provenance: [], geometry, tool, action, mask: null }, compiledAction, fluid.mask, seed, within.length ? within : undefined);
+    compileDeposit(id, { kind: 'deposit', name: { items: [], id, keys: [] }, provenance: [], geometry, tool, action, mask: null }, compiledAction, fluid.mask, seed, within.length ? within : undefined, setting.medium);
   const anchors = { within: anchoredClips, masks: fluid.anchored };
   if (application.kind === 'stroke') {
     const path = paintingStrokePath(application.subpaths);

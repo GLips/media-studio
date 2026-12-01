@@ -60,7 +60,7 @@ ${STAMP_DRAW.wgsl}
 // range's low and high, and the diameter its contacts grow over, 0 for none).
 @group(0) @binding(5) var contact: texture_2d<f32>;
 // u.loading: a loaded brush's bristles across its width, how unevenly they run dry, how far one side leads and how far
-// its film thins (StampBrushLoad), all 0 for a brush that never unloads.
+// its film thins (StampBrushUnloading), all 0 for a brush that never unloads.
 struct Corner { @builtin(position) position: vec4f, @location(0) tipUv: vec2f, @location(1) alpha: f32, @location(2) @interpolate(flat) tipGrad: vec4f, @location(3) grainUv: vec2f, @location(4) tint: vec4f, @location(5) toward: f32, @location(6) grainDepth: f32, @location(7) noiseAt: vec2f, @location(8) @interpolate(flat) seed: u32, @location(9) @interpolate(flat) pressure: f32, @location(10) @interpolate(flat) grow: f32, @location(11) @interpolate(flat) grainGrad: vec4f, @location(12) across: vec2f, @location(13) @interpolate(flat) load: f32 }
 struct Covered { @location(0) mask: vec4f, @location(1) cap: vec4f }
 struct Stamp { @location(0) mask: vec4f, @location(1) cap: vec4f, @location(2) tintA: vec4f, @location(3) tintB: vec4f }

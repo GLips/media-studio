@@ -14,7 +14,7 @@ export const STAMP_MARK = {
   /** Where it was placed, which a pose leaves as it moves the stamp: what its tip's noise is seeded by. */
   restX: 13, restY: 14,
   /**
-   * A loaded brush's stamp (StampBrushLoad): the share of its load left to its bristles here, 1 for any other; the
+   * A loaded brush's stamp (StampBrushUnloading): the share of its load left to its bristles here, 1 for any other; the
    * turn its bristles lie across the stroke at; and where its place falls among them, the stroke's own offset added.
    */
   load: 15, acrossTurn: 16, bristle: 17,

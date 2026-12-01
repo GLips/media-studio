@@ -4,11 +4,13 @@ import { STAMP_BRUSH_UNMEASURED, stampLinearDynamics, type StampBrush } from '#l
 import { stampPaintRecipe } from './stamp-paint-recipe.ts';
 import { compileStampPaintRecipe, stampPassDeposits } from './stamp-paint-recipe-compile.ts';
 import type { StampPaintEnvironment } from './stamp-paint-recipe-types.ts';
+import { PAINT_MEDIA } from '#lib/paint/materials/models/paint-medium.ts';
 import { stampMarksList } from '#lib/paint/brush/models/stamp-mark-rows.ts';
 
 const FLAT: StampPaintEnvironment = { paper: { color: '#ffffff' }, mixing: { kind: 'flat' } };
 
 const D = 20;
+const pigment = (medium: keyof typeof PAINT_MEDIA) => ({ kind: 'pigment', medium: PAINT_MEDIA[medium], pigments: {} }) as const;
 /** Right along the top, then a sharp turn down: a corner at (400, 0). */
 const corner = [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 400 }];
 const nearest = <P extends { x: number; y: number }>(points: readonly P[], x: number, y: number) =>
@@ -36,4 +38,19 @@ test('in a recipe, a hand stroke thins by its profile', () => {
   })))).groups[0].passes[0]);
   assert.ok(stampMarksList(even.stamps).every((s) => s.diameter === D));
   assert.ok(stampMarksList(handed.stamps)[0].diameter < 0.5 * D && nearest(stampMarksList(handed.stamps), 400, 0).diameter > 0.9 * D);
+});
+
+test('a stroke runs out as its medium says: gouache unloads, crayon, flat colour and a dry brush never do, nor a dab', () => {
+  const spent = (mixing: StampPaintEnvironment['mixing'], media?: 'dry') => {
+    const [stroke, dab] = stampPassDeposits(compileStampPaintRecipe(stampPaintRecipe({ paper: { color: '#ffffff' }, mixing }, (paint) => paint.group('g', { composite: 'opaque' }, (group) => group.passage('p', {}, (pass) => {
+      const tool = { brush: { ...brush, ...(media && { media }) }, well: { paint: { kind: 'color', color: '#000000' } }, size: D } as const;
+      pass.stroke('pull', { ...tool, path: [{ x: 0, y: 0 }, { x: 600, y: 0 }] });
+      pass.stamps('dab', { ...tool, at: [{ x: 10, y: 10 }] });
+    })))).groups[0].passes[0]);
+    return [stroke, dab].map((deposit) => Math.min(...stampMarksList(deposit.stamps).map((s) => s.load)));
+  };
+  assert.deepEqual(spent(pigment('gouache')), [0, 1]);
+  assert.deepEqual(spent(pigment('gouache'), 'dry'), [1, 1]);
+  assert.deepEqual(spent(pigment('crayon')), [1, 1]);
+  assert.deepEqual(spent({ kind: 'flat' }), [1, 1]);
 });
