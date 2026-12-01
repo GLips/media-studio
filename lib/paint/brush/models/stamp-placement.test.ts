@@ -28,13 +28,13 @@ test('a stroke at scale 0.5 places its stamps as a stroke half its diameter does
 });
 
 test('a loaded brush unloads along its stroke: full and wider at its start, spent by its reach, its bristles lying across it', () => {
-  const load = { ...STAMP_BRUSH_LOADED_PULL, drift: 0 }, diameter = 20, path: StampStrokePoint[] = [{ x: 0, y: 0 }, { x: 10 * diameter, y: 0 }];
+  const load = STAMP_BRUSH_LOADED_PULL, diameter = 20, path: StampStrokePoint[] = [{ x: 0, y: 0 }, { x: 10 * diameter, y: 0 }];
   const firm: StampPlacementBrush = { ...brush('spread'), dynamics: {}, falloff: 0, scatter: { count: 1, radius: 0, lateral: 0 }, taper: { ...brush('spread').taper, start: 0, end: 0, size: 1 } };
   const stamps = stampMarksList(placedStrokeMarks(path, { ...firm, load }, diameter, 'loaded'));
   const at = (x: number) => stamps.reduce((near, stamp) => (Math.abs(stamp.x - x) < Math.abs(near.x - x) ? stamp : near));
   assert.equal(stamps[0].load, 1);
   assert.ok(Math.abs(stamps[0].diameter - diameter * (1 + load.swell)) < 1e-3);
-  const loads = [0.5, 2, 4, 5.5].map((d) => at(d * diameter).load);
+  const loads = [0.5, 2, 4, 5.75].map((d) => at(d * diameter).load);
   assert.ok(loads.every((left, k) => k === 0 || left < loads[k - 1]), `falls along the stroke: ${loads.join(', ')}`);
   assert.ok(stamps.filter((stamp) => stamp.x >= load.reach * diameter).every((stamp) => stamp.load === 0), 'spent past its reach');
   assert.ok(stamps.every((stamp) => Math.abs(Math.cos(stamp.acrossTurn)) < 1e-6), 'its bristles lie across a level stroke');

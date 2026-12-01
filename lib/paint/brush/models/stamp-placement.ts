@@ -267,10 +267,10 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
     const x = lerp(a.x, b.x, k), y = lerp(a.y, b.y, k), taperOpacity = lerp(taper.opacity, 1, ramp);
     const grainTurn = brush.grain?.kind === 'rolling' ? context.heading * brush.grain.rotation : 0;
     if (load && loading) {
-      // The load left here, as its bristles feel it: spent with distance, giving unevenly, and lifting off over the
-      // stroke's last diameters. How it thins the film and breaks the bristles is the GPU's (loadKept).
+      // The load left here, as its bristles feel it: spent with distance, giving unevenly as it's spent, and lifting
+      // off over the stroke's last diameters. How it thins the film and breaks the bristles is the GPU's (loadKept).
       const left = Math.max(0, 1 - diameters / load.reach), lifted = load.lift > 0 ? Math.min(1, Math.max(0, travelled - diameters) / load.lift) : 1;
-      place.load = left * lifted * (1 - load.drift * loadDrift(deposit, diameters, driftStream));
+      place.load = left * lifted * (1 - load.drift * (1 - left) * loadDrift(deposit, diameters, driftStream));
       place.swell = 1 + load.swell * left;
       place.acrossTurn = context.heading + Math.PI / 2 + loading.side;
       place.bristles = loading.bristles;
