@@ -16,11 +16,11 @@ const blue = deriveLook(lineLook, {
 Add a pass with `add` (see `inkPunchLook`): a draw, and a sheet with `card: 'none'` shown `before: 'actor'`.
 
 Place `lookPlanes` in your PaintedShot; a `process` step shown through an `image` place runs as a shot effect.
-Name independent passes `fill`, `guides`, `contour`, `features`, `shadow` and `ground` where they apply.
+Name passes `fill`, `guides`, `contour`, `features`, `shadow` and `ground` where they apply.
 For a one-off or wash study, [paint by hand](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/first-painting.md).
 
 **A 3D model** painted as a picture (a portrait in oils) is a subject a look paints after projection, so its marks
-can leave the model's edge. A painted texture stops at the mesh: keep it for artwork the model wears.
+can leave the model's edge. A painted texture stops at the mesh: keep it for artwork.
 
 ## From a pose to a picture
 
@@ -57,12 +57,12 @@ const planes = lookPlanes(slateLook, { poses: drawingSchedule({ fps: 12 }), at: 
 - **Refining toward a reference** is any draw's to do: each gets `before`, the sheet's layers so far, and
   `lookCanvasSoFar(before, grid)` estimates what they deposit. `lookRefineDraw` paints any `StampRaster`: a
   subject's lit picture (`subjectPicture(subject, shade)`, `shade` grading each material), a still
-  (`lookStillReference`), a footage frame. Every drawing paints alone, never from the last.
+  (`lookStillReference`), a footage frame.
 - **Anchored paint** (`subjectFrameMarks`, `subjectFrameFill` for a region) is drawn in a frame's local square
-  [-1,1]² and returns applications ready to lay. Its `address` names what it paints, so a cheek turns and its hatching
+  [-1,1]², returned ready to lay. Its `address` names what it paints, so a cheek turns and its hatching
   stays on it; `random` is seeded by it and the token, so a boiling schedule deals new strokes.
-- A frame from landmarks (a face) is unavailable while one is hidden, as under a hand; a frame the projection gives
-  (a flat side) holds.
+- A frame from landmarks (a face) is unavailable while one is hidden; one the projection gives (a flat side) holds.
+- **Change over time** (charcoal reaching a glove) belongs in the subject `at({ time })` returns: a growing feature.
 - **Edges:** `square` and `outline`, each `clip` (default), `feather` (fades inside) or `overhang` (`reachPx`, fading
   out past it, on any medium). An overhanging outline stops at nearer parts; an overhanging square lets the path
   run past [-1,1]. Paint on a `card: 'none'` sheet to leave the silhouette. `hidden: 'fade'` eases paint out as its
