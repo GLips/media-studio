@@ -18,6 +18,8 @@ const styles = stylex.create({
   layer: { position: 'absolute', inset: 0 },
   media: { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', display: 'block' },
   hidden: { opacity: 0 },
+  // Over the open render, only what differs lights up: unchanged pixels go black.
+  difference: { mixBlendMode: 'difference' },
   wiped: (w: number) => ({ clipPath: `inset(0 ${(1 - w) * 100}% 0 0)` }),
   grip: (w: number) => ({ left: `${w * 100}%` }),
   // A 12px grip around a hairline: the line is what's seen, the grip (and the tag at its foot) what's grabbed.
@@ -54,8 +56,11 @@ function reviewComparedFrameOf(frame: number, shown: ReviewTiming | undefined, o
 type ReviewCompareViewProps = {
   /** The version or reference, by its file in the project and its bytes' hash. */
   readonly version: Pick<ReviewComparedVersion, 'file' | 'hash'>;
-  /** `flip` sits over the frame, seen while `\` is held; `wipe` shows its left part; `side` fills its own pane. */
-  readonly layer: 'flip' | 'wipe' | 'side';
+  /**
+   * `flip` sits over the frame, seen while `\` is held; `wipe` shows its left part; `side` fills its own pane; `diff`
+   * blends over it by difference, black wherever the two match.
+   */
+  readonly layer: 'flip' | 'wipe' | 'side' | 'diff';
   readonly held: boolean;
   /** `r13`, and the open render's `r14`, for the tags. */
   readonly labels: { readonly other: string; readonly shown: string };
@@ -101,14 +106,16 @@ export function ReviewCompareView({ version, layer, held, labels }: ReviewCompar
   return (
     <Box {...stylex.props(styles.layer)}>
       <Box component="video" ref={attachVideo} src={reviewMediaUrl({ project, path: version.file, render: { hash: version.hash } })}
-        muted playsInline preload="auto" {...stylex.props(styles.media, ground, !shown && styles.hidden, layer === 'wipe' && !held && styles.wiped(wipe))} />
+        muted playsInline preload="auto"
+        {...stylex.props(styles.media, layer !== 'diff' && ground, !shown && styles.hidden, layer === 'wipe' && !held && styles.wiped(wipe), layer === 'diff' && !held && styles.difference)} />
       {layer === 'wipe' && !held && (
         <Box {...grabWipe} {...stylex.props(styles.gripArea, styles.grip(wipe))}>
           <Box {...stylex.props(styles.hairline)} />
           <Box {...stylex.props(styles.tag, styles.tagUnderGrip)}><Readout bright>{labels.other} | {labels.shown}</Readout></Box>
         </Box>
       )}
-      {shown && (layer !== 'wipe' || held) && <ReviewVersionTag label={labels.other} />}
+      {shown && (layer === 'flip' || layer === 'side' || held) && <ReviewVersionTag label={labels.other} />}
+      {layer === 'diff' && !held && <ReviewVersionTag label={`${labels.other} vs ${labels.shown}: black is unchanged`} />}
     </Box>
   );
 }

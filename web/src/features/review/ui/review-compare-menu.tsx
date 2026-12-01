@@ -1,7 +1,7 @@
 import { Group, Menu, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useHotkeys } from '@tanstack/react-hotkeys';
-import { ArrowLeftRight, Columns2 } from 'lucide-react';
+import { ArrowLeftRight, Columns2, Diff } from 'lucide-react';
 import { useState } from 'react';
 import { HotkeyTooltip } from '#web/shared/ui/hotkey-tooltip.tsx';
 import { IconButton } from '#web/shared/ui/icon-button.tsx';
@@ -87,9 +87,13 @@ export function ReviewCompareMenu() {
           )}
         </Menu.Dropdown>
       </Menu>
-      <IconButton name="Side by side" active={search.cmp === 'side'}
+      <IconButton name="Side by side" hint="This render beside the one chosen in the compare menu, playing in step. Frames match where only another scene changed." active={search.cmp === 'side'}
         onClick={() => setSearch(search.cmp === 'side' ? { cmp: undefined } : { vs: other.hash, cmp: 'side' })}>
         <Columns2 size={14} />
+      </IconButton>
+      <IconButton name="Difference" hint={"Lights only the pixels that changed from the version in the compare menu; black is unchanged. Hold \\ to see that version whole."} active={search.cmp === 'diff'}
+        onClick={() => setSearch(search.cmp === 'diff' ? { cmp: undefined } : { vs: other.hash, cmp: 'diff' })}>
+        <Diff size={14} />
       </IconButton>
     </Group>
   );

@@ -1,6 +1,6 @@
 import { Box } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
-import { Circle, Delete, MoveUpRight, Pencil } from 'lucide-react';
+import { Check, Circle, Delete, MoveUpRight, Pencil, Trash2 } from 'lucide-react';
 import { IconButton } from '#web/shared/ui/icon-button.tsx';
 import { colors, radius, spacing } from '#web/shared/ui/theme.stylex.ts';
 import type { ReviewDrawTool } from './use-review-stage-hotkeys.ts';
@@ -18,6 +18,9 @@ const styles = stylex.create({
     borderWidth: '1px', borderStyle: 'solid', borderColor: colors.cobalt,
   },
   vertical: { flexDirection: 'column' },
+  rule: { backgroundColor: colors.line, flexShrink: 0 },
+  ruleDown: { width: '1px', marginInline: spacing.hairline, alignSelf: 'stretch' },
+  ruleAcross: { height: '1px', marginBlock: spacing.hairline, alignSelf: 'stretch' },
   at: (left: number, top: number) => ({ left: `${left}px`, top: `${top}px` }),
 });
 
@@ -40,19 +43,30 @@ type ReviewDrawStripProps = {
   readonly onTool: (tool: ReviewDrawTool) => void;
   /** Takes the last stroke back; off when there's none. */
   readonly onPopMark?: () => void;
+  /** Takes every stroke back; off when there's none. */
+  readonly onClear?: () => void;
+  /** Back to the stage, the strokes kept on the draft. */
+  readonly onDone: () => void;
   /** The frame's box on the stage, so the strip can sit beside the picture rather than on it. */
   readonly frame: ReviewStageRect | undefined;
 };
 
-/** `↗ ○ ✎ ⌫` by the frame's top-left while drawing: the tool a drag draws with, and the last stroke back. */
-export function ReviewDrawStrip({ tool, onTool, onPopMark, frame }: ReviewDrawStripProps) {
+/**
+ * `↗ ○ ✎ │ ⌫ 🗑 │ ✓` by the frame's top-left while drawing: the tool a drag draws with, the last stroke or all of
+ * them back, and done.
+ */
+export function ReviewDrawStrip({ tool, onTool, onPopMark, onClear, onDone, frame }: ReviewDrawStripProps) {
   const { vertical, left, top } = reviewDrawStripPlaceOf(frame);
   return (
     <Box {...stylex.props(styles.strip, vertical && styles.vertical, styles.at(left, top))}>
       <IconButton name="Arrow" active={tool === 'arrow'} onClick={() => onTool('arrow')}><MoveUpRight size={14} /></IconButton>
       <IconButton name="Circle" active={tool === 'ellipse'} onClick={() => onTool('ellipse')}><Circle size={14} /></IconButton>
       <IconButton name="Pen" active={tool === 'path'} onClick={() => onTool('path')}><Pencil size={14} /></IconButton>
+      <Box {...stylex.props(styles.rule, vertical ? styles.ruleAcross : styles.ruleDown)} />
       <IconButton name="Undo stroke" onClick={onPopMark} disabled={!onPopMark}><Delete size={14} /></IconButton>
+      <IconButton name="Clear strokes" onClick={onClear} disabled={!onClear}><Trash2 size={14} /></IconButton>
+      <Box {...stylex.props(styles.rule, vertical ? styles.ruleAcross : styles.ruleDown)} />
+      <IconButton name="Done drawing" hint="The strokes stay on the note you're writing, numbered as drawn, and go to the agent with it." onClick={onDone}><Check size={14} /></IconButton>
     </Box>
   );
 }

@@ -13,7 +13,7 @@ type ReviewStageHotkeyActions = {
   /** Null when there's no other version to compare with: the compare keys are left out. */
   readonly compare: { readonly flip: () => void; readonly wipe: () => void; readonly side: () => void } | null;
   /** Set only in draw mode, when the tool keys and Backspace belong to the strokes. */
-  readonly draw: { readonly setTool: (tool: ReviewDrawTool) => void; readonly popMark: () => void; readonly done: () => void } | null;
+  readonly draw: { readonly setTool: (tool: ReviewDrawTool) => void; readonly popMark: () => void; readonly clearMarks: () => void; readonly done: () => void } | null;
 };
 
 const stageKey = (hotkey: UseHotkeyDefinition['hotkey'], group: 'playback' | 'still' | 'compare' | 'draw', name: string, callback: () => void): UseHotkeyDefinition =>
@@ -45,6 +45,7 @@ export function useReviewStageHotkeys({ group, toggleActualSize, cycleGuides, to
       stageKey('C', 'draw', 'Circle', () => draw.setTool('ellipse')),
       stageKey('P', 'draw', 'Pen', () => draw.setTool('path')),
       stageKey('Backspace', 'draw', 'Undo stroke', draw.popMark),
+      stageKey('Shift+Backspace', 'draw', 'Clear strokes', draw.clearMarks),
       stageKey('Escape', 'draw', 'Done drawing', draw.done),
     ] : []),
   ]);

@@ -24,6 +24,8 @@ export type ReviewDraft = ReviewDraftFields & {
   addMark: (mark: ReviewMark) => void;
   /** `Backspace` in draw mode: the last stroke. */
   popMark: () => void;
+  /** `Shift+Backspace` in draw mode: every stroke, the words and pin kept. */
+  clearMarks: () => void;
   discard: () => void;
 };
 
@@ -75,6 +77,7 @@ export function useReviewDraft(file: string): ReviewDraft {
       cycleKind: () => pickKind(REVIEW_THREAD_KINDS[(REVIEW_THREAD_KINDS.indexOf(shown.kind) + 1) % REVIEW_THREAD_KINDS.length]),
       addMark: (mark) => update((d) => ({ ...d, marks: [...d.marks, mark] })),
       popMark: () => update((d) => ({ ...d, marks: d.marks.slice(0, -1) })),
+      clearMarks: () => update((d) => ({ ...d, marks: [] })),
       discard: () => setFields(null),
     };
   }, [fields, update]);

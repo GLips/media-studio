@@ -39,7 +39,9 @@ const styles = stylex.create({
   notes: { height: typography.lineHeight, flexShrink: 0 },
   voice: { height: typography.lineHeight, flexShrink: 0 },
   sound: { height: '32px', flexShrink: 0 },
-  folded: { height: spacing.tight, flexShrink: 0 },
+  // Tall enough that its gutter glyph can still be read and clicked, which is how the lane comes back.
+  folded: { height: spacing.inset, flexShrink: 0 },
+  foldedLane: { height: '100%', backgroundColor: colors.laneA },
   overview: { position: 'relative', height: spacing.tight, flexShrink: 0, backgroundColor: { default: colors.laneA, ':hover': colors.raised } },
   overviewSpacer: { height: spacing.tight, flexShrink: 0 },
   overviewWindow: { position: 'absolute', top: 0, bottom: 0, backgroundColor: colors.dim, pointerEvents: 'none' },
@@ -101,7 +103,7 @@ export function ReviewDock({ lanes: wanted }: { readonly lanes?: readonly Review
         <Box {...stylex.props(styles.overviewSpacer)} />
       </Box>
       <Box ref={attachLanes} {...stylex.props(styles.lanes)}>
-        {data.lanes.map((lane) => <Box key={lane} {...stylex.props(heightOf(lane))}>{folded.has(lane) || REVIEW_DOCK_LANES[lane](view, data, hover)}</Box>)}
+        {data.lanes.map((lane) => <Box key={lane} {...stylex.props(heightOf(lane))}>{folded.has(lane) ? <Box {...stylex.props(styles.foldedLane)} /> : REVIEW_DOCK_LANES[lane](view, data, hover)}</Box>)}
         {/* Its row is kept at fit too, so zooming doesn't grow the dock and nudge the stage. */}
         {view.zoom > 1 ? reviewDockOverviewOf(view, (next) => setView(() => next)) : <Box {...stylex.props(styles.overviewSpacer)} />}
         <ReviewLanePlayhead view={view} sketch={scrub.sketch} />

@@ -27,7 +27,7 @@ watcher below is running.
 1. **Watch**, one watcher a project. Under Claude Code's Monitor, `studio review watch <p> --follow` prints a line
    per reviewer act. Without Monitor, run it in the background without
    `--follow`: its exit wakes you; rerun it after acting.
-2. **Read each note whole.** Read its frame image: the reviewer's marks say what terse words leave out. Its moment,
+2. **Read each note whole.** Read its frame image; place marks by their `drawn:` pixels, not by eye. Its moment,
    scene, sounds and tagged elements tell you where (a reviewer's "scene 3" is the third in `studio clock <p>`); its
    `look:` line shows the frames around it. `keep` notes are standing constraints, not work.
 3. **Talk on any note, any time.** A plain `reply` leaves the note's state alone: answer a question or say your plan.

@@ -14,7 +14,7 @@ import { ReviewProofGroundControl } from './review-proof-ground-control.tsx';
 import { reviewPlayheadLeft } from './review-lane-playhead.tsx';
 import { useReviewPlaybackState, type ReviewPlayback, type ReviewPlaybackState } from './review-playback-store.ts';
 import { useReviewScreen } from './review-screen-context.tsx';
-import { reviewLoopFor } from './use-review-playback-hotkeys.ts';
+import { toggleReviewLoop } from './use-review-playback-hotkeys.ts';
 import { useReviewThreads } from './use-review-threads.ts';
 import { useReviewTimelineView } from './use-review-timeline-view.ts';
 
@@ -82,11 +82,7 @@ export function ReviewTransportBar() {
   // one width), and its last frame.
   const timeChars = formatReviewClock((timing.durationInFrames - 1) / timing.fps).length;
   const frameChars = `f${timing.durationInFrames - 1}`.length;
-  const toggleLoop = () => {
-    const loop = state.loop ? null : reviewLoopFor(screen, playback.frameNow(), threads?.threads.find((t) => t.id === search.note));
-    playback.setLoop(loop);
-    if (loop) playback.seek(loop.from);
-  };
+  const toggleLoop = () => toggleReviewLoop(screen, threads?.threads);
   return (
     <Group gap="tight" wrap="nowrap" {...stylex.props(styles.bar)}>
       <Box {...stylex.props(styles.edge)}><Box {...stylex.props(styles.notch, styles.at(reviewPlayheadLeft(view)))} /></Box>
@@ -97,7 +93,7 @@ export function ReviewTransportBar() {
         <Box {...stylex.props(styles.frame)}><Readout ref={frameNumber} chars={frameChars}>{`f${state.frame}`}</Readout></Box>
       </Box>
       {rate !== null && <Readout bright>{`${rate}×`}</Readout>}
-      <IconButton name="Loop" active={state.loop !== null} onClick={toggleLoop}><Repeat size={14} /></IconButton>
+      <IconButton name="Loop" hint="Loops the I–O marks, else a range dragged in the notes lane (or Shift-dragged anywhere), else the focused note, else the scene under the playhead." active={state.loop !== null} onClick={toggleLoop}><Repeat size={14} /></IconButton>
       <IconButton name="Mute" active={state.muted} onClick={() => playback.setMuted(!state.muted)}>{state.muted ? <VolumeX size={14} /> : <Volume2 size={14} />}</IconButton>
       <Box {...stylex.props(styles.rule)} />
       <ReviewCompareMenu />
@@ -109,7 +105,7 @@ export function ReviewTransportBar() {
       )}
       {/* A track has no frame to draw on, guide, scale or board. */}
       {screen.artifact.kind === 'video' && <Group gap={0} wrap="nowrap" role="group" aria-label="Stage tools" {...stylex.props(styles.tools)}>
-        <IconButton name="Draw on the frame" hotkey="Draw" active={mode === 'draw'} onClick={() => toggleReviewDraw(screen)}><Pencil size={14} /></IconButton>
+        <IconButton name="Draw on the frame" hotkey="Draw" hint="Strokes join the note you're writing: the agent gets the frame with them burned in, and each stroke's coordinates." active={mode === 'draw'} onClick={() => toggleReviewDraw(screen)}><Pencil size={14} /></IconButton>
         <IconButton name="Safe-area guides" hotkey="Guides" active={guides !== null} onClick={() => setGuides(nextReviewGuideSet)}><SquareDashed size={14} /></IconButton>
         {guides && <Readout bright>{guides}</Readout>}
         <IconButton name="Fit or actual size" hotkey="Fit / 1:1" active={search.z === 1} onClick={() => setSearch({ z: search.z === 1 ? undefined : 1 })}><Scan size={14} /></IconButton>

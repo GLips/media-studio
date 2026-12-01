@@ -22,13 +22,32 @@ function reviewFrameBeside(frames: readonly number[], frame: number, direction: 
   return direction > 0 ? frames.find((f) => f > frame) : frames.findLast((f) => f < frame);
 }
 
-/** `/` and the transport's loop: the marked range, else the note in focus, else the scene under the playhead. */
-export function reviewLoopFor({ search, artifact, timing }: ReviewScreenValue, frame: number, note: PlacedReviewThread | undefined): ReviewLoopRange | null {
+/**
+ * `/` and the transport's loop: the marked range, else the range dragged out for the note being written, else the note
+ * in focus, else the scene under the playhead.
+ */
+export function reviewLoopFor({ search, artifact, timing, draft }: ReviewScreenValue, frame: number, note: PlacedReviewThread | undefined): ReviewLoopRange | null {
   if (search.in !== undefined || search.out !== undefined) return { from: search.in ?? 0, to: search.out ?? timing.durationInFrames - 1 };
+  const { anchor } = draft;
+  if (draft.isOpen && anchor.on === 'video' && anchor.frame !== undefined && anchor.end !== undefined && anchor.end > anchor.frame) {
+    return { from: anchor.frame, to: anchor.end };
+  }
   const noteLoop = note && reviewNoteLoopOf(note, timing.fps, timing.durationInFrames);
   if (noteLoop) return noteLoop;
   const scene = artifact.scenes?.find((s) => s.from <= frame && frame < s.to);
   return scene ? { from: scene.from, to: scene.to - 1 } : null;
+}
+
+/** `/` and the transport's loop button alike: off if on, else loops what `reviewLoopFor` finds and plays it. */
+export function toggleReviewLoop(screen: ReviewScreenValue, threads: readonly PlacedReviewThread[] | undefined) {
+  const { playback } = screen;
+  if (playback.getState().loop) return playback.setLoop(null);
+  const loop = reviewLoopFor(screen, playback.frameNow(), threads?.find((t) => t.id === screen.search.note));
+  if (!loop) return undefined;
+  playback.setLoop(loop);
+  playback.seek(loop.from);
+  playback.play();
+  return undefined;
 }
 
 /** Focused controls whose own Enter beats "Note here". */
@@ -63,14 +82,7 @@ export function useReviewPlaybackHotkeys() {
       ? { on: 'video', frame: marked.from, end: marked.to, writtenOn }
       : { on: 'video', frame, writtenOn });
   };
-  const toggleLoop = () => {
-    if (playback.getState().loop) return playback.setLoop(null);
-    const loop = reviewLoopFor(screen, playback.frameNow(), threads?.threads.find((t) => t.id === screen.search.note));
-    if (!loop) return undefined;
-    playback.setLoop(loop);
-    playback.seek(loop.from);
-    playback.play();
-  };
+  const toggleLoop = () => toggleReviewLoop(screen, threads?.threads);
 
   const keys: PlaybackKey[] = [
     playbackKey('Space', 'Play', playback.toggle, ALL_MODES),

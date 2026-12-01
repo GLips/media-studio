@@ -17,6 +17,41 @@ const ARROW_BARB_ANGLE = Math.PI / 7;
 const ARROW_BARB_WIDTHS = 4.5;
 /** The halo under each stroke, in stroke widths. */
 const MARK_HALO_WIDTHS = 2.5;
+/** A mark's number tag: its radius, in stroke widths. */
+const MARK_TAG_WIDTHS = 4.5;
+
+/** Where a mark's number sits: an arrow's tail (what moves), a circle's top, a line's start. */
+function reviewMarkTagAt(mark: ReviewMark): ReviewPoint {
+  if (mark.kind === 'arrow') return mark.from;
+  if (mark.kind === 'ellipse') return { x: mark.c.x, y: mark.c.y - mark.ry };
+  return mark.points[0];
+}
+
+/**
+ * Each mark's number in a disc, as the note's `drawn:` line numbers them, so words and replies can say "mark 2". Only
+ * with two or more: a lone mark needs no name.
+ */
+function drawReviewMarkTags(ctx: ReviewMarkCanvas, marks: readonly ReviewMark[], { w, h }: { w: number; h: number }, paint: ReviewMarkPaint) {
+  if (marks.length < 2) return;
+  const r = paint.width * MARK_TAG_WIDTHS;
+  ctx.save();
+  ctx.font = `600 ${Math.round(r * 1.3)}px ui-monospace, monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  marks.forEach((mark, i) => {
+    const at = reviewMarkTagAt(mark), x = at.x * w, y = at.y * h;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = paint.color;
+    ctx.fill();
+    ctx.lineWidth = paint.width / 2;
+    ctx.strokeStyle = paint.halo;
+    ctx.stroke();
+    ctx.fillStyle = paint.halo;
+    ctx.fillText(String(i + 1), x, y);
+  });
+  ctx.restore();
+}
 
 /**
  * The colour a token holds now. A canvas can't read CSS variables, and StyleX's tokens are `var(--…)`, so the
@@ -69,6 +104,7 @@ export function drawReviewMarks(ctx: ReviewMarkCanvas, layer: ReviewMarkLayer, s
     }
   }
   ctx.restore();
+  drawReviewMarkTags(ctx, layer.marks, size, paint);
 }
 
 type ReviewFrameImageOptions = {

@@ -136,8 +136,17 @@ export function createReviewPlayback({ fps, durationInFrames, startFrame }: Revi
         if (durationInFrames === null && Number.isFinite(element.duration)) publish({ durationInFrames: Math.max(1, Math.round(element.duration * fps)) });
         seek(state.frame);
       };
-      // The element pausing on its own (the end, a stall) settles the clock as K would.
-      const onPause = () => state.rate > 0 && halt();
+      // The element pausing on its own (the end, a stall) settles the clock as K would. A loop running to the
+      // render's last frame never passes its `to` before the element ends, so steer can't wrap it: the end does.
+      const onPause = () => {
+        if (state.rate <= 0) return;
+        if (state.loop && element.ended) {
+          setMediaFrame(state.loop.from);
+          playMedia(element);
+          return;
+        }
+        halt();
+      };
       const onSeeked = () => !state.playing && publish({ frame: frameNow() });
       element.addEventListener('loadedmetadata', onMetadata);
       element.addEventListener('pause', onPause);
