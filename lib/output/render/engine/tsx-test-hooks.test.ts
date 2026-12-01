@@ -16,6 +16,7 @@ test('a video\'s `@host/…` imports load in Node as an inert placeholder, used 
   writeFileSync(file, [
     "import Card, { theme, Button as HostButton } from '@host/apps/web/src/card.tsx';",
     "import * as icons from '@host/apps/web/src/icons.ts';",
+    "import '@host/apps/web/src/card.css';",
     'const palette = theme.create({ dark: true }).palette;',
     'export const label = `card ${palette.primary}`;',
     'export const scene = { component: Card, button: HostButton, icon: new icons.Star() };',

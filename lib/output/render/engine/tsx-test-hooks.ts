@@ -15,6 +15,8 @@ const HOST_PLACEHOLDER = new URL('./host-placeholder.ts', import.meta.url).href;
 // esbuild writes each import on a line of its own, in this form.
 const HOST_IMPORT = /^import (.+?) from "(@host\/[^"]+)";$/gm;
 const HOST_REEXPORT = /^export .+? from "@host\//m;
+// A host's stylesheet or other import for its effect alone: nothing for Node to bind, so dropped.
+const HOST_SIDE_EFFECT_IMPORT = /^import "@host\/[^"]+";$/gm;
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -42,7 +44,7 @@ registerHooks({
 function withHostPlaceholders(code: string, url: string): string {
   if (!code.includes('"@host/')) return code;
   if (HOST_REEXPORT.test(code)) throw new Error(`${url} re-exports from a host, which Node can't load: import what it uses instead`);
-  const bound = code.replace(HOST_IMPORT, (_, clause: string) => {
+  const bound = code.replace(HOST_SIDE_EFFECT_IMPORT, '').replace(HOST_IMPORT, (_, clause: string) => {
     const named = /\{(.*)\}/.exec(clause)?.[1], whole = clause.replace(/\{.*\}/, '').split(',').map((part) => part.replace(/^\s*\*\s+as\s+/, '').trim()).filter(Boolean);
     const names = named ? `const { ${named.replace(/\bas\b/g, ':')} } = __studioHost;` : '';
     return [...whole.map((name) => `const ${name} = __studioHost;`), names].join(' ');
