@@ -420,16 +420,16 @@ function loadBloom({ device, layer, footprint, field, wash, stage }: StampWetSta
       scratch.steps.set(plan, steps);
     }
     encoder.clearBuffer(sizing);
-    encodeStampWetTransportSteps(encoder, steps.rows, { w: box.w, h: box.h + 2 * ROUND.wettest });
-    encodeStampWetTransportSteps(encoder, steps.sizing, box);
-    const finalize = encoder.beginComputePass();
+    encodeStampWetTransportSteps(encoder, 'wet bloom', steps.rows, { w: box.w, h: box.h + 2 * ROUND.wettest });
+    encodeStampWetTransportSteps(encoder, 'wet bloom', steps.sizing, box);
+    const finalize = encoder.beginComputePass({ label: 'wet bloom' });
     finalize.setPipeline(plan.pipelines.finalize);
     finalize.setBindGroup(0, device.createBindGroup({
       layout: plan.pipelines.finalize.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: plan.uniform } }, { binding: 10, resource: { buffer: sizing } }, { binding: 11, resource: { buffer: gate } }],
     }));
     finalize.dispatchWorkgroups(1);
     finalize.end();
-    encodeStampWetTransportSteps(encoder, steps.bloom, box);
+    encodeStampWetTransportSteps(encoder, 'wet bloom', steps.bloom, box);
     return box;
   };
   // A plan's dispatches, in order, bound to one generation of scratch textures.

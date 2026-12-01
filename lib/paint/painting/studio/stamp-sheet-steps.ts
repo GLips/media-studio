@@ -9,6 +9,7 @@
 import type { GpuOpenCheck } from '#lib/platform/gpu/studio/gpu-device-owner.ts';
 import { gpuStepTimer } from '#lib/platform/gpu/studio/gpu-step-timer.ts';
 import type { TraceNesting } from '#lib/platform/trace/models/trace-recorder.ts';
+import { TRACE_GPU_BUSY_BY_PASS } from '#lib/platform/trace/models/trace-summary.ts';
 import type { StampPixelBox } from '../models/stamp-blur-region.ts';
 import type { StampPaintCostTally } from '../models/stamp-paint-costs.ts';
 import { STAMP_DAMP_HISTOGRAM_WORDS, stampDampHistogram, type StampDampHistogram } from '../models/stamp-damp-histogram.ts';
@@ -148,7 +149,7 @@ export function createStampSheetSteps(owner: StampPaintGpuOwner, device: StampPa
       const { result, submitted } = timer
         ? timer.bracket(encoder, work, (time) => span.note(time ? {
           gpu: { value: time.ms, unit: 'ms' }, 'gpu busy': { value: time.busyMs, unit: 'ms' }, 'gpu passes': { value: time.passes, unit: 'passes' },
-          ...(time.untimed && { 'gpu passes untimed': { value: time.untimed, unit: 'passes' } }),
+          ...Object.fromEntries([...time.busyByLabel].map(([label, ms]) => [`${TRACE_GPU_BUSY_BY_PASS}${label}`, { value: ms, unit: 'ms' }])),
         } : { gpu: 'untimed' }))
         : { result: work(encoder), submitted: null };
       held.push({ commands: encoder.finish(), submitted });

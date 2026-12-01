@@ -232,7 +232,7 @@ export function stampWetField(device: StampPaintDevice, stage: StampStage, targe
     pass.dispatchWorkgroups(Math.ceil(w / WORKGROUP), Math.ceil(h / WORKGROUP));
   };
   const run = (encoder: GPUCommandEncoder, pipeline: GPUComputePipeline, group: GPUBindGroup, w: number, h: number) => {
-    const pass = encoder.beginComputePass();
+    const pass = encoder.beginComputePass({ label: 'wet landing' });
     record(pass, pipeline, group, w, h);
     pass.end();
   };

@@ -288,7 +288,7 @@ function loadFlow(context: StampWetStageContext): StampLoadedWetStage<StampWetDe
       return stampWetTransportSlotBinding(plan.uniforms, slots++);
     };
     const dispatch = (pipeline: GPUComputePipeline, uniform: GPUBufferBinding, bound: [number, GPUBindingResource][]) => {
-      const pass = encoder.beginComputePass();
+      const pass = encoder.beginComputePass({ label: 'wet flow' });
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, device.createBindGroup({
         layout: pipeline.getBindGroupLayout(0),

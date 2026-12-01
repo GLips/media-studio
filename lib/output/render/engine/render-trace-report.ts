@@ -81,10 +81,11 @@ function solveLines(spans: readonly TraceSpan[]): string[] {
       const gpu = r.timedSteps
         ? `GPU busy ${busy.toFixed(2)} s, idle ${(r.seconds - busy).toFixed(2)} s (${Math.round((100 * (r.seconds - busy)) / r.seconds)}%) over ${r.timedSteps} timed steps${r.untimedSteps ? `, ${r.untimedSteps} untimed` : ''}`
         : 'GPU untimed: studio render --trace detail times it';
+      const byPass = [...r.busyByPass].map(([label, value]) => `${label} ${(value / 1000).toFixed(2)} s`);
       return [
         `  ${r.name}: ${r.seconds.toFixed(2)} s; ${[...r.counts].map(([name, q]) => quantityText(name, q)).join(', ')}`,
         `    CPU encoding ${ms('encode').toFixed(2)} s, submitting ${ms('submit').toFixed(2)} s; waits: checks ${ms('check wait').toFixed(2)} s, readbacks ${ms('readback wait').toFixed(2)} s; ${gpu}`,
-      ];
+      ].concat(byPass.length ? [`    GPU busy by pass: ${byPass.join(', ')}`] : []);
     }),
   ];
 }

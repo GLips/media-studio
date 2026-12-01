@@ -186,9 +186,9 @@ function loadDryingRim({ device, stage, layer, wash, field }: StampWetStageConte
             bound.steps.set(rim, steps);
           }
           encoder.clearBuffer(sizing);
-          encodeStampWetTransportSteps(encoder, steps.sizing, rim.box);
-          encodeStampWetTransportSteps(encoder, [steps.finalize], { w: 1, h: 1 });
-          encodeStampWetTransportSteps(encoder, steps.rim, rim.box);
+          encodeStampWetTransportSteps(encoder, 'wet rim', steps.sizing, rim.box);
+          encodeStampWetTransportSteps(encoder, 'wet rim', [steps.finalize], { w: 1, h: 1 });
+          encodeStampWetTransportSteps(encoder, 'wet rim', steps.rim, rim.box);
           return rim.box;
         },
         ownsWetEdges: (deposit) => rimmed.has(deposit),

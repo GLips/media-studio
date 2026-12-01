@@ -234,9 +234,9 @@ export function stampWetSpreads(device: StampPaintDevice, spreads: readonly Stam
  * Runs `steps` over a box `w` × `h`, a compute pass each. Gated passes are dispatched whole rather than indirectly:
  * indirect dispatches whose counts the GPU wrote cost a first bloom several hundred ms on Metal.
  */
-export function encodeStampWetTransportSteps(encoder: GPUCommandEncoder, steps: readonly StampWetTransportStep[], { w, h }: { w: number; h: number }) {
+export function encodeStampWetTransportSteps(encoder: GPUCommandEncoder, label: string, steps: readonly StampWetTransportStep[], { w, h }: { w: number; h: number }) {
   for (const { pipeline, bindGroup } of steps) {
-    const compute = encoder.beginComputePass();
+    const compute = encoder.beginComputePass({ label });
     compute.setPipeline(pipeline);
     compute.setBindGroup(0, bindGroup);
     compute.dispatchWorkgroups(Math.ceil(w / WORKGROUP), Math.ceil(h / WORKGROUP));

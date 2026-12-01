@@ -292,7 +292,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
    */
   function layMaxStamps(encoder: GPUCommandEncoder, pipeline: GPURenderPipeline, view: GPUTextureView, deposit: CompiledStampDeposit, loaded: StampLoadedDeposit, box: StampPixelBox, loadOp: GPULoadOp = 'clear') {
     const count = deposit.stamps.length;
-    const pass = encoder.beginRenderPass({ colorAttachments: [{ view, loadOp, storeOp: 'store' }] });
+    const pass = encoder.beginRenderPass({ label: 'deposit stamps', colorAttachments: [{ view, loadOp, storeOp: 'store' }] });
     pass.setScissorRect(box.x, box.y, box.w, box.h);
     if (count) {
       pass.setIndexBuffer(fanBuffer, 'uint16');
@@ -311,6 +311,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
   function drawStamps(encoder: GPUCommandEncoder, marks: StampLoadedMarks, placed: StampPlacedMarks, box: StampPixelBox) {
     const tinted = marks.tint !== null;
     const pass = encoder.beginRenderPass({
+      label: 'deposit stamps',
       colorAttachments: [targets.mask.view, targets.cap.view, ...(tinted ? [targets.tints!.a, targets.tints!.b] : [])].map((view) => ({ view, loadOp: 'clear' as const, storeOp: 'store' as const })),
     });
     pass.setScissorRect(box.x, box.y, box.w, box.h);
