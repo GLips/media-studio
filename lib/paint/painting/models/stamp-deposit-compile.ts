@@ -1,7 +1,7 @@
 // stamp-deposit-compile.ts: a deposit as written (stamp-paint-recipe.ts) checked and its stamps placed
 // (stamp-deposit-placement.ts), seeded by its ID so adding a stroke changes no other.
 
-import type { StampBrushMedia } from '#lib/paint/brush/models/stamp-brush.ts';
+import type { StampBrush, StampBrushMedia } from '#lib/paint/brush/models/stamp-brush.ts';
 import { stampDepositDraws, stampGrainOffsets } from './stamp-marks.ts';
 import { placeStampDeposit } from './stamp-deposit-placement.ts';
 import type { StampFillApplication } from './stamp-fill.ts';
@@ -16,6 +16,19 @@ import type { StampPaintRecipeDeposit } from './stamp-paint-recipe-types.ts';
 /** How a fill of wet or dry media is laid unless it says: wet paint floods a shape; a crayon shades it in short strokes. */
 const STAMP_MEDIA_FILLS: Record<StampBrushMedia, StampFillApplication> = { wet: { kind: 'flood' }, dry: { kind: 'strokes', pattern: { kind: 'shading' } } };
 
+/** Each loaded brush without its load, one per brush, so a deposit's brush stays the same object its images bind by. */
+const unloadedBrushes = new WeakMap<StampBrush, StampBrush>();
+/**
+ * `brush` as a deposit that never unloads carries it (StampBrushLoad): a fill lays one even film and a placed stamp is
+ * a dab, so nothing downstream lays or reads a film for either.
+ */
+function stampBrushWithoutLoad(brush: StampBrush): StampBrush {
+  if (!brush.load) return brush;
+  let unloaded = unloadedBrushes.get(brush);
+  if (!unloaded) unloadedBrushes.set(brush, (unloaded = { ...brush, load: undefined }));
+  return unloaded;
+}
+
 /**
  * A deposit checked and its stamps placed, `full` its ID, its action by `compiledAction` from its colour jitter, under the
  * fluid `mask` and `within` its applications' areas, its stamps and grains placed from `seed` (its mark's, for a
@@ -25,7 +38,7 @@ export function compileDeposit<A extends CompiledStampAction>(
   full: string, { geometry, tool, action }: StampPaintRecipeDeposit, compiledAction: (colorDraws: readonly number[]) => A, mask: CompiledStampMask | null, seed: string,
   within: readonly CompiledStampArea[] | undefined,
 ): CompiledStampDeposit<A> {
-  const { brush, opacity = 1, diameter } = tool;
+  const { opacity = 1, diameter } = tool, brush = geometry.kind === 'stroke' ? tool.brush : stampBrushWithoutLoad(tool.brush);
   if (!(diameter > 0) || !Number.isFinite(diameter)) throw new Error(`stamp paint: ${full} has diameter ${diameter}, and a stamp needs a positive one`);
   if (geometry.kind !== 'fill' && !(geometry.kind === 'stroke' ? geometry.path : geometry.at).length) throw new Error(`stamp paint: ${full} has no points to stamp`);
   if (geometry.kind === 'fill') checkedStampPolygon(geometry.region, full);

@@ -140,8 +140,8 @@ function placeNow(geometry: StampPlacingGeometry, brush: StampBrush, diameter: n
     const loaded = (rows: Float32Array, length: number) => {
       for (let o = 0; o < length * STAMP_MARK_FIELDS; o += STAMP_MARK_FIELDS) rows[o + STAMP_MARK.opacity] *= stampPaintFieldAt(load, rows[o], rows[o + 1]);
     };
-    // A fill's strokes lay one even film, as a flood's do: its rows are one path, which a loaded brush would spend.
-    const stamps = place({ ...brush, load: undefined }, 1, root, loaded);
+    // A fill's brush comes without its load (compileDeposit): its strokes lay one even film, as a flood's do.
+    const stamps = place(brush, 1, root, loaded);
     return Object.freeze({ kind: 'stroke', stamps, dualStamps: brush.dual ? place(brush.dual, brush.dual.scale, stampSeedPart(root, 'dual')) : NO_STAMP_MARKS });
   }
   const { stamps, dualStamps } = stampMarkStamps({ brush, diameter, geometry }, seed);
