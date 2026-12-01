@@ -62,18 +62,19 @@ The table a render prints at its end sums a pass's chunks into one line.
 
 ## The solved-paint cache
 
-A render keeps its paintings' sheet solves on disk, in `~/.cache/media-studio/paint-cache/`, and the next render of
-anything painted alike reads them back rather than solving again: a repeat render, or one after an edit, starts warm
-except for the paintings the edit touched. It holds each solve's decisions by state key and its films by film key,
-under a namespace named by the code a solve runs (from `painting-sheets-solve.ts` and `painting-document-compile.ts`,
-through every module they import), the lockfile and the styles' files. It's pruned to 8 GiB, least recently used
+A render keeps its paintings' sheet solves' decisions on disk, in `~/.cache/media-studio/paint-cache/`, and the next
+render of anything painted alike replays them rather than deciding again: a repeat render, or one after an edit, starts
+warm except for the paintings the edit touched. It holds each solve's decisions by state key, and no films: replaying
+known decisions repaints a sheet faster than its films come back from disk. Its namespace is named by the code a
+solve runs (from `painting-sheets-solve.ts` and `painting-document-compile.ts`, through every module they import), the
+lockfile and the styles' files. It's pruned to 8 GiB, least recently used
 first. `lib/output/render/engine/render-paint-cache.ts` serves it to the pages; `stamp-sheet-disk.ts` is their side.
 
 Nothing checks what it serves. If a render ever looks stale, delete the folder. To time a render cold, point
 `STUDIO_PAINT_CACHE` at an empty folder: other renders on the machine fill the shared one. A solve's span in the trace
-holds `reading the disk` and counts `films from disk`; a frame's costs count those as `film disk hits`, apart from
-`film hits` (kept on the device) and `film misses` (solved afresh). What a solve gives the cache crosses to Node beside the frames
-after it, and a page closes only once that has (`render-page-settle.ts`).
+holds `reading the disk`; a frame's costs count `decisions reused` against `decisions made`, and `film hits` (kept on
+the device) against `film misses` (painted). What a solve gives the cache crosses to Node beside the frames after it,
+and a page closes only once that has (`render-page-settle.ts`).
 
 ## The suite
 

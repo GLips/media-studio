@@ -19,10 +19,8 @@ import { stampDrying } from '../models/stamp-wetness.ts';
 import { bindStampPaintBrushes } from './stamp-deposit-bank.ts';
 import { stampSheetCompositorFor } from './stamp-paint-compositor-for.ts';
 import type { StampPaintGpuOwner } from './stamp-paint-gpu-owner.ts';
-import { stampSheetDiskCached, stampSheetDiskFilm, stampSheetDiskKeepFilm, stampSheetDiskKeepMemos, stampSheetDiskMemos } from './stamp-sheet-disk.ts';
-import {
-  adoptStampSheetFilms, copyStampSheetFilmsOut, keepStampSheetFilms, keptStampSheetFilms, stampSheetFilmRecord, type StampSheetFilmCopy, type StampSheetFilmKept,
-} from './stamp-sheet-films.ts';
+import { stampSheetDiskCached, stampSheetDiskKeepMemos, stampSheetDiskMemos } from './stamp-sheet-disk.ts';
+import { keepStampSheetFilms, keptStampSheetFilms, type StampSheetFilmKept } from './stamp-sheet-films.ts';
 import { loadStampSheetSolve } from './stamp-sheet-load.ts';
 import { stampSheetRun, type StampSheetRun } from './stamp-sheet-run.ts';
 import { withStampSolveLease } from './stamp-solve-lease.ts';
@@ -134,10 +132,7 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
   const span = trace.current();
   const fromDisk = !keyed.kept && stampSheetDiskCached();
   const { known, kept } = fromDisk ? await trace.within('reading the disk', () => solvedOnDisk(owner, keyed, { limit, at, dampWindows, films: planned.films.length }), SOLVE_PHASE) : keyed;
-  // A film read from the disk is counted apart from one the device kept, as neither is solved afresh.
-  const found = fromDisk ? 'film disk hits' : 'film hits';
-  costs?.count(kept ? found : 'film misses', planned.films.length);
-  if (fromDisk && kept) span?.add('films from disk', kept.length, 'films');
+  costs?.count(kept ? 'film hits' : 'film misses', planned.films.length);
   span?.add('known prefix', known.decisions.length, 'entries');
   if (kept) return { key: keys[known.stop!], through: known.stop!, finished, films: kept, decisions: known.decisions };
 
@@ -162,17 +157,15 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
     // Kept state is found again by key, so nothing is kept until every step before it is known sound.
     await run.steps.settle();
     if (stop < all && !run.kept(stop)) await run.steps.step('keeping where the prefix stops', (encoder) => run.keep(encoder, stop));
-    let copies: StampSheetFilmCopy[] = [];
     const films = await run.steps.step('keeping the films', (encoder) => {
       if (finished) run.finish(encoder);
       gpu.targets.putBack(encoder);
       const painted = program.films.map((_, f) => ({ texture: gpu.targets.film(f).texture, box: run.state().painted[f] }));
-      const keptFilms = keepStampSheetFilms(owner, encoder, filmKey(stop), gpu.stage, painted);
-      if (stampSheetDiskCached()) copies = copyStampSheetFilmsOut(owner, encoder, keptFilms);
-      return keptFilms;
+      return keepStampSheetFilms(owner, encoder, filmKey(stop), gpu.stage, painted);
     });
     await run.steps.settle();
-    if (stampSheetDiskCached()) holdRenderPageOpen(keepSolvedOnDisk(copies));
+    // Not waited for: the memos cross to Node beside the solves and frames after, and the page's close waits instead.
+    if (stampSheetDiskCached()) holdRenderPageOpen(stampSheetDiskKeepMemos(unsent.splice(0)));
     costs?.solved({ program: program.name, from: entries[resumed.from]?.name ?? 'no entry', entries: stop - resumed.from });
     span?.add('entries run', stop - resumed.from, 'entries');
     span?.add('checkpoint bytes', stampCheckpointBytesMade(owner) - checkpointBytes, 'bytes');
@@ -185,8 +178,8 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
 }
 
 /**
- * What `keyed` knows once the disk is asked: the memos its keys lack, then the films its known prefix ends with, kept
- * on the device as a solve would keep them (all or none).
+ * What `keyed` knows once the disk is asked: the memos its keys lack, then the films its known prefix ends with if the
+ * device still keeps them (all or none). The disk keeps no films (render-paint-cache.ts): a known prefix is replayed.
  */
 async function solvedOnDisk(owner: StampPaintGpuOwner, keyed: { keys: readonly string[]; known: ReturnType<typeof stampSheetRemembered>; filmKey: (k: number) => string }, { limit, at, dampWindows, films }: {
   limit: number; at: number | undefined; dampWindows: boolean; films: number;
@@ -198,24 +191,7 @@ async function solvedOnDisk(owner: StampPaintGpuOwner, keyed: { keys: readonly s
     for (const [key, memo] of memos) rememberStampSheet(key, memo, false);
     known = stampSheetRemembered(keys, limit, at, dampWindows);
   }
-  if (known.stop === null) return { known, kept: null };
-  const filmKey = keyed.filmKey(known.stop), kept = keptStampSheetFilms(owner, filmKey, films);
-  if (kept) return { known, kept };
-  const records = await Promise.all(Array.from({ length: films }, (_, f) => stampSheetDiskFilm(`${filmKey}|film${f}`)));
-  const found = records.filter((record) => record !== null);
-  return { known, kept: found.length === films ? adoptStampSheetFilms(owner, filmKey, found) : null };
-}
-
-/**
- * Gives the disk the films a solve kept, copied out as `copies`, and the memos the page has learned since it last gave
- * them. A solve doesn't wait for it: they read back and cross to Node beside the solves and frames after, and the
- * page's close waits instead (holdRenderPageOpen).
- */
-async function keepSolvedOnDisk(copies: readonly StampSheetFilmCopy[]): Promise<void> {
-  await Promise.all([
-    stampSheetDiskKeepMemos(unsent.splice(0)),
-    ...copies.map((copy) => stampSheetDiskKeepFilm(copy.key, stampSheetFilmRecord(copy))),
-  ]);
+  return { known, kept: known.stop === null ? null : keptStampSheetFilms(owner, keyed.filmKey(known.stop), films) };
 }
 
 /** Where `run` resumes: the latest checkpoint after one of the entries `known` decided, restored, and the decisions before it; else the start. */

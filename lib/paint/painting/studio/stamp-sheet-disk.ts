@@ -1,7 +1,7 @@
-// stamp-sheet-disk.ts: where a render's page keeps its sheet solves between renders: the render serves its solved-paint
-// cache (lib/output/render/engine/render-paint-cache.ts) and sets it here as the bundle loads. A solve asks it for the
-// decisions it lacks and the films it would make, and gives it what it solved. Unset (the studio's preview, a still),
-// solves keep only to the page. A cache that fails is warned of and solved past: it never fails a render.
+// stamp-sheet-disk.ts: where a render's page keeps its sheet solves' decisions between renders: the render serves its
+// solved-paint cache (lib/output/render/engine/render-paint-cache.ts) and sets it here as the bundle loads. A solve asks
+// it for the decisions it lacks and gives it those it made. Unset (the studio's preview, a still), solves keep only to
+// the page. A cache that fails is warned of and solved past: it never fails a render.
 
 import { logRenderPageWarning } from '#lib/platform/browser/studio/render-page-log.ts';
 
@@ -66,21 +66,5 @@ export async function stampSheetDiskKeepMemos(memos: readonly (readonly [string,
   await asked('keeping decisions', async (from) => {
     const body = JSON.stringify(memos.map(([key, rank, memo]) => [key, rank, JSON.stringify(memo, replaced)]));
     okOf(await fetch(`${from}/memos/put`, { method: 'POST', body, headers: { 'content-type': 'application/json' }, signal: signal() }));
-  });
-}
-
-/** The film record kept under `key`; null for none, or when the cache is unset or fails. */
-export async function stampSheetDiskFilm(key: string): Promise<ArrayBuffer | null> {
-  return (await asked('reading a film', async (from) => {
-    const response = await fetch(`${from}/film/${encodeURIComponent(key)}`, { signal: signal() });
-    return response.status === 404 ? null : okOf(response).arrayBuffer();
-  })) ?? null;
-}
-
-/** Gives the cache `record` once read back, the film under `key`; one that fails to read back is warned of too. */
-export async function stampSheetDiskKeepFilm(key: string, record: Promise<Uint8Array<ArrayBuffer>>): Promise<void> {
-  await asked('keeping a film', async (from) => {
-    // A Blob body: an ArrayBuffer one crosses to Node many times slower.
-    okOf(await fetch(`${from}/film/${encodeURIComponent(key)}`, { method: 'PUT', body: new Blob([await record]), headers: { 'content-type': 'application/octet-stream' }, signal: signal() }));
   });
 }

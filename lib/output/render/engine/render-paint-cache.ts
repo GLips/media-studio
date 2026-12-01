@@ -1,14 +1,15 @@
 // render-paint-cache.ts: solved paint kept on disk between renders, so a project rendered again after a small edit,
 // or none, starts nearly warm. A page's sheet solves (stamp-sheet-disk.ts) ask it for their decisions by state key and
-// for their films by film key, and give it what they solve. Node keeps each as an opaque file, under a namespace that
-// changes with the studio's code and the workspace's styles; the oldest are pruned past a cap. Nothing checks what it
-// serves: deleting the folder (paintCacheDir) is the cure for anything stale. Node only.
+// give it the decisions they make. Node keeps each as an opaque file, under a namespace that changes with the studio's
+// code and the workspace's styles; the oldest are pruned past a cap. Nothing checks what it serves: deleting the folder
+// (paintCacheDir) is the cure for anything stale. Node only.
+//
+// Negative space: no films. Replaying known decisions repaints a sheet faster than its films cross back from disk:
+// the oil look's 828 films were 2.7 GB a drawing.
 
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { promisify } from 'node:util';
-import { gzip } from 'node:zlib';
 import { dirname, join, relative } from 'node:path';
 import { studioUserCacheDir } from '#lib/platform/temp/engine/studio-user-cache.ts';
 import { listenOnRenderLoopback } from '#lib/platform/browser/engine/render-loopback.ts';
@@ -23,7 +24,7 @@ export const PAINT_CACHE_BYTES = 8 * 2 ** 30;
 const PRUNE_EVERY_BYTES = 2 ** 30;
 
 /** Bumped when what a page sends changes its shape, so files of the old shape are never read. */
-const PAINT_CACHE_FORMAT = 2;
+const PAINT_CACHE_FORMAT = 3;
 
 /**
  * Where the code a solve runs starts: the solving of a painting's sheets, and the compile that makes their programs
@@ -81,12 +82,6 @@ export async function paintCacheNamespace(root: string): Promise<string> {
   return hash.digest('hex').slice(0, 24);
 }
 
-/**
- * Films are kept gzipped at its fastest level and sent as they're kept, for the page's fetch to inflate: paint is
- * mostly empty texels and layers, 3-50× smaller so, and smaller is faster read, sent and inflated than raw.
- */
-const gzipped = promisify(gzip);
-
 /** A key's file name: its hash, as keys are long and hold `|`. */
 const fileOf = (key: string) => `${createHash('sha256').update(key).digest('hex')}.bin`;
 
@@ -141,13 +136,12 @@ export type PaintCacheServed = { readonly url: string };
 
 /**
  * Serves namespace `namespace` of the cache at `dir` to a render's pages, pruned to `cap` bytes as it starts and grows:
- * - `GET`, `PUT /film/<key>`: a film's bytes, kept by the first page to send them
  * - `POST /memos` (state keys): the memos known of them, `[key, memo]` pairs
  * - `POST /memos/put` (PaintMemoPuts): memos learned
  */
 export async function servePaintCache({ dir = paintCacheDir(), namespace, cap = PAINT_CACHE_BYTES }: { dir?: string; namespace: string; cap?: number }): Promise<PaintCacheServed> {
-  const films = join(dir, namespace, 'films'), memos = join(dir, namespace, 'memos');
-  await Promise.all([mkdir(films, { recursive: true }), mkdir(memos, { recursive: true })]);
+  const memos = join(dir, namespace, 'memos');
+  await mkdir(memos, { recursive: true });
   // Prunes run one at a time, each after the last.
   let pruning = prunePaintCache(dir, cap), written = 0;
   const wrote = (bytes: number) => {
@@ -156,7 +150,6 @@ export async function servePaintCache({ dir = paintCacheDir(), namespace, cap = 
     written = 0;
     pruning = pruning.then(() => prunePaintCache(dir, cap));
   };
-  const filmsSending = new Set<string>();
   const memoRanks = new Map<string, number>();
   /** A memo's file holds its rank, a newline, then the memo. */
   const memoOf = async (key: string) => {
@@ -167,31 +160,7 @@ export async function servePaintCache({ dir = paintCacheDir(), namespace, cap = 
   };
 
   const answer = async (request: IncomingMessage, response: ServerResponse) => {
-    const url = new URL(request.url ?? '/', 'http://cache'), film = url.pathname.match(/^\/film\/(.+)$/);
-    if (film && request.method === 'GET') {
-      const bytes = await readUsed(join(films, fileOf(decodeURIComponent(film[1]))));
-      if (!bytes) return response.writeHead(404).end();
-      return response.writeHead(200, { 'content-type': 'application/octet-stream', 'content-encoding': 'gzip', 'content-length': bytes.byteLength }).end(bytes);
-    }
-    if (film && request.method === 'PUT') {
-      const key = decodeURIComponent(film[1]), file = join(films, fileOf(key)), bytes = await bodyOf(request);
-      // Answered once received: the page solves on while Node packs and writes. One cut short by the render's exit
-      // leaves only its temporary file.
-      response.writeHead(204).end();
-      // A film is the same whoever solved it: the first to send it keeps it. Claimed before anything awaits, or a
-      // second sender arriving during the first's stat would write too.
-      if (bytes.byteLength > cap || filmsSending.has(key)) return response;
-      filmsSending.add(key);
-      try {
-        if (await stat(file).catch(() => null)) return response;
-        const kept = await gzipped(bytes, { level: 1 });
-        await writeWhole(file, kept);
-        wrote(kept.byteLength);
-      } finally {
-        filmsSending.delete(key);
-      }
-      return response;
-    }
+    const url = new URL(request.url ?? '/', 'http://cache');
     if (url.pathname === '/memos' && request.method === 'POST') {
       // SAFETY: only stamp-sheet-disk.ts asks, with an array of keys.
       const keys = JSON.parse((await bodyOf(request)).toString('utf8')) as string[];
@@ -216,16 +185,14 @@ export async function servePaintCache({ dir = paintCacheDir(), namespace, cap = 
 
   const server = createServer((request, response) => {
     response.setHeader('access-control-allow-origin', '*');
-    response.setHeader('access-control-allow-methods', 'GET, PUT, POST');
+    response.setHeader('access-control-allow-methods', 'POST');
     response.setHeader('access-control-allow-headers', 'content-type');
     if (request.method === 'OPTIONS') {
       response.writeHead(204).end();
       return;
     }
     answer(request, response).catch((error: Error) => {
-      // A film's write fails after its page was answered: the next render solves it again.
-      if (response.headersSent) process.stderr.write(`  the solved-paint cache couldn't keep a film: ${error.message}\n`);
-      else response.writeHead(500, { 'content-type': 'text/plain' }).end(error.message);
+      response.writeHead(500, { 'content-type': 'text/plain' }).end(error.message);
     });
   });
   const port = await listenOnRenderLoopback(server);
