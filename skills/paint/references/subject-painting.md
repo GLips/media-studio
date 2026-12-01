@@ -20,6 +20,28 @@ Place `lookPlanes` in your PaintedShot. Publish private recipes with `defineLook
 Name independent passes `fill`, `guides`, `contour`, `features`, `shadow` and `ground` where they apply.
 For a one-off or wash study, [paint by hand](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/first-painting.md).
 
+**A 3D model** painted as a picture of it (a portrait in oils, a charcoal study) is a subject painted by a look,
+which draws after projection, so its marks can leave the model's edge. A painted texture is read before three.js
+renders and stops at the mesh: keep it for artwork the model wears (a label, a pattern on its clothes).
+
+## Marks anchored to a part
+
+`subjectFrameMarks` lays a draw's own strokes in a named frame's local square [-1,1]² (a face's, a flat side's), so
+they turn and foreshorten with the part. Copy the felt-tip look's hatching (`#styles/felt-tip/subject-painter.ts`):
+
+```ts
+const key = subjectPaintKey(subject.id, [owner.ref, 'marker', `band-${index}`, `stroke-${i}`]);
+for (const mark of subjectFrameMarks(frame, owner.visibility, key, token, random => hatchPath(band, i, random))) {
+  strokes.push({ ...mark, kind: 'stroke', brush, diameterPx, charge });
+}
+```
+
+- **The key is the mark's identity:** address it by what it paints, never where it lands, so a cheek turns and its
+  hatching stays on it. `random` is seeded by the key and the draw's token: a new drawing on a boiling schedule
+  deals a new stroke, the same token the same one. Each drawing projects every mark through its own pose.
+- A frame from landmarks (a face) is unavailable while one is hidden, as under a hand; a frame the projection gives
+  (a flat side) holds. Anchor marks that must survive an occlusion to the latter.
+
 ## Painting a subject
 
 ```ts

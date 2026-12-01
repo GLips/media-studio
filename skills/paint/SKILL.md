@@ -36,8 +36,10 @@ Moving, fading, revealing and posing finished paint costs a frame; a new propert
    ([techniques.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/techniques.md)).
 3. **Write the source** in the scene's folder. A first painting:
    [first-painting.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/first-painting.md); how water, `on`,
-   layers and sheets behave: [painting-model.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/painting-model.md). For a character, start from the nearest look:
-   [subject-painting.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/subject-painting.md).
+   layers and sheets behave: [painting-model.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/painting-model.md).
+   A character, a 3D model's too, is painted by a look, whose marks may leave its edge: start from the nearest in
+   [subject-painting.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/subject-painting.md). Only artwork a model
+   wears (a label) is a texture.
 4. **Check, solve, look.** `studio paint check <source>` until clean; `--solve` until every landing time is the one
    you planned; `studio paint still` and read the PNG at delivery size. Done when all three agree with the plan. When
    it looks wrong: [troubleshooting.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/troubleshooting.md).
@@ -46,8 +48,8 @@ Moving, fading, revealing and posing finished paint costs a frame; a new propert
 5. **Put it in a scene and move it.** Planes, camera, lays, keyed values, motion and costs:
    [shots.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/shots.md). Washes painted on screen, reveals,
    properties moving through a shot, rigs:
-   [painting-over-time.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/painting-over-time.md). Paint worn by
-   three.js, wrapped labels, 3D lighting:
+   [painting-over-time.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/painting-over-time.md). Artwork a model
+   wears, and wrapped paintings:
    [three-and-wrapping.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/three-and-wrapping.md). Cards, folds,
    pop-ups, a cut-paper look: [cut-paper.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/cut-paper.md). Done when
    `studio paint check <project>` is clean, every motion warning is fixed or meant, and a `studio look` sheet at the
