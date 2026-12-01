@@ -47,8 +47,15 @@ const FINE_TO_RGB: readonly Float64Array[] = (() => {
 
 /** Linear sRGB of a spectrum sampled at PAINT_CIE_WAVELENGTHS. */
 export function paintFineSpectrumToLinearRgb(fine: ArrayLike<number>): [number, number, number] {
-  // SAFETY: FINE_TO_RGB has a row per sRGB channel, three.
-  return FINE_TO_RGB.map((row) => row.reduce((sum, w, i) => sum + w * fine[i], 0)) as [number, number, number];
+  // Loops, not reduce: the spectral fit calls this thousands of times a colour. Summed in the same order either way.
+  const rgb: [number, number, number] = [0, 0, 0];
+  for (let c = 0; c < 3; c++) {
+    const row = FINE_TO_RGB[c];
+    let sum = 0;
+    for (let i = 0; i < row.length; i++) sum += row[i] * fine[i];
+    rgb[c] = sum;
+  }
+  return rgb;
 }
 
 export const srgbToLinear = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -87,10 +94,12 @@ export function paintDeltaE(a: readonly number[], b: readonly number[]): number 
 
 const sigmoid = (x: number) => 0.5 + x / (2 * Math.sqrt(1 + x * x));
 function sigmoidSpectrum(c: readonly number[]): Float64Array {
-  return Float64Array.from(PAINT_CIE_WAVELENGTHS, (_, i) => {
+  const spectrum = new Float64Array(FINE);
+  for (let i = 0; i < FINE; i++) {
     const t = i / (FINE - 1);
-    return sigmoid(c[0] * t * t + c[1] * t + c[2]);
-  });
+    spectrum[i] = sigmoid(c[0] * t * t + c[1] * t + c[2]);
+  }
+  return spectrum;
 }
 
 /**
