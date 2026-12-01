@@ -83,8 +83,11 @@ export type StampPaintCostTally = {
   readonly detailed: () => boolean;
 };
 
-/** Work a tally times in a trace: the wait for a readback's mapping, for steps' GPU checks, a canonical digest's hashing. */
-export type StampPaintTimed = 'submit' | 'readback wait' | 'check wait' | 'digest';
+/**
+ * Work a tally times in a trace: the wait for a readback's mapping, for steps' GPU checks, a canonical digest's
+ * hashing, a dry stream's encoding.
+ */
+export type StampPaintTimed = 'submit' | 'readback wait' | 'check wait' | 'digest' | 'encode';
 
 const notTraced = () => UNTRACED_NESTING, untimed = () => {}, notDetailed = () => false;
 

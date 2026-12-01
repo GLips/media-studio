@@ -154,7 +154,7 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
       program, stage: plan.stage, compositor: choice.compositorOn(scope.device), media: choice.media, brushes, brushedMasks, filmTargets: streamed ? 'none' : 'each',
     })), SOLVE_PHASE);
     if (streamed) {
-      const { films, decisions } = await solveStampSheetDryStream(owner, program, gpu, filmKey(all), trace);
+      const { films, decisions } = await solveStampSheetDryStream(owner, program, gpu, filmKey(all), { trace, costs: costs ?? null });
       // Remembered as a run remembers them, a later solve finding these films by the prefix its decisions are known to;
       // never given to the disk, which a stream never asks.
       for (const [k, decision] of decisions.entries()) rememberStampSheet(keys[k + 1], { decision }, false);

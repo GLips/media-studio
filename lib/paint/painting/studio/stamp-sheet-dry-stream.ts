@@ -8,6 +8,7 @@
 
 import type { PaintMedium } from '#lib/paint/materials/models/paint-medium.ts';
 import type { TraceNesting } from '#lib/platform/trace/models/trace-recorder.ts';
+import type { StampPaintCostTally } from '../models/stamp-paint-costs.ts';
 import { stampSheetWashSpans, type StampSheetProgram } from '../models/stamp-sheet-program.ts';
 import {
   stampSheetDecided, stampSheetDecisionOf, stampSheetDrawn, stampSheetEntryFrom, stampSheetPainted, stampSheetSceneOf, stampSheetSolveStart, stampSheetWashStart,
@@ -43,10 +44,11 @@ export function stampSheetDryStream(program: StampSheetProgram, media: StampPain
 
 /**
  * `program`, a dry stream (stampSheetDryStream), solved whole on `gpu` (loaded without film targets): each film kept
- * under `filmKey` as it ends, and each entry's decision.
+ * under `filmKey` as it ends, and each entry's decision. Its encoding and the wait for WebGPU's check after it are timed
+ * into `costs`.
  */
 export function solveStampSheetDryStream(
-  owner: StampPaintGpuOwner, program: StampSheetProgram, gpu: StampSheetSolveGpu, filmKey: string, trace: TraceNesting,
+  owner: StampPaintGpuOwner, program: StampSheetProgram, gpu: StampSheetSolveGpu, filmKey: string, { trace, costs }: { trace: TraceNesting; costs: StampPaintCostTally | null },
 ): Promise<{ films: StampSheetFilmKept[]; decisions: StampSheetDecision[] }> {
   const { clock, washes, entries } = program, { targets, arena, drawing, bank } = gpu, device = owner.device;
   const { first, last } = stampSheetWashSpans(program), clips = createStampSheetClips(program, targets, gpu.passes);
@@ -68,7 +70,9 @@ export function solveStampSheetDryStream(
     device.queue.submit([encoder.finish()]);
     arena.reset();
   };
+  let waited: (() => void) | undefined;
   const streamed = trace.within('dry stream', () => owner.checked('painting a dry stream', () => {
+    const encoded = costs?.timing('encode');
     let encoder = device.createCommandEncoder(), carried = 0;
     for (const [k, entry] of entries.entries()) {
       const { wash: w, deposit } = entry, { film } = washes[w], loaded = bank.get(deposit)!;
@@ -98,7 +102,9 @@ export function solveStampSheetDryStream(
     }
     keepUnpainted(program.films.length, encoder);
     submit(encoder);
+    encoded?.();
+    waited = costs?.timing('check wait');
     return { films, decisions };
-  }), { kind: 'sheet-phase' });
+  }).finally(() => waited?.()), { kind: 'sheet-phase' });
   return streamed.finally(() => releases.splice(0).forEach((release) => release()));
 }
