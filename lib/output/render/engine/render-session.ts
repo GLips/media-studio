@@ -409,7 +409,8 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   /** The timeline as the composition lays it out, from the report frame 0 emits. */
   async function readTimeline(): Promise<TimelineReport> {
     const sink = artifactSink();
-    await measureFrames('timeline', [0], props(), sink.onArtifact);
+    // Its scenes unmounted: mounted, frame 0's paintings would load, evaluating drawings nothing reads.
+    await measureFrames('timeline', [0], { ...props(), scenes: false }, sink.onArtifact);
     return sink.json<TimelineReport>(TIMELINE_REPORT_NAME);
   }
 

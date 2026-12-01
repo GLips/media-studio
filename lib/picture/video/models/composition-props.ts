@@ -27,6 +27,8 @@ export type VideoProps = {
   paintingValues?: PaintingValuesProp;
   /** Draw the picture (the default); off for a pass that only measures frames or gathers sound (video-format.ts). */
   picture?: boolean;
+  /** Mount the scenes (the default); off for a pass that only reads the timeline report, which no scene feeds. */
+  scenes?: boolean;
   /** Draw the picture as a draft (picture-draft.ts), as `studio playblast` does; the real picture when left out. */
   draft?: PictureDraft;
   /** Report each frame's sound clips, for a render's sound walk (sound-clip.tsx's SoundClipProbe). */
