@@ -40,4 +40,11 @@ test('a loaded brush unloads along its stroke: full and wider at its start, spen
   assert.ok(stamps.every((stamp) => Math.abs(Math.cos(stamp.acrossTurn)) < 1e-6), 'its bristles lie across a level stroke');
   // The same brush unloaded lays every stamp at a full load and its own diameter.
   assert.ok(stampMarksList(placedStrokeMarks(path, firm, diameter, 'loaded')).every((stamp) => stamp.load === 1 && Math.abs(stamp.diameter - diameter) < 1e-3));
+  // A deposit's second subpath dips the brush again: full at its start, and its tail lifts as the first's does.
+  const twice = stampMarksList(placedStrokeMarks([...path, { x: 0, y: 100, lift: true }, { x: 10 * diameter, y: 100 }], { ...firm, load }, diameter, 'loaded'));
+  const second = twice.filter((stamp) => stamp.y > 50), first = twice.filter((stamp) => stamp.y < 50);
+  // Its first stamp lands within a step of the lift's far end, so nearly full.
+  assert.ok(second[0].load > 0.9 && second[0].diameter > diameter * (1 + 0.9 * load.swell), `full again after a lift: ${second[0].load}`);
+  assert.ok(first.filter((stamp) => stamp.x >= load.reach * diameter).every((stamp) => stamp.load === 0), 'the first spends its own load');
+  assert.ok(second.filter((stamp) => stamp.x >= load.reach * diameter).every((stamp) => stamp.load === 0), 'the second spends its own load');
 });

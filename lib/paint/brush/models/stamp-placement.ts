@@ -212,6 +212,11 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
   const startTurn = depositTurn(brush, deposit), stream = createStampStream();
   const { taper, dynamics, load } = brush, last = path.length - 1;
   const loading = load && strokeLoading(deposit), driftStream = createStampStream();
+  // Diameters travelled to where each point's subpath starts and ends: a lifted brush dips again, so each subpath
+  // unloads on its own.
+  const subpathStart = path.map(() => 0), subpathEnd = path.map(() => travelled);
+  for (let i = 1; i < path.length; i++) subpathStart[i] = path[i].lift === true ? travel[i] : subpathStart[i - 1];
+  for (let i = path.length - 2; i >= 0; i--) subpathEnd[i] = path[i + 1].lift === true ? travel[i] : subpathEnd[i + 1];
   // The step's and its stamp's context, and the stamp's place: one record each, filled again for every stamp.
   const context: StampContext = { pressure: 1, pressureThrough: 1, heading: 0, initialHeading, step: 0, distance: 0, countDraw: 0, stamp: 0, draws: stampDrawsRecord() };
   const place = freshPlace();
@@ -219,12 +224,13 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
   // there (`unit`), its size and the diameters travelled to it.
   let a = path[0], b = path[0], k = 0, ramp = 1, unit = diameter, size = diameter, diameters = 0;
   // Steps only go forward along the path, so the segment a step falls in is sought on from the last one's.
-  let reached = 0;
+  let reached = 0, stepSegment = 0;
   /** Takes the step at `arc` along the path, step `index`, before any stamp's randomness. `arc` never falls below the last step's. */
   const at = (arc: number, index: number) => {
     const along = length > 0 ? arc / length : 0;
     while (reached < path.length - 2 && lengths[reached + 1] < arc) reached++;
     const segment = reached, next = Math.min(segment + 1, last);
+    stepSegment = segment;
     a = path[segment];
     b = path[next];
     const span = lengths[next] - lengths[segment];
@@ -267,9 +273,12 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
     const x = lerp(a.x, b.x, k), y = lerp(a.y, b.y, k), taperOpacity = lerp(taper.opacity, 1, ramp);
     const grainTurn = brush.grain?.kind === 'rolling' ? context.heading * brush.grain.rotation : 0;
     if (load && loading) {
-      // The load left here, as its bristles feel it: spent with distance, giving unevenly as it's spent, and lifting
-      // off over the stroke's last diameters. How it thins the film and breaks the bristles is the GPU's (loadKept).
-      const left = Math.max(0, 1 - diameters / load.reach), lifted = load.lift > 0 ? Math.min(1, Math.max(0, travelled - diameters) / load.lift) : 1;
+      // The load left here, as its bristles feel it: spent with distance along its subpath, giving unevenly as it's
+      // spent, and lifting off over the subpath's last diameters. How it thins the film and breaks the bristles is the
+      // GPU's (loadKept). A step on a lift's far end starts the next subpath.
+      const point = b.lift === true && k >= 1 ? stepSegment + 1 : stepSegment;
+      const along = diameters - subpathStart[point], remaining = subpathEnd[point] - diameters;
+      const left = Math.max(0, 1 - along / load.reach), lifted = load.lift > 0 ? Math.min(1, Math.max(0, remaining) / load.lift) : 1;
       place.load = left * lifted * (1 - load.drift * (1 - left) * loadDrift(deposit, diameters, driftStream));
       place.swell = 1 + load.swell * left;
       place.acrossTurn = context.heading + Math.PI / 2 + loading.side;
