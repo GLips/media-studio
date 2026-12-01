@@ -85,13 +85,17 @@ export function createStampSheetSteps(owner: StampPaintGpuOwner, device: StampPa
     held = [];
     owner.holdQueueWork(null);
     if (submitting.length) {
+      const timed = costs?.timing('submit');
       gpu.arena.flush();
       device.queue.submit(submitting.map(({ commands }) => commands));
+      timed?.();
       for (const { submitted } of submitting) submitted?.();
       costs?.count('submits');
     }
-    if (encoding || !open) return;
+    // A step encoding now still has its uniforms in the arena and its check open.
+    if (encoding) return;
     gpu.arena.reset();
+    if (!open) return;
     const { check, first, last } = open;
     open = null;
     checked(check.close(first === last ? first : `the steps ${first} to ${last}`));
@@ -117,11 +121,15 @@ export function createStampSheetSteps(owner: StampPaintGpuOwner, device: StampPa
       const check = owner.openCheck();
       // An asynchronous check runs, which a check left open would interleave with: this step is checked alone.
       if (!check) {
-        let result!: T;
-        checked(owner.checked(what, () => {
+        let result!: T, encoded = false;
+        const checking = owner.checked(what, () => {
           result = encode(work);
+          encoded = true;
           submitHeld();
-        }));
+        });
+        checked(checking);
+        // Encoding threw: the check rejects with it, and the step must too rather than resolve nothing.
+        if (!encoded) await checking;
         await throttle();
         return result;
       }
