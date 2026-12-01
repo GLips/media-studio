@@ -22,7 +22,9 @@ from the clone in place of the copy:
 ```
 
 Installed this way the skills are the clone's own files: `git pull` there updates the CLI and the skills together,
-from the next session or `/reload-plugins`, with no `/plugin update`. Done when you have the clone's absolute path.
+from the next session or `/reload-plugins`, with no `/plugin update`. Codex takes them as a link instead, live the same
+way: `mkdir -p ~/.codex/skills && ln -s <clone>/skills ~/.codex/skills/media-studio` (they show as `media-studio:*`).
+Done when you have the clone's absolute path.
 
 ## 1. Prerequisites
 

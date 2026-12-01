@@ -123,9 +123,15 @@ You need a Mac with Node 24, git, ffmpeg and a GPU that Chrome can use.
    /plugin install media-studio@media-studio
    ```
 
+   Or to Codex, by linking your clone's skills into Codex's own skills folder:
+
+   ```
+   mkdir -p ~/.codex/skills && ln -s <path to your clone>/skills ~/.codex/skills/media-studio
+   ```
+
 3. Tell your agent: *"Set up media-studio."* It installs the CLI, makes your workspace and asks about keys.
 
-Then ask for a video or a still from any repo. The plugin loads the skills from your clone, so `git pull` and `npm install` there
+Then ask for a video or a still from any repo. Both agents load the skills from your clone, so `git pull` and `npm install` there
 update the studio and its skills together. Your projects stay private in `work/`, a git repository of your own.
 
 ## For agents
@@ -140,7 +146,7 @@ npm install
 npm link                     # puts `studio` on the PATH, pointing at this clone
 studio workspace init        # makes work/, the person's private repository of projects
 claude plugin marketplace add "$PWD"
-claude plugin install media-studio@media-studio
+claude plugin install media-studio@media-studio   # for Codex instead: ln -s "$PWD/skills" ~/.codex/skills/media-studio
 cd ~ && studio home          # prints the clone's path when the install worked
 ```
 
