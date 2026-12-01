@@ -13,7 +13,9 @@ import { createGpuBindGroupCache, createGpuBoundComputePipeline, type GpuBoundCo
 import type { StampPaintDevice } from './stamp-paint-gpu.ts';
 import { STAMP_UNIFORM_SLOT, type StampUniformArena } from './stamp-uniform-arena.ts';
 
-const WORKGROUP = 8;
+/** The square workgroup every wet stage's WGSL declares, which their shared dispatch sizes its dispatches by. */
+export const STAMP_WET_WORKGROUP = 8;
+const WORKGROUP = STAMP_WET_WORKGROUP;
 
 /** One pass over a box `extent`: its stride; for ways, the last level's (0: built from the paper); for a spread, the variance below it, the axis (0 x, 1 y) and its sigma. */
 const TRANSPORT_PASS = gpuUniformLayout('TransportPass', [
@@ -145,8 +147,8 @@ export type StampWetDispatch = {
   transport: StampWetTransportPipelines;
 };
 
-/** A dispatch for a wet stage on `device`, its uniforms from `arena`, workgroups `workgroup` invocations square. */
-export function createStampWetDispatch(device: StampPaintDevice, arena: StampUniformArena, workgroup = WORKGROUP): StampWetDispatch {
+/** A dispatch for a wet stage on `device`, its uniforms from `arena`, workgroups STAMP_WET_WORKGROUP square. */
+export function createStampWetDispatch(device: StampPaintDevice, arena: StampUniformArena): StampWetDispatch {
   const groups = createGpuBindGroupCache(device);
   return {
     pipeline: (code, entryPoint = 'run', module) => createGpuBoundComputePipeline(device, { code, module, entryPoint, dynamic: [0] }),
@@ -154,7 +156,7 @@ export function createStampWetDispatch(device: StampPaintDevice, arena: StampUni
     run: (pass, { pipeline, layout }, uniform, resources, { w, h }) => {
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, groups.of(layout, { ...resources, 0: { buffer: uniform.buffer, size: STAMP_UNIFORM_SLOT } }), [uniform.offset ?? 0]);
-      pass.dispatchWorkgroups(Math.ceil(w / workgroup), Math.ceil(h / workgroup));
+      pass.dispatchWorkgroups(Math.ceil(w / WORKGROUP), Math.ceil(h / WORKGROUP));
     },
     forget: groups.clear,
     transport: stampWetTransportPipelines(device),

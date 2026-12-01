@@ -15,10 +15,10 @@ import { stampStageWgsl, type StampStage } from '../models/stamp-stage.ts';
 import { stampWetStageExtentOf, type StampLoadedWetStage, type StampWetDepositMoment, type StampWetStage, type StampWetStageContext, type StampWetStageExtent } from './stamp-wet-stages.ts';
 import { gpuUniformLayout, gpuUniformWriter } from '#lib/platform/gpu/models/gpu-uniform-layout.ts';
 import { destroyStampTexturesOnceSubmitted } from './stamp-paint-gpu.ts';
-import { createStampWetDispatch, putStampWetTransportSlot, stampWetTransportOpenGate } from './stamp-wet-transport.ts';
+import { createStampWetDispatch, putStampWetTransportSlot, STAMP_WET_WORKGROUP, stampWetTransportOpenGate } from './stamp-wet-transport.ts';
 import type { GpuBoundComputePipeline } from '#lib/platform/gpu/studio/gpu-bound-pipelines.ts';
 
-const WORKGROUP = 8;
+const WORKGROUP = STAMP_WET_WORKGROUP;
 const ACTIONS = { paint: 0, water: 1, lift: 2 } as const;
 
 /**
@@ -219,7 +219,7 @@ export const STAMP_WET_FLOW_STAGE = {
 
 function loadFlow(context: StampWetStageContext): StampLoadedWetStage<StampWetDepositMoment> {
   const { device, layer, footprint, fresh, field, wash, stage, arena } = context;
-  const dispatch = createStampWetDispatch(device, arena, WORKGROUP), open = { buffer: stampWetTransportOpenGate(device) };
+  const dispatch = createStampWetDispatch(device, arena), open = { buffer: stampWetTransportOpenGate(device) };
   // Compiled per group, its holds being its palette's: groups alike share one.
   const pipelinesFor = new Map<string, FlowPipelines>();
   const pipelinesOf = (deposit: CompiledStampDeposit) => {

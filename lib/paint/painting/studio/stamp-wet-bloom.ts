@@ -16,10 +16,10 @@ import { STAMP_WRAP_FROM_NONE, stampAxisWords, stampStageWgsl, type StampStage }
 import { stampWetStageExtentOf, type StampLoadedWetStage, type StampWetDepositMoment, type StampWetStage, type StampWetStageContext, type StampWetStageExtent } from './stamp-wet-stages.ts';
 import { gpuUniformLayout, gpuUniformWriter } from '#lib/platform/gpu/models/gpu-uniform-layout.ts';
 import { destroyStampTexturesOnceSubmitted } from './stamp-paint-gpu.ts';
-import { createStampWetDispatch, encodeStampWetSpread, stampWetTransportGate, type StampWetSpread } from './stamp-wet-transport.ts';
+import { createStampWetDispatch, encodeStampWetSpread, STAMP_WET_WORKGROUP, stampWetTransportGate, type StampWetSpread } from './stamp-wet-transport.ts';
 import type { GpuBoundComputePipeline } from '#lib/platform/gpu/studio/gpu-bound-pipelines.ts';
 
-const WORKGROUP = 8;
+const WORKGROUP = STAMP_WET_WORKGROUP;
 
 /**
  * A pixel gives its paint up fully only as near a front as `STAMP_BLOOM_SEND_FLOOR` of a straight front's reach
@@ -352,7 +352,7 @@ type BloomScratch = {
 };
 
 function loadBloom({ device, layer, footprint, field, wash, stage, arena }: StampWetStageContext): StampLoadedWetStage<StampWetDepositMoment> {
-  const dispatch = createStampWetDispatch(device, arena, WORKGROUP);
+  const dispatch = createStampWetDispatch(device, arena);
   // Compiled per group's wash layer WGSL (its layer count and medium): groups alike share one.
   const pipelinesFor = new Map<string, BloomPipelines>();
   const pipeline = (code: string) => dispatch.pipeline(code);
