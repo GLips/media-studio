@@ -204,14 +204,31 @@ function projectMesh(walked: WalkedMesh, index: number, camera: ShotCamera, prob
     problems.push(subjectError('deformed-mesh', address, `the mesh annotated ${describeSubjectThreeAnnotation(annotation)} can't be projected: ${deformation}, and only its undeformed geometry could be read`, 'bake the pose into a plain Mesh\'s geometry (or one Mesh per instance) before projecting it'));
     return [];
   }
-  const position = geometry.getAttribute('position'), count = position.count;
+  const projected = projectThreeVertices(mesh, world, camera);
+  if (!projected) {
+    problems.push(subjectError('behind-camera', address, 'the mesh reaches behind the camera', 'frame the subject wholly in front of the camera'));
+    return [];
+  }
+  const { screen, depth, normals, frontSign } = projected;
+  return ranges.map(({ start, count: length, material, surface }) => ({
+    mesh: index, address, annotation: surface, triangles: { screen, depth, frontSign, ...rangeTriangles(geometry, start, length, material), ...(surface.kind === 'part' && { normals }) },
+  }));
+}
+
+/** A material range's corners, and the faces its material draws. */
+function rangeTriangles(geometry: BufferGeometry, start: number, length: number, material: Material) {
+  const corners = new Uint32Array(length);
+  for (let k = 0; k < length; k++) corners[k] = geometry.index ? geometry.index.getX(start + k) : start + k;
+  return { corners, faces: { front: material.side !== BackSide, back: material.side === BackSide || material.side === DoubleSide } };
+}
+
+/** `mesh`'s vertices through `camera` (page x, y and view depth), its view-space normals and front winding; null when one is behind it. */
+function projectThreeVertices(mesh: Mesh, world: Matrix4, camera: ShotCamera) {
+  const { geometry } = mesh, position = geometry.getAttribute('position'), count = position.count;
   const screen = new Float64Array(2 * count), depth = new Float64Array(count), v = new Vector3();
   for (let i = 0; i < count; i++) {
     const seen = shotCameraProject(camera, v.fromBufferAttribute(position, i).applyMatrix4(world));
-    if (!seen) {
-      problems.push(subjectError('behind-camera', address, 'the mesh reaches behind the camera', 'frame the subject wholly in front of the camera'));
-      return [];
-    }
+    if (!seen) return null;
     screen[2 * i] = seen.x; screen[2 * i + 1] = seen.y; depth[i] = seen.depth;
   }
   // The inverse transpose's upper 3 × 3 turns normals; transformDirection reads only that and renormalises.
@@ -224,12 +241,23 @@ function projectMesh(walked: WalkedMesh, index: number, camera: ShotCamera, prob
   // three's front faces wind counter-clockwise with y up: clockwise on a y-down page, unless a mirror turns them.
   const mirrored = world.determinant() < 0 !== camera.shear.xx * camera.shear.yy - camera.shear.xy * camera.shear.yx < 0;
   const frontSign: 1 | -1 = mirrored ? 1 : -1;
-  return ranges.map(({ start, count: length, material, surface }) => {
-    const corners = new Uint32Array(length);
-    for (let k = 0; k < length; k++) corners[k] = geometry.index ? geometry.index.getX(start + k) : start + k;
-    const faces = { front: material.side !== BackSide, back: material.side === BackSide || material.side === DoubleSide };
-    return { mesh: index, address, annotation: surface, triangles: { screen, depth, corners, frontSign, faces, ...(surface.kind === 'part' && { normals }) } };
-  });
+  return { screen, depth, normals, frontSign };
+}
+
+/**
+ * What the eye sees of `meshes`, each with its world matrix, through `camera` at the layout's samples: per sample the
+ * nearest one's index (-1 for none), its view depth and its view-space normal (x right, y down, z toward the viewer).
+ * The raster a subject's surface is read from, for a picture drawn straight from a scene.
+ */
+export function rasterThreeMeshes(meshes: readonly { readonly mesh: Mesh; readonly world: Matrix4 }[], camera: ShotCamera, layout: SubjectSampleLayout) {
+  return nearestSubjectRaster(layout, meshes.map(({ mesh, world }) => {
+    const deformation = threeMeshDeformation(mesh);
+    if (deformation) throw new Error(`${mesh.name || 'a mesh'} can't be rasterised: ${deformation}`);
+    const projected = projectThreeVertices(mesh, world, camera);
+    if (!projected) throw new Error(`${mesh.name || 'a mesh'} reaches behind the camera`);
+    const ranges = materialRanges(mesh).filter(({ material }) => material.visible);
+    return rasterSubjectUnit(layout, ranges.map(({ start, count, material }) => Object.assign(rangeTriangles(mesh.geometry, start, count, material), projected)));
+  }));
 }
 
 /** Points along a projected polyline no further apart than a cell, split in the scene so perspective holds. */

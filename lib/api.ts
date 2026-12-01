@@ -185,7 +185,7 @@ export { selectFeature, selectFeatureGroup, selectMaterial, selectPart, selectTa
 export { requireSubjectEvidence, type SubjectWithEvidence } from '#lib/paint/subject/models/subject-check.ts';
 export { subjectPicture, subjectPictureLocalShade, type SubjectPicture, type SubjectPictureShade } from '#lib/paint/subject/models/subject-picture.ts';
 export {
-  defineSubjectFromThree, projectSubjectFromThree, type SubjectThreeAnnotation, type SubjectThreeCenterline, type SubjectThreeDiagnostic,
+  defineSubjectFromThree, projectSubjectFromThree, rasterThreeMeshes, type SubjectThreeAnnotation, type SubjectThreeCenterline, type SubjectThreeDiagnostic,
   type SubjectThreeFrameInput, type SubjectThreePlaneFrame, type SubjectThreeFeatureInput, type SubjectThreeInput, type SubjectThreeLight, type SubjectThreePartInput, type SubjectThreeSurfaceAnnotation,
 } from '#lib/paint/subject/models/subject-three.ts';
 export {
