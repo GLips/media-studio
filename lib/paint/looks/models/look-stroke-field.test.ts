@@ -32,3 +32,10 @@ test('neighbouring marks in a quiet passage share a lay, each turned a little by
   const angles = ['a', 'b', 'c', 'd'].map((seed) => field({ x: 30, y: 20 }, seed));
   assert.ok(new Set(angles).size === 4 && Math.max(...angles) - Math.min(...angles) < 0.36);
 });
+
+test('a mark on a thin drawn line runs along it, though its two sides cancel at its middle', () => {
+  const lined = stampRasterOf({ x0: 0, y0: 0, cell: 1, columns: 40, rows: 40 }, [0.8, 0.8, 0.8]);
+  // A dark line two px thick along y = 25, crossing the quiet side.
+  for (let at = 0; at < 1600; at++) if (Math.abs(Math.floor(at / 40) - 25.5) < 1) lined.rgb.fill(0.1, 3 * at, 3 * at + 3);
+  assert.ok(axial(lookStrokeField(subject, lined)({ x: 30, y: 25.5 }, 'a')) > 0.9);
+});

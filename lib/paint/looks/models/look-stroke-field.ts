@@ -37,6 +37,23 @@ function drift(x: number, y: number): number {
   return top + (bottom - top) * sv;
 }
 
+/**
+ * The edge through (x, y) as a structure tensor over a 5 × 5 px window: the direction along it and how sharp it is.
+ * A thin line's two sides cancel in a single central difference at its middle; their squared gradients don't.
+ */
+function edgeAt(luma: (x: number, y: number) => number, x: number, y: number): { readonly along: number; readonly strength: number } {
+  let xx = 0, xy = 0, yy = 0;
+  for (let dy = -1.5; dy <= 1.5; dy += 1.5) {
+    for (let dx = -1.5; dx <= 1.5; dx += 1.5) {
+      const gx = luma(x + dx + 1.5, y + dy) - luma(x + dx - 1.5, y + dy), gy = luma(x + dx, y + dy + 1.5) - luma(x + dx, y + dy - 1.5);
+      xx += gx * gx / 9; xy += gx * gy / 9; yy += gy * gy / 9;
+    }
+  }
+  // The tensor's eigenvalue gap is the edge's squared contrast, less what a corner or a noisy patch spreads both ways.
+  const across = Math.atan2(2 * xy, xx - yy) / 2, strength = Math.sqrt(Math.sqrt((xx - yy) ** 2 + 4 * xy * xy));
+  return { along: across + Math.PI / 2, strength };
+}
+
 /** The lay where nothing else steers, as the cel's: a little up to the right, swinging ±1 rad over about sixty px. */
 const QUIET_LAY = -0.47;
 
@@ -55,8 +72,8 @@ export function lookStrokeField(subject: SubjectWithEvidence<'surface'>, referen
       const nx = normals[3 * at], ny = normals[3 * at + 1];
       angle = towardAxial(angle, Math.atan2(ny, nx) + Math.PI / 2, smoothstep(0.3, 0.6, Math.hypot(nx, ny)));
     }
-    const gx = luma(x + 1.5, y) - luma(x - 1.5, y), gy = luma(x, y + 1.5) - luma(x, y - 1.5);
-    angle = towardAxial(angle, Math.atan2(gx, -gy), smoothstep(0.06, 0.18, Math.hypot(gx, gy)));
+    const edge = edgeAt(luma, x, y);
+    angle = towardAxial(angle, edge.along, smoothstep(0.06, 0.18, edge.strength));
     return angle + 0.35 * (seededRandom(seed)() - 0.5);
   };
 }
