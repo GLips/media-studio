@@ -209,13 +209,15 @@ async function resumeStampSheet(run: StampSheetRun, known: readonly StampSheetDe
 const STAMP_SHEET_CHECKPOINT_SPACING = 0.25;
 
 /**
- * Whether a solve keeps a checkpoint before entry `k`, its last kept before `last`: before a wash that starts there,
- * spaced by STAMP_SHEET_CHECKPOINT_SPACING, unless a later prefix must undo it (`undoable`) or a pose first moves
- * marks there (`posed`), where one is always kept.
+ * Whether a solve keeps a checkpoint before entry `k`, its last kept before `last`: where a later prefix must undo it
+ * (`undoable`) or a pose first moves marks (`posed`), always; else, only where a solve may later resume
+ * (`speculative`), before a wash that starts there, spaced by STAMP_SHEET_CHECKPOINT_SPACING.
  */
-export function stampSheetKeepsCheckpoint(k: number, last: number, { starts, undoable, posed }: { starts: boolean; undoable: boolean; posed: boolean }): boolean {
+export function stampSheetKeepsCheckpoint(k: number, last: number, { starts, undoable, posed, speculative }: {
+  starts: boolean; undoable: boolean; posed: boolean; speculative: boolean;
+}): boolean {
   if (k === 0) return false;
-  return posed || undoable || (starts && k - last >= STAMP_SHEET_CHECKPOINT_SPACING * last);
+  return posed || undoable || (speculative && starts && k - last >= STAMP_SHEET_CHECKPOINT_SPACING * last);
 }
 
 /**
@@ -228,6 +230,9 @@ async function runStampSheet(program: StampSheetProgram, run: StampSheetRun, pla
   const { entries } = program, { keys, limit, at } = plan, decisions = [...plan.decisions], { first } = stampSheetWashSpans(program);
   // A pose moved this entry's marks: a deposit carries its map back to rest only once posed (painting-pose.ts).
   const firstPosed = entries.findIndex(({ deposit }) => deposit.rest !== undefined);
+  // A whole sheet, unposed and up to no scene second, is a finished drawing: no later solve of it stops short of where
+  // this one does, so only one whose prefix a later frame extends or cuts keeps checkpoints to resume from.
+  const speculative = limit < entries.length || at !== undefined || firstPosed >= 0;
   /** From entry `k`, the last checkpoint kept before `last`. */
   const from = async (k: number, last: number): Promise<number> => {
     if (k === limit) return k;
@@ -242,7 +247,7 @@ async function runStampSheet(program: StampSheetProgram, run: StampSheetRun, pla
       // Asked only where one can be: a checkpoint's key names the clips it keeps, read over every wash.
       const could = k > 0 && (starts || posed);
       if (could && run.kept(k)) kept = k;
-      else if (could && stampSheetKeepsCheckpoint(k, last, { starts, undoable, posed })) {
+      else if (could && stampSheetKeepsCheckpoint(k, last, { starts, undoable, posed, speculative })) {
         await run.steps.settle();
         await run.steps.step('keeping a checkpoint', (encoder) => {
           run.keep(encoder, k);
