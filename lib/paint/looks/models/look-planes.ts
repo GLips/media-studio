@@ -2,25 +2,34 @@ import type { LayerNode, PaintingDocument } from '#lib/paint/document/models/pai
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
 import type { PaintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 import { painting, type PaintingEvaluation } from '#lib/paint/document/models/painting-source.ts';
-import { shotFigure, shotPlace } from '#lib/paint/shot/models/shot-figure.ts';
+import { shotFigure, shotPlace, type ShotFigure } from '#lib/paint/shot/models/shot-figure.ts';
 import { scheduledSource, type PlaneProps } from '#lib/paint/shot/models/shot-props.ts';
 import { subjectFigureSheet } from '#lib/paint/subject-painting/models/subject-figure-card.ts';
 import type { Subject } from '#lib/paint/subject/models/subject.ts';
-import { drawingSchedule, type RedrawToken } from '#lib/timing/drawings/models/drawing-schedule.ts';
-import { checkLookGraph, type LookRedraw, type LookStep } from './look-step.ts';
+import { drawingSchedule, type DrawingSchedule, type RedrawToken, type ScheduledDrawing } from '#lib/timing/drawings/models/drawing-schedule.ts';
+import { checkLookGraph, type LookPlace, type LookRedraw, type LookStep } from './look-step.ts';
 
 /** A layer whose step redraws on its own schedule. */
 type LookSheetRedraw = { readonly key: string; readonly redraw: LookRedraw };
 
 type LookGraph = { readonly steps: readonly LookStep[]; readonly show: readonly string[] };
 
+/**
+ * A subject that moves: `poses` says which drawing each scene second shows, `at` projects the subject in that
+ * drawing's pose (sample it at `drawing.time`). Its token is the pose's identity alone, apart from every step's
+ * redraw token, so a cheek turns while the marks anchored to it keep theirs.
+ */
+export type LookPosedSubject = { readonly poses: DrawingSchedule; readonly at: (drawing: ScheduledDrawing) => Subject };
+
 /** The token a draw with no redraw schedule, or one painted with no moment, deals its marks by: one drawing held throughout. */
 const LOOK_HELD_TOKEN: RedrawToken = drawingSchedule('held').at(0).token;
 
+type SheetPlace = Extract<LookPlace, { readonly sheet: readonly string[] }>;
+const isSheetPlace = (step: LookStep | undefined): step is SheetPlace => step?.kind === 'place' && 'sheet' in step;
+
 /**
- * Paint the visible sheets in show order, preserving their figure cards for placement or a still. A sheet placed with
- * `card: 'none'` is its group alone, on no card. `at` (scene seconds) resolves each draw's redraw token, which the
- * draw deals its own choices by; left out, every draw deals by the held token.
+ * Paint the visible sheets in show order, keeping their figure cards; on `card: 'none'`, a sheet is its group alone.
+ * `at` (scene seconds) resolves each draw's redraw token, which it deals its choices by; left out, the held token.
  */
 export function lookSheets(
   look: LookGraph, subject: Subject, size: Pick<PaintingDocument, 'widthPx' | 'heightPx'>, { at }: { readonly at?: number } = {},
@@ -38,7 +47,7 @@ export function lookSheets(
   }
   return look.show.map((name) => {
     const place = named.get(name);
-    if (place?.kind !== 'place' || !('sheet' in place)) throw new Error(`image placement '${name}' needs image-step composition`);
+    if (!isSheetPlace(place)) throw new Error(`image placement '${name}' needs image-step composition`);
     const { paper, medium } = place;
     const children = place.sheet.flatMap(layersOfDraw);
     const sheet: LayerNode = place.card === 'none' ? { key: name, children } : subjectFigureSheet(subject, children, { paper, key: name });
@@ -51,36 +60,67 @@ export function lookSheets(
   });
 }
 
+/** The subject in the pose frame `frame` shows, each pose projected once. */
+function posedSubjectAt({ poses, at }: LookPosedSubject): (frame: number) => Subject {
+  const subjects = new Map<RedrawToken, Subject>();
+  return (frame) => {
+    const drawing = poses.at(frame);
+    const known = subjects.get(drawing.token) ?? at(drawing);
+    subjects.set(drawing.token, known);
+    return known;
+  };
+}
+
+/**
+ * Sheet place `name` as a figure. Held still when nothing about it changes; else painted again for each pose and set
+ * of redraw tokens its frames show, each painting kept for a seek back to it.
+ */
+function lookSheetFigure(look: LookGraph, place: SheetPlace, subject: Subject | LookPosedSubject, size: Pick<PaintingDocument, 'widthPx' | 'heightPx'>): ShotFigure {
+  const posed = 'poses' in subject ? subject : undefined;
+  const sheet = { steps: look.steps, show: [place.name] };
+  const schedules = [...new Set(place.sheet.flatMap((name) => {
+    const step = look.steps.find((candidate) => candidate.name === name);
+    return step?.kind === 'draw' && step.params.redraw ? [step.params.redraw] : [];
+  }))];
+  if (!('poses' in subject) && !schedules.length) {
+    const [{ document }] = lookSheets(sheet, subject, size);
+    return shotFigure(painting({ default: () => document }), place.name);
+  }
+  // Nothing is evicted, so a schedule redrawing every frame keeps a sheet (and a projected pose) per frame for the scene.
+  const subjectAt = 'poses' in subject ? posedSubjectAt(subject) : () => subject;
+  const evaluations = new Map<string, { evaluation: PaintingEvaluation; redraws: LookSheetRedraw[] }>();
+  const evaluationAt = (frame: number) => {
+    const key = JSON.stringify([posed?.poses.at(frame).token ?? null, ...schedules.map((schedule) => schedule.at(frame).token)]);
+    const known = evaluations.get(key);
+    if (known) return known;
+    const [{ document, redraws }] = lookSheets(sheet, subjectAt(frame), size, { at: frame });
+    const made = { evaluation: painting({ default: () => document }), redraws };
+    evaluations.set(key, made);
+    return made;
+  };
+  // A step with its own redraw schedule reseeds only its layers; the rest of the sheet keeps its marks.
+  const source = ({ frame }: PaintMoment) => {
+    const { evaluation, redraws } = evaluationAt(frame);
+    return layersOf(evaluation, [place.name], { ground: 'transparent', redraw: new Map(redraws.map(({ key, redraw }) => [key, redraw.at(frame).token])) });
+  };
+  const figure = { kind: 'figure', card: place.name, source } as const;
+  // One schedule for everything the sheet follows tells the shot when its drawings change, so history and warm solves
+  // step with them; several leave the plane read every frame, each layer still keyed to its own token.
+  const followed = [...new Set([...(posed ? [posed.poses] : []), ...schedules])];
+  return followed.length === 1 ? scheduledSource(figure, followed[0]) : figure;
+}
+
 /**
  * Place each visible sheet at the actor's stage position as a figure: a sheet on no card is a figure of its paint
- * alone. A sheet holding a redrawn step is painted again for each set of tokens its frames show.
+ * alone. It is painted again for each pose of a posed subject and each set of redraw tokens its frames show.
  */
 export function lookPlanes(
-  look: LookGraph, subject: Subject, size: Pick<PaintingDocument, 'widthPx' | 'heightPx'>, placement: (name: string) => Omit<PlaneProps, 'source'>,
+  look: LookGraph, subject: Subject | LookPosedSubject, size: Pick<PaintingDocument, 'widthPx' | 'heightPx'>, placement: (name: string) => Omit<PlaneProps, 'source'>,
 ): PlaneProps[] {
-  return lookSheets(look, subject, size).map(({ name, document, redraws }) => {
-    if (!redraws.length) return shotPlace(shotFigure(painting({ default: () => document }), name), placement(name));
-    // Each token set's sheet is painted once: a draw dealing its own marks needs them dealt again, and seeking back
-    // to a token set reuses the evaluation it made. Nothing is evicted, so a schedule redrawing every frame keeps a
-    // sheet per frame for the scene.
-    const evaluations = new Map<string, PaintingEvaluation>();
-    const evaluationAt = (frame: number) => {
-      const key = JSON.stringify(redraws.map(({ redraw }) => redraw.at(frame).token));
-      const known = evaluations.get(key);
-      if (known) return known;
-      const [sheet] = lookSheets({ steps: look.steps, show: [name] }, subject, size, { at: frame });
-      const made = painting({ default: () => sheet.document });
-      evaluations.set(key, made);
-      return made;
-    };
-    // A step with its own redraw schedule reseeds only its layers; the rest of the sheet keeps its marks.
-    const source = ({ frame }: PaintMoment) => layersOf(evaluationAt(frame), [name], {
-      ground: 'transparent', redraw: new Map(redraws.map(({ key, redraw }) => [key, redraw.at(frame).token])),
-    });
-    const figure = { kind: 'figure', card: name, source } as const;
-    // One schedule for the whole sheet tells the shot when its drawings change, so history and warm solves step with
-    // them; steps on different schedules leave the plane read every frame, each layer still keyed to its own token.
-    const [{ redraw }] = redraws;
-    return shotPlace(redraws.every((r) => r.redraw === redraw) ? scheduledSource(figure, redraw) : figure, placement(name));
+  checkLookGraph(look.steps, look.show);
+  return look.show.map((name) => {
+    const place = look.steps.find((step) => step.name === name);
+    if (!isSheetPlace(place)) throw new Error(`image placement '${name}' needs image-step composition`);
+    return shotPlace(lookSheetFigure(look, place, subject, size), placement(name));
   });
 }

@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { DirectApplication, LayerNode, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
+import { sourceDrawings } from '#lib/paint/shot/models/shot-props.ts';
+import { subjectFrameMarks } from '#lib/paint/subject-painting/models/subject-frame-marks.ts';
+import { subjectPaintKey } from '#lib/paint/subject-painting/models/subject-painter.ts';
+import { subjectVisible } from '#lib/paint/subject/models/subject-geometry.ts';
+import { defineSubject, findSubjectFrame } from '#lib/paint/subject/models/subject.ts';
+import { drawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
+import { lookPlanes, type LookPosedSubject } from './look-planes.ts';
+import { lookDraw } from './look-step.ts';
+import { defineLook } from './paint-look.ts';
+
+const brush = { style: 'watercolor', brush: 'ink' };
+const size = { widthPx: 200, heightPx: 200 };
+
+/** A square card slid `dx` px along, its front frame with it. */
+function card(dx: number) {
+  const ring = [{ x: 20 + dx, y: 20 }, { x: 100 + dx, y: 20 }, { x: 100 + dx, y: 100 }, { x: 20 + dx, y: 100 }];
+  const area = subjectVisible({ rings: [ring] as const });
+  const basis = { origin: { x: 60 + dx, y: 60 }, xAxis: { x: 40, y: 0 }, yAxis: { x: 0, y: 40 } };
+  return defineSubject({
+    id: 'card', materials: [{ id: 'paper', localColor: '#ffffff' }], parts: [{ id: 'face', material: 'paper', visibility: area }],
+    silhouette: area, frames: [{ id: 'front', owner: 'face', from: { kind: 'projected', status: { kind: 'available', basis } } }],
+  });
+}
+
+/** One hatch anchored to the card's front, dealt by the draw's token. */
+const hatch = lookDraw('hatch', 'one anchored hatch', {}, (subject, _params, token): LayerNode[] => {
+  const frame = findSubjectFrame(subject, 'front')!, owner = subject.parts.get(frame.owner)!;
+  const key = subjectPaintKey(subject.id, [owner.ref, 'hatch']);
+  const applications = subjectFrameMarks(frame, owner.visibility, key, token, random => [{ x: -0.8, y: random() - 0.5 }, { x: 0.8, y: 0.5 - random() }])
+    .map(({ stroke }): DirectApplication => Object.assign({ kind: 'stroke' as const, brush, diameterPx: 4, charge: { kind: 'paint' as const, mix: { parts: [{ pigment: '#202020' as const, amount: 1 }], strength: 1 } } }, stroke));
+  return [{ key: `${key}.layer`, washes: [{ key: `${key}.ink`, wetHistory: false, applications }] }];
+});
+const paper = { color: '#ffffff', absorbency: 0.5 } as const;
+const look = defineLook({
+  name: 'hatched', palettes: ['ink'], sampling: { fps: 12 },
+  steps: [hatch, { name: 'actor', kind: 'place', sheet: ['hatch'], paper, medium: 'watercolour', card: 'none' }], show: ['actor'],
+}, {});
+
+function strokeAt(plane: ReturnType<typeof lookPlanes>[number], t: number) {
+  const figure = plane.source;
+  assert.ok(typeof figure === 'object' && 'kind' in figure && figure.kind === 'figure' && typeof figure.source === 'function');
+  const document: PaintingDocument = figure.source({ frame: t, at: t }).painting.document;
+  const application = document.layers[0].children?.[0].washes?.[0].applications[0];
+  assert.ok(application?.kind === 'stroke');
+  return application;
+}
+
+test('a posed subject moves its anchored marks each drawing while they keep their identity, in any seek order', () => {
+  const poses = drawingSchedule({ fps: 4 });
+  const subject: LookPosedSubject = { poses, at: ({ time }) => card(40 * time) };
+  const [plane] = lookPlanes(look, subject, size, id => ({ id, depth: 1 }));
+  assert.ok(typeof plane.source === 'object' && 'kind' in plane.source);
+  assert.equal(sourceDrawings(plane.source), poses);
+  const at = (t: number) => strokeAt(plane, t);
+  const first = at(0), turned = at(0.5);
+  assert.equal(first.seed, turned.seed);
+  assert.equal(turned.subpaths[0][0].x - first.subpaths[0][0].x, 20);
+  assert.deepEqual(at(0.6), turned);
+  // A frame painted alone matches the same frame after others.
+  const [alone] = lookPlanes(look, subject, size, id => ({ id, depth: 1 }));
+  assert.deepEqual(strokeAt(alone, 0.5), turned);
+});
