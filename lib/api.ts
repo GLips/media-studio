@@ -263,6 +263,12 @@ export {
 export { PAPER_DIORAMA_PITCH, paperDioramaFocus, paperDioramaLight } from '#lib/paint/paper-kit/models/paper-diorama.ts';
 export { paintWorldLightDirection, type PaintWorldDirection } from '#lib/paint/animation/models/paint-camera-world.ts';
 export { setThreeMirrorCamera } from '#lib/picture/shot-camera/studio/three-mirror-camera.ts';
+export {
+  matchPictureCamera, pictureGroundToScreen, pictureScreenToGround,
+  type PictureCameraFit, type PictureCameraMarks, type PictureCameraMatch, type PictureGroundPoint, type PictureLine, type PictureReference,
+} from '#lib/picture/camera-match/models/camera-match.ts';
+export { setThreeShotCamera } from '#lib/picture/shot-camera/studio/three-shot-camera.ts';
+export type { ShotCamera, ShotPoint } from '#lib/picture/shot-camera/models/shot-camera.ts';
 export type { PaintedThreeShadows } from '#lib/paint/three-layers/studio/painted-three-shadows.ts';
 // Painting sources (the paint skill): a `*.painting.ts` factory returns a PaintingDocument. Its everyday types are
 // here; the rest are in lib/paint/document/models/painting-document.ts. A scene evaluates it and selects its layers.
