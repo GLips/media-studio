@@ -1,11 +1,12 @@
 // stamp-sheet-steps.ts: a sheet solve's GPU work a step at a time, and the probes its schedule reads.
-// A step is encoded and submitted inside one of the owner's checks, uniforms flushed before the submit and the arena
-// reset after; no encoder is held across an await. A step goes on without waiting for its check (a round trip to the
-// GPU process); checks settle before a readback is believed or state is kept (`settle`).
+// A step is encoded into its own commands, held back (the owner's holdQueueWork) and submitted with the steps beside
+// it, uniforms flushed first; no encoder is held across an await. Those steps share one check left open across them
+// (openCheck), not one each, a round trip apiece. Checks settle before a readback is believed or state kept (`settle`).
 //
 // The field keeps times after a base, which the solve's state holds: a step reads a time through its
 // time base, which moves the base up in that step, before anything reads it, once the time runs far past it.
 
+import type { GpuOpenCheck } from '#lib/platform/gpu/studio/gpu-device-owner.ts';
 import { gpuStepTimer } from '#lib/platform/gpu/studio/gpu-step-timer.ts';
 import type { TraceNesting } from '#lib/platform/trace/models/trace-recorder.ts';
 import type { StampPixelBox } from '../models/stamp-blur-region.ts';
@@ -21,6 +22,12 @@ import { stampSheetFailureGrid, type StampSheetCore } from './stamp-sheet-reduct
 
 /** Step checks a solve lets run behind it before waiting for the oldest: enough to keep the GPU fed, few enough to yield to the page. */
 const STAMP_SHEET_CHECKS_IN_FLIGHT = 32;
+
+/**
+ * Steps a submit carries at most. Each submit costs a trip through the GPU process; the oil look's 20k landings, a
+ * submit each, spent a quarter of their solve on those.
+ */
+const STAMP_SHEET_STEPS_A_SUBMIT = 32;
 
 /** A storage buffer the reductions write, and the buffer it's read back through. */
 type StampSheetWords = { count: number; storage: GPUBuffer; read: GPUBuffer };
@@ -48,56 +55,97 @@ export function createStampSheetSteps(owner: StampPaintGpuOwner, device: StampPa
   const whole = stampSheetFailureGrid({ x: 0, y: 0, w: gpu.stage.width, h: gpu.stage.height });
   const buffers = { totals: words(STAMP_SHEET_TOTALS.words), histogram: words(STAMP_DAMP_HISTOGRAM_WORDS), cells: words(whole.columns * whole.rows) };
 
-  /** Checks of steps submitted, oldest first, not yet waited for. */
-  const checking: Promise<unknown>[] = [];
-  /** Waits for every check asked for so far, rejecting with the first that failed. */
+  /** Checks of steps closed, oldest first, not yet waited for. */
+  const checking: Promise<void>[] = [];
+  /** Waits for the oldest check past STAMP_SHEET_CHECKS_IN_FLIGHT. */
+  const checked = async (check: Promise<void>) => {
+    // Seen by `settle`; caught here only so a failure waiting its turn isn't reported unhandled meanwhile.
+    check.catch(() => {});
+    checking.push(check);
+    if (checking.length <= STAMP_SHEET_CHECKS_IN_FLIGHT) return;
+    const waited = costs?.timing('check wait');
+    await checking.shift();
+    waited?.();
+  };
+
+  /** Steps encoded and not yet submitted, in order, each with what its timer does once it's submitted. */
+  let held: { readonly commands: GPUCommandBuffer; readonly submitted: (() => void) | null }[] = [];
+  /** The check open over the steps since the last submit at a step's end, and what they are, first and last. */
+  let open: { readonly check: GpuOpenCheck; readonly first: string; last: string } | null = null;
+  /**
+   * Whether a step is encoding now: what reaches the queue mid-step submits the steps before it, but its uniforms are
+   * in the arena and its check still open.
+   */
+  let encoding = false;
+  /** Submits the steps held, and between steps closes their check; nothing when there's neither. */
+  const submitHeld = () => {
+    const submitting = held;
+    held = [];
+    owner.holdQueueWork(null);
+    if (submitting.length) {
+      gpu.arena.flush();
+      device.queue.submit(submitting.map(({ commands }) => commands));
+      for (const { submitted } of submitting) submitted?.();
+      costs?.count('submits');
+    }
+    if (encoding || !open) return;
+    gpu.arena.reset();
+    const { check, first, last } = open;
+    open = null;
+    void checked(check.close(first === last ? first : `the steps ${first} to ${last}`));
+  };
+
+  /** Submits the steps held, then waits for every check asked for so far, rejecting with the first that failed. */
   const settle = async () => {
+    submitHeld();
     const waiting = checking.splice(0), waited = costs?.timing('check wait');
     await Promise.all(waiting);
     waited?.();
   };
 
   /**
-   * Encodes `work` and submits it, named `what` in a GPU error and traced as `traced` (`what` unless given: one without
-   * the entry's name, which its span already has), with its encode, its submit and, read back later, its GPU ms.
-   * Resolves what it returns once submitted; its check settles later (`settle`), waited for here only past
-   * STAMP_SHEET_CHECKS_IN_FLIGHT.
+   * Encodes `work` and holds it to submit with the steps beside it, named `what` in a GPU error and traced as `traced`
+   * (`what` unless given: one without the entry's name, which its span already has), with its encode and GPU ms.
+   * Resolves what it returns once encoded; submitted once STAMP_SHEET_STEPS_A_SUBMIT are held or else reaches the queue.
    */
   const step = <T,>(what: string, work: (encoder: GPUCommandEncoder) => T, traced = what): Promise<T> => trace.within(traced, async () => {
-    let result!: T;
-    const check = owner.checked(what, () => {
-      result = encodeAndSubmit(work);
-    });
-    // Seen by `settle`; caught here only so a failure waiting its turn isn't reported unhandled meanwhile.
-    check.catch(() => {});
-    checking.push(check);
-    if (checking.length > STAMP_SHEET_CHECKS_IN_FLIGHT) {
-      const waited = costs?.timing('check wait');
-      await checking.shift();
-      waited?.();
+    costs?.count('steps encoded');
+    if (open) open.last = what;
+    else {
+      const check = owner.openCheck();
+      // An asynchronous check runs, which a check left open would interleave with: this step is checked alone.
+      if (!check) {
+        let result!: T;
+        await checked(owner.checked(what, () => {
+          result = encode(work);
+          submitHeld();
+        }));
+        return result;
+      }
+      open = { check, first: what, last: what };
     }
-    costs?.count('steps submitted');
-    return result;
+    return encode(work);
   }, { kind: 'sheet-step' });
 
-  const encodeAndSubmit = <T,>(work: (encoder: GPUCommandEncoder) => T): T => {
-    const span = trace.current(), encoding = span?.time('encode'), timer = span && gpuStepTimer(owner.webgpu);
+  const encode = <T,>(work: (encoder: GPUCommandEncoder) => T): T => {
+    const span = trace.current(), encoded = span?.time('encode'), timer = span && gpuStepTimer(owner.webgpu);
     const encoder = device.createCommandEncoder();
-    const { result, submitted } = timer
-      ? timer.bracket(encoder, work, (time) => span.note(time ? {
-        gpu: { value: time.ms, unit: 'ms' }, 'gpu busy': { value: time.busyMs, unit: 'ms' }, 'gpu passes': { value: time.passes, unit: 'passes' },
-        ...(time.untimed && { 'gpu passes untimed': { value: time.untimed, unit: 'passes' } }),
-      } : { gpu: 'untimed' }))
-      : { result: work(encoder), submitted: null };
-    gpu.arena.flush();
-    const commands = encoder.finish();
-    encoding?.();
-    const submitting = span?.time('submit');
-    device.queue.submit([commands]);
-    submitting?.();
-    submitted?.();
-    gpu.arena.reset();
-    return result;
+    encoding = true;
+    try {
+      const { result, submitted } = timer
+        ? timer.bracket(encoder, work, (time) => span.note(time ? {
+          gpu: { value: time.ms, unit: 'ms' }, 'gpu busy': { value: time.busyMs, unit: 'ms' }, 'gpu passes': { value: time.passes, unit: 'passes' },
+          ...(time.untimed && { 'gpu passes untimed': { value: time.untimed, unit: 'passes' } }),
+        } : { gpu: 'untimed' }))
+        : { result: work(encoder), submitted: null };
+      held.push({ commands: encoder.finish(), submitted });
+      return result;
+    } finally {
+      encoding = false;
+      encoded?.();
+      owner.holdQueueWork(submitHeld);
+      if (held.length >= STAMP_SHEET_STEPS_A_SUBMIT) submitHeld();
+    }
   };
 
   /** `buffer`'s words once `work` has written them from clear. */

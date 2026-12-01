@@ -178,6 +178,8 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
     span?.add('checkpoint bytes', stampCheckpointBytesMade(owner) - checkpointBytes, 'bytes');
     return { key: keys[stop], through: stop, finished, films, decisions };
   } finally {
+    // A solve that threw may hold steps back, their check open: submitted and closed before its scope goes.
+    owner.releaseQueueWork();
     scope.destroy();
   }
 }

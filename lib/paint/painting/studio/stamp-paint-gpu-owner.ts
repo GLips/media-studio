@@ -75,9 +75,12 @@ type StampDescriptorValue = GPUShaderModule | string | number | boolean | null |
 
 /** An owner of a new device, fetching each image from `imageUrl`. */
 export async function createStampPaintGpuOwner(imageUrl: (asset: StampBrushAsset) => string): Promise<StampPaintGpuOwner> {
-  const base = await createGpuDeviceOwner(), { webgpu, checked } = base, queueWritten = countStampQueueWrites(webgpu.queue);
+  const base = await createGpuDeviceOwner(), { webgpu, checked, releaseQueueWork: releaseHeld } = base;
+  // Work held back (GpuDeviceOwner's holdQueueWork) is released by anything else reaching the queue, a buffer's map or
+  // a buffer's or texture's destroy.
+  const queueWritten = countStampQueueWrites(webgpu.queue, releaseHeld);
   // Everything the owner makes, freed on dispose.
-  const ownGpu = stampPaintGpuScope(cachingStampPaintDevice(webgpu));
+  const ownGpu = stampPaintGpuScope(cachingStampPaintDevice(webgpu, releaseHeld));
   const { device } = ownGpu;
   const images = new Map<string, Promise<StampPaintImage>>();
   const drawn = new Map<string, StampPaintImage>();
@@ -180,30 +183,60 @@ function stampExtentTexels(size: GPUExtent3D | Iterable<GPUIntegerCoordinate>): 
  * running total: own properties shadowing the prototype's methods, as a scope's `destroy` does. An image copy counts
  * 4 bytes a texel, the decoded RGBA it arrives as, whatever format it lands in.
  */
-function countStampQueueWrites(queue: GPUQueue): () => number {
+function countStampQueueWrites(queue: GPUQueue, releaseHeld: () => void): () => number {
   let bytes = 0;
   const writeBuffer = queue.writeBuffer.bind(queue), writeTexture = queue.writeTexture.bind(queue), copyImage = queue.copyExternalImageToTexture.bind(queue);
+  const submit = queue.submit.bind(queue), onSubmittedWorkDone = queue.onSubmittedWorkDone.bind(queue);
   queue.writeBuffer = (buffer: GPUBuffer, offset: GPUSize64, data: AllowSharedBufferSource, dataOffset?: GPUSize64, size?: GPUSize64) => {
+    releaseHeld();
     bytes += stampBufferWriteBytes(data, dataOffset, size);
     writeBuffer(buffer, offset, data, dataOffset, size);
   };
   queue.writeTexture = (destination: GPUTexelCopyTextureInfo, data: AllowSharedBufferSource, layout: GPUTexelCopyBufferLayout, size: GPUExtent3D | Iterable<GPUIntegerCoordinate>) => {
+    releaseHeld();
     bytes += data.byteLength - (layout.offset ?? 0);
     writeTexture(destination, data, layout, Array.isArray(size) || 'width' in size ? size : [...size]);
   };
   queue.copyExternalImageToTexture = (source: GPUCopyExternalImageSourceInfo, destination: GPUCopyExternalImageDestInfo, size: GPUExtent3D | Iterable<GPUIntegerCoordinate>) => {
+    releaseHeld();
     const extent = Array.isArray(size) || 'width' in size ? size : [...size];
     bytes += 4 * stampExtentTexels(extent);
     copyImage(source, destination, extent);
   };
+  queue.submit = (commands: Iterable<GPUCommandBuffer>) => {
+    releaseHeld();
+    submit(commands);
+  };
+  queue.onSubmittedWorkDone = () => {
+    releaseHeld();
+    return onSubmittedWorkDone();
+  };
   return () => bytes;
+}
+
+/** `resource` releasing held work (StampPaintGpuOwner's holdQueueWork) before it's destroyed, and a buffer before it maps. */
+function releasingHeldFirst<T extends GPUBuffer | GPUTexture>(resource: T, releaseHeld: () => void): T {
+  // Own properties shadowing the prototype's methods, as a scope's `destroy` does: WebGPU never calls them.
+  const destroy = resource.destroy.bind(resource);
+  resource.destroy = () => {
+    releaseHeld();
+    destroy();
+  };
+  if ('mapAsync' in resource) {
+    const mapAsync = resource.mapAsync.bind(resource);
+    resource.mapAsync = (mode: GPUMapModeFlags, offset?: GPUSize64, size?: GPUSize64) => {
+      releaseHeld();
+      return mapAsync(mode, offset, size);
+    };
+  }
+  return resource;
 }
 
 /**
  * `raw` with its shader modules cached by code, and its pipelines and samplers by descriptor: a painting's pipelines
  * hang on its palette (the pigment compositor's WGSL), so paintings alike share theirs.
  */
-function cachingStampPaintDevice(raw: GPUDevice): StampPaintDevice {
+function cachingStampPaintDevice(raw: GPUDevice, releaseHeld: () => void): StampPaintDevice {
   const modules = new Map<string, GPUShaderModule>(), moduleIds = new Map<GPUShaderModule, number>();
   const computes = new Map<string, GPUComputePipeline>(), renders = new Map<string, GPURenderPipeline>(), samplers = new Map<string, GPUSampler>();
   // A module stands in a key by its code's place in the cache: as JSON, every module reads `{}`.
@@ -211,8 +244,8 @@ function cachingStampPaintDevice(raw: GPUDevice): StampPaintDevice {
     JSON.stringify(descriptor, (_key, value: StampDescriptorValue) => (value instanceof GPUShaderModule ? `module ${moduleIds.get(value)}` : value));
   return {
     limits: raw.limits, queue: raw.queue,
-    createBuffer: (descriptor) => raw.createBuffer(descriptor),
-    createTexture: (descriptor) => raw.createTexture(descriptor),
+    createBuffer: (descriptor) => releasingHeldFirst(raw.createBuffer(descriptor), releaseHeld),
+    createTexture: (descriptor) => releasingHeldFirst(raw.createTexture(descriptor), releaseHeld),
     createBindGroup: (descriptor) => raw.createBindGroup(descriptor),
     createCommandEncoder: (descriptor) => raw.createCommandEncoder(descriptor),
     createShaderModule: (descriptor) => {

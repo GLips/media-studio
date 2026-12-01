@@ -19,6 +19,9 @@ const TIER2 = 'texture-formats-tier2' as GPUFeatureName;
  */
 const STUDIO_GPU_FEATURES: readonly GPUFeatureName[] = [TIER2, 'float32-blendable', 'float32-filterable'];
 
+/** A check open across awaits (GpuDeviceOwner's openCheck), closed once. */
+export type GpuOpenCheck = { readonly close: (what: string) => Promise<void> };
+
 export type GpuDeviceOwner = {
   /** The device itself. */
   webgpu: GPUDevice;
@@ -33,6 +36,20 @@ export type GpuDeviceOwner = {
    * as `checked` does. Its errors are those of the work done meanwhile outside any synchronous check.
    */
   checkedAsync: <T>(what: string, work: () => Promise<T>) => Promise<T>;
+  /**
+   * Opens a check left open across awaits over work done in turn (a solve's steps), its opener holding the work back
+   * (holdQueueWork) and closing it as the work is released: `close` resolves once WebGPU has checked it all, or rejects
+   * naming `what`. Null while an asynchronous check runs, whose scopes it would interleave with.
+   */
+  openCheck: () => GpuOpenCheck | null;
+  /**
+   * Holds work back from the queue (a solve's steps), `release` submitting it; null lets go without releasing.
+   * Released before a check opens and by anything else reaching the queue (stamp-paint-gpu-owner.ts), so the queue
+   * sees work in the order it was made and each check's scopes are on top when popped. Holding another's releases it.
+   */
+  holdQueueWork: (release: (() => void) | null) => void;
+  /** Releases the work held back now, if any. */
+  releaseQueueWork: () => void;
   /** Throws if the device was lost (a lost device isn't an error a scope catches). */
   assertLive: () => void;
   /** Resolves with the device's loss as an error, for work to race; never for a device `dispose` destroyed. */
@@ -89,7 +106,15 @@ export async function createGpuDeviceOwner({ draft = false }: { draft?: boolean 
     });
   });
 
+  let held: (() => void) | null = null;
+  const releaseQueueWork = () => {
+    const release = held;
+    held = null;
+    release?.();
+  };
+
   const checked = async <T,>(what: string, work: () => T): Promise<T> => {
+    releaseQueueWork();
     for (const scope of GPU_ERROR_SCOPES) webgpu.pushErrorScope(scope);
     let popped: Promise<(GPUError | null)[]>, result: T;
     try {
@@ -104,10 +129,12 @@ export async function createGpuDeviceOwner({ draft = false }: { draft?: boolean 
     return result;
   };
 
-  // The asynchronous checks asked for so far, each settled before the next pushes.
-  let asyncChecks: Promise<unknown> = Promise.resolve();
+  // The asynchronous checks asked for so far, each settled before the next pushes, and whether one runs.
+  let asyncChecks: Promise<unknown> = Promise.resolve(), asyncRunning = false;
   const checkedAsync = <T,>(what: string, work: () => Promise<T>): Promise<T> => {
     const run = asyncChecks.then(async () => {
+      releaseQueueWork();
+      asyncRunning = true;
       for (const scope of GPU_ERROR_SCOPES) webgpu.pushErrorScope(scope);
       // Every scope is popped before anything is thrown: one left pushed would swallow the next check's errors.
       const popped = () => Promise.all(GPU_ERROR_SCOPES.map(() => webgpu.popErrorScope()));
@@ -117,6 +144,8 @@ export async function createGpuDeviceOwner({ draft = false }: { draft?: boolean 
       } catch (error) {
         await popped();
         throw error;
+      } finally {
+        asyncRunning = false;
       }
       const error = (await popped()).find(Boolean);
       if (error) throw new Error(`gpu: ${what} failed: ${error.message}`);
@@ -126,9 +155,26 @@ export async function createGpuDeviceOwner({ draft = false }: { draft?: boolean 
     return run;
   };
 
+  const openCheck = (): GpuOpenCheck | null => {
+    if (asyncRunning) return null;
+    releaseQueueWork();
+    for (const scope of GPU_ERROR_SCOPES) webgpu.pushErrorScope(scope);
+    return {
+      close: async (what) => {
+        const error = (await Promise.all(GPU_ERROR_SCOPES.map(() => webgpu.popErrorScope())).finally(() => settled++)).find(Boolean);
+        if (error) throw new Error(`gpu: ${what} failed: ${error.message}`);
+      },
+    };
+  };
+
   let three: Promise<StudioThreeRenderer> | null = null, made: StudioThreeRenderer | null = null, disposed = false;
   return {
-    webgpu, checked, checkedAsync, whenLost,
+    webgpu, checked, checkedAsync, openCheck, whenLost, releaseQueueWork,
+    holdQueueWork: (release) => {
+      // Null is its holder letting go as it releases: releasing again would re-enter it.
+      if (release && held !== release) releaseQueueWork();
+      held = release;
+    },
     assertLive: () => {
       if (lost) throw new Error(gpuDeviceLostText(lost));
     },

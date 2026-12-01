@@ -25,7 +25,7 @@ import { encodeStampRegionTextures, type StampRegionCoverage, type StampRegionTe
 import { stampSheetFieldPasses } from './stamp-sheet-field-passes.ts';
 import { stampSheetReductions } from './stamp-sheet-reductions.ts';
 import { createStampSheetTargets } from './stamp-sheet-targets.ts';
-import { createStampUniformArena } from './stamp-uniform-arena.ts';
+import { createStampGrowingUniformArena } from './stamp-uniform-arena.ts';
 import { putStampWetPrepare, stampWetField } from './stamp-wet-field.ts';
 import { STAMP_WET_STAGES } from './stamp-wet-stage-list.ts';
 import type { StampWetWall } from './stamp-wet-stages.ts';
@@ -67,7 +67,8 @@ export function loadStampSheetSolve(owner: StampPaintGpuOwner, scope: StampPaint
   };
 
   const targets = createStampSheetTargets(owner, scope, stage, compositor, program.films.length, posed.some((deposit) => stampBrushLaysTints(compositor, deposit.brush)));
-  const arena = createStampUniformArena(device, stampSheetSlots(program.films.length, brushedMasks.reduce((sum, { marks }) => sum + marks.length, 0)));
+  // Growing: a submit carries several steps (stamp-sheet-steps.ts), each sized here at most.
+  const arena = createStampGrowingUniformArena(device, stampSheetSlots(program.films.length, brushedMasks.reduce((sum, { marks }) => sum + marks.length, 0)));
   const field = stampWetField(device, stage, { paper: targets.paper, rim: targets.rim, landing: targets.landing, scale: targets.scale }, targets.blank.view);
   const drawing = createStampDepositDrawing(device, {
     stage, compositor, arena, tipFootprint: brushes.tipFootprint,
