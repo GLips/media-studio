@@ -108,6 +108,9 @@ export function createReviewPlayback({ fps, durationInFrames, startFrame }: Revi
   const run = (rate: number) => {
     if (!media || rate === 0) return halt();
     if (rate > 0) {
+      // Played from the last frame, as in an NLE, it starts over. The element alone can't: halt parks it on the last
+      // frame, short of its end, so it would play that sliver and stop again.
+      if (frameNow() >= state.durationInFrames - 1) setMediaFrame(state.loop?.from ?? 0);
       media.playbackRate = state.loop ? rate * state.loopRate : rate;
       playMedia(media);
     } else {
