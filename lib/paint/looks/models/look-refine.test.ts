@@ -45,4 +45,7 @@ test('a broad stroke ends at a hard edge in the reference, though the canvas the
   const strokes = lookRefineStrokes(reference, bare, { radiusPx: 8, threshold: 0, reach: 10 }, 'edge', 'initial/0', { field: () => 0 });
   assert.ok(strokes.some((stroke) => stroke.points.length > 2));
   for (const { points } of strokes) assert.ok(points.every(({ x }) => x < 30 === points[0].x < 30), points.map(({ x }) => x.toFixed(0)).join(' '));
+  // A stroke starting at the edge that it stops at once would lay a dot: none does. (The raster's border ends others.)
+  const atEdge = strokes.filter(({ points }) => Math.abs(points[0].x - 30) < 8);
+  assert.ok(atEdge.every(({ points }) => points.length > 2), atEdge.map(({ points }) => points.length).join(' '));
 });

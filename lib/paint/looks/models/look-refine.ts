@@ -61,7 +61,8 @@ export function lookRefineStrokes(reference: StampRaster, canvas: StampRaster, p
       }
       if (!count || sum / count < pass.threshold) continue;
       const seed = redrawSeed(`${key}.c-${ci}-${cj}`, token);
-      strokes.push(curvedStroke(reference, blurred, tinted, canvas, worstAt, pass, seed, field));
+      const stroke = curvedStroke(reference, blurred, tinted, canvas, worstAt, pass, seed, field);
+      if (stroke) strokes.push(stroke);
     }
   }
   const order = seededRandom(redrawSeed(`${key}.order`, token));
@@ -73,6 +74,12 @@ export function lookRefineStrokes(reference: StampRaster, canvas: StampRaster, p
  * ride a gradient's slow turn and a loaded brush's own shift, little enough that a stripe or a lid edge ends it.
  */
 const LOOK_STROKE_STOP = 0.3;
+
+/**
+ * The fewest steps a stroke an edge stops may run, as Hertzmann's minimum length: one stopped sooner is a dot, and dots
+ * strung along an edge bead it, so it lays nothing.
+ */
+const LOOK_STROKE_LEAST_STEPS = 2;
 
 /**
  * Whether a stroke of colour `rgb` (sRGB 0..1), `radiusPx` wide, reaching `at` heading `heading` (a unit vector), has
@@ -89,8 +96,9 @@ export function lookStrokeDeparts(reference: StampRaster, rgb: ArrayLike<number>
 /**
  * The stretch of a laid-out path, `points[first..last]`, a stroke of colour `rgb` keeps around `points[from]` before
  * meeting an edge either way (lookStrokeDeparts): for a pull placed at its middle rather than grown from one end.
+ * Undefined when the edges leave it fewer than LOOK_STROKE_LEAST_STEPS steps of the path: it lays nothing.
  */
-export function lookStrokeHeldSpan(reference: StampRaster, rgb: ArrayLike<number>, points: readonly { readonly x: number; readonly y: number }[], radiusPx: number, from: number): { readonly first: number; readonly last: number } {
+export function lookStrokeHeldSpan(reference: StampRaster, rgb: ArrayLike<number>, points: readonly { readonly x: number; readonly y: number }[], radiusPx: number, from: number): { readonly first: number; readonly last: number } | undefined {
   const held = (k: number, toward: number) => {
     const p = points[toward], q = points[k], length = Math.hypot(p.x - q.x, p.y - q.y) || 1;
     return !lookStrokeDeparts(reference, rgb, p, { dx: (p.x - q.x) / length, dy: (p.y - q.y) / length }, radiusPx);
@@ -98,12 +106,16 @@ export function lookStrokeHeldSpan(reference: StampRaster, rgb: ArrayLike<number
   let first = from, last = from;
   while (last + 1 < points.length && held(last, last + 1)) last++;
   while (first > 0 && held(first, first - 1)) first--;
-  return { first, last };
+  const whole = first === 0 && last === points.length - 1;
+  return whole || last - first >= LOOK_STROKE_LEAST_STEPS ? { first, last } : undefined;
 }
 
-/** Hertzmann's curved stroke from sample `at`: steps of the radius along the reference's isophote, at most `reach` of them. */
+/**
+ * Hertzmann's curved stroke from sample `at`: steps of the radius along the reference's isophote, at most `reach` of
+ * them. Undefined when an edge stops it within LOOK_STROKE_LEAST_STEPS.
+ */
 function curvedStroke(reference: StampRaster, blurred: StampRaster, tinted: StampRaster, canvas: StampRaster, at: number, { radiusPx, reach }: LookRefinePass, seed: string,
-  field: LookStrokeField | undefined): LookRefineStroke {
+  field: LookStrokeField | undefined): LookRefineStroke | undefined {
   const { grid } = blurred, rgb = [tinted.rgb[3 * at], tinted.rgb[3 * at + 1], tinted.rgb[3 * at + 2]] as const;
   const random = seededRandom(seed);
   let x = grid.x0 + (at % grid.columns) * grid.cell, y = grid.y0 + Math.floor(at / grid.columns) * grid.cell, last = { dx: 0, dy: 0 };
@@ -130,7 +142,7 @@ function curvedStroke(reference: StampRaster, blurred: StampRaster, tinted: Stam
     }
     x += radiusPx * dx;
     y += radiusPx * dy;
-    if (lookStrokeDeparts(reference, rgb, { x, y }, { dx, dy }, radiusPx)) break;
+    if (lookStrokeDeparts(reference, rgb, { x, y }, { dx, dy }, radiusPx)) return points.length > LOOK_STROKE_LEAST_STEPS ? { points, rgb, seed } : undefined;
     last = { dx, dy };
     points.push({ x, y });
   }
