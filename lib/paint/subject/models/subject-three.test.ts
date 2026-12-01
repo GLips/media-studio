@@ -58,6 +58,12 @@ test('an occluder cuts holes and pieces: the card shows round the frame and thro
   assert.deepEqual(runs('frame-outline').map(({ closed }) => closed), [true, true]);
 });
 
+test('the surface names the part seen at each sample: the card through the window, the frame round it, none past the card', () => {
+  const subject = framedCard(), { layout, part } = subject.surface!, ids = [...subject.parts.keys()];
+  const seenAt = (point: [number, number, number]) => ids[part[subjectSampleAt(layout, shotCameraProject(camera, point)!)]];
+  assert.deepEqual([seenAt([0, 0, 0]), seenAt([1.5, 0, 1]), seenAt([2.5, 0, 0]), seenAt([3.5, 0, 0])], ['card', 'frame', 'card', undefined]);
+});
+
 test('an edge-on loop keeps the full line across its seam and disappears when it shrinks below a sample', () => {
   const grid = { x0: 0, y0: 0, columns: 20, rows: 20, cell: 1 };
   const loop = [{ x: 8, y: 4.01 }, { x: 12, y: 4 }, { x: 8, y: 3.99 }, { x: 4, y: 4 }];

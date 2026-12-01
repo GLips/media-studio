@@ -18,7 +18,7 @@ const gouacheLook = createGouacheLook({ brushes: { block: brush, detail: brush }
 function flatSurface(): SurfaceEvidence {
   const cell = 4, columns = 41, rows = 41, size = columns * rows, normals = new Float32Array(3 * size);
   for (let at = 0; at < size; at++) normals[3 * at + 2] = 1;
-  return { convention: 'view-x-right-y-down-z-toward-viewer', layout: { x0: 0, y0: 0, cell, columns, rows }, coverage: new Float32Array(size).fill(1), normals, depth: new Float32Array(size).fill(100) };
+  return { convention: 'view-x-right-y-down-z-toward-viewer', layout: { x0: 0, y0: 0, cell, columns, rows }, coverage: new Float32Array(size).fill(1), normals, depth: new Float32Array(size).fill(100), part: new Int16Array(size) };
 }
 const square = subjectVisible({ rings: [[{ x: 20, y: 20 }, { x: 140, y: 20 }, { x: 140, y: 140 }, { x: 20, y: 140 }]] } as const);
 const flat = { id: 'block', materials: [{ id: 'clay', localColor: '#b0643c' }], parts: [{ id: 'body', material: 'clay', visibility: square }], silhouette: square } as const;

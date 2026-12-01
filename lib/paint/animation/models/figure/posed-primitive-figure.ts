@@ -228,6 +228,8 @@ export type PaintFigureSurface = {
   readonly coverage: Float32Array;
   readonly normals: Float32Array;
   readonly depth: Float32Array;
+  /** The index, in the figure's parts, of the part whose surface that is, -1 where none is. */
+  readonly part: Int16Array;
 };
 
 /**
@@ -334,6 +336,7 @@ function samplePosedFigure<J extends string, P extends string, A extends string>
   }));
   const own = parts.map(() => new Float32Array(count).fill(EMPTY)), depth = parts.map(() => new Float64Array(count).fill(FAR));
   const nearest = new Float64Array(count).fill(Infinity), normals = new Float32Array(3 * count), viewDepth = new Float32Array(count).fill(FAR);
+  const nearestPart = new Int16Array(count).fill(-1);
   const normal: [number, number, number] = [0, 0, 0];
   const ray: Ray = { origin: [0, 0, 0], direction: [0, 0, -1] }, met: RayMeeting = { edge: 0, depth: 0, hit: false };
   /** Points `ray` through the page point (x, y) px, from the eye or, orthographic, from in front. */
@@ -365,6 +368,7 @@ function samplePosedFigure<J extends string, P extends string, A extends string>
             nearestHit = Math.min(nearestHit, met.depth);
             if (met.depth < nearest[at]) {
               nearest[at] = met.depth;
+              nearestPart[at] = k;
               primitiveNormal(primitive, ray, met.depth, normal);
               // Camera space has y up; evidence has y down the page.
               normals[3 * at] = normal[0]; normals[3 * at + 1] = -normal[1]; normals[3 * at + 2] = normal[2];
@@ -435,7 +439,7 @@ function samplePosedFigure<J extends string, P extends string, A extends string>
   return {
     fields: { sampling, union, parts: parts.map((part, k) => ({ name: part.name, visible: visible[k], depth: Float32Array.from(depth[k]) })) },
     sides,
-    surface: { sampling, coverage: union, normals, depth: viewDepth },
+    surface: { sampling, coverage: union, normals, depth: viewDepth, part: nearestPart },
     // SAFETY: built from the keys of figure.anchors, a Record<A, …>.
     anchors: anchors as Record<A, PaintFigureAnchorSeen<P>>,
   };

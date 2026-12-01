@@ -466,7 +466,9 @@ export function projectSubjectFromThree<
   const pxPerUnit = shotCameraFocalPx(camera) / (subjectDepth ?? 1);
   const depthPx = new Float32Array(sampleCount);
   for (let k = 0; k < sampleCount; k++) depthPx[k] = covered[k] ? nearest.depth[k] * pxPerUnit : 0;
-  const surface: SurfaceEvidence = { convention: 'view-x-right-y-down-z-toward-viewer', layout, coverage: subjectMaskSignedDistance(layout, covered), normals: nearest.normals, depth: depthPx };
+  const partIndex = new Map<string, number>(input.parts.map(({ id }, index) => [id, index]));
+  const part = Int16Array.from(nearest.unit, (u) => partIndex.get(partOf(u)?.part ?? '') ?? -1);
+  const surface: SurfaceEvidence = { convention: 'view-x-right-y-down-z-toward-viewer', layout, coverage: subjectMaskSignedDistance(layout, covered), normals: nearest.normals, depth: depthPx, part };
 
   const subjectInput: SubjectInput<P, M, F, R, G, T> = {
     id: input.id, materials: input.materials, parts, features: [...features, ...outlines], silhouette, surface,

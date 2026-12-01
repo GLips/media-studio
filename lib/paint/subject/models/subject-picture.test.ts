@@ -14,7 +14,8 @@ function slanted() {
   return defineSubject({
     id: 'card', materials: [{ id: 'paper', localColor: '#ffffff' }], parts: [{ id: 'card', material: 'paper', visibility: card }], silhouette: card,
     features: [{ kind: 'path', id: 'line', owner: 'card', line: 'authored', visibility: subjectVisible({ runs: [{ points: [{ x: 2, y: 5 }, { x: 18, y: 9 }], closed: false }] }) }],
-    surface: { convention, layout: { x0: 0, y0: 0, cell: 1, columns, rows: columns }, coverage: new Float32Array(size).fill(1), normals, depth: new Float32Array(size).fill(100) },
+    surface: { convention, layout: { x0: 0, y0: 0, cell: 1, columns, rows: columns }, coverage: new Float32Array(size).fill(1), normals, depth: new Float32Array(size).fill(100),
+      part: Int16Array.from({ length: size }, (_, k) => (k % columns <= 20 ? 0 : -1)) },
     illumination: { convention, key: { direction: { x: 0, y: 0, z: 1 }, intensity: 1 }, fills: [] },
   }) as SubjectWithEvidence<'surface' | 'illumination'>;
 }

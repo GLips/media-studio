@@ -119,6 +119,10 @@ export function definePrimitiveSubject<
   if (problems.length) throw new SubjectDiagnosticError(`primitive subject '${binding.id}' can't be bound`, problems);
   const partNames = figureParts.filter((name): name is Exclude<P, R> => !regionNames.has(name));
   // Every figure part's lines, a region's owned by the part it is a feature of.
+  // A figure part's index among the subject's parts: its own, or for a region the part it lies on.
+  const ownerOf = new Map<string, string>(regions.map(([name, { owner }]) => [name, owner]));
+  const partIndex = new Map<string, number>(partNames.map((name, index) => [name, index]));
+  const subjectPartOfFigure = figureParts.map((name) => partIndex.get(ownerOf.get(name) ?? name) ?? -1);
   const edgeOwners: [P, Exclude<P, R>][] = [...partNames.map((name): [P, Exclude<P, R>] => [name, name]), ...regions.map(([name, { owner }]): [P, Exclude<P, R>] => [name, owner])];
 
   return ({ pose = {}, view, illumination }: PrimitiveSubjectView<J, P>) => {
@@ -150,7 +154,7 @@ export function definePrimitiveSubject<
       return { kind: 'landmark', id: name, owner: bound.owner, groups: bound.groups ?? [], tags: bound.tags ?? [], visibility: seen ? subjectVisible({ at }) : SUBJECT_HIDDEN };
     });
     const { sampling, coverage, normals, depth } = projection.surface;
-    const surface: SurfaceEvidence = { convention: 'view-x-right-y-down-z-toward-viewer', layout: sampling, coverage, normals, depth };
+    const surface: SurfaceEvidence = { convention: 'view-x-right-y-down-z-toward-viewer', layout: sampling, coverage, normals, depth, part: Int16Array.from(projection.surface.part, (k) => subjectPartOfFigure[k] ?? -1) };
     return defineSubject({
       id: binding.id,
       materials: binding.materials,

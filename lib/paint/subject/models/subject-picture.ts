@@ -10,7 +10,7 @@ import type { SubjectWithEvidence } from './subject-check.ts';
 import type { SubjectVector3 } from './subject-evidence.ts';
 import { subjectMaterialOf, type Subject, type SubjectMaterial, type SubjectPart } from './subject.ts';
 
-/** A subject's picture on its surface layout, covered where it shows; `part`: per sample, the index in its parts of the part showing there, -1 for none. */
+/** A subject's picture on its surface layout, covered where it shows; `part`: its surface's, per sample the index in its parts of the part seen there. */
 export type SubjectPicture = StampRaster & { readonly part: Int16Array };
 
 /** How lit a sample is with no light reaching it: the room's bounce, so a shadow keeps its colour. */
@@ -48,8 +48,8 @@ const pictures = new WeakMap<Subject, WeakMap<SubjectPictureShade, SubjectPictur
 export function subjectPicture(subject: SubjectWithEvidence<'surface' | 'illumination'>, shade: SubjectPictureShade = subjectPictureLocalShade): SubjectPicture {
   const byShade = pictures.get(subject) ?? pictures.set(subject, new WeakMap()).get(subject)!, known = byShade.get(shade);
   if (known) return known;
-  const { layout, coverage, normals } = subject.surface, { key, fills } = subject.illumination;
-  const count = layout.columns * layout.rows, part = new Int16Array(count).fill(-1), { rgb, cover } = stampRasterOf(layout);
+  const { layout, coverage, normals, part } = subject.surface, { key, fills } = subject.illumination;
+  const count = layout.columns * layout.rows, { rgb, cover } = stampRasterOf(layout);
   // Parts, regions and lines are laid on a grid of SUB × SUB per sample, so a boundary or a line crossing a sample
   // blends its colours by the share of it each covers, where one sample per cell would step at the cell.
   const fine = { x0: layout.x0 - (layout.cell * (SUB - 1)) / (2 * SUB), y0: layout.y0 - (layout.cell * (SUB - 1)) / (2 * SUB), cell: layout.cell / SUB, columns: SUB * layout.columns, rows: SUB * layout.rows };
@@ -86,15 +86,13 @@ export function subjectPicture(subject: SubjectWithEvidence<'surface' | 'illumin
     const keyed = 0.5 * (1 + facing(normals, at, key.direction));
     const light = Math.min(1, key.intensity * keyed + fills.reduce((sum, fill) => sum + 0.5 * fill.intensity * Math.max(0, facing(normals, at, fill.direction)), 0));
     const shades = new Map<number, readonly [number, number, number]>(), darks = new Map<number, readonly [number, number, number]>();
-    let inside = 0, centrePart = -1;
+    let inside = 0;
     shown.fill(0);
     for (let b = 0; b < SUB; b++) {
       for (let a = 0; a < SUB; a++) {
         const sub = (SUB * j + b) * fine.columns + SUB * i + a;
         if (finePart[sub] < 0) continue;
         inside++;
-        // The part the sample names is the one at its centre, else the first a sub-sample finds.
-        if (centrePart < 0 || (a === (SUB - 1) / 2 && b === (SUB - 1) / 2)) centrePart = finePart[sub];
         const line = fineLine[sub], m = fineMaterial[sub];
         const colour = line >= 0
           ? darks.get(line) ?? darks.set(line, darkened(shade(materials[line], 0, where))).get(line)!
@@ -104,7 +102,6 @@ export function subjectPicture(subject: SubjectWithEvidence<'surface' | 'illumin
     }
     if (!inside) continue;
     cover[at] = inside / (SUB * SUB);
-    part[at] = centrePart;
     rgb.set([shown[0] / inside, shown[1] / inside, shown[2] / inside], 3 * at);
   }
   const picture = { grid: layout, rgb, cover, part };

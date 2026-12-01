@@ -25,7 +25,7 @@ function ballSurface(): SurfaceEvidence {
       depth[at] = 200 - 100 * z;
     }
   }
-  return { convention: 'view-x-right-y-down-z-toward-viewer', layout: { x0: 0, y0: 0, cell, columns, rows }, coverage, normals, depth };
+  return { convention: 'view-x-right-y-down-z-toward-viewer', layout: { x0: 0, y0: 0, cell, columns, rows }, coverage, normals, depth, part: new Int16Array(columns * rows).fill(-1) };
 }
 
 const keyLight = { x: -0.5, y: -0.6, z: 0.62 }, keyLength = Math.hypot(keyLight.x, keyLight.y, keyLight.z);

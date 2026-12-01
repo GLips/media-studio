@@ -43,7 +43,7 @@ const baseInFront = (): SurfaceEvidence => {
     depth[k] = Math.floor(k / columns) * cell < 160 ? 300 : 200;
     normals[k * 3 + 2] = 1;
   }
-  return { convention: 'view-x-right-y-down-z-toward-viewer', layout: { x0: 0, y0: 0, cell, columns, rows }, coverage: new Float32Array(columns * rows).fill(1), normals, depth };
+  return { convention: 'view-x-right-y-down-z-toward-viewer', layout: { x0: 0, y0: 0, cell, columns, rows }, coverage: new Float32Array(columns * rows).fill(1), normals, depth, part: new Int16Array(columns * rows).fill(-1) };
 };
 
 const brushes = { ink: { style: 'watercolor', brush: 'ink' }, pencil: { style: 'watercolor', brush: 'pencil' } } as const;

@@ -249,7 +249,7 @@ export function checkSubject<P extends string, M extends string, F extends strin
   if (anyShown !== (input.silhouette.kind === 'visible')) {
     problems.push(subjectError('invalid-geometry', 'subject.silhouette', anyShown ? 'it is hidden while some part shows' : 'it shows while every part is hidden', 'project the silhouette from the same view as the parts'));
   }
-  if (input.surface) problems.push(...surfaceEvidenceProblems(input.surface, 'subject.surface'));
+  if (input.surface) problems.push(...surfaceEvidenceProblems(input.surface, input.parts.length, 'subject.surface'));
   if (input.illumination) problems.push(...illuminationEvidenceProblems(input.illumination, 'subject.illumination'));
 
   const errors = subjectDiagnosticErrors(problems);
@@ -290,6 +290,27 @@ export function subjectMaterialOf(subject: Subject, target: SubjectPart | Subjec
   const material = id === undefined ? undefined : subject.materials.get(id);
   if (!material) throw new Error(`subject '${subject.id}': ${subjectRefKey(target.ref)} wears no known material, which checkSubject rules out`);
   return material;
+}
+
+const partDepthsOf = new WeakMap<Subject, ReadonlyMap<string, number>>();
+
+/**
+ * Each part's mean depth from the eye, in px, over the surface samples it is seen at, by part id; worked out once per
+ * subject. A part seen nowhere, or any part of a subject carrying no surface, has none.
+ */
+export function subjectPartMeanDepths(subject: Subject): ReadonlyMap<string, number> {
+  const known = partDepthsOf.get(subject);
+  if (known) return known;
+  const ids = [...subject.parts.keys()], sums = new Float64Array(ids.length), counts = new Float64Array(ids.length);
+  const { part, depth } = subject.surface ?? { part: new Int16Array(), depth: new Float32Array() };
+  part.forEach((index, at) => {
+    if (index < 0) return;
+    sums[index] += depth[at];
+    counts[index]++;
+  });
+  const depths = new Map<string, number>(ids.flatMap((id, index) => (counts[index] ? [[id, sums[index] / counts[index]] as const] : [])));
+  partDepthsOf.set(subject, depths);
+  return depths;
 }
 
 const featureMaterialId = (subject: Subject, feature: SubjectFeature) =>

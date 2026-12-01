@@ -3,8 +3,8 @@
 // fills attach the same way, so a draw names the frame, the paint and the edges and adds nothing else.
 
 import type { BrushRef, Clip, DirectApplication, DryPaintCharge, Edge, Footprint, Roughness, Subpath } from '#lib/paint/document/models/painting-document.ts';
-import { stampPolygonInside, stampRingsScan, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
-import { findSubjectFrame, type Subject, type SubjectPart } from '#lib/paint/subject/models/subject.ts';
+import { stampPolygonInside, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
+import { findSubjectFrame, subjectPartMeanDepths, type Subject, type SubjectPart } from '#lib/paint/subject/models/subject.ts';
 import { subjectFramePoint, type SubjectFrameBasis } from '#lib/paint/subject/models/subject-frame.ts';
 import type { SubjectArea, Visibility } from '#lib/paint/subject/models/subject-geometry.ts';
 import { seededRandom } from '#lib/picture/motion/models/random.ts';
@@ -72,17 +72,6 @@ function edgeClip(region: Clip['region'], edge: SubjectMarkEdge): Clip[] {
   return [{ region, edge: bleed }];
 }
 
-/** A part's mean depth over the subject's surface samples, or undefined where the subject has no surface. */
-function partDepth(subject: Subject, part: SubjectPart): number | undefined {
-  if (!subject.surface || part.visibility.kind === 'hidden') return undefined;
-  const { layout, depth, coverage } = subject.surface;
-  let sum = 0, count = 0;
-  stampRingsScan(part.visibility.geometry.rings, layout, (at) => {
-    if (coverage[at] > 0) [sum, count] = [sum + depth[at], count + 1];
-  });
-  return count ? sum / count : undefined;
-}
-
 /** Each subject's nearer-than lists, worked out once: what an overhang from each part must stop at. */
 const occludersOf = new WeakMap<Subject, Map<string, Footprint[]>>();
 
@@ -94,10 +83,10 @@ function nearerParts(subject: Subject, owner: SubjectPart): Footprint[] {
   const known = occludersOf.get(subject) ?? occludersOf.set(subject, new Map()).get(subject)!;
   const cached = known.get(owner.id);
   if (cached) return cached;
-  const own = partDepth(subject, owner);
+  const depths = subjectPartMeanDepths(subject), own = depths.get(owner.id);
   const nearer = [...subject.parts.values()].flatMap((part): Footprint[] => {
     if (part.id === owner.id || part.visibility.kind === 'hidden') return [];
-    const depth = own === undefined ? undefined : partDepth(subject, part);
+    const depth = own === undefined ? undefined : depths.get(part.id);
     if (depth !== undefined && own !== undefined && depth >= own) return [];
     return [{ kind: 'region', region: subjectAreaRegion(part.visibility.geometry) }];
   });
