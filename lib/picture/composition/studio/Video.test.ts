@@ -40,7 +40,7 @@ test('a previs scene\'s overlay plays over its footage, and stays out of the blo
 });
 
 test('the timeline report lays the video out as the composition plays it, a previs scene\'s request included', async () => {
-  const { videoTimelineReport } = await import('./video-timeline-report.ts');
+  const { videoTimelineReport } = await import('#lib/picture/video/studio/video-timeline-report.ts');
   const report = videoTimelineReport(video);
   assert.deepEqual([report.fps, report.durationInFrames, report.captions], [FPS, 60, null]);
   assert.deepEqual(report.scenes.map(({ id, from, to, previs }) => ({ id, from, to, previs })), [

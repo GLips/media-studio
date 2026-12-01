@@ -1,17 +1,33 @@
 // video-timeline-report.ts: the video as its composition lays it out (TimelineReport), built from its VideoDef alone,
-// so a render reads it in Node from the project's video.tsx with no page. Video.tsx plays what this reports: its
-// captions, its beat clicks, its scenes where laidVideoOf places them.
+// so a render reads it in Node from the project's video.tsx with no page. The composition (Video.tsx) plays what this
+// reports: its captions, its beat clicks, its scenes where laidVideoOf places them, a previs scene over its span.
 
 import { sfxSoundLabel } from '#lib/timing/sound/models/library.ts';
-import { previsRequestFor } from '#lib/footage/previs/studio/previs.ts';
-import type { TimelineReport } from '#lib/picture/video/models/timeline-report.ts';
+import type { PrevisRequest, TimelineReport } from '#lib/picture/video/models/timeline-report.ts';
 import { randomSeedFromKey } from '#lib/picture/motion/models/random.ts';
 import { sceneTimes } from '#lib/timing/timeline/models/video-layout.ts';
-import { laidVideoOf, videoFormatOf, type VideoDef } from '#lib/picture/video/studio/video.ts';
+import { laidVideoOf, videoFormatOf, type LaidScene, type LaidVideo, type VideoDef } from './video.ts';
 import { sidecarCaptionPages, type CaptionStyle } from '#lib/picture/captions/studio/caption-style.tsx';
 import { captionsToSrt, captionsToVtt } from '#lib/picture/captions/models/caption-sidecar.ts';
 import { captionTrackOfVoice, type CaptionTrack } from '#lib/picture/captions/models/caption-track.ts';
 import { pillCaptions } from '#lib/picture/captions/studio/pill-captions.tsx';
+
+/**
+ * Where a previs scene's blockout render starts, in scene seconds, and its time on screen in whole seconds. A previs
+ * clip covers the scene's whole time on screen, crossfades included, so `from` is negative when the scene fades in.
+ */
+export function previsSpan(tl: LaidVideo, sceneId: string): { from: number; duration: number } {
+  const scene = tl.scenes.find((s) => s.id === sceneId);
+  if (!scene) throw new Error(`no scene "${sceneId}"; the scenes are ${tl.scenes.map((s) => s.id).join(', ')}`);
+  const { visible } = scene;
+  return { from: (visible.from - scene.from) / tl.fps, duration: Math.ceil((visible.to - visible.from) / tl.fps) };
+}
+
+/** What `studio gen video` asks for a previs scene: its blockout, prompt and span; none for any other scene. */
+function previsRequestFor(tl: LaidVideo, scene: LaidScene): PrevisRequest | undefined {
+  const { previs } = scene;
+  return previs && { blockout: previs.blockout, prompt: previs.prompt, references: previs.references ?? [], audio: previs.audio ?? false, ...previsSpan(tl, scene.id) };
+}
 
 // Made here, in studio code, rather than in a models module: a style is React.
 const HOUSE_CAPTIONS = pillCaptions();

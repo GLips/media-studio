@@ -8,7 +8,7 @@ import { useMemo, useRef } from 'react';
 import { AbsoluteFill, Sequence, useCurrentFrame, useRemotionEnvironment, useVideoConfig } from 'remotion';
 import { levelGain, musicBedGainAt, recordedPieceClips, VOICE_LUFS } from '#lib/timing/sound/models/mix.ts';
 import { libraryMediaUrl } from '#lib/footage/library/studio/library-media.ts';
-import { previsSpan, type PrevisClip } from '#lib/footage/previs/studio/previs.ts';
+import type { PrevisClip } from '#lib/footage/previs/studio/previs.ts';
 import type { BlockoutSoloProps, VideoProps } from '#lib/picture/video/models/composition-props.ts';
 import { PrevisClipPlayer } from '#lib/footage/previs/studio/previs.tsx';
 import { unmeasuredAttrs } from '#lib/picture/measurement/studio/motion-tag.ts';
@@ -23,7 +23,7 @@ import { SoundClip, SoundClipProbe } from '#lib/timing/sound/studio/sound-clip.t
 import { sceneClockAt, scenesAtFrame } from '#lib/timing/timeline/models/video-layout.ts';
 import { laidVideoOf, videoFormatOf, type LaidScene, type LaidVideo, type VideoDef } from '#lib/picture/video/studio/video.ts';
 import { BurnedCaptions, burnedCaptionPages, CaptionBandContext } from '#lib/picture/captions/studio/caption-style.tsx';
-import { videoCaptionsOf, videoPlaysBeatClicks } from './video-timeline-report.ts';
+import { previsSpan, videoCaptionsOf, videoPlaysBeatClicks } from '#lib/picture/video/studio/video-timeline-report.ts';
 import { PictureDrawnContext } from '#lib/picture/frame/studio/picture-drawn.ts';
 import { PictureDraftContext } from '#lib/picture/frame/studio/picture-draft.ts';
 import { VideoTransparentContext } from '#lib/picture/frame/studio/video-format.ts';

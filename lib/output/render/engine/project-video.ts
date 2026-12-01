@@ -16,6 +16,6 @@ export async function importProjectVideo(project: string): Promise<VideoDef> {
 export async function readProjectTimelineReport(project: string): Promise<TimelineReport> {
   const video = await importProjectVideo(project);
   // Imported after the hooks: it loads caption styles from .tsx.
-  const { videoTimelineReport } = await import('#lib/picture/composition/studio/video-timeline-report.ts');
+  const { videoTimelineReport } = await import('#lib/picture/video/studio/video-timeline-report.ts');
   return videoTimelineReport(video);
 }

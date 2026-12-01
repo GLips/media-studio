@@ -147,9 +147,9 @@ act on, is a `StampSheetRefusal`, its message the author's (`stampSheetUnreachab
 `at`'s too), naming a fix. A `wet` is judged at τ0 alone (wetness only falls), its fix picked by what its failing
 texels did: a `dulled` total (laid shiny, dried past it by τ0) at least the rest that failed (never laid shiny) means
 it came too late; else a lift the solve state kept since the last drying meeting a failure cell marked never shiny; else
-no core texel shiny; else the rim. A solve asked for entry reports (`check --solve`, never a render)
-reads, after each wash's last landing, when all it touched has set and when what it wetted is damp, and after each
-bloom, when its footprint is: the same histograms over the wash's touches and its prewet's contact, or the bloom's core (`stamp-sheet-entry-report.ts`).
+no core texel shiny; else the rim. A solve asked for entry reports (`check --solve`, no render)
+reads, after each wash's last landing, when all it touched has set and what it wetted is damp, and after a
+bloom, its footprint: the same histograms over the wash's touches and its prewet's contact, or the bloom's core (`stamp-sheet-entry-report.ts`).
 The laws' times on the CPU are `stampDryingTimes`, which the reductions' WGSL runs per texel. Then it lands into the
 one wet field and its film; its water reaches other films' paint through a proxy, seeded as the deposit is, though
 only into films that keep a wet history or lift (any other direct film has no open channel); a drying closes once
@@ -164,7 +164,7 @@ reads the fill's load field, pigment clumps and a flood's local scale there, the
 the prewet its water. The paper's tooth and grain are read where they lie. Keys chain from the program's head through each entry's
 digest (a 128-bit hash of what it reads of the document, with the marks it compiled to, as canonical words hashed as
 they're written so they're never held whole: `stamp-canonical.ts`, on `platform/hash`'s streaming `createMurmur128`,
-fast and not cryptographic, as no one forges a painting's keys; a
+not cryptographic: nothing forges keys; a
 placement's frozen marks are registered there, their digest that of the inputs placing them, or, when a hand's curve
 is among those, of the marks, hashed once) and its pose's text
 (`stamp-sheet-state-key.ts`), so a decision is remembered by its prefix, and a solve's films are kept, cropped, in the device's cache under its last

@@ -10,7 +10,7 @@ import sfxCues from '@sfx-cues';
 import stills from '@stills';
 import video from '@video';
 import { DEFAULT_VIDEO_FORMAT } from '#lib/picture/frame/models/frame.ts';
-import { previsSpan } from '#lib/footage/previs/studio/previs.ts';
+import { previsSpan } from '#lib/picture/video/studio/video-timeline-report.ts';
 import { StillProbe } from '#lib/picture/stills/studio/still-probe.tsx';
 import { STILL_PRESETS, stillName, type StillProps, type StillRenderProps } from '#lib/picture/stills/models/still-presets.ts';
 import { StillPresetContext, type StillsDef } from '#lib/picture/stills/studio/stills.tsx';

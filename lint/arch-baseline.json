@@ -43,13 +43,9 @@
   },
   "arch(no-type-argument-assertion)": {
     "lib/output/render/engine/render-pipeline.ts": {
-      "const timeline = sink.json<TimelineReport>(TIMELINE_REPORT_NAME);": 1,
       "const reports = frames.map((f) => sink.json<FramingReport>(framingArtifactName(f)));": 1,
       "const motion = assembleMotionTracks(frames.map((f) => sink.json<FrameMotion>(motionArtifactName(f))), { fps, ...span });": 1,
       "const sfxEvents = sfxEventsFrom({ timeline, motion, marks: frames.flatMap((f) => sink.json<SfxMark[]>(sfxMarkArtifactName(f))) });": 1
-    },
-    "lib/output/render/engine/render-session.ts": {
-      "return sink.json<TimelineReport>(TIMELINE_REPORT_NAME);": 1
     },
     "lib/output/render/engine/render-stills.ts": {
       "const fits = sink.names().filter(isStillFitArtifact).map((n) => sink.json<StillFitReport>(n));": 1,
@@ -1147,9 +1143,6 @@
       "return { id, paragraph: line.paragraph, words: tokens.map((token, k) => ({ ...token, start: at + line.words[k].start, end: at + line.words[k].end })) };": 1,
       "return { id: `${key}.${k}`, paragraph: true, words: tokens.map((token, j) => ({ ...token, start: start + timed[j].start, end: start + timed[j].end })) };": 1
     },
-    "lib/picture/composition/studio/Video.tsx": {
-      "expectations: tl.scenes.flatMap((scene) => (scene.expect?.(sceneTimes(scene)) ?? []).map(({ during, ...promise }) => {": 1
-    },
     "lib/picture/measurement/models/motion-tracks.ts": {
       "list: (): MotionInstrumentationError[] => [...unframed.values(), ...spans.list().map(({ of, span }) => ({ ...of, frames: span }))],": 1,
       "tracks: [...runs].map(([id, { first: s, runs: rs }]) => ({": 1,
@@ -1505,9 +1498,6 @@
       "assert.deepEqual(findStillRuns({ first: 0, luma: [], diff }, 3.5, clock), [{ from: 0, to: 8, maxDiff: 1 }, { from: 9, to: 17, maxDiff: 1 }]);": 1,
       "assert.deepEqual(findStillRuns({ first: 0, luma: [], diff: diff.slice(0, 6) }, 3.5), []);": 1
     },
-    "lib/output/look/engine/piece-look.ts": {
-      "const video: VideoDef = (await import(pathToFileURL(join(project, 'video.tsx')).href)).default;": 1
-    },
     "lib/output/picture-checks/models/motion-graph.test.ts": {
       "{ start: 0, values: [0, 25, 50, ...hold, 75, 100] },": 2
     },
@@ -1520,9 +1510,6 @@
     },
     "lib/output/review/models/review-context.test.ts": {
       "return { start: 60, end: 90, phase: 'solo', parent: null, attribution: 'scene', screen: { x: of(x), y: of(y), w: of(w), h: of(h), opacity: of(1) }, local: null, values: {} };": 5
-    },
-    "lib/output/sound-check/engine/sound-check.ts": {
-      "const video: VideoDef = (await import(pathToFileURL(join(project, 'video.tsx')).href)).default;": 1
     },
     "lib/paint/brush-fidelity/engine/brush-fidelity-sheet.ts": {
       "const all: StampPaintStyleGrades = existsSync(scores) ? JSON.parse(readFileSync(scores, 'utf8')) : {};": 1
@@ -1573,16 +1560,10 @@
       "assert.equal(generations[0].aspect_ratio, '16:9');": 1,
       "assert.equal((Object.values(provenance)[0] as any).requestId, 'gen-img-1');": 1
     },
-    "lib/output/look/engine/piece-look.ts": {
-      "const video: VideoDef = (await import(pathToFileURL(join(project, 'video.tsx')).href)).default;": 1
-    },
     "lib/output/render/engine/render-pipeline.ts": {
       "const actual = Number(probe.format.duration);": 2,
       "const hasAudio = probe.streams.some((s: { codec_type: string }) => s.codec_type === 'audio');": 1,
       "if (probe.streams.some((s: { codec_type: string }) => s.codec_type === 'audio')) problems.push('has an audio stream, though a transparent video is silent');": 1
-    },
-    "lib/output/sound-check/engine/sound-check.ts": {
-      "const video: VideoDef = (await import(pathToFileURL(join(project, 'video.tsx')).href)).default;": 1
     },
     "lib/paint/brush-packs/engine/import-photoshop-pack.test.ts": {
       "refused((m) => void (m.previews.bad = 42), /previews\\.bad isn't an object/);": 1,
