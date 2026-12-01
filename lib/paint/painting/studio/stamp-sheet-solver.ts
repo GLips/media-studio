@@ -21,7 +21,7 @@ import { stampSheetCompositorFor } from './stamp-paint-compositor-for.ts';
 import type { StampPaintGpuOwner } from './stamp-paint-gpu-owner.ts';
 import { stampSheetDiskCached, stampSheetDiskFilm, stampSheetDiskKeepFilm, stampSheetDiskKeepMemos, stampSheetDiskMemos } from './stamp-sheet-disk.ts';
 import {
-  adoptStampSheetFilm, copyStampSheetFilmsOut, keepStampSheetFilms, keptStampSheetFilms, stampSheetFilmRecord, type StampSheetFilmCopy, type StampSheetFilmKept,
+  adoptStampSheetFilms, copyStampSheetFilmsOut, keepStampSheetFilms, keptStampSheetFilms, stampSheetFilmRecord, type StampSheetFilmCopy, type StampSheetFilmKept,
 } from './stamp-sheet-films.ts';
 import { loadStampSheetSolve } from './stamp-sheet-load.ts';
 import { stampSheetRun, type StampSheetRun } from './stamp-sheet-run.ts';
@@ -197,8 +197,8 @@ async function solvedOnDisk(owner: StampPaintGpuOwner, keyed: { keys: readonly s
   const filmKey = keyed.filmKey(known.stop), kept = keptStampSheetFilms(owner, filmKey, films);
   if (kept) return { known, kept };
   const records = await Promise.all(Array.from({ length: films }, (_, f) => stampSheetDiskFilm(`${filmKey}|film${f}`)));
-  if (records.some((record) => record === null)) return { known, kept: null };
-  return { known, kept: records.map((record, f) => adoptStampSheetFilm(owner, `${filmKey}|film${f}`, record!)) };
+  const found = records.filter((record) => record !== null);
+  return { known, kept: found.length === films ? adoptStampSheetFilms(owner, filmKey, found) : null };
 }
 
 /**

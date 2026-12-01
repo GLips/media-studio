@@ -115,16 +115,24 @@ export async function stampSheetFilmRecord({ header, buffer }: StampSheetFilmCop
   }
 }
 
-/** A film's `record` (stampSheetFilmRecord's) kept on `owner`'s device under `key`, as solving it would have. */
-export function adoptStampSheetFilm(owner: StampPaintGpuOwner, key: string, record: ArrayBuffer): StampSheetFilmKept {
-  const length = new DataView(record).getUint32(0, true), at = Math.ceil((4 + length) / 8) * 8;
-  // SAFETY: the record was made by stampSheetFilmRecord, its header that JSON.
-  const { box, layers, format, rowBytes } = JSON.parse(new TextDecoder().decode(new Uint8Array(record, 4, length))) as StampSheetFilmHeader;
+/**
+ * A solve's films, each `records[f]` (stampSheetFilmRecord's) kept on `owner`'s device under `key|film<f>`, as solving
+ * them would have. Each is held until all are in: made under no encoder, a later one could give up an earlier.
+ */
+export function adoptStampSheetFilms(owner: StampPaintGpuOwner, key: string, records: readonly ArrayBuffer[]): StampSheetFilmKept[] {
+  const store = stampSheetFilmStore(owner), releases: (() => void)[] = [];
   const usage = GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING;
-  const { entry, release } = stampSheetFilmStore(owner).take(key, null, box ? [{ width: box.w, height: box.h, layers, format, usage }] : [], { box, layers });
-  if (box) owner.device.queue.writeTexture({ texture: entry.textures[0] }, new Uint8Array(record, at), { bytesPerRow: rowBytes, rowsPerImage: box.h }, [box.w, box.h, layers]);
-  release();
-  return { key, box };
+  const kept = records.map((record, f) => {
+    const length = new DataView(record).getUint32(0, true), at = Math.ceil((4 + length) / 8) * 8, filmKey = `${key}|film${f}`;
+    // SAFETY: the record was made by stampSheetFilmRecord, its header that JSON.
+    const { box, layers, format, rowBytes } = JSON.parse(new TextDecoder().decode(new Uint8Array(record, 4, length))) as StampSheetFilmHeader;
+    const { entry, release } = store.take(filmKey, null, box ? [{ width: box.w, height: box.h, layers, format, usage }] : [], { box, layers });
+    releases.push(release);
+    if (box) owner.device.queue.writeTexture({ texture: entry.textures[0] }, new Uint8Array(record, at), { bytesPerRow: rowBytes, rowsPerImage: box.h }, [box.w, box.h, layers]);
+    return { key: filmKey, box };
+  });
+  releases.forEach((release) => release());
+  return kept;
 }
 
 /** A kept film's texels over its box, each layer's rgba as floats; null for a film painted nowhere. */
