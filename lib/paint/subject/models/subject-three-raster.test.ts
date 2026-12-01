@@ -24,3 +24,12 @@ test('a small round traced keeps its size, where easing a slope straight would s
   // 49 samples lie within 4 of the centre: a round of their area has a radius of 3.95.
   assert.ok(Math.abs(mean - Math.sqrt(49 / Math.PI)) < 0.15, `${mean}`);
 });
+
+test('a strip one sample wide keeps its painted area when its two edges fit the same line', () => {
+  const [ring] = traceSubjectMaskRings(layout, (k) => {
+    const { x, y } = position(k);
+    return y === 9 && x >= 2 && x <= 4;
+  });
+  assert.ok(ring?.length >= 3);
+  assert.ok(Math.min(...ring.map(p => p.y)) < 9 && Math.max(...ring.map(p => p.y)) > 9);
+});

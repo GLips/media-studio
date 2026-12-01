@@ -246,9 +246,12 @@ function maskLoops(layout: SubjectSampleLayout, inside: (k: number) => boolean, 
 /** The rings of the area where `inside` holds, read even-odd: none when it holds nowhere. */
 export function traceSubjectMaskRings(layout: SubjectSampleLayout, inside: (k: number) => boolean, within?: SubjectRasterBox): SubjectRing[] {
   return maskLoops(layout, inside, within).map((loop) => {
-    const eased = fittedLoop(loop.map(({ at }) => at), layout.cell);
-    return simplifiedRun([...eased, eased[0]], SIMPLIFY_SHARE * layout.cell).slice(0, -1);
-  }).filter((ring) => ring.length >= 3 && stampRingArea(ring) !== 0);
+    const sampled = loop.map(({ at }) => at);
+    const fitted = fittedLoop(sampled, layout.cell);
+    const ring = simplifiedRun([...fitted, fitted[0]], SIMPLIFY_SHARE * layout.cell).slice(0, -1);
+    // Fitting can put both sides of a narrow visible strip on one line. Its sampled mask still encloses paint.
+    return ring.length >= 3 && stampRingArea(ring) !== 0 ? ring : sampled;
+  });
 }
 
 /**
