@@ -36,7 +36,7 @@ Node adds each chunk's `browser launch`, `GPU probe` and `composition select`.
 
 `studio render --trace detail:a:b` (or `--trace detail`, every frame) traces those frames' solves in detail: under
 each sheet, a span per entry (`entry <name>`, `decision` made or replayed) holding its parts (`deciding its landing`,
-`deciding its wash start`, `reading when its wash sets`, `reading its damp windows`) and its GPU steps (`landing`,
+`deciding its wash start`, `reading its report`, only where a solve asks for entry reports) and its GPU steps (`landing`,
 `starting its wash`, `keeping a checkpoint`…, each with `encode` and `submit` ms), each readback a span over its
 `reduction` step with its `readback wait`. A step's GPU time comes from timestamp queries on its passes, where the
 adapter has them, noted on it once read back: `gpu` (first pass's start to last's end), `gpu busy` and `gpu passes`,

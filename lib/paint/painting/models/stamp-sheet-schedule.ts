@@ -50,19 +50,20 @@ export type StampSheetMoment = { tau: number; scene: number | null };
 export type StampSheetDampWindow = { kind: 'damp'; from: StampSheetMoment; to: StampSheetMoment } | { kind: 'uneven'; share: number; at: StampSheetMoment };
 
 /**
- * Damp windows read once an entry landed, where the paper dries by its laws: for its wash's last, when what the wash
- * wetted is damp (`wash`, null else); for a bloom, when its footprint is damp again (`rewet`, null else).
+ * What a solve report reads once an entry landed: for its wash's last, when all the wash touched has set (`set`, null
+ * for none, or never) and, where the paper dries by its laws, when what it wetted is damp (`wash`, null else); for a
+ * bloom, when its footprint is damp again (`rewet`, null else). A render never reads one.
  */
-export type StampSheetDampReport = { wash: StampSheetDampWindow | null; rewet: StampSheetDampWindow | null };
+export type StampSheetEntryReport = { set: StampSheetMoment | null; wash: StampSheetDampWindow | null; rewet: StampSheetDampWindow | null };
 
 /**
  * What a solve decided for an entry: its wash's start, for the wash's first; τ0, the earliest it could land; when it
- * landed, and its scene second; whether a drying closed as its wash started and as it landed; for the wash's last,
- * when all it touched has set; its warnings; damp windows, if asked. Null where there's none.
+ * landed, and its scene second; whether a drying closed as its wash started and as it landed; its warnings; its
+ * report, if asked. Null where there's none.
  */
 export type StampSheetDecision = {
   start: StampSheetMoment | null; tau0: number; tau: number; scene: number | null; closes: { start: boolean; landing: boolean };
-  washSet: StampSheetMoment | null; warnings: readonly string[]; dampReport: StampSheetDampReport | null;
+  warnings: readonly string[]; report: StampSheetEntryReport | null;
 };
 
 /** The scene second model time `tau` maps to on a `scale` clock whose clocked run starts at model time `start` (τc). */
@@ -152,14 +153,12 @@ export type StampSheetBegun = { start: StampSheetMoment; closes: boolean };
 export type StampSheetLandingDecided = Pick<StampSheetDecision, 'tau0' | 'tau' | 'scene' | 'warnings'> & { closes: boolean };
 
 /**
- * An entry's decision from its parts: its wash's start (null past the wash's first), its landing, its wash's set
- * moment, and the damp windows read after it (null where the solve didn't ask).
+ * An entry's decision from its parts: its wash's start (null past the wash's first), its landing, and the report read
+ * after it (null where the solve didn't ask).
  */
-export const stampSheetDecisionOf = (
-  begun: StampSheetBegun | null, landing: StampSheetLandingDecided, washSet: StampSheetMoment | null, dampReport: StampSheetDampReport | null,
-): StampSheetDecision => ({
+export const stampSheetDecisionOf = (begun: StampSheetBegun | null, landing: StampSheetLandingDecided, report: StampSheetEntryReport | null): StampSheetDecision => ({
   start: begun?.start ?? null, tau0: landing.tau0, tau: landing.tau, scene: landing.scene,
-  closes: { start: begun?.closes ?? false, landing: landing.closes }, washSet, warnings: landing.warnings, dampReport,
+  closes: { start: begun?.closes ?? false, landing: landing.closes }, warnings: landing.warnings, report,
 });
 
 /** The wash start a remembered decision of its wash's first entry made. */

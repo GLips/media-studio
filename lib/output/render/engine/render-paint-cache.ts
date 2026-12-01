@@ -126,8 +126,8 @@ export async function prunePaintCache(dir: string, cap: number): Promise<void> {
 }
 
 /**
- * A memo's rank: what it knows of its entry, an entry past a prefix (0), its decision (1), its decision with damp
- * windows (2). One never replaces a higher, so a page knowing less never makes another solve again.
+ * A memo's rank: what it knows of its entry, an entry past a prefix (0), its decision (1), its decision with its
+ * report (2). One never replaces a higher, so a page knowing less never makes another solve again.
  */
 type PaintMemoPut = readonly [key: string, rank: number, memo: string];
 

@@ -8,11 +8,11 @@ import type { PaintingProblem } from './painting-problem.ts';
 /**
  * What a still's page is handed: the property values as `--set` wrote them, each brush the document names by
  * `<style>/<brush>`, the packs' URLs, whether to show each film on its sheet's paper and edge too, the scene second
- * whose prefix to paint (null for all of it), and whether its solve reads damp windows for its lines.
+ * whose prefix to paint (null for all of it), and whether its solve reads entry reports for its lines.
  */
 export type PaintingStillRequest = {
   readonly texts: Readonly<Record<string, string>>; readonly brushes: Readonly<Record<string, StampBrush>>; readonly packUrls: StampPaintPackUrls; readonly films: boolean;
-  readonly at: number | null; readonly dampWindows: boolean;
+  readonly at: number | null; readonly entryReports: boolean;
 };
 
 /**

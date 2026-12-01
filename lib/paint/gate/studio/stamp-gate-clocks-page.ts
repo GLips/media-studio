@@ -68,11 +68,11 @@ async function checkNever(owner: StampPaintGpuOwner): Promise<StampGateWashCheck
  */
 async function checkSetOrigin(owner: StampPaintGpuOwner): Promise<StampGateWashCheck> {
   const program = stampGateSheetProgram(STAMP_GATE_SET_ORIGIN);
-  const { decisions } = await solveStampSheet(owner, program);
-  const [first, charge] = decisions, lines = paintingSolveLines(program, decisions);
+  const { decisions } = await solveStampSheet(owner, program, { entryReports: true });
+  const [first, charge] = decisions, lines = paintingSolveLines(program, decisions), firstSet = first.report?.set;
   const printed = (pattern: RegExp) => lines.map((line) => pattern.exec(line)?.[1]).find((scene) => scene !== undefined) ?? null;
   const setBy = printed(/^ {2}first: set by scene (\S+ s)/), startsAt = printed(/^second \(.+\): starts at scene (\S+ s)/);
-  const starts = !!first.washSet && !!charge.start && charge.start.tau === stampSheetGrid(0, first.washSet.tau);
+  const starts = !!firstSet && !!charge.start && charge.start.tau === stampSheetGrid(0, firstSet.tau);
   return {
     id: `${ID}: set origin`, passed: starts && setBy !== null && setBy === startsAt && charge.tau === charge.start!.tau && charge.closes.start && !charge.warnings.length,
     detail: lines.join(' | '),

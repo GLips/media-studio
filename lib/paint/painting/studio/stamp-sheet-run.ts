@@ -4,8 +4,8 @@
 //
 // The clock's policy is the schedule's (models/stamp-sheet-schedule.ts); the run reads back what it needs and lays
 // the work. A decision is made in parts, its wash's start and its landing, and a remembered one is replayed through
-// the same parts, so deciding and replaying land alike. A run asked for damp windows reads them after a landing
-// (stamp-sheet-damp-report.ts).
+// the same parts, so deciding and replaying land alike. A run asked for entry reports reads each after its landing
+// (stamp-sheet-entry-report.ts); a render reads back only what decides.
 
 import { paintPigmentSeed } from '#lib/paint/materials/models/paint-paper.ts';
 import type { TraceNesting } from '#lib/platform/trace/models/trace-recorder.ts';
@@ -31,7 +31,7 @@ import { clearStampTarget, type StampPaintDevice } from './stamp-paint-gpu.ts';
 import type { StampPaintGpuOwner } from './stamp-paint-gpu-owner.ts';
 import { holdStampSheetCheckpoint, keepStampSheetCheckpoint, restoreStampSheetCheckpoint, stampSheetCheckpointKept, type StampSheetPieceTarget } from './stamp-sheet-checkpoints.ts';
 import { createStampSheetClips } from './stamp-sheet-clips.ts';
-import { createStampSheetDampReport } from './stamp-sheet-damp-report.ts';
+import { createStampSheetEntryReport } from './stamp-sheet-entry-report.ts';
 import { decideStampSheetEntry } from './stamp-sheet-decide.ts';
 import type { StampSheetSolveGpu } from './stamp-sheet-load.ts';
 import type { StampSheetCore } from './stamp-sheet-reductions.ts';
@@ -41,16 +41,16 @@ import { planStampWetStage, type StampWetBank, type StampWetDepositMoment, type 
 /**
  * What a run lays through its loaded GPU work, its paper drying as `drying` says: its brushes, each deposit's water,
  * where it counts costs and traces its work; `keys`, K₀ onwards as far as it may run, naming its checkpoints; whether it
- * reads damp windows.
+ * reads entry reports.
  */
 export type StampSheetRunInput = {
   program: StampSheetProgram; keys: readonly string[]; gpu: StampSheetSolveGpu; drying: StampDrying; brushes: StampPaintBrushes;
-  waterOf: (deposit: CompiledStampDeposit) => number; costs: StampPaintCostTally | null; trace: TraceNesting; dampWindows: boolean;
+  waterOf: (deposit: CompiledStampDeposit) => number; costs: StampPaintCostTally | null; trace: TraceNesting; entryReports: boolean;
 };
 
 /**
- * What running an entry came to: landed, its decision and whether it's remembered as it is (damp windows added to a
- * remembered one aren't); or not, past its prefix's `at`, the scene second it was decided at and whether its wash
+ * What running an entry came to: landed, its decision and whether it's remembered as it is (one given a report
+ * it lacked isn't); or not, past its prefix's `at`, the scene second it was decided at and whether its wash
  * started, which a prefix stopping before it must undo.
  */
 export type StampSheetEntryRun = { lands: true; decision: StampSheetDecision; known: boolean } | { lands: false; scene: number; known: boolean; started: boolean };
@@ -61,7 +61,7 @@ const PHASE = { kind: 'sheet-phase' } as const;
 const pixelBoxMeets = (a: StampPixelBox | null, b: StampPixelBox) => !!a && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** A solve's run over its loaded GPU work, each entry a span over its parts and steps when `trace` traces. */
-export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevice, { program, keys, gpu, drying, brushes, waterOf, costs, trace, dampWindows }: StampSheetRunInput) {
+export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevice, { program, keys, gpu, drying, brushes, waterOf, costs, trace, entryReports }: StampSheetRunInput) {
   let state: StampSheetSolveState = stampSheetSolveStart(program.films.length, program.washes.length);
   const timeBase: StampSheetTimeBase = {
     base: () => state.base,
@@ -213,15 +213,7 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
     state = stampSheetLanded(state, { entry: k, wash: entry.wash, landing, support, lift: deposit.action.kind === 'lift' ? entry.name : null, held: stampFloodHeldWetness(deposit, landing), box });
   };
 
-  /** When all wash `w` touched has set, measured at its last entry `k`: null for a wash with no water of its own, or none under it, or a sheet that never dries. */
-  const washSetAt = async (k: number, w: number): Promise<StampSheetMoment | null> => {
-    const box = touchedBox(w);
-    if (!washes[w].wetHistory || !box) return null;
-    const tau = await steps.latestSetOver([box]);
-    return tau === null || tau === Infinity ? null : stampSheetMomentAfter(clock, state, entries[k].orderTime !== null, tau);
-  };
-
-  /** Entry `k`'s core, as its decision and its damp report read it: null wholly off the stage. */
+  /** Entry `k`'s core, as its decision and its report read it: null wholly off the stage. */
   const coreOf = (k: number): StampSheetCore | null => {
     const { deposit, wash } = entries[k], { box } = gpu.bank.get(deposit)!, clipped = washes[wash].clipTo !== null;
     return box && { box, fluid: gpu.fluidOf(deposit.mask), within: gpu.boundsOf(deposit, clipped).within, clipped, prewet: null };
@@ -231,7 +223,7 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
     const { deposit } = entries[k], loaded = gpu.bank.get(deposit)!;
     if (loaded.box) gpu.drawing.drawTouch(encoder, deposit, loaded, loaded.box, targets.core.view);
   };
-  const dampReport = dampWindows ? createStampSheetDampReport({ program, gpu, steps, coreOf, touchOf }) : null;
+  const reports = entryReports ? createStampSheetEntryReport({ program, gpu, steps, coreOf, touchOf }) : null;
 
   /**
    * When entry `k` lands from `from` (its wash's start, or its predecessor's landing), decided over its core, and
@@ -288,10 +280,9 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
       land(encoder, k, gpuTau);
       if (spans.last[w] === k) clips.end(encoder, w);
     }, 'landing');
-    const measured = !known && spans.last[w] === k ? await trace.within('reading when its wash sets', () => washSetAt(k, w), PHASE) : null;
     const moment = (tau: number) => stampSheetMomentAfter(clock, state, orderTime !== null, tau);
-    const read = dampReport && !known?.dampReport ? await trace.within('reading its damp windows', () => dampReport.after(k, w, { tau: state.tau, touched: touchedBox(w), moment }), PHASE) : known?.dampReport ?? null;
-    return { lands: true, decision: stampSheetDecisionOf(begun, landing, known ? known.washSet : measured, read), known: !!known && read === known.dampReport };
+    const read = reports && !known?.report ? await trace.within('reading its report', () => reports.after(k, w, { tau: state.tau, touched: touchedBox(w), moment }), PHASE) : known?.report ?? null;
+    return { lands: true, decision: stampSheetDecisionOf(begun, landing, read), known: !!known && read === known.report };
   };
 
   /** The checkpoint after `k` entries, by name: its clips told apart, as another program's may differ. */

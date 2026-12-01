@@ -5,7 +5,7 @@
 // Remembered by state key: each landed entry's decision, or the scene second of an entry past a prefix's
 // `at`. Checkpoints (stamp-sheet-checkpoints.ts) are kept before each wash's first entry, the first posed one, and
 // where an unfinished prefix stops. A known prefix with kept films solves nothing; else a solve replays what it
-// remembers from its latest checkpoint, reading damp windows, if asked, where a decision lacks them.
+// remembers from its latest checkpoint, reading entry reports, if asked, where a decision lacks one.
 
 import { holdRenderPageOpen } from '#lib/platform/browser/studio/render-page-settle.ts';
 import { UNTRACED_NESTING, type TraceNesting } from '#lib/platform/trace/models/trace-recorder.ts';
@@ -34,8 +34,8 @@ export type StampSheetSolveOptions = {
   finish?: boolean;
   /** Where the solve counts what it cost: the solve, its readbacks, decisions, films and checkpoints found or not, warnings. */
   costs?: StampPaintCostTally;
-  /** Whether each decision carries its damp windows (StampSheetDampReport): when washes are damp and blooms rewet. */
-  dampWindows?: boolean;
+  /** Whether each decision carries its report (StampSheetEntryReport): when washes set and are damp, and blooms rewet. */
+  entryReports?: boolean;
 };
 
 /** A solve: its last key (Kₖ after the entries solved), how many it solved and whether the painting ended there, the films it kept, each entry's decision. */
@@ -51,10 +51,10 @@ const remembered = new Map<string, StampSheetMemo>();
 /** Memos this page learned and hasn't given the disk yet (stamp-sheet-disk.ts), each with its rank there. */
 const unsent: [string, number, StampSheetMemo][] = [];
 
-/** What a memo knows, as the disk ranks it: an entry past a prefix, its decision, its decision with damp windows. */
+/** What a memo knows, as the disk ranks it: an entry past a prefix, its decision, its decision with its report. */
 function stampSheetMemoRank(memo: StampSheetMemo): number {
   if ('past' in memo) return 0;
-  return memo.decision.dampReport ? 2 : 1;
+  return memo.decision.report ? 2 : 1;
 }
 
 /** Remembers `memo` under `key`; one `learned` here, not read from the disk, is given to it after the solve. */
@@ -101,20 +101,20 @@ function stampSheetKeys(head: string, entries: StampSheetProgram['entries'], thr
 /**
  * What's remembered of a prefix of `limit` entries keyed `keys`, ending at scene second `at` (undefined for none):
  * the decisions known from its start, and where it stops when that's known (null while an entry must be decided, or
- * replayed for the damp windows a solve asks for and it lacks).
+ * replayed for the report a solve asks for and it lacks).
  */
-function stampSheetRemembered(keys: readonly string[], limit: number, at: number | undefined, dampWindows: boolean) {
+function stampSheetRemembered(keys: readonly string[], limit: number, at: number | undefined, entryReports: boolean) {
   const decisions: StampSheetDecision[] = [];
   for (let k = 0; k < limit; k++) {
     const memo = remembered.get(keys[k + 1]), scene = memo ? stampSheetMemoScene(memo) : null;
     if (at !== undefined && scene !== null && scene > at) return { decisions, stop: k };
-    if (!memo || 'past' in memo || (dampWindows && memo.decision.dampReport === null)) return { decisions, stop: null };
+    if (!memo || 'past' in memo || (entryReports && memo.decision.report === null)) return { decisions, stop: null };
     decisions.push(memo.decision);
   }
   return { decisions, stop: limit };
 }
 
-async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram, { through, at, finish, costs, dampWindows = false }: StampSheetSolveOptions, trace: TraceNesting): Promise<StampSheetSolved> {
+async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram, { through, at, finish, costs, entryReports = false }: StampSheetSolveOptions, trace: TraceNesting): Promise<StampSheetSolved> {
   const { entries } = planned, all = entries.length;
   if (through !== undefined && !(Number.isInteger(through) && through >= 0 && through <= all)) throw new Error(`stamp sheet: a solve goes through 0 to ${all} entries, not ${through}`);
   if (at !== undefined && !Number.isFinite(at)) throw new Error(`stamp sheet: a prefix ends at a finite scene second, not ${at}`);
@@ -125,13 +125,13 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
   const keyed = await trace.within('keys', async () => {
     const solvePlan = stampSheetSolvePlan(planned), sheetKeys = stampSheetKeys(solvePlan.head, entries, limit);
     const keyOfFilms = (k: number) => `${sheetKeys[k]}|${finished ? 'finished' : 'open'}`;
-    const found = stampSheetRemembered(sheetKeys, limit, at, dampWindows);
+    const found = stampSheetRemembered(sheetKeys, limit, at, entryReports);
     return { plan: solvePlan, keys: sheetKeys, known: found, filmKey: keyOfFilms, kept: found.stop === null ? null : keptStampSheetFilms(owner, keyOfFilms(found.stop), planned.films.length) };
   }, SOLVE_PHASE);
   const { plan, keys, filmKey } = keyed;
   const span = trace.current();
   const fromDisk = !keyed.kept && stampSheetDiskCached();
-  const { known, kept } = fromDisk ? await trace.within('reading the disk', () => solvedOnDisk(owner, keyed, { limit, at, dampWindows, films: planned.films.length }), SOLVE_PHASE) : keyed;
+  const { known, kept } = fromDisk ? await trace.within('reading the disk', () => solvedOnDisk(owner, keyed, { limit, at, entryReports, films: planned.films.length }), SOLVE_PHASE) : keyed;
   costs?.count(kept ? 'film hits' : 'film misses', planned.films.length);
   span?.add('known prefix', known.decisions.length, 'entries');
   if (kept) return { key: keys[known.stop!], through: known.stop!, finished, films: kept, decisions: known.decisions };
@@ -149,7 +149,7 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
     })), SOLVE_PHASE);
     // `never` dries nothing on the sheet, its unclocked run included.
     const drying = { ...stampDrying(program.water.wetting, program.paper), ...(program.clock.kind === 'never' && { rate: 0 }) };
-    const run = stampSheetRun(owner, scope.device, { program, keys, gpu, drying, brushes, waterOf: choice.media.waterOf, costs: costs ?? null, trace: costs?.detailed() ? trace : UNTRACED_NESTING, dampWindows });
+    const run = stampSheetRun(owner, scope.device, { program, keys, gpu, drying, brushes, waterOf: choice.media.waterOf, costs: costs ?? null, trace: costs?.detailed() ? trace : UNTRACED_NESTING, entryReports });
     const checkpointBytes = stampCheckpointBytesMade(owner), resumed = await resumeStampSheet(run, known.decisions);
     span?.add('resumed from', resumed.from, 'entries');
     if (known.decisions.length) costs?.count(resumed.from ? 'checkpoint hits' : 'checkpoint misses');
@@ -181,15 +181,15 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
  * What `keyed` knows once the disk is asked: the memos its keys lack, then the films its known prefix ends with if the
  * device still keeps them (all or none). The disk keeps no films (render-paint-cache.ts): a known prefix is replayed.
  */
-async function solvedOnDisk(owner: StampPaintGpuOwner, keyed: { keys: readonly string[]; known: ReturnType<typeof stampSheetRemembered>; filmKey: (k: number) => string }, { limit, at, dampWindows, films }: {
-  limit: number; at: number | undefined; dampWindows: boolean; films: number;
+async function solvedOnDisk(owner: StampPaintGpuOwner, keyed: { keys: readonly string[]; known: ReturnType<typeof stampSheetRemembered>; filmKey: (k: number) => string }, { limit, at, entryReports, films }: {
+  limit: number; at: number | undefined; entryReports: boolean; films: number;
 }): Promise<{ known: ReturnType<typeof stampSheetRemembered>; kept: StampSheetFilmKept[] | null }> {
   const { keys } = keyed;
   let { known } = keyed;
   if (known.stop === null) {
     const memos = await stampSheetDiskMemos<StampSheetMemo>(keys.slice(1).filter((key) => !remembered.has(key)));
     for (const [key, memo] of memos) rememberStampSheet(key, memo, false);
-    known = stampSheetRemembered(keys, limit, at, dampWindows);
+    known = stampSheetRemembered(keys, limit, at, entryReports);
   }
   return { known, kept: known.stop === null ? null : keptStampSheetFilms(owner, keyed.filmKey(known.stop), films) };
 }

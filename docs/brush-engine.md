@@ -147,9 +147,9 @@ act on, is a `StampSheetRefusal`, its message the author's (`stampSheetUnreachab
 `at`'s too), naming a fix. A `wet` is judged at τ0 alone (wetness only falls), its fix picked by what its failing
 texels did: a `dulled` total (laid shiny, dried past it by τ0) at least the rest that failed (never laid shiny) means
 it came too late; else a lift the solve state kept since the last drying meeting a failure cell marked never shiny; else
-no core texel shiny; else the rim. A solve asked for damp windows (`check --solve`)
-reads, after each wash's last landing, when what the wash wetted is damp, and after each bloom, when its footprint is:
-the same histograms over the wash's touches and its prewet's contact, or the bloom's core (`stamp-sheet-damp-report.ts`).
+no core texel shiny; else the rim. A solve asked for entry reports (`check --solve`, never a render)
+reads, after each wash's last landing, when all it touched has set and when what it wetted is damp, and after each
+bloom, when its footprint is: the same histograms over the wash's touches and its prewet's contact, or the bloom's core (`stamp-sheet-entry-report.ts`).
 The laws' times on the CPU are `stampDryingTimes`, which the reductions' WGSL runs per texel. Then it lands into the
 one wet field and its film; its water reaches other films' paint through a proxy, seeded as the deposit is, though
 only into films that keep a wet history or lift (any other direct film has no open channel); a drying closes once

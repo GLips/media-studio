@@ -88,7 +88,7 @@ const checkPaintCommand = defineCommand({
       }
       if (!args.solve) return;
       const { paintPaintingSourceStill, paintingSourceOutPath, writePaintingSolveImages } = await import('#lib/paint/document/engine/painting-still.ts');
-      const { still, refused } = await paintPaintingSourceStill(args.source, set, { films: true, at, dampWindows: true });
+      const { still, refused } = await paintPaintingSourceStill(args.source, set, { films: true, at, entryReports: true });
       if (!still) {
         console.error(`paint check: ${refused}`);
         process.exitCode = 1;
@@ -123,7 +123,7 @@ const stillPaintCommand = defineCommand({
     return withPaintSourceStack(async () => {
       const { paintingProblemText, paintingErrors } = await import('#lib/paint/document/models/painting-problem.ts');
       const { paintPaintingSourceStill, paintingSourceOutPath, writePaintingStillPng } = await import('#lib/paint/document/engine/painting-still.ts');
-      const { problems, still, refused } = await paintPaintingSourceStill(args.source, set, { films: false, at, dampWindows: false });
+      const { problems, still, refused } = await paintPaintingSourceStill(args.source, set, { films: false, at, entryReports: false });
       for (const problem of problems) console.log(paintingProblemText(problem));
       if (!still) {
         const errors = paintingErrors(problems).length;

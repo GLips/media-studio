@@ -61,7 +61,7 @@ async function checkEraser(owner: StampPaintGpuOwner): Promise<StampGateWashChec
 async function checkDampWindows(owner: StampPaintGpuOwner): Promise<StampGateWashCheck> {
   const program = stampGateSheetProgram(STAMP_GATE_DAMP_WINDOWS), costs = createStampPaintCostTally();
   await solveStampSheet(owner, program);
-  const { decisions } = await solveStampSheet(owner, program, { dampWindows: true, costs });
+  const { decisions } = await solveStampSheet(owner, program, { entryReports: true, costs });
   const reused = costs.take().counts.get('decisions reused') ?? 0, lines = paintingSolveLines(program, decisions);
   const missing = Object.values(stampGateDampWindowTexts()).filter((text) => !lines.some((line) => line.startsWith(text)));
   const printed = lines.filter((line) => line.includes('damp')).map((line) => line.trim()).join(' | ');

@@ -26,16 +26,17 @@ export type PaintingStillRun = { readonly problems: readonly PaintingProblem[]; 
 
 /**
  * The source at `file` at the values `texts` give by name, painted against this machine's styles; `films`: each alone
- * too; `at`: only the prefix landing by that scene second (null for all of it); `dampWindows`: its lines with them.
+ * too; `at`: only the prefix landing by that scene second (null for all of it); `entryReports`: its lines with when
+ * each wash set and was damp.
  */
 export async function paintPaintingSourceStill(
-  file: string, texts: Readonly<Record<string, string>>, { films, at, dampWindows }: { films: boolean; at: number | null; dampWindows: boolean },
+  file: string, texts: Readonly<Record<string, string>>, { films, at, entryReports }: { films: boolean; at: number | null; entryReports: boolean },
 ): Promise<PaintingStillRun> {
   const { problems, evaluation } = await checkPaintingSourceFile(file, texts);
   if (!evaluation) return { problems, still: null, refused: null };
   const styles = await readPaintingSourceStyles([evaluation], 'paint still'), brushOf = paintingStylesBrushOf(styles);
   const request: PaintingStillRequest = {
-    texts, films, at, dampWindows,
+    texts, films, at, entryReports,
     brushes: Object.fromEntries(paintingBrushRefs(evaluation.tree).map((ref) => [`${ref.style}/${ref.brush}`, brushOf(ref)])),
     packUrls: Object.fromEntries([...styles.values()].flatMap(({ packUrls }) => Object.entries(packUrls))),
   };
