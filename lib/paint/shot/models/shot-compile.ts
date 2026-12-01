@@ -144,12 +144,8 @@ export function shotPaintedSolvables(shot: Pick<CompiledPaintedShot, 'planes' | 
 
 const shotError = (owner: string, field: string, message: string) => paintingProblem('error', owner, field, message);
 
-/**
- * What a shot's page holds as it loads or draws a frame: whether HTML lies behind its first canvas (before it in DOM
- * order), and the shot second it draws first (0 unless given). A painted plane is compiled from its painting there,
- * so that frame reuses the evaluation, not a page starting later evaluating a drawing it never draws.
- */
-export type ShotPage = { readonly htmlBehind: boolean; readonly firstAt?: number };
+/** What a shot's page holds as it loads or draws a frame: whether HTML lies behind its first canvas (before it in DOM order). */
+export type ShotPage = { readonly htmlBehind: boolean };
 
 /** A shot drawn with no page, or in a canvas of its own under its children: nothing lies behind its back. */
 const SHOT_NO_HTML_BEHIND: ShotPage = { htmlBehind: false };
@@ -230,7 +226,7 @@ function compilePaintedPlane(
   const given = typeof input !== 'function' && input.kind === 'scheduled-read' ? input.read : input;
   const keyDrawings = typeof given !== 'function' && given.kind === 'key-drawings' ? given : null;
   const source: PresentationValue<PaintedSource> = typeof given === 'function' || given.kind !== 'key-drawings' ? given : (moment) => shotKeyDrawingsAt(given, moment);
-  const first = presentationValueAt(source, sourceMoment(drawings, paintMoment(page.firstAt ?? 0)));
+  const first = presentationValueAt(source, sourceMoment(drawings, paintMoment(0)));
   const sourceProblems = paintedSourceProblems(props.id, first, field);
   problems.push(...sourceProblems);
   if (sourceProblems.length) return null;

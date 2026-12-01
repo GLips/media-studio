@@ -112,8 +112,6 @@ export function PaintedShot({ shot, t, box: given, effects = NO_SHOT_EFFECTS, ch
   // Read by a load as its warm starts: the frame it loads in names the warm's span and says whether its solves are
   // traced in detail.
   const detail = usePageTraceDetail(), frameDrawn = usePageTraceFrame(), loadingIn = useRef<PaintedShotFrameTrace>({ frame: frameDrawn, detail });
-  // Read by a load as it compiles: the second it will draw first (ShotPage's firstAt).
-  const firstAt = useRef(t);
   // Canvases register into one map as they mount, before this element's own effects run. One added or gone once it's
   // mounted gives the map a new holder, so the shot loads anew; before then, the first load reads them all.
   const [canvases, setCanvases] = useState(() => ({ named: new Map<ShotCanvasElements, string>() })), mounted = useRef(false);
@@ -138,11 +136,9 @@ export function PaintedShot({ shot, t, box: given, effects = NO_SHOT_EFFECTS, ch
     };
   }, []);
 
-  // Before the load's effect, which reads them.
   useLayoutEffect(() => {
     loadingIn.current = { frame: frameDrawn, detail };
-    firstAt.current = t;
-  }, [frameDrawn, detail, t]);
+  }, [frameDrawn, detail]);
 
   useLayoutEffect(() => {
     const handle = delayRender('loading the painted shot onto the GPU');
@@ -157,7 +153,7 @@ export function PaintedShot({ shot, t, box: given, effects = NO_SHOT_EFFECTS, ch
     if (ownHost) holder.current!.prepend(ownHost);
     const own = ownHost && placeShotCanvas(ownHost), elements = own ? [own] : named.map(([canvas]) => canvas);
     const name = shotWatchName(holder.current!.closest<HTMLElement>('[data-scene]')?.dataset.scene ?? null, shot.planes.map(({ id }) => id));
-    const context = { holder: holder.current!, pinsMoved: layoutMoved, fps, sceneDur, lensMode, name, pictureDrawn, trace, effects, loadingIn: () => loadingIn.current, firstAt: firstAt.current };
+    const context = { holder: holder.current!, pinsMoved: layoutMoved, fps, sceneDur, lensMode, name, pictureDrawn, trace, effects, loadingIn: () => loadingIn.current };
     const loading = loadPaintedShotScene(shot, elements, named.map(([, canvasName]) => canvasName), context);
     loading.ready.then(() => {
       if (!live) return undefined;
@@ -234,8 +230,6 @@ type PaintedShotLoadContext = {
   readonly trace: PageTrace;
   readonly effects: readonly ShotEffectGpu[];
   readonly loadingIn: () => PaintedShotFrameTrace;
-  /** The shot second the page draws first. */
-  readonly firstAt: number;
 };
 
 /**
@@ -244,7 +238,7 @@ type PaintedShotLoadContext = {
  * solved. Refuses every problem at once. Without the picture, only checked.
  */
 function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCanvasElements[], names: readonly string[], context: PaintedShotLoadContext): PaintedShotScene {
-  const { holder, pinsMoved, fps, sceneDur, lensMode, name, pictureDrawn, trace, effects, loadingIn, firstAt } = context;
+  const { holder, pinsMoved, fps, sceneDur, lensMode, name, pictureDrawn, trace, effects, loadingIn } = context;
   let owner: StampPaintGpuOwner | null = null, renderer: PaintedShotRenderer | null = null, page: ShotPageWatch | null = null, disposed = false;
   // The span the shot's solves run under now (its warm, or the frame drawing), the spans of the solve running in it,
   // and whether it's traced in detail: the shot's work runs one task at a time, so each is its own.
@@ -297,7 +291,7 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
     placements.catch(() => {});
     await phase(load, 'laid out', () => whenLaidOut(holder));
     const { shot, layings } = await phase(load, 'compile', (span) => {
-      const compiled = withAmbientTraceSpan(span, () => compilePaintedShot(props, names, { htmlBehind: shotHtmlBehind(holder, canvases[0]), firstAt }));
+      const compiled = withAmbientTraceSpan(span, () => compilePaintedShot(props, names, { htmlBehind: shotHtmlBehind(holder, canvases[0]) }));
       const laid = compiled.shot ? shotCanvasLayings(compiled.shot) : [];
       const placed = [
         ...shotCanvasFillProblems(holder, canvases, names), ...shotGlazeIsolationProblems(holder, canvases, names, laid),
