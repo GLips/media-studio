@@ -32,12 +32,12 @@ test("a registered list's digest is its inputs', or remembered by its name acros
   registerStampCanonical(placed, { content: 'placement' });
   registerStampCanonical(again, { content: 'placement' });
   assert.equal(stampCanonicalDigest({ marks: again }), stampCanonicalDigest({ marks: placed.map((each) => ({ ...each })) }));
-  assert.throws(() => registerStampCanonical(placed, { inputs: 'placement' }));
+  assert.throws(() => registerStampCanonical(placed, { inputs: 'placement', part: 'stamps' }));
 
   // Placed from inputs: equal inputs share a digest, other inputs don't, whatever the marks hold.
   const fromInputs = (inputs: string) => {
     const list = Object.freeze(Array.from({ length: 100 }, (_, i) => frozenMark(i)));
-    registerStampCanonical(list, { inputs });
+    registerStampCanonical(list, { inputs, part: 'stamps' });
     return stampCanonicalDigest({ marks: list });
   };
   assert.equal(fromInputs('brush a'), fromInputs('brush a'));
@@ -48,7 +48,7 @@ test("a registered list's digest is its inputs', or remembered by its name acros
   const joinOf = (inputs: readonly string[]) => {
     const parts = inputs.map((each) => {
       const part = Object.freeze(Array.from({ length: 40 }, (_, i) => frozenMark(i)));
-      registerStampCanonical(part, { inputs: each });
+      registerStampCanonical(part, { inputs: each, part: 'stamps' });
       return part;
     });
     const joined = Object.freeze(parts.flat());

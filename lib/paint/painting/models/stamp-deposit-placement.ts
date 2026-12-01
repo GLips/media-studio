@@ -78,7 +78,7 @@ export function placeStampDeposit(geometry: StampPlacingGeometry, brush: StampBr
  * their content is hashed, once a key.
  */
 function keep(key: string, placement: StampDepositPlacement, callable: boolean) {
-  const identity = (marks: string) => (callable ? { content: `${key}\n${marks}` } : { inputs: `${key}\n${marks}` });
+  const identity = (part: string) => (callable ? { content: `${key}\n${part}` } : { inputs: key, part });
   // No stamps are one shared value, read as what it is.
   if (placement.stamps.length) registerStampCanonical(placement.stamps, identity('stamps'));
   if (placement.dualStamps.length) registerStampCanonical(placement.dualStamps, identity('duals'));

@@ -7,7 +7,7 @@
 // the same reading as bytes, a long list as its own digest, and marks placed from function-free inputs as those
 // inputs' (registerStampCanonical).
 
-import { createSha256, type Sha256 } from '#lib/platform/hash/models/sha256.ts';
+import { createSha256, textSha256Hex, type Sha256 } from '#lib/platform/hash/models/sha256.ts';
 import { createKeptByBytes } from './stamp-kept-memo.ts';
 
 /** What a key may read: a document's data, a compiled deposit's, typed arrays and collections of them. */
@@ -132,12 +132,21 @@ const CANONICAL_LIST_DIGESTED = 64;
 
 /**
  * How a registered value is known. By `inputs`: a key placing it alike in any page and render (a placement's, with no
- * function in it), its digest the key's, so its marks are never read. By `content`: hashed once, in this page, and
- * under `name` when given another list of equal content isn't hashed again.
+ * function in it), and which `part` of what it places, its digest theirs, so its marks are never read. By `content`:
+ * hashed once, in this page, and under `name` another list of equal content isn't hashed again.
  */
-export type StampCanonicalListIdentity = { readonly inputs: string } | { readonly content: string | null };
+export type StampCanonicalListIdentity = { readonly inputs: string; readonly part: string } | { readonly content: string | null };
 
-const identityText = (identity: StampCanonicalListIdentity) => ('inputs' in identity ? `inputs ${identity.inputs}` : `content ${identity.content ?? 'nameless'}`);
+const identityText = (identity: StampCanonicalListIdentity) => ('inputs' in identity ? `inputs ${identity.part}\n${identity.inputs}` : `content ${identity.content ?? 'nameless'}`);
+
+/** The last inputs hashed and their digest: a placement's parts are read one after another, and share its inputs. */
+let lastInputs: { readonly text: string; readonly digest: string } | null = null;
+
+/** `inputs`' digest, as UTF-8: a placement's key runs to kilobytes, and hashing it is most of a compile's digesting. */
+function stampCanonicalInputsDigest(inputs: string): string {
+  if (lastInputs?.text !== inputs) lastInputs = { text: inputs, digest: textSha256Hex(inputs) };
+  return lastInputs.digest;
+}
 
 /**
  * Registered values (registerStampCanonical's): each one's identity, and its digest once read. Only a registered
@@ -168,9 +177,9 @@ export function registerStampCanonical(list: StampCanonicalRegistered, identity:
 export function registerStampCanonicalJoin(joined: StampCanonicalRegistered, parts: readonly StampCanonicalRegistered[]): void {
   const inputs = parts.map((part) => {
     const identity = registered.get(part)?.identity;
-    return identity && 'inputs' in identity ? identity.inputs : null;
+    return identity && 'inputs' in identity ? identityText(identity) : null;
   });
-  registerStampCanonical(joined, inputs.every((each) => each !== null) ? { inputs: JSON.stringify(inputs) } : { content: null });
+  registerStampCanonical(joined, inputs.every((each) => each !== null) ? { inputs: JSON.stringify(inputs), part: 'joined' } : { content: null });
 }
 
 /** `list`'s digest: its inputs' when registered by them, else its canonical bytes hashed, remembered as registered. */
@@ -183,7 +192,7 @@ function stampCanonicalListDigest(list: StampCanonicalList | StampCanonicalRegis
     const hash = createSha256();
     if (identity && 'inputs' in identity) {
       // Tagged apart from any canonical reading, so no list's content hashes as another's inputs.
-      hash.update(stampCanonicalStringBytes(`placed from\n${identity.inputs}`));
+      hash.update(stampCanonicalStringBytes(`placed from\n${stampCanonicalInputsDigest(identity.inputs)}\n${identity.part}`));
     } else {
       hashStampCanonical(list, hash, true);
     }
