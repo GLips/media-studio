@@ -1,13 +1,13 @@
-// stamp-canonical.ts: a value's canonical reading, as JSON text (a gate's inputs, a program's head) and as the SHA-256 of
-// canonical bytes (an entry's digest, which state keys chain: stamp-sheet-state-key.ts), alike in Node and the browser.
+// stamp-canonical.ts: a value's canonical reading, as JSON text (a gate's inputs, a program's head) and as a 128-bit hash
+// of canonical words (an entry's digest, which state keys chain: stamp-sheet-state-key.ts), alike in Node and the browser.
 //
 // Canonical JSON: object keys sorted, numbers as JS prints them, undefined and functions left out, typed arrays, Sets
 // and Maps as arrays. A function is dropped, so what it decides enters a key as what it made: an entry's datum holds
 // its compiled marks (a hand's curve is in the stamps it placed). That's megabytes for a flood, so its digest hashes
-// the same reading as bytes, a long list as its own digest, and marks placed from function-free inputs as those
+// the same reading as words, a long list as its own digest, and marks placed from function-free inputs as those
 // inputs' (registerStampCanonical).
 
-import { createSha256, textSha256Hex, type Sha256 } from '#lib/platform/hash/models/sha256.ts';
+import { createMurmur128, type Murmur128 } from '#lib/platform/hash/models/murmur128.ts';
 import { createKeptByBytes } from './stamp-kept-memo.ts';
 
 /** What a key may read: a document's data, a compiled deposit's, typed arrays and collections of them. */
@@ -61,11 +61,14 @@ type StampCanonicalList = readonly StampCanonicalDatum[] | Float32Array | Uint32
 /** What may be registered (registerStampCanonical): a list, or a record (a placement's marks). */
 export type StampCanonicalRegistered = readonly StampCanonicalDatum[] | { readonly [field: string]: StampCanonicalDatum };
 
-/** What opens each value in the canonical bytes. */
-const CANONICAL_TAG = { null: 0, false: 1, true: 2, number: 3, byte: 4, string: 5, list: 6, shape: 7, shaped: 8, shapedByte: 9, digested: 10 } as const;
+/** What opens each value in the canonical words, in a word's low byte. */
+const CANONICAL_TAG = { null: 0, false: 1, true: 2, float: 3, small: 4, string: 5, list: 6, shape: 7, shaped: 8, int: 9, digested: 10, placed: 11, inputs: 12 } as const;
 
-/** A record's fields as written: sorted, each with its name's canonical bytes, and `names`, naming the set. */
-type StampCanonicalFields = { readonly names: string; readonly fields: readonly { readonly key: string; readonly named: Uint8Array }[] };
+/** The largest whole number written in a word beside its tag. */
+const CANONICAL_SMALL_MAX = 2 ** 23 - 1;
+
+/** A record's fields as written: sorted, and `names`, naming the set. */
+type StampCanonicalFields = { readonly names: string; readonly keys: readonly string[] };
 
 /** The most key orders the field caches keep. */
 const CANONICAL_SHAPES_KEPT = 4096;
@@ -77,13 +80,13 @@ const canonicalFieldsBySorted = new Map<string, StampCanonicalFields>();
 function stampCanonicalSortedFields(sorted: readonly string[]): StampCanonicalFields {
   const names = JSON.stringify(sorted);
   let fields = canonicalFieldsBySorted.get(names);
-  if (!fields) canonicalFieldsBySorted.set(names, (fields = { names, fields: sorted.map((key) => ({ key, named: stampCanonicalStringBytes(key) })) }));
+  if (!fields) canonicalFieldsBySorted.set(names, (fields = { names, keys: sorted }));
   return fields;
 }
 
 /**
- * Records' fields by their keys in the order met: a mark list is thousands of records alike, and sorting and encoding
- * each one's keys afresh would cost more than the hashing.
+ * Records' fields by their keys in the order met: a mark list is thousands of records alike, and sorting each one's
+ * keys afresh would cost more than the hashing.
  */
 const canonicalFieldsByKeys = new Map<string, StampCanonicalFields>();
 
@@ -112,21 +115,9 @@ function stampCanonicalFieldsMet(keys: readonly string[]): StampCanonicalFields 
   return fields;
 }
 
-/** A string's canonical bytes: its tag, its length in UTF-16 units, and the units, each little-endian. */
-function stampCanonicalStringBytes(text: string): Uint8Array {
-  const bytes = new Uint8Array(5 + 2 * text.length), view = new DataView(bytes.buffer);
-  bytes[0] = CANONICAL_TAG.string;
-  view.setUint32(1, text.length, true);
-  for (let i = 0; i < text.length; i++) view.setUint16(5 + 2 * i, text.charCodeAt(i), true);
-  return bytes;
-}
-
-/** Bytes gathered before they're hashed; a string longer than the rest of them is hashed alone. */
-const CANONICAL_CHUNK_BYTES = 1 << 16;
-
 /**
  * A list this long or longer enters a digest as its own digest: a mark list is hashed once, and a value holding it
- * again (the same painting at another key drawing, its colours changed) reads the 64 characters.
+ * again (the same painting at another key drawing, its colours changed) reads its four words.
  */
 const CANONICAL_LIST_DIGESTED = 64;
 
@@ -142,9 +133,14 @@ const identityText = (identity: StampCanonicalListIdentity) => ('inputs' in iden
 /** The last inputs hashed and their digest: a placement's parts are read one after another, and share its inputs. */
 let lastInputs: { readonly text: string; readonly digest: string } | null = null;
 
-/** `inputs`' digest, as UTF-8: a placement's key runs to kilobytes, and hashing it is most of a compile's digesting. */
+/** `inputs`' digest: a placement's key runs to kilobytes, and hashing it is much of a compile's digesting. */
 function stampCanonicalInputsDigest(inputs: string): string {
-  if (lastInputs?.text !== inputs) lastInputs = { text: inputs, digest: textSha256Hex(inputs) };
+  if (lastInputs?.text !== inputs) {
+    const hash = createMurmur128();
+    hash.word(CANONICAL_TAG.inputs);
+    hash.text(inputs);
+    lastInputs = { text: inputs, digest: hash.hex() };
+  }
   return lastInputs.digest;
 }
 
@@ -182,17 +178,19 @@ export function registerStampCanonicalJoin(joined: StampCanonicalRegistered, par
   registerStampCanonical(joined, inputs.every((each) => each !== null) ? { inputs: JSON.stringify(inputs), part: 'joined' } : { content: null });
 }
 
-/** `list`'s digest: its inputs' when registered by them, else its canonical bytes hashed, remembered as registered. */
+/** `list`'s digest: its inputs' when registered by them, else its canonical words hashed, remembered as registered. */
 function stampCanonicalListDigest(list: StampCanonicalList | StampCanonicalRegistered): string {
   const entry = registered.get(list);
   if (entry?.digest) return entry.digest;
   const identity = entry?.identity, name = identity && 'content' in identity ? identity.content : null;
   let digest = name ? digestsByName.get(name) : undefined;
   if (digest === undefined) {
-    const hash = createSha256();
+    const hash = createMurmur128();
     if (identity && 'inputs' in identity) {
       // Tagged apart from any canonical reading, so no list's content hashes as another's inputs.
-      hash.update(stampCanonicalStringBytes(`placed from\n${stampCanonicalInputsDigest(identity.inputs)}\n${identity.part}`));
+      hash.word(CANONICAL_TAG.placed);
+      putStampCanonicalDigest(hash, stampCanonicalInputsDigest(identity.inputs));
+      hash.text(identity.part);
     } else {
       hashStampCanonical(list, hash, true);
     }
@@ -203,72 +201,53 @@ function stampCanonicalListDigest(list: StampCanonicalList | StampCanonicalRegis
   return digest;
 }
 
+/** A digest's 32 hex digits as four words, after its tag. */
+function putStampCanonicalDigest(hash: Murmur128, digest: string) {
+  hash.word(CANONICAL_TAG.digested);
+  for (let i = 0; i < 32; i += 8) hash.word(Number.parseInt(digest.slice(i, i + 8), 16) | 0);
+}
+
 /**
- * `root`'s canonical bytes, to `hash`: canonical JSON's reading, a finite number a byte when it's one, else its float64
- * (-0 as 0), so equal canonical JSON means equal bytes. A record names its fields the first time its shape is met, then
- * gives its number. A long list is its digest, but `root` when `listInline`.
+ * `root`'s canonical words, to `hash`: canonical JSON's reading, a finite number by its value (-0 as 0), so equal
+ * canonical JSON means equal words. A record names its fields the first time its shape is met, then gives its
+ * number. A long list is its digest, but `root` when `listInline`.
  */
-function hashStampCanonical(root: StampCanonicalDatum, hash: Sha256, listInline = false): void {
-  const bytes = new Uint8Array(CANONICAL_CHUNK_BYTES), view = new DataView(bytes.buffer);
+function hashStampCanonical(root: StampCanonicalDatum, hash: Murmur128, listInline = false): void {
   // The shapes met, numbered in the order met. By name: the caches may start again, making a shape met a new object.
   const shapesMet = new Map<string, number>(), shapesMetByObject = new Map<StampCanonicalFields, number>();
-  let at = 0;
-  const room = (needed: number) => {
-    if (at + needed > CANONICAL_CHUNK_BYTES) {
-      hash.update(bytes, 0, at);
-      at = 0;
-    }
-  };
-  const putBytes = (more: Uint8Array) => {
-    if (more.length > CANONICAL_CHUNK_BYTES) {
-      room(CANONICAL_CHUNK_BYTES);
-      hash.update(more);
-      return;
-    }
-    room(more.length);
-    bytes.set(more, at);
-    at += more.length;
-  };
   const put = (value: StampCanonicalDatum): void => {
     if (typeof value === 'number') {
       if (!Number.isFinite(value)) {
         // As canonical JSON writes it: the string it prints as.
-        putBytes(stampCanonicalStringBytes(String(value)));
-      } else if (value >= 0 && value <= 255 && Number.isInteger(value)) {
-        // Most of a stamp's fields are 0 or 1: a byte, not a float64, halves what a mark list hashes.
-        room(2);
-        bytes[at] = CANONICAL_TAG.byte;
-        bytes[at + 1] = value;
-        at += 2;
+        hash.word(CANONICAL_TAG.string);
+        hash.text(String(value));
+      } else if (Number.isInteger(value) && value >= 0 && value <= CANONICAL_SMALL_MAX) {
+        // Most of a stamp's fields are small whole numbers: one word, not three.
+        hash.word(CANONICAL_TAG.small | (value << 8));
+      } else if (Number.isInteger(value) && value >= -(2 ** 31) && value < 2 ** 31) {
+        hash.word(CANONICAL_TAG.int);
+        hash.word(value);
       } else {
-        room(9);
-        bytes[at] = CANONICAL_TAG.number;
-        view.setFloat64(at + 1, value === 0 ? 0 : value, true);
-        at += 9;
+        hash.word(CANONICAL_TAG.float);
+        hash.float64(value);
       }
     } else if (value === null || value === undefined || typeof value === 'function') {
-      room(1);
-      bytes[at++] = CANONICAL_TAG.null;
+      hash.word(CANONICAL_TAG.null);
     } else if (typeof value === 'boolean') {
-      room(1);
-      bytes[at++] = value ? CANONICAL_TAG.true : CANONICAL_TAG.false;
+      hash.word(value ? CANONICAL_TAG.true : CANONICAL_TAG.false);
     } else if (typeof value === 'string') {
-      putBytes(stampCanonicalStringBytes(value));
+      hash.word(CANONICAL_TAG.string);
+      hash.text(value);
     } else if (ArrayBuffer.isView(value) || Array.isArray(value)) {
       // SAFETY: a view StampCanonicalDatum admits is a typed array of numbers, read by index like a list.
       const list = value as ArrayLike<StampCanonicalDatum>;
       if (list.length >= CANONICAL_LIST_DIGESTED && !(listInline && value === root)) {
         // SAFETY: as `list`, a view StampCanonicalDatum admits is a typed array.
-        const digest = stampCanonicalListDigest(value as StampCanonicalList);
-        room(65);
-        bytes[at++] = CANONICAL_TAG.digested;
-        for (let i = 0; i < 64; i++) bytes[at++] = digest.charCodeAt(i);
+        putStampCanonicalDigest(hash, stampCanonicalListDigest(value as StampCanonicalList));
         return;
       }
-      room(5);
-      bytes[at] = CANONICAL_TAG.list;
-      view.setUint32(at + 1, list.length, true);
-      at += 5;
+      hash.word(CANONICAL_TAG.list);
+      hash.word(list.length);
       for (let i = 0; i < list.length; i++) put(list[i]);
     } else if (value instanceof Set || value instanceof Map) {
       put([...value]);
@@ -276,18 +255,15 @@ function hashStampCanonical(root: StampCanonicalDatum, hash: Sha256, listInline 
       // SAFETY: every other kind StampCanonicalDatum admits has been written above.
       const record = value as { readonly [field: string]: StampCanonicalDatum };
       if (!(listInline && record === root) && registered.has(record)) {
-        const digest = stampCanonicalListDigest(record);
-        room(65);
-        bytes[at++] = CANONICAL_TAG.digested;
-        for (let i = 0; i < 64; i++) bytes[at++] = digest.charCodeAt(i);
+        putStampCanonicalDigest(hash, stampCanonicalListDigest(record));
         return;
       }
       const all = stampCanonicalFields(Object.keys(record));
       let shape = all;
-      for (const { key } of all.fields) {
+      for (const key of all.keys) {
         const field = record[key];
         if (field === undefined || typeof field === 'function') {
-          shape = stampCanonicalSortedFields(all.fields.flatMap((each) => (record[each.key] === undefined || typeof record[each.key] === 'function' ? [] : [each.key])));
+          shape = stampCanonicalSortedFields(all.keys.filter((each) => record[each] !== undefined && typeof record[each] !== 'function'));
           break;
         }
       }
@@ -296,28 +272,20 @@ function hashStampCanonical(root: StampCanonicalDatum, hash: Sha256, listInline 
         seen = shapesMet.get(shape.names);
         if (seen !== undefined) shapesMetByObject.set(shape, seen);
       }
-      room(5);
       if (seen === undefined) {
-        bytes[at] = CANONICAL_TAG.shape;
-        view.setUint32(at + 1, shape.fields.length, true);
-        at += 5;
-        for (const field of shape.fields) putBytes(field.named);
+        hash.word(CANONICAL_TAG.shape);
+        hash.word(shape.keys.length);
+        for (const key of shape.keys) hash.text(key);
         shapesMetByObject.set(shape, shapesMet.size);
         shapesMet.set(shape.names, shapesMet.size);
-      } else if (seen <= 255) {
-        bytes[at] = CANONICAL_TAG.shapedByte;
-        bytes[at + 1] = seen;
-        at += 2;
       } else {
-        bytes[at] = CANONICAL_TAG.shaped;
-        view.setUint32(at + 1, seen, true);
-        at += 5;
+        hash.word(CANONICAL_TAG.shaped);
+        hash.word(seen);
       }
-      for (const { key } of shape.fields) put(record[key]);
+      for (const key of shape.keys) put(record[key]);
     }
   };
   put(root);
-  hash.update(bytes, 0, at);
 }
 
 /** `value` as canonical JSON. */
@@ -327,9 +295,9 @@ export function stampCanonicalJson(value: StampCanonicalDatum): string {
   return pieces.join('');
 }
 
-/** The SHA-256 of `value`'s canonical bytes (hashStampCanonical's), as hex: hashed as they're written, never held whole. */
+/** The 128-bit hash of `value`'s canonical words (hashStampCanonical's), as hex: hashed as they're written, never held whole. */
 export function stampCanonicalDigest(value: StampCanonicalDatum): string {
-  const hash = createSha256();
+  const hash = createMurmur128();
   hashStampCanonical(value, hash);
   return hash.hex();
 }

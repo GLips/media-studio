@@ -13,7 +13,7 @@ test('two values share a digest exactly when their canonical JSON is equal, what
     [long, 1], [long, 2], { marks }, { marks: marks.map((mark) => ({ ...mark })) }, { marks: Object.freeze([...marks]) }, { marks: marks.toReversed() },
     { marks: marks.map((mark, i) => (i === 99 ? { ...mark, x: 0 } : mark)) }, [marks, marks], { [long]: 1 }, true, false, 'true', null,
   ];
-  const before = values.map(stampCanonicalDigest);
+  const before = values.map((value) => stampCanonicalDigest(value));
   for (let i = 0; i < values.length; i++) {
     for (let j = 0; j < values.length; j++) {
       const sameJson = stampCanonicalJson(values[i]) === stampCanonicalJson(values[j]);
@@ -21,7 +21,7 @@ test('two values share a digest exactly when their canonical JSON is equal, what
     }
   }
   // Digested again in reverse, after every other: the same digests.
-  assert.deepEqual(values.toReversed().map(stampCanonicalDigest).toReversed(), before);
+  assert.deepEqual(values.toReversed().map((value) => stampCanonicalDigest(value)).toReversed(), before);
 });
 
 const frozenMark = (i: number) => Object.freeze({ x: i / 3, y: i, tint: Object.freeze({ hue: 0 }) });

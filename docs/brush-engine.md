@@ -162,8 +162,9 @@ with the paint is read where it was planned: a posed deposit, area and prewet ca
 `stamp-rest-map.ts`), the map back to rest, and a stamp its rest point, where its tip noise is seeded; the resolve
 reads the fill's load field, pigment clumps and a flood's local scale there, the region pass a ragged edge's noise,
 the prewet its water. The paper's tooth and grain are read where they lie. Keys chain from the program's head through each entry's
-digest (the SHA-256 of what it reads of the document, with the marks it compiled to, as canonical bytes hashed as
-they're written so they're never held whole: `stamp-canonical.ts`, on `platform/hash`'s streaming `createSha256`; a
+digest (a 128-bit hash of what it reads of the document, with the marks it compiled to, as canonical words hashed as
+they're written so they're never held whole: `stamp-canonical.ts`, on `platform/hash`'s streaming `createMurmur128`,
+fast and not cryptographic, as no one forges a painting's keys; a
 placement's frozen marks are registered there, their digest that of the inputs placing them, or, when a hand's curve
 is among those, of the marks, hashed once) and its pose's text
 (`stamp-sheet-state-key.ts`), so a decision is remembered by its prefix, and a solve's films are kept, cropped, in the device's cache under its last
