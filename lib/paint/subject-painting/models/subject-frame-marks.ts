@@ -105,6 +105,19 @@ function nearerParts(subject: Subject, owner: SubjectPart): Footprint[] {
   return nearer;
 }
 
+/**
+ * Each frame pose's square, projected once: the compile shares a clip's area between marks by its rings' identity,
+ * so a fresh array per mark would make a texture per mark.
+ */
+const squares = new WeakMap<SubjectFrameBasis, Clip['region']>();
+function squareRegion(basis: SubjectFrameBasis): Clip['region'] {
+  const known = squares.get(basis);
+  if (known) return known;
+  const region: Clip['region'] = { kind: 'polygon', rings: [square.map((point) => subjectFramePoint(basis, point))] };
+  squares.set(basis, region);
+  return region;
+}
+
 /** The faded opacity for paint `shown` of whose outline shows: full at half or more, eased to nothing at none. */
 const fadedCap = (cap: number, shown: number) => {
   const t = Math.min(1, Math.max(0, shown / 0.5));
@@ -122,12 +135,15 @@ function anchor(subject: Subject, frameId: string, { address, token }: Pick<Subj
   return { key, seed: redrawSeed(key, token), basis: frame.status.basis, owner };
 }
 
-/** The clips and reserves paint whose outline is `points` lays under, and its charge, or null when it drops. */
-function placed(subject: Subject, { basis, owner }: Anchored, points: readonly Point[], charge: DryPaintCharge, options: SubjectFrameMarkOptions) {
+/**
+ * The clips and reserves paint lays under, and its charge, or null when it drops. `lines` is its path, or each of a
+ * fill's rings closed; what shows is their mean share.
+ */
+function placed(subject: Subject, { basis, owner }: Anchored, lines: readonly (readonly Point[])[], charge: DryPaintCharge, options: SubjectFrameMarkOptions) {
   const { square: squareEdge = { kind: 'clip' }, outline = { kind: 'clip' }, hidden = 'drop' } = options;
-  const visible = owner.visibility, shown = shownShare(points, visible);
+  const visible = owner.visibility, shown = lines.reduce((sum, line) => sum + shownShare(line, visible), 0) / lines.length;
   if (shown === 0 && hidden === 'drop') return null;
-  const domain = edgeClip({ kind: 'polygon', rings: [square.map((point) => subjectFramePoint(basis, point))] }, squareEdge);
+  const domain = edgeClip(squareRegion(basis), squareEdge);
   if (hidden === 'over') return { clips: domain, reserves: [], charge };
   // A hidden owner has no area to clip to: only an overhang, stopping at the parts in front, can still land.
   if (visible.kind === 'hidden' && outline.kind !== 'overhang') return null;
@@ -154,7 +170,7 @@ export function subjectFrameMarks(subject: Subject, frameId: string, paint: Subj
   options: SubjectFrameMarkOptions = {}): DirectApplication[] {
   const at = anchor(subject, frameId, paint);
   if (!at) return [];
-  const path = projected(at.basis, localStroke(seededRandom(at.seed)), options), laid = placed(subject, at, path, paint.charge, options);
+  const path = projected(at.basis, localStroke(seededRandom(at.seed)), options), laid = placed(subject, at, [path], paint.charge, options);
   if (!laid) return [];
   return [{ key: at.key, seed: at.seed, kind: 'stroke', subpaths: [path], brush: paint.brush, diameterPx: paint.diameterPx, ...laid }];
 }
@@ -168,7 +184,7 @@ export function subjectFrameFill(subject: Subject, frameId: string, paint: Subje
   const at = anchor(subject, frameId, paint);
   if (!at) return [];
   const rings = localRings(seededRandom(at.seed)).map((ring) => projected(at.basis, ring, options));
-  const laid = placed(subject, at, rings.flatMap((ring) => [...ring, ring[0]]), paint.charge, options);
+  const laid = placed(subject, at, rings.map((ring) => [...ring, ring[0]]), paint.charge, options);
   if (!laid) return [];
   return [{ key: at.key, seed: at.seed, kind: 'fill', area: { region: { kind: 'polygon', rings } }, brush: paint.brush, diameterPx: paint.diameterPx, ...laid }];
 }

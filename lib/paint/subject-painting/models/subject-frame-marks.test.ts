@@ -46,6 +46,9 @@ test('a new drawing changes the stroke under the same key, keyed by the owner, a
 test('by default paint clips to the plane and the owner including holes; an unseen frame or owner lays nothing', () => {
   const stroke = strokeOf(subjectFrameMarks(card(), 'front', paint('held'), path));
   assert.deepEqual(stroke.clips, [{ region: { kind: 'polygon', rings: [outline] } }, { region: { kind: 'polygon', rings: [outline, hole] } }]);
+  // The compile shares a clip's texture between marks only when their regions are one object.
+  const subject = card(), [a, b] = [paint('one'), paint('two')].map((each) => strokeOf(subjectFrameMarks(subject, 'front', each, path)));
+  assert.equal(a.clips?.[0].region, b.clips?.[0].region);
   assert.deepEqual(subjectFrameMarks(card(SUBJECT_HIDDEN), 'front', paint('held'), path), []);
   assert.deepEqual(subjectFrameMarks(card(visible, false), 'front', paint('held'), path), []);
 });
