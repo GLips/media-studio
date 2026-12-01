@@ -16,7 +16,8 @@ import type { StampTipImage, StampTipLevels } from '#lib/paint/brush/models/stam
  */
 export type StampPaintDevice = Pick<
   GPUDevice,
-  'createBuffer' | 'createTexture' | 'createShaderModule' | 'createComputePipeline' | 'createRenderPipeline' | 'createBindGroup' | 'createCommandEncoder' | 'createSampler' | 'queue' | 'limits'
+  'createBuffer' | 'createTexture' | 'createShaderModule' | 'createComputePipeline' | 'createRenderPipeline' | 'createBindGroup' | 'createBindGroupLayout'
+  | 'createPipelineLayout' | 'createCommandEncoder' | 'createSampler' | 'queue' | 'limits'
 >;
 
 const MIP_WGSL = /* wgsl */ `
