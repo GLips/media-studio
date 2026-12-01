@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { PAINT_MEDIA } from '#lib/paint/materials/models/paint-medium.ts';
 import type { StampSheetClock } from './stamp-sheet-program.ts';
 import { StampSheetRefusal } from './stamp-sheet-refusal.ts';
 import {
-  stampSheetClockStarted, stampSheetDecided, stampSheetEntryFrom, stampSheetMomentAfter, stampSheetSceneOf, stampSheetSolveStart, stampSheetUnreachable,
-  stampSheetWashStart, type StampSheetLift, type StampSheetShortRefused,
+  stampSheetClockStarted, stampSheetClosed, stampSheetDecided, stampSheetLanded, stampSheetMaySetBy, stampSheetSetKnown, stampSheetEntryFrom, stampSheetMomentAfter, stampSheetSceneOf, stampSheetSolveStart, stampSheetUnreachable,
+  stampSheetWashStart, STAMP_SHEET_SET_SLACK, type StampSheetLift, type StampSheetShortRefused,
 } from './stamp-sheet-schedule.ts';
 
 /** A solve's state whose unclocked run ended at model `tc`, its clock starting there at scene `scene`. */
@@ -74,4 +75,21 @@ test("an on's refusal prints its share a tenth under the need it misses, an uppe
     "coat: unreachable from this committed prefix: on 'damp' held over 40% of its core (needs 95%), at its `at` of 6 s; " +
       'move the `at` to where `studio paint check --solve` says its paper is damp, or drop the `on`',
   );
+});
+
+test('a set time read back holds over later washes at the same τ, so whether a drying closes is read again only past it, after a lift, or after a drying', () => {
+  const drying = { rate: 0.1, openTime: 2, shiny: 0.6, damp: 0.25 }, box = { x: 0, y: 0, w: 8, h: 8 };
+  const landing = { tau: 4, water: 0.8, medium: PAINT_MEDIA.watercolour, drying, finds: { wet: false, workable: false } };
+  const landed = (state: ReturnType<typeof stampSheetSolveStart>, entry: number, lift: string | null) => (
+    stampSheetLanded(state, { entry, wash: 0, landing, support: { x0: 0, y0: 0, x1: 8, y1: 8 }, lift, held: 0, box })
+  );
+  const first = landed(stampSheetDecided(stampSheetSolveStart(1, 1), { tau: 4, scene: null }), 0, null);
+  assert.ok(stampSheetMaySetBy(first, 4));
+  const read = stampSheetSetKnown(first, 14);
+  const washed = landed(landed(read, 1, null), 2, null);
+  assert.ok(!stampSheetMaySetBy(washed, 4) && !stampSheetMaySetBy(washed, 14 - 2 * STAMP_SHEET_SET_SLACK));
+  assert.ok(stampSheetMaySetBy(washed, 14));
+  assert.ok(stampSheetMaySetBy(landed(read, 1, 'blot'), 4));
+  assert.ok(!stampSheetMaySetBy(stampSheetClosed(washed, 14, 'set', drying).state, 20));
+  assert.ok(stampSheetMaySetBy(landed(stampSheetClosed(washed, 14, 'set', drying).state, 3, null), 4));
 });

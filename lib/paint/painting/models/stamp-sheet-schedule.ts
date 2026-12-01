@@ -32,6 +32,11 @@ export const STAMP_SHEET_FAILURE_CELL = 32;
 export const STAMP_SHEET_FAILURE_BOXES = 4;
 /** How far from the time base field times may stand, s, before a rebase: f32 spacing there is 2⁻¹⁰ s, under the grid. */
 export const STAMP_SHEET_REBASE = 2 ** 13;
+/**
+ * How far below a set time read back a later `at` must stand, s, to be known unset without reading again: the GPU's
+ * f32 times (spaced up to 2⁻¹⁰ s under STAMP_SHEET_REBASE) may round a set time a landing raised a little under the one read.
+ */
+export const STAMP_SHEET_SET_SLACK = 0.01;
 /** Water a bloom must bring over the paper's wetness to spread: the bloom stage's least surplus. */
 export const STAMP_SHEET_BLOOM_SURPLUS = STAMP_BLOOM_SURPLUS.least;
 
@@ -298,8 +303,8 @@ export type StampSheetWater = {
 /**
  * A solve's state between steps, all a checkpoint keeps beside its GPU state: the time base, the last τ
  * and its scene second; τc (null before the clocked run); each film's painted box, each wash's touched boxes, the box
- * water touched; the paper touched since the last drying, whether anything landed there, when it sets (-Infinity
- * unread); water.
+ * water touched; the paper touched since the last drying, whether anything landed there, its earliest set
+ * time (-Infinity unread); water.
  */
 export type StampSheetSolveState = {
   base: number; tau: number; scene: number | null; clockStart: number | null;
@@ -364,14 +369,14 @@ export function stampSheetLandingAt(
 /**
  * `state` once `entry` of wash `wash` has landed by the wash law as `landing` says: its water over `support`, unless
  * it's the lift `lift` names (null for none); the paper as wet as `held` at most; `box`, its stage texels (null off
- * the stage). What's known of when the paper sets is forgotten: a lift can bring that sooner.
+ * the stage). Only a lift forgets the set time read: it can bring that sooner.
  */
 export function stampSheetLanded(state: StampSheetSolveState, landed: {
   entry: number; wash: number; landing: StampWetLanding; support: StampBox | null; lift: string | null; held: number; box: StampPixelBox | null;
 }): StampSheetSolveState {
   const { entry, wash, landing, support, lift, held, box } = landed, { water } = state, lays = landing.water > 0 && lift === null;
   return {
-    ...state, knownSetAt: -Infinity,
+    ...state, knownSetAt: lift === null ? state.knownSetAt : -Infinity,
     ...(box && { since: stampBoxUnion(state.since, box), landedSince: true, touched: state.touched.with(wash, [...state.touched[wash], box]), field: stampBoxUnion(state.field, box) }),
     water: {
       ...water, since: [...water.since, { entry, landing }],
@@ -390,8 +395,12 @@ export function stampSheetPrewetted(state: StampSheetSolveState, prewet: { wash:
   };
 }
 
-/** Whether to read back when all landed since the last drying sets, to know if it has by `at`: once something has landed, and `at` could be past it. */
-export const stampSheetMaySetBy = (state: StampSheetSolveState, at: number) => state.landedSince && at >= state.knownSetAt;
+/**
+ * Whether to read back when all landed since the last drying sets, to know if it has by `at`: once something has
+ * landed, unless `at` stands STAMP_SHEET_SET_SLACK short of the last read. That stays a lower bound until a lift or a
+ * drying: laying water only raises a texel's set time (time + openTime + level / rate); a grown box adds texels.
+ */
+export const stampSheetMaySetBy = (state: StampSheetSolveState, at: number) => state.landedSince && at > state.knownSetAt - STAMP_SHEET_SET_SLACK;
 
 /** `state` knowing all landed since the last drying sets at `at` (null for nothing wetted there). */
 export const stampSheetSetKnown = (state: StampSheetSolveState, at: number | null): StampSheetSolveState => ({ ...state, knownSetAt: at ?? -Infinity });
