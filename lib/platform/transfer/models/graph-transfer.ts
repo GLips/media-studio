@@ -24,7 +24,14 @@ export type GraphTransferRecord<E extends object = never> = { readonly [field: s
 export type GraphTransferValue<E extends object = never> =
   | string | number | boolean | null | undefined | E | GraphTypedArray | readonly GraphTransferValue<E>[] | GraphTransferRecord<E>
   | ReadonlyMap<GraphTransferValue<E>, GraphTransferValue<E>> | ReadonlySet<GraphTransferValue<E>>;
-type GraphTransferContainer<E extends object> = Exclude<GraphTransferValue<E>, string | number | boolean | null | undefined>;
+/** A graph's value that's an object: what packGraph's `externalOf` is asked about. */
+export type GraphTransferContainer<E extends object> = Exclude<GraphTransferValue<E>, string | number | boolean | null | undefined>;
+
+/**
+ * A graph packGraph packed, `T` naming what was packed and `E` its externals, for unpackGraph to give back: the buffer
+ * itself can't say.
+ */
+export type PackedGraph<T, E extends object = never> = ArrayBuffer & { readonly packedGraphOf?: T; readonly packedExternalsOf?: E };
 
 const TAG = { list: 0, ref: 1, typed: 2, map: 3, set: 4, number: 5, undefined: 6, shared: 7, external: 8 } as const;
 /** The first index a record's shape takes: below it, the tags. */
@@ -87,10 +94,13 @@ function sharedGraphObjects<E extends object>(root: GraphTransferValue<E>, exter
 
 /**
  * `root` packed into one buffer (unpackGraph reads it), each object `externalOf` names crossing as that name. Throws
- * on an object that's neither named nor plain data: a class's instance, a function.
+ * on anything else that isn't a GraphTransferValue: a class's instance, a function, a symbol. `T` is what the caller
+ * holds, whose type may admit more than its value does (an optional callback left out).
  */
-export function packGraph<E extends object = never>(root: GraphTransferValue<E>, { externalOf = () => undefined }: { readonly externalOf?: (value: GraphTransferContainer<E>) => string | undefined } = {}): ArrayBuffer {
-  const shared = sharedGraphObjects(root, externalOf), ids = new Map<GraphTransferContainer<E>, number>(), shapes = new Map<string, number>(), shapeKeys: string[][] = [];
+export function packGraph<T, E extends object = never>(root: T, { externalOf = () => undefined }: { readonly externalOf?: (value: GraphTransferContainer<E>) => string | undefined } = {}): PackedGraph<T, E> {
+  // SAFETY: the walk below checks each value as it meets it, throwing on any that isn't a GraphTransferValue.
+  const graphRoot = root as GraphTransferValue<E>;
+  const shared = sharedGraphObjects(graphRoot, externalOf), ids = new Map<GraphTransferContainer<E>, number>(), shapes = new Map<string, number>(), shapeKeys: string[][] = [];
   const arrays: GraphTypedArray[] = [];
   const shapeOf = (keys: string[]) => {
     const text = keys.join('\u0000');
@@ -129,7 +139,7 @@ export function packGraph<E extends object = never>(root: GraphTransferValue<E>,
     ids.set(value, ids.size);
     return [TAG.shared, encodeObject(value)];
   }
-  const graph = encode(root);
+  const graph = encode(graphRoot);
   let end = 0;
   const layout = arrays.map((array) => {
     const at = aligned(end);
@@ -153,7 +163,7 @@ const unnumbered = () => {};
  * The graph packGraph packed into `buffer`, its typed arrays views of `buffer`, each external the object `external`
  * gives for its name.
  */
-export function unpackGraph<E extends object = never>(buffer: ArrayBuffer, { external = noExternal }: { readonly external?: (name: string) => E } = {}): GraphTransferValue<E> {
+export function unpackGraph<T, E extends object = never>(buffer: PackedGraph<T, E>, { external = noExternal }: { readonly external?: (name: string) => E } = {}): T {
   const length = new DataView(buffer).getUint32(0, true), start = aligned(4 + length);
   // SAFETY: packGraph wrote this header, and the process that packed it runs this same code.
   const { arrays, shapes, graph } = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length))) as GraphHeader;
@@ -221,5 +231,6 @@ export function unpackGraph<E extends object = never>(buffer: ArrayBuffer, { ext
         return decodeObject(encoded, unnumbered);
     }
   }
-  return decode(graph);
+  // SAFETY: PackedGraph<T, E> names what packGraph packed into this buffer, and decoding gives back that graph.
+  return decode(graph) as T;
 }
