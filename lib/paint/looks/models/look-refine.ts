@@ -14,6 +14,7 @@ import { redrawSeed, type RedrawToken } from '#lib/timing/drawings/models/drawin
 import type { SubjectWithEvidence } from '#lib/paint/subject/models/subject-check.ts';
 import type { SubjectEvidenceKind } from '#lib/paint/subject/models/subject-evidence.ts';
 import { lookDraw, type LookSheetSoFar } from './look-step.ts';
+import type { LookStrokeField } from './look-stroke-field.ts';
 
 /** The sheet so far as a raster on `grid`: an estimate of what its earlier draws laid, never the solve itself. */
 export const lookCanvasSoFar = ({ layers, paper, medium }: LookSheetSoFar, grid: StampSampleGrid): StampRaster => paintingCanvasEstimate(layers, grid, paper.color, medium);
@@ -35,13 +36,12 @@ const distance = (a: Float32Array, i: number, b: Float32Array, j: number) =>
 const luma = (r: StampRaster, at: number) => 0.25 * r.rgb[3 * at] + 0.58 * r.rgb[3 * at + 1] + 0.17 * r.rgb[3 * at + 2];
 
 /**
- * The strokes one pass lays over `canvas` toward `reference`, in a shuffled order: per cell of its radius where the
- * mean difference passes the threshold, one stroke from the cell's worst sample, curving across the blurred
- * reference's gradient until its colour no longer matches. `key` and `token` seed it; `where` limits it to samples a
- * caller owns.
+ * The strokes one pass lays over `canvas` toward `reference`, shuffled: per cell of its radius whose mean difference
+ * passes the threshold, one stroke from its worst sample, curving across the blurred reference's gradient (or along
+ * `field`) while its colour still matches. `key` and `token` seed it; `where` limits it to a caller's samples.
  */
 export function lookRefineStrokes(reference: StampRaster, canvas: StampRaster, pass: LookRefinePass, key: string, token: RedrawToken,
-  where: (at: number) => boolean = () => true): LookRefineStroke[] {
+  { where = () => true, field }: { readonly where?: (at: number) => boolean; readonly field?: LookStrokeField } = {}): LookRefineStroke[] {
   // The difference is judged on the reference as this size sees it, but a stroke takes its colour nearly sharp: a
   // colour blurred to the brush's size greys every small saturated passage it lays.
   const { grid } = reference, blurred = stampRasterBlur(reference, pass.radiusPx), tinted = stampRasterBlur(reference, pass.radiusPx / 4), cellSamples = Math.max(1, Math.round(pass.radiusPx / grid.cell));
@@ -61,7 +61,7 @@ export function lookRefineStrokes(reference: StampRaster, canvas: StampRaster, p
       }
       if (!count || sum / count < pass.threshold) continue;
       const seed = redrawSeed(`${key}.c-${ci}-${cj}`, token);
-      strokes.push(curvedStroke(blurred, tinted, canvas, worstAt, pass, seed));
+      strokes.push(curvedStroke(blurred, tinted, canvas, worstAt, pass, seed, field));
     }
   }
   const order = seededRandom(redrawSeed(`${key}.order`, token));
@@ -69,7 +69,8 @@ export function lookRefineStrokes(reference: StampRaster, canvas: StampRaster, p
 }
 
 /** Hertzmann's curved stroke from sample `at`: steps of the radius along the reference's isophote, at most `reach` of them. */
-function curvedStroke(blurred: StampRaster, tinted: StampRaster, canvas: StampRaster, at: number, { radiusPx, reach }: LookRefinePass, seed: string): LookRefineStroke {
+function curvedStroke(blurred: StampRaster, tinted: StampRaster, canvas: StampRaster, at: number, { radiusPx, reach }: LookRefinePass, seed: string,
+  field: LookStrokeField | undefined): LookRefineStroke {
   const { grid } = blurred, rgb = [tinted.rgb[3 * at], tinted.rgb[3 * at + 1], tinted.rgb[3 * at + 2]] as const;
   const random = seededRandom(seed);
   let x = grid.x0 + (at % grid.columns) * grid.cell, y = grid.y0 + Math.floor(at / grid.columns) * grid.cell, last = { dx: 0, dy: 0 };
@@ -81,7 +82,11 @@ function curvedStroke(blurred: StampRaster, tinted: StampRaster, canvas: StampRa
     if (k > 0 && distance(blurred.rgb, here, own, 0) > distance(blurred.rgb, here, canvas.rgb, here)) break;
     const step = grid.cell, gx = sampleLuma(blurred, x + step, y) - sampleLuma(blurred, x - step, y), gy = sampleLuma(blurred, x, y + step) - sampleLuma(blurred, x, y - step);
     let dx: number, dy: number;
-    if (Math.hypot(gx, gy) < 1e-3) {
+    if (field) {
+      const angle = field({ x, y }, seed);
+      [dx, dy] = [Math.cos(angle), Math.sin(angle)];
+      if (dx * last.dx + dy * last.dy < 0) [dx, dy] = [-dx, -dy];
+    } else if (Math.hypot(gx, gy) < 1e-3) {
       // Where the reference is flat, keep going, or start at an angle of the seed's.
       const angle = k ? Math.atan2(last.dy, last.dx) : -0.45 + 0.8 * (random() - 0.5);
       [dx, dy] = [Math.cos(angle), Math.sin(angle)];
