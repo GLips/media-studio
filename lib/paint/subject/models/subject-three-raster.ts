@@ -152,6 +152,22 @@ function simplifiedRun(points: readonly StampPoint[], tolerance: number): StampP
   return points.filter((_, k) => keep[k] === 1);
 }
 
+/** A loop seen edge-on may simplify to a single visible line, or to a subpixel dot. */
+function simplifiedClosedRun(points: readonly StampPoint[], tolerance: number): SubjectPathRun[] {
+  if (!points.length) return [];
+  const loop = simplifiedRun([...points, points[0]], tolerance).slice(0, -1);
+  if (loop.length >= 3) return [{ points: loop, closed: true }];
+  if (loop.length < 2) return [];
+  // The seam can lie halfway along the line. Use both ends of the projected trace.
+  const [a, b] = loop, axis = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y) ? 'x' : 'y';
+  let first = a, last = a;
+  for (const p of points) {
+    if (p[axis] < first[axis]) first = p;
+    if (p[axis] > last[axis]) last = p;
+  }
+  return [{ points: [first, last], closed: false }];
+}
+
 /** How far, in cells, a binary mask's trace strays from the edge it steps along: the height of one of its stairs. */
 const STAIR_CELLS = 0.6;
 /** The most neighbours either side a traced point's line is fitted through. */
@@ -245,7 +261,7 @@ export function traceSubjectMaskEdgeRuns(
   const tolerance = SIMPLIFY_SHARE * layout.cell;
   return maskLoops(layout, inside, within).flatMap((loop): SubjectPathRun[] => {
     const eased = fittedLoop(loop.map(({ at }) => at), layout.cell), marks = loop.map(({ inner, outer }) => drawn(inner, outer));
-    if (marks.every(Boolean)) return [{ points: simplifiedRun([...eased, eased[0]], tolerance).slice(0, -1), closed: true }];
+    if (marks.every(Boolean)) return simplifiedClosedRun(eased, tolerance);
     // Start just after an undrawn point, so no drawn stretch is cut in two at the loop's seam.
     const start = marks.indexOf(false), runs: SubjectPathRun[] = [];
     let run: StampPoint[] = [];
@@ -264,7 +280,7 @@ export function traceSubjectMaskEdgeRuns(
 /** Runs of `points` where `shows` holds, simplified; one closed run when a closed line shows all round. */
 export function subjectVisibleRuns(layout: SubjectSampleLayout, points: readonly StampPoint[], shows: readonly boolean[], closed: boolean): SubjectPathRun[] {
   const tolerance = SIMPLIFY_SHARE * layout.cell;
-  if (closed && shows.every(Boolean)) return [{ points: simplifiedRun([...points, points[0]], tolerance).slice(0, -1), closed: true }];
+  if (closed && shows.every(Boolean)) return simplifiedClosedRun(points, tolerance);
   const runs: SubjectPathRun[] = [];
   let run: StampPoint[] = [];
   const flush = () => {

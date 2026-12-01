@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { Bone, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, Path, PlaneGeometry, Shape, ShapeGeometry, Skeleton, SkinnedMesh, SphereGeometry, Vector2, Vector3, type Object3D } from 'three';
 import { shotCameraLookingAt, shotCameraProject } from '#lib/picture/shot-camera/models/shot-camera.ts';
 import { subjectFramePoint } from './subject-frame.ts';
+import { subjectVisibleRuns } from './subject-three-raster.ts';
 import { defineSubjectFromThree, projectSubjectFromThree, type SubjectThreeAnnotation } from './subject-three.ts';
 import { findSubjectFeature, findSubjectPart } from './subject.ts';
 
@@ -54,6 +55,14 @@ test('an occluder cuts holes and pieces: the card shows round the frame and thro
   assert.equal(runs('card-line').length, 3, 'left of the frame, through the window, right of it');
   // The frame stands in front of the card all round, so its hull line shows on both its edges, each a closed loop.
   assert.deepEqual(runs('frame-outline').map(({ closed }) => closed), [true, true]);
+});
+
+test('an edge-on loop keeps the full line across its seam and disappears when it shrinks below a sample', () => {
+  const grid = { x0: 0, y0: 0, columns: 20, rows: 20, cell: 1 };
+  const loop = [{ x: 8, y: 4.01 }, { x: 12, y: 4 }, { x: 8, y: 3.99 }, { x: 4, y: 4 }];
+  const visible = loop.map(() => true);
+  assert.deepEqual(subjectVisibleRuns(grid, loop, visible, true), [{ points: [loop[3], loop[1]], closed: false }]);
+  assert.deepEqual(subjectVisibleRuns(grid, loop.map(p => ({ x: 8, y: p.y })), visible, true), []);
 });
 
 test('a part hidden behind others keeps its id and place, and its landmark hides with it', () => {
