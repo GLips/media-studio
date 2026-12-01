@@ -159,6 +159,8 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
     span?.add('resumed from', resumed.from, 'entries');
     if (known.decisions.length) costs?.count(resumed.from ? 'checkpoint hits' : 'checkpoint misses');
     const { stop, decisions } = await runStampSheet(program, run, { keys, limit, at, ...resumed });
+    // Kept state is found again by key, so nothing is kept until every step before it is known sound.
+    await run.steps.settle();
     if (stop < all && !run.kept(stop)) await run.steps.step('keeping where the prefix stops', (encoder) => run.keep(encoder, stop));
     let copies: StampSheetFilmCopy[] = [];
     const films = await run.steps.step('keeping the films', (encoder) => {
@@ -169,6 +171,7 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
       if (stampSheetDiskCached()) copies = copyStampSheetFilmsOut(owner, encoder, keptFilms);
       return keptFilms;
     });
+    await run.steps.settle();
     if (stampSheetDiskCached()) holdRenderPageOpen(keepSolvedOnDisk(copies));
     costs?.solved({ program: program.name, from: entries[resumed.from]?.name ?? 'no entry', entries: stop - resumed.from });
     span?.add('entries run', stop - resumed.from, 'entries');
@@ -238,6 +241,7 @@ async function runStampSheet(program: StampSheetProgram, run: StampSheetRun, pla
     const holds = at !== undefined && starts && k > 0, releases: (() => void)[] = [];
     try {
       if (k > 0 && (starts || k === firstPosed) && !run.kept(k)) {
+        await run.steps.settle();
         await run.steps.step('keeping a checkpoint', (encoder) => {
           run.keep(encoder, k);
           if (holds) releases.push(run.hold(k));

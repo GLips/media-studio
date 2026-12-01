@@ -1,6 +1,7 @@
 // stamp-sheet-steps.ts: a sheet solve's GPU work a step at a time, and the probes its schedule reads.
-// A step is encoded and submitted inside one of the owner's checks, its uniforms flushed before the submit and the
-// arena reset after; a readback's mapping is awaited outside it, so no encoder is held across an await.
+// A step is encoded and submitted inside one of the owner's checks, uniforms flushed before the submit and the arena
+// reset after; no encoder is held across an await. A step goes on without waiting for its check (a round trip to the
+// GPU process); checks settle before a readback is believed or state is kept (`settle`).
 //
 // The field keeps times after a base, which the solve's state holds: a step reads a time through its
 // time base, which moves the base up in that step, before anything reads it, once the time runs far past it.
@@ -17,6 +18,9 @@ import type { StampPaintDevice } from './stamp-paint-gpu.ts';
 import type { StampPaintGpuOwner } from './stamp-paint-gpu-owner.ts';
 import type { StampSheetSolveGpu } from './stamp-sheet-load.ts';
 import { stampSheetFailureGrid, type StampSheetCore } from './stamp-sheet-reductions.ts';
+
+/** Step checks a solve lets run behind it before waiting for the oldest: enough to keep the GPU fed, few enough to yield to the page. */
+const STAMP_SHEET_CHECKS_IN_FLIGHT = 32;
 
 /** A storage buffer the reductions write, and the buffer it's read back through. */
 type StampSheetWords = { count: number; storage: GPUBuffer; read: GPUBuffer };
@@ -44,12 +48,39 @@ export function createStampSheetSteps(owner: StampPaintGpuOwner, device: StampPa
   const whole = stampSheetFailureGrid({ x: 0, y: 0, w: gpu.stage.width, h: gpu.stage.height });
   const buffers = { totals: words(STAMP_SHEET_TOTALS.words), histogram: words(STAMP_DAMP_HISTOGRAM_WORDS), cells: words(whole.columns * whole.rows) };
 
+  /** Checks of steps submitted, oldest first, not yet waited for. */
+  const checking: Promise<unknown>[] = [];
+  /** Waits for every check asked for so far, rejecting with the first that failed. */
+  const settle = async () => {
+    const waiting = checking.splice(0), waited = costs?.timing('check wait');
+    await Promise.all(waiting);
+    waited?.();
+  };
+
   /**
    * Encodes `work` and submits it, named `what` in a GPU error and traced as `traced` (`what` unless given: one without
    * the entry's name, which its span already has), with its encode, its submit and, read back later, its GPU ms.
-   * Resolves what it returns once WebGPU has checked it.
+   * Resolves what it returns once submitted; its check settles later (`settle`), waited for here only past
+   * STAMP_SHEET_CHECKS_IN_FLIGHT.
    */
-  const step = <T,>(what: string, work: (encoder: GPUCommandEncoder) => T, traced = what): Promise<T> => trace.within(traced, () => owner.checked(what, () => {
+  const step = <T,>(what: string, work: (encoder: GPUCommandEncoder) => T, traced = what): Promise<T> => trace.within(traced, async () => {
+    let result!: T;
+    const check = owner.checked(what, () => {
+      result = encodeAndSubmit(work);
+    });
+    // Seen by `settle`; caught here only so a failure waiting its turn isn't reported unhandled meanwhile.
+    check.catch(() => {});
+    checking.push(check);
+    if (checking.length > STAMP_SHEET_CHECKS_IN_FLIGHT) {
+      const waited = costs?.timing('check wait');
+      await checking.shift();
+      waited?.();
+    }
+    costs?.count('steps submitted');
+    return result;
+  }, { kind: 'sheet-step' });
+
+  const encodeAndSubmit = <T,>(work: (encoder: GPUCommandEncoder) => T): T => {
     const span = trace.current(), encoding = span?.time('encode'), timer = span && gpuStepTimer(owner.webgpu);
     const encoder = device.createCommandEncoder();
     const { result, submitted } = timer
@@ -67,7 +98,7 @@ export function createStampSheetSteps(owner: StampPaintGpuOwner, device: StampPa
     submitted?.();
     gpu.arena.reset();
     return result;
-  }), { kind: 'sheet-step' });
+  };
 
   /** `buffer`'s words once `work` has written them from clear. */
   const readback = (what: string, buffer: StampSheetWords, work: (encoder: GPUCommandEncoder) => void): Promise<Uint32Array> => trace.within(what, async () => {
@@ -79,14 +110,18 @@ export function createStampSheetSteps(owner: StampPaintGpuOwner, device: StampPa
     const waited = costs?.timing('readback wait');
     await buffer.read.mapAsync(GPUMapMode.READ);
     waited?.();
+    // Believed only once every step before it is known sound: a broken one would have it read garbage.
+    await settle();
     const read = new Uint32Array(buffer.read.getMappedRange().slice(0));
     buffer.read.unmap();
     costs?.count('readbacks');
+    costs?.count('readback bytes', buffer.count * 4);
     return read;
   }, { kind: 'sheet-readback' });
 
   return {
     step,
+    settle,
     /** `core`'s totals at `tau`, `prepare` encoded first; able to bloom by water `bloom` (null for no bloom sum). */
     async totalsAt(core: StampSheetCore, tau: number, prepare: StampSheetPrepare | null, bloom: number | null): Promise<StampSheetTotals> {
       const read = await readback(`reading a core at ${tau} s`, buffers.totals, (encoder) => {

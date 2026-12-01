@@ -4,7 +4,7 @@
 // goes in as `studio paint check` prints it (paintingProblemText).
 
 import type { StampKeptHeld } from '#lib/paint/painting/models/stamp-kept-memo.ts';
-import type { StampPaintCostName, StampPaintCosts } from '#lib/paint/painting/models/stamp-paint-costs.ts';
+import { stampPaintCostIsBytes, type StampPaintCostName, type StampPaintCosts } from '#lib/paint/painting/models/stamp-paint-costs.ts';
 import type { TraceAttributes } from '#lib/platform/trace/models/trace-model.ts';
 import type { FrameCost, FrameCosts } from '#lib/picture/profiling/models/frame-costs-table.ts';
 
@@ -17,7 +17,7 @@ const memoLevels = (name: string, { count, bytes }: StampKeptHeld): FrameCost[] 
  */
 export function shotFrameCosts({ counts, plans, solves, warnings, bytes, kept }: StampPaintCosts): FrameCosts {
   return {
-    counts: [...counts].map(([name, value]): FrameCost => (name === 'bytes uploaded' ? { name, value, unit: 'bytes' } : { name, value })),
+    counts: [...counts].map(([name, value]): FrameCost => (stampPaintCostIsBytes(name) ? { name, value, unit: 'bytes' } : { name, value })),
     levels: [
       { name: 'GPU bytes kept', value: bytes.kept, unit: 'bytes' }, { name: 'GPU bytes in targets', value: bytes.targets, unit: 'bytes' },
       ...memoLevels('compiled selections', kept.compiled), ...memoLevels('posed programs', kept.posed), ...memoLevels('placements', kept.placed),
@@ -27,7 +27,7 @@ export function shotFrameCosts({ counts, plans, solves, warnings, bytes, kept }:
 }
 
 /** A count's unit in a trace: bytes for a size, else how many times it happened. */
-const costUnit = (name: StampPaintCostName) => (name === 'bytes uploaded' ? 'bytes' : 'times');
+const costUnit = (name: StampPaintCostName) => (stampPaintCostIsBytes(name) ? 'bytes' : 'times');
 
 /** The counts in `after` past those in `before` (a tally's counts as a solve began), each that moved, as a trace's quantities. */
 export function shotCostsTraceAttributes(after: ReadonlyMap<StampPaintCostName, number>, before?: ReadonlyMap<StampPaintCostName, number>): TraceAttributes {
