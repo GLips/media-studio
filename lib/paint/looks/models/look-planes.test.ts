@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DirectApplication, LayerNode, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import { sourceDrawings } from '#lib/paint/shot/models/shot-props.ts';
+import { trail } from '#lib/paint/shot/models/shot-trail.ts';
 import { subjectFrameMarks } from '#lib/paint/subject-painting/models/subject-frame-marks.ts';
 import { subjectPaintKey } from '#lib/paint/subject-painting/models/subject-painter.ts';
 import { subjectVisible } from '#lib/paint/subject/models/subject-geometry.ts';
 import { defineSubject, findSubjectFrame } from '#lib/paint/subject/models/subject.ts';
 import { drawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
-import { lookPlanes, type LookPosedSubject } from './look-planes.ts';
-import { lookDraw } from './look-step.ts';
+import { lookPlanes, lookSheets, type LookPosedSubject } from './look-planes.ts';
+import { lookDraw, type LookStep } from './look-step.ts';
 import { defineLook } from './paint-look.ts';
 
 const brush = { style: 'watercolor', brush: 'ink' };
@@ -62,4 +63,22 @@ test('a posed subject moves its anchored marks each drawing while they keep thei
   // A frame painted alone matches the same frame after others.
   const [alone] = lookPlanes(look, subject, size, id => ({ id, depth: 1 }));
   assert.deepEqual(strokeAt(alone, 0.5), turned);
+});
+
+test('an image placement shows a process step as an effect reading its sheets', () => {
+  const steps: LookStep[] = [...look.steps,
+    { name: 'echo', kind: 'process', definition: trail.definition, params: {}, inputs: { source: 'actor' }, space: 'local' },
+    { name: 'echoed', kind: 'place', image: 'echo' }];
+  const placed = (space: 'local' | 'stage', show: string[]) => lookPlanes({ steps: steps.map(step => (step.name === 'echo' ? { ...step, space } : step)), show },
+    card(0), size, id => ({ id: `plane-${id}`, depth: 1 }));
+  const [echoed] = placed('local', ['echoed']);
+  assert.equal(echoed.id, 'plane-echoed');
+  assert.ok(typeof echoed.source === 'object' && 'kind' in echoed.source && echoed.source.kind === 'effect');
+  assert.equal(echoed.source.definition, trail.definition);
+  assert.equal((echoed.source.inputs.source as { kind: string }).kind, 'figure');
+  const [, staged] = placed('stage', ['actor', 'echoed']);
+  assert.ok(typeof staged.source === 'object' && 'kind' in staged.source && staged.source.kind === 'effect');
+  assert.deepEqual(staged.source.inputs.source, { kind: 'plane-image', plane: 'plane-actor' });
+  assert.throws(() => placed('stage', ['echoed']), /reads 'actor' in stage space, which needs it shown/);
+  assert.throws(() => lookSheets({ steps, show: ['echoed'] }, card(0), size), /'echoed' places an image/);
 });

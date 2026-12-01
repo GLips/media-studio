@@ -2,6 +2,7 @@ import type { LayerNode, PaintingDocument } from '#lib/paint/document/models/pai
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
 import type { PaintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 import { painting, type PaintingEvaluation } from '#lib/paint/document/models/painting-source.ts';
+import { shotPlaneImage, type ShotEffectImage, type ShotImageSource } from '#lib/paint/shot/models/shot-effect.ts';
 import { shotFigure, shotPlace, type ShotFigure } from '#lib/paint/shot/models/shot-figure.ts';
 import { scheduledSource, type PlaneProps } from '#lib/paint/shot/models/shot-props.ts';
 import { subjectFigureSheet } from '#lib/paint/subject-painting/models/subject-figure-card.ts';
@@ -29,7 +30,8 @@ const isSheetPlace = (step: LookStep | undefined): step is SheetPlace => step?.k
 
 /**
  * Paint the visible sheets in show order, keeping their figure cards; on `card: 'none'`, a sheet is its group alone.
- * `at` (scene seconds) resolves each draw's redraw token, which it deals its choices by; left out, the held token.
+ * `at` (scene seconds) resolves each draw's redraw token, which it deals its choices by; left out, the held token. An
+ * image placement is the shot's to draw (lookPlanes), so a look showing one has no still.
  */
 export function lookSheets(
   look: LookGraph, subject: Subject, size: Pick<PaintingDocument, 'widthPx' | 'heightPx'>, { at }: { readonly at?: number } = {},
@@ -47,7 +49,7 @@ export function lookSheets(
   }
   return look.show.map((name) => {
     const place = named.get(name);
-    if (!isSheetPlace(place)) throw new Error(`image placement '${name}' needs image-step composition`);
+    if (!isSheetPlace(place)) throw new Error(`'${name}' places an image, which a shot draws: place the look with lookPlanes`);
     const { paper, medium } = place;
     const children = place.sheet.flatMap(layersOfDraw);
     const sheet: LayerNode = place.card === 'none' ? { key: name, children } : subjectFigureSheet(subject, children, { paper, key: name });
@@ -111,16 +113,32 @@ function lookSheetFigure(look: LookGraph, place: SheetPlace, subject: Subject | 
 }
 
 /**
- * Place each visible sheet at the actor's stage position as a figure: a sheet on no card is a figure of its paint
- * alone. It is painted again for each pose of a posed subject and each set of redraw tokens its frames show.
+ * Place each shown step at the actor's stage position. A sheet is a figure, painted again for each pose and set of
+ * redraw tokens. An image placement shows a process step's effect, drawn by the shot's effect runtime: each input
+ * read as its own image through the effect's placement (`space: 'local'`), or as the shot shows that placed step
+ * (`'stage'`).
  */
 export function lookPlanes(
   look: LookGraph, subject: Subject | LookPosedSubject, size: Pick<PaintingDocument, 'widthPx' | 'heightPx'>, placement: (name: string) => Omit<PlaneProps, 'source'>,
 ): PlaneProps[] {
   checkLookGraph(look.steps, look.show);
-  return look.show.map((name) => {
-    const place = look.steps.find((step) => step.name === name);
-    if (!isSheetPlace(place)) throw new Error(`image placement '${name}' needs image-step composition`);
-    return shotPlace(lookSheetFigure(look, place, subject, size), placement(name));
-  });
+  const named = new Map(look.steps.map((step) => [step.name, step]));
+  const figures = new Map<string, ShotFigure>();
+  function image(name: string): ShotFigure | ShotEffectImage {
+    const step = named.get(name)!;
+    if (isSheetPlace(step)) {
+      const figure = figures.get(name) ?? lookSheetFigure(look, step, subject, size);
+      figures.set(name, figure);
+      return figure;
+    }
+    if (step.kind === 'place') return image(step.image);
+    if (step.kind === 'draw') throw new Error(`${name} is a draw: place it on a sheet before an effect reads it`);
+    const inputs = Object.fromEntries(Object.entries(step.inputs).map(([input, from]): [string, ShotImageSource] => {
+      if (step.space === 'local' || named.get(from)?.kind !== 'place') return [input, image(from)];
+      if (!look.show.includes(from)) throw new Error(`${name}.${input} reads '${from}' in stage space, which needs it shown`);
+      return [input, shotPlaneImage(placement(from).id)];
+    }));
+    return { kind: 'effect', definition: step.definition, params: step.params, inputs };
+  }
+  return look.show.map((name) => shotPlace(image(name), placement(name)));
 }
