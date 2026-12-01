@@ -1,6 +1,6 @@
 // gpu-device-owner.ts: the one owner of a WebGPU device the studio draws on, and of the one three.js renderer on it
 // (studio-three-renderer.ts). Stamp painting builds its owner on this one (stamp-paint-gpu-owner.ts); three.js
-// scenes, previs blockouts and model guides take one each.
+// scenes and previs blockouts take one each.
 //
 // Warning: error scopes are one stack per device. A synchronous check pops within its task, so it nests inside
 // anything open. An asynchronous one (three.js's loads) stays open across awaits, so they run one after another:
