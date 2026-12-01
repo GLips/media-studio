@@ -60,6 +60,22 @@ Beside the chunks, under the pass:
 
 The table a render prints at its end sums a pass's chunks into one line.
 
+## Reading a painted render's trace
+
+`studio trace latest` prints, after time by span name:
+
+- `waited for the GPU lease`: time queued for the GPU, apart from every span. The render's last line (`GPU: waited
+  0s, ran 13s, alone; machine load up to 5.6 on 18 cores`) adds whether a job shared the slot and the CPU load.
+- Paintings evaluated: each `evaluating <source>` with its look's passes (`look masses`) and refine rounds (`round
+  forms`) beneath, their seconds and counts (`marks`, `pigment batches`, `layers`, `deposits`, `colours fitted`).
+  `canvas so far` is `lookCanvasSoFar`, the CPU's estimate a round refines against.
+- Solves: each `solve <plane>` with its counts (memo, film and decision hits and misses, `stamps compiled`, `steps
+  encoded` against `submits`, `readbacks` and their bytes, evictions), then its CPU encoding and submitting and its
+  waits: `checks` (once 32 steps' error checks are in flight) and `readbacks`. GPU busy and idle need `--trace
+  detail`.
+- Each chunk's startup, step by step. Under `first draw`, `painting its picture` lays a plane's picture from its
+  films; `no step` is time no span covers.
+
 ## The solved-paint cache
 
 A render keeps its paintings' sheet solves' decisions on disk, in `~/.cache/media-studio/paint-cache/`, and the next
@@ -78,26 +94,34 @@ and a page closes only once that has (`render-page-settle.ts`).
 
 ## The suite
 
-Run it on a quiet Mac, one render at a time, with nothing else on the GPU (`studio gpu` shows the queue). Run each
-command once, and again only when a result is ambiguous.
+`npm run bench:renders [-- <words>]` runs `RENDER_SUITE_ROWS` (`lib/output/render/engine/render-suite.ts`), or those
+whose names hold a word given, one at a time holding the whole GPU, and prints a Markdown table. Each row is `studio
+render` in its own process with an empty solved-paint cache, timed from command start to delivered file (`wall`):
+oil frame 0 (the acceptance test: an unseen drawing, cold, under 10 s), oil frame 15 (a page starting mid-shot),
+frames 0-3 (what a second drawing adds), frame 0 bundled cold (`STUDIO_KEPT_BUNDLES` at an empty folder) and warm,
+two actors in one frame, a StampPainting landscape, and a wet shot seeked mid-wash. The other columns are seconds of
+work from its trace, tabs added up. Each row runs once: rerun one that looks off on a shared Mac.
+
+Whole renders take minutes, so they stay out of the suite. Time them on a quiet Mac, one at a time:
 
 ```sh
 studio render 2026-10-ceramic-turntable    # 300 frames, music-led: a three.js mug with painted textures, a mix
 studio render 2026-10-lake-dawn-to-dusk    # 420 frames, silent: one painted world, a slow page startup per chunk
+studio render 2026-12-oil-card-compare     # 90 frames: 36 unseen oil drawings, each its own solve
 ```
 
 The turntable's `music/` is ignored by the workspace's git. A checkout without it can't render the turntable.
-
-To compare two runs, read their lines:
-
-```sh
-tail -n 2 ~/.cache/media-studio/render-history.jsonl | jq '{project, seconds, gpuWaitSeconds, engine}'
-```
 
 `studio profile <p> --frames a:b` times one span of frames, read back from the page and sent to Node as delivery sends
 them and again sending none, and tables each drawing's frames and loads from its one-tab pass's trace (`--costs` adds
 what each frame counted), then each step of sending a frame: settle (waiting out the frame's drawing), paint, read
 (drawing the page into its canvas and reading it back) and send. Its trace and history line are a render's.
+
+To compare two renders of your own, read their history lines:
+
+```sh
+tail -n 2 ~/.cache/media-studio/render-history.jsonl | jq '{project, seconds, gpuWaitSeconds, engine}'
+```
 
 ## A Chrome upgrade
 

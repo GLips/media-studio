@@ -194,3 +194,20 @@ export function traceSolves(spans: readonly TraceSpan[]): TraceSolveRow[] {
     };
   });
 }
+
+/**
+ * Seconds in the spans `step` names, over a whole trace: one inside another it names counts as the outer's, and with
+ * `within`, only those inside a span it names count. Spans on parallel tabs add up, as work rather than wall time.
+ */
+export function traceStepSeconds(spans: readonly TraceSpan[], step: (name: string) => boolean, within?: (name: string) => boolean): number {
+  const byId = new Map(spans.map((span) => [span.id, span]));
+  const ancestors = (span: TraceSpan): TraceSpan[] => {
+    const parent = span.parent === null ? undefined : byId.get(span.parent);
+    return parent ? [parent, ...ancestors(parent)] : [];
+  };
+  return spans.filter((span) => {
+    if (!step(span.name)) return false;
+    const above = ancestors(span);
+    return !above.some((a) => step(a.name)) && (!within || above.some((a) => within(a.name)));
+  }).reduce((sum, span) => sum + span.end - span.start, 0);
+}

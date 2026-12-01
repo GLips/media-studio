@@ -14,7 +14,8 @@ import { join, resolve } from 'node:path';
 import { STUDIO_ROOT } from '#lib/platform/project/engine/studio-project.ts';
 import { projectWebpackOverride } from './project-bundle.ts';
 
-const KEPT_BUNDLES_DIR = join(STUDIO_ROOT, 'node_modules', '.cache', 'studio-bundle');
+/** Where bundles are kept: STUDIO_KEPT_BUNDLES when set (the render suite's cold-bundle row, an empty folder). */
+const keptBundlesDir = () => process.env.STUDIO_KEPT_BUNDLES || join(STUDIO_ROOT, 'node_modules', '.cache', 'studio-bundle');
 /**
  * Bundles kept per project: the three newest, and any younger than an hour, which a render started earlier may still
  * be serving, but never more than eight, so a burst of edits can't pile up ~40 MB bundles for the hour.
@@ -68,7 +69,7 @@ function readKeptBundle(home: string, config: string): KeptBundle | null {
 export async function bundleStudioProject(project: string): Promise<string> {
   // Before the kept bundle is judged: the override writes the generated modules the bundle imports, which are inputs.
   const override = projectWebpackOverride(project);
-  const home = join(KEPT_BUNDLES_DIR, createHash('sha256').update(resolve(project)).digest('hex').slice(0, 16));
+  const home = join(keptBundlesDir(), createHash('sha256').update(resolve(project)).digest('hex').slice(0, 16));
   const config = bundleConfigFingerprint(project);
   const kept = readKeptBundle(home, config);
   if (kept) return join(home, kept.dir);
@@ -122,8 +123,9 @@ export async function bundleStudioProject(project: string): Promise<string> {
  * holds at most KEPT_BUNDLES_MAX bundles per project that still exists.
  */
 function forgetGoneProjects() {
-  for (const name of readdirSync(KEPT_BUNDLES_DIR)) {
-    const home = join(KEPT_BUNDLES_DIR, name), current = join(home, 'current.json');
+  const dir = keptBundlesDir();
+  for (const name of readdirSync(dir)) {
+    const home = join(dir, name), current = join(home, 'current.json');
     // Another process forgetting at once (tests bundle in parallel) may drop this home after it's listed.
     const made = statSync(home, { throwIfNoEntry: false });
     let kept: string | null;
