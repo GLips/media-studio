@@ -10,7 +10,7 @@ import { formatReviewPlanNoteWhere, formatReviewPlanTextKey, formatReviewPlanWor
 import { formatReviewMoment, formatStillAxes, reviewNoteContext, reviewSceneAtFrame, type ReviewContextSources, type ReviewNoteContext } from './review-context.ts';
 import type { PlacedReviewThread, ReviewLaidSlice, ReviewPlacement } from './review-placement.ts';
 import { formatReviewClock } from './review-timeline-geometry.ts';
-import type { ReviewAnchor, ReviewEntry, ReviewPlanAnchor, ReviewRenderSource, ReviewThreadState, ReviewWrittenOn } from './review-threads.ts';
+import type { ReviewAnchor, ReviewEntry, ReviewMark, ReviewPlanAnchor, ReviewPoint, ReviewRenderSource, ReviewThreadState, ReviewWrittenOn } from './review-threads.ts';
 
 /** How much of a frame the `look:` line crops around a note's point, in render pixels. */
 const LOOK_CROP = { w: 400, h: 300 };
@@ -134,6 +134,7 @@ function formatVideoNoteLines(anchor: Extract<ReviewAnchor, { on: 'video' }>, pl
       // Unplaced, the render may not be a video of this size at all (a still): the point stays a fraction.
       [formatPoint(anchor.point, placed ? size : null), ...formatContextBits(context)].filter(Boolean).join(' · '),
       anchor.image && `frame: ${projectPathOf(project, anchor.image)}`,
+      formatMarksLine(anchor.marks, placed ? size : null),
       scene && formatSceneLine(scene, span, options),
       look && `look:  ${formatLookCommand(project, look.path, look.frames, anchor.point, size)}`,
       placed && scene && fix && `fix:   ${formatFixCommand(project, scene, fix, options.tracked === true)}`,
@@ -205,6 +206,7 @@ function formatStillNoteLines(anchor: Extract<ReviewAnchor, { on: 'still' }>, op
       written,
       [formatPoint(anchor.point, still?.size ?? null), cell && `variant \`${cell.variant}\` (${formatStillAxes(cell.axes)})${cell.refused ? ', refused by the still check' : ''}`].filter(Boolean).join(' · '),
       anchor.image && `frame: ${projectPathOf(project, anchor.image)}`,
+      formatMarksLine(anchor.marks, still?.size ?? null),
     ].filter((line): line is string => Boolean(line)),
   };
 }
@@ -221,6 +223,26 @@ function formatPoint(point: { x: number; y: number } | undefined, size: ReviewMa
   if (!point) return undefined;
   if (!size) return `point (${point.x.toFixed(2)}, ${point.y.toFixed(2)}) of the frame`;
   return `point (${Math.round(point.x * size.w)}, ${Math.round(point.y * size.h)}) px of ${size.w}×${size.h}`;
+}
+
+/**
+ * `drawn: 1 arrow (412, 300) → (520, 280) px · 2 circle …`: the reviewer's strokes as numbers, beside the frame image
+ * they're burned into. Models read where a circle or arrow points well off pixels, but an arrow's exact direction
+ * poorly, and a scene is placed in coordinates anyway. Numbered in drawing order, so a reply can say "mark 2".
+ */
+function formatMarksLine(marks: readonly ReviewMark[] | undefined, size: ReviewMarkdownOptions['size']): string | undefined {
+  if (!marks?.length) return undefined;
+  const at = (p: ReviewPoint) => (size ? `(${Math.round(p.x * size.w)}, ${Math.round(p.y * size.h)})` : `(${p.x.toFixed(2)}, ${p.y.toFixed(2)})`);
+  const across = (rx: number, ry: number) => (size ? `${Math.round(rx * 2 * size.w)}×${Math.round(ry * 2 * size.h)}` : `${(rx * 2).toFixed(2)}×${(ry * 2).toFixed(2)}`);
+  const one = (mark: ReviewMark, i: number) => {
+    const n = i + 1;
+    if (mark.kind === 'arrow') return `${n} arrow ${at(mark.from)} → ${at(mark.to)}`;
+    if (mark.kind === 'ellipse') return `${n} circle at ${at(mark.c)}, ${across(mark.rx, mark.ry)}`;
+    const xs = mark.points.map((p) => p.x), ys = mark.points.map((p) => p.y);
+    const box = { x: Math.min(...xs), y: Math.min(...ys) }, far = { x: Math.max(...xs), y: Math.max(...ys) };
+    return `${n} line ${at(mark.points[0])} → ${at(mark.points.at(-1) ?? mark.points[0])} within ${at(box)}–${at(far)}`;
+  };
+  return `drawn: ${marks.map(one).join(' · ')}${size ? ` px of ${size.w}×${size.h}` : ' of the frame'}`;
 }
 
 function formatContextBits({ elements, sounds }: ReviewNoteContext): string[] {

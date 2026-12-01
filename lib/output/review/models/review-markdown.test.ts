@@ -92,3 +92,15 @@ test('a plan note on a reworded line prints its line then and now, word-diffed, 
   const stale = formatReviewPlanStaleMarkdown([{ scene: 'close', changes: [{ key: 'motion', was: 'It fades in', now: 'It slides up' }] }]);
   assert.match(stale, /### close · changed since signed off\nmotion:\nwas: {3}It fades in\nnow: {3}It \[-fades in-\] \{\+slides up\+\}/);
 });
+
+test('a note\'s strokes are listed in pixels of the render, numbered in drawing order, so an arrow\'s direction is read exactly', () => {
+  const note: PlacedReviewThread = {
+    ...thread(1, 'fix', 'open', 'arm bends like this'),
+    anchor: {
+      on: 'video', writtenOn, frame: 30,
+      marks: [{ kind: 'arrow', from: { x: 0.25, y: 0.5 }, to: { x: 0.5, y: 0.25 } }, { kind: 'ellipse', c: { x: 0.5, y: 0.5 }, rx: 0.1, ry: 0.1 }],
+    },
+  };
+  const markdown = formatReviewThreadsMarkdown([note], { project: 'zz-review-sandbox', renderPath: 'out/video.mp4', renderHash: 'a1b2c3d4e5', fps: 30, size: { w: 1920, h: 1080 } });
+  assert.match(markdown, /drawn: 1 arrow \(480, 540\) → \(960, 270\) · 2 circle at \(960, 540\), 384×216 px of 1920×1080/);
+});

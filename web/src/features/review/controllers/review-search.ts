@@ -19,7 +19,7 @@ export const ReviewSearch = Schema.Struct({
   r: optionalSearchParam(Schema.String),
   /** The render compared against, by hash. */
   vs: optionalSearchParam(Schema.String),
-  cmp: optionalSearchParam(Schema.Literals(['flip', 'wipe', 'side'])),
+  cmp: optionalSearchParam(Schema.Literals(['flip', 'wipe', 'side', 'diff'])),
   /** The wipe's position across the frame, 0–1. */
   w: optionalSearchParam(Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 1 })))),
   /** Absent is the stage. */

@@ -125,7 +125,7 @@ function useReviewStageControls(screen: ReviewScreenValue, other: Pick<ReviewCom
       wipe: compareAs('wipe'),
       side: compareAs('side'),
     } : null,
-    draw: mode === 'draw' ? { setTool, popMark: draft.popMark, done: () => setMode('stage') } : null,
+    draw: mode === 'draw' ? { setTool, popMark: draft.popMark, clearMarks: draft.clearMarks, done: () => setMode('stage') } : null,
   });
   const [proofGround] = useReviewProofGround();
   return { tool, setTool, flipped, ground: reviewIsProofed(screen.artifact) ? reviewProofGroundStyles[proofGround] : null };
@@ -174,12 +174,12 @@ export function ReviewStage() {
             {...stylex.props(styles.media, flipped && compared && !side && styles.hidden)} />
         )}
         {artifact.kind === 'video' && <ReviewSliceLayer hidden={flipped && compared !== undefined && !side} />}
-        {compared && !side && <ReviewCompareView version={compared} layer={layer === 'wipe' ? 'wipe' : 'flip'} held={flipped} labels={labels} />}
+        {compared && !side && <ReviewCompareView version={compared} layer={layer === 'side' ? 'flip' : layer} held={flipped} labels={labels} />}
         {guides && frame && <ReviewGuidesOverlay set={guides} frame={frame} />}
         {own && <ReviewStageMarks width={own.width} height={own.height} live={live} />}
         {side && compared && <ReviewVersionTag label={labels.shown} />}
       </Box>
-      {mode === 'draw' && <ReviewDrawStrip tool={tool} onTool={setTool} frame={rects[0]} {...(draft.marks.length > 0 && { onPopMark: draft.popMark })} />}
+      {mode === 'draw' && <ReviewDrawStrip tool={tool} onTool={setTool} frame={rects[0]} onDone={() => screen.setMode('stage')} {...(draft.marks.length > 0 && { onPopMark: draft.popMark, onClear: draft.clearMarks })} />}
     </Box>
   );
 }
