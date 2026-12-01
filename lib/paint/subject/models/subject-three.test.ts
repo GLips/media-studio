@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Bone, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, Path, PlaneGeometry, Shape, ShapeGeometry, Skeleton, SkinnedMesh, SphereGeometry, Vector2, Vector3, type Object3D } from 'three';
+import { Bone, DoubleSide, Float32BufferAttribute, Uint16BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, Path, PlaneGeometry, Shape, ShapeGeometry, Skeleton, SkinnedMesh, SphereGeometry, Vector2, Vector3, type Object3D } from 'three';
 import { shotCameraLookingAt, shotCameraProject } from '#lib/picture/shot-camera/models/shot-camera.ts';
 import { subjectFramePoint } from './subject-frame.ts';
-import { subjectVisibleRuns } from './subject-three-raster.ts';
+import { subjectSampleAt, subjectVisibleRuns } from './subject-three-raster.ts';
+import { subjectAreaBox } from './subject-geometry.ts';
 import { defineSubjectFromThree, projectSubjectFromThree, type SubjectThreeAnnotation } from './subject-three.ts';
 import { findSubjectFeature, findSubjectPart } from './subject.ts';
 
@@ -103,33 +104,51 @@ test('normals are unit length and face the viewer; a single-sided back face is c
   assert.deepEqual([...parts.values()].map(({ visibility }) => visibility.kind), ['visible', 'hidden', 'visible']);
 });
 
-test('a mesh the GPU deforms is refused by name and annotation; a morph weighted zero projects as its geometry', () => {
+const nearPoint = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y) < 1;
+
+test('a skinned mesh projects where its bent bone puts it, a morph where its weight does, and an instanced mesh is refused', () => {
   const material = new MeshBasicMaterial();
-  const skinned = Object.assign(new SkinnedMesh(new PlaneGeometry(1, 1), material), { name: 'arm' });
-  skinned.bind(new Skeleton([new Bone()]));
-  const instanced = Object.assign(new InstancedMesh(new PlaneGeometry(1, 1), material, 3), { name: 'leaves' });
-  const morphGeometry = new PlaneGeometry(1, 1);
-  morphGeometry.morphAttributes.position = [new Float32BufferAttribute(new Float32Array(morphGeometry.getAttribute('position').count * 3), 3)];
-  const morphed = Object.assign(new Mesh(morphGeometry, material), { name: 'cheek' });
-  morphed.morphTargetInfluences = [0.5];
-  const resting = Object.assign(new Mesh(morphGeometry, material), { name: 'brow' });
-  resting.morphTargetInfluences = [0];
+  const skinGeometry = new PlaneGeometry(1, 1), corners = skinGeometry.getAttribute('position').count;
+  skinGeometry.setAttribute('skinIndex', new Uint16BufferAttribute(new Uint16Array(4 * corners), 4));
+  skinGeometry.setAttribute('skinWeight', new Float32BufferAttribute(Array.from({ length: corners }, () => [1, 0, 0, 0]).flat(), 4));
+  const arm = Object.assign(new SkinnedMesh(skinGeometry, material), { name: 'arm' }), bone = new Bone();
+  arm.add(bone);
+  arm.bind(new Skeleton([bone]));
+  // Posed after binding, with no world matrices updated: the projection composes the bone's place itself.
+  bone.position.x = -2;
+  bone.rotation.y = Math.PI / 3;
+  const morphGeometry = new PlaneGeometry(1, 1), lift = morphGeometry.getAttribute('position').count;
+  morphGeometry.morphAttributes.position = [new Float32BufferAttribute(Array.from({ length: lift }, () => [0, 2, 0]).flat(), 3)];
+  morphGeometry.morphTargetsRelative = true;
+  const cheek = Object.assign(new Mesh(morphGeometry, material), { name: 'cheek' });
+  cheek.morphTargetInfluences = [1];
   const root = Object.assign(new Group(), { name: 'face' });
-  root.add(skinned, instanced, morphed, resting);
-  const annotations = new Map<Object3D, SubjectThreeAnnotation<'arm' | 'brow', 'leaf'>>([
-    [skinned, { kind: 'part', part: 'arm' }], [instanced, { kind: 'region', feature: 'leaf' }],
-    [morphed, { kind: 'part', part: 'arm' }], [resting, { kind: 'part', part: 'brow' }],
-  ]);
-  const result = projectSubjectFromThree({
-    id: 'deformed', root, camera, cellPx: 1, annotations, materials: [{ id: 'skin', localColor: '#e0b090' }],
-    parts: [{ id: 'arm', material: 'skin' }, { id: 'brow', material: 'skin' }], features: [{ kind: 'region', id: 'leaf', owner: 'arm' }],
+  root.add(arm, cheek);
+  const parts = [{ id: 'arm', material: 'skin' }, { id: 'cheek', material: 'skin' }] as const;
+  const subject = defineSubjectFromThree({
+    id: 'posed', root, camera, cellPx: 0.5, materials: [{ id: 'skin', localColor: '#e0b090' }], parts,
+    annotations: new Map<Object3D, SubjectThreeAnnotation<'arm' | 'cheek', never>>([[arm, { kind: 'part', part: 'arm' }], [cheek, { kind: 'part', part: 'cheek' }]]),
   });
-  assert.equal(result.ok, false);
-  assert.deepEqual(result.ok ? [] : result.diagnostics.map(({ code, address, message }) => `${code} ${address}: ${message.split(':')[0]}`), [
-    "deformed-mesh face/arm: the mesh annotated part 'arm' can't be projected",
-    "deformed-mesh face/leaves: the mesh annotated region 'leaf' can't be projected",
-    "deformed-mesh face/cheek: the mesh annotated part 'arm' can't be projected",
-  ]);
+  const centreOf = (id: string) => {
+    const visibility = findSubjectPart(subject, id)?.visibility;
+    assert.ok(visibility?.kind === 'visible');
+    const { x0, x1, y0, y1 } = subjectAreaBox(visibility.geometry);
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+  };
+  const seen = (point: [number, number, number]) => shotCameraProject(camera, point)!;
+  assert.ok(nearPoint(centreOf('arm'), seen([-2, 0, 0])), 'the arm stands where its bone moved it');
+  assert.ok(nearPoint(centreOf('cheek'), seen([0, 2, 0])), 'the cheek stands where its morph lifted it');
+  const { layout, normals } = subject.surface!, at = subjectSampleAt(layout, seen([-2, 0, 0]));
+  assert.ok(Math.abs(normals[3 * at] - Math.sin(Math.PI / 3)) < 0.05, 'the arm\'s normal turned with its bone');
+
+  const leaves = Object.assign(new InstancedMesh(new PlaneGeometry(1, 1), material, 3), { name: 'leaves' });
+  const tree = Object.assign(new Group(), { name: 'tree' });
+  tree.add(leaves);
+  const result = projectSubjectFromThree({
+    id: 'tree', root: tree, camera, cellPx: 1, materials: [{ id: 'leaf', localColor: '#40a040' }], parts: [{ id: 'crown', material: 'leaf' }],
+    annotations: new Map<Object3D, SubjectThreeAnnotation<'crown', never>>([[leaves, { kind: 'part', part: 'crown' }]]),
+  });
+  assert.deepEqual(result.ok ? [] : result.diagnostics.map(({ code, address }) => `${code} ${address}`), ['instanced-mesh tree/leaves']);
 });
 
 test('a plane frame maps its face exactly through the perspective, and is unavailable seen from behind', () => {
