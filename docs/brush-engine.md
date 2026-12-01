@@ -178,7 +178,7 @@ or those landing by a scene second `at`, finished unless asked not to. An entry 
 wash it started is undone from the checkpoint before it. Checkpoints (`stamp-sheet-checkpoints.ts`, the cache's
 producer `checkpoint`, given up first) keep every film over its paint box, the field's paper and rim, the clip
 coverages later entries read (`stamp-sheet-clips.ts`, one clip target holding one wash's at a time) and the CPU state,
-at a wash's start once a quarter more entries have run since the last, the first posed one, and where a prefix stops, unfinished; a solve resumes from the
+at wash starts spaced apart, the first posed one, and where a prefix stops, unfinished; a solve resumes from the
 latest its prefix has. One a rollback needs is held against eviction from the step keeping it, and a checkpoint
 relied on but gone is an engine fault, never a silent restart. Its targets are the device owner's, held by the
 solve's scope (`scope.target`, named `sheet …`, at the stage's size) until it ends: kept in the cache once let go,

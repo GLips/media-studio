@@ -122,14 +122,14 @@ export function createStampSheetSteps(owner: StampPaintGpuOwner, device: StampPa
       // An asynchronous check runs, which a check left open would interleave with: this step is checked alone.
       if (!check) {
         let result!: T, encoded = false;
-        const checking = owner.checked(what, () => {
+        const alone = owner.checked(what, () => {
           result = encode(work);
           encoded = true;
           submitHeld();
         });
-        checked(checking);
+        checked(alone);
         // Encoding threw: the check rejects with it, and the step must too rather than resolve nothing.
-        if (!encoded) await checking;
+        if (!encoded) await alone;
         await throttle();
         return result;
       }
