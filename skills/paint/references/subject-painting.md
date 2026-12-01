@@ -13,41 +13,60 @@ const blue = deriveLook(lineLook, {
 })
 ```
 
-Add a pass with `add` (see `inkPunchLook`): a draw, and a sheet with `card: 'none'` shown `before: 'actor'`. A draw's
-callback gets its redraw token; deal random choices from it.
+Add a pass with `add` (see `inkPunchLook`): a draw, and a sheet with `card: 'none'` shown `before: 'actor'`.
 
-Place `lookPlanes` in your PaintedShot. Publish private recipes with `defineLook` and `lookDraw`.
+Place `lookPlanes` in your PaintedShot; a `process` step shown through an `image` place runs as a shot effect.
 Name independent passes `fill`, `guides`, `contour`, `features`, `shadow` and `ground` where they apply.
 For a one-off or wash study, [paint by hand](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/first-painting.md).
 
-**A 3D model** painted as a picture of it (a portrait in oils, a charcoal study) is a subject painted by a look,
-which draws after projection, so its marks can leave the model's edge. A painted texture is read before three.js
-renders and stops at the mesh: keep it for artwork the model wears (a label, a pattern on its clothes).
+**A 3D model** painted as a picture (a portrait in oils) is a subject a look paints after projection, so its marks
+can leave the model's edge. A painted texture stops at the mesh: keep it for artwork the model wears.
 
-## Marks anchored to a part
+## From a pose to a picture
 
-`subjectFrameMarks` lays a draw's own strokes in a named frame's local square [-1,1]² (a face's, a flat side's), so
-they turn and foreshorten with the part. Copy the felt-tip look's hatching (`#styles/felt-tip/subject-painter.ts`):
+One route paints any subject, a posed 3D model included: a look of your own draws, placed by `lookPlanes`.
 
 ```ts
-const key = subjectPaintKey(subject.id, [owner.ref, 'marker', `band-${index}`, `stroke-${i}`]);
-for (const mark of subjectFrameMarks(frame, owner.visibility, key, token, random => hatchPath(band, i, random))) {
-  strokes.push({ ...mark, kind: 'stroke', brush, diameterPx, charge });
-}
+import { defineLook, drawingSchedule, lookDraw, lookPlanes, lookRefineDraw, subjectFrameMarks, subjectPaintKey, subjectPicture } from '#studio'
+
+const brush = { style: 'gouache', brush: 'round' } as const
+// The subject's lit picture, painted large to small, each size only where the canvas so far still differs.
+const masses = lookRefineDraw('masses', 'the lit picture, large to small', {
+  passes: [{ radiusPx: 8, threshold: 0, reach: 6 }, { radiusPx: 3, threshold: 0.3, reach: 4 }],
+  brush, breadth: 1, opacity: 0.9,
+}, (subject) => subjectPicture(subject))
+// Hatching anchored to the slate: it turns with the part, and runs off its edge.
+const hatch = lookDraw('hatch', 'slate hatching', {}, (subject, _params, token) => {
+  const charge = { kind: 'paint', mix: { parts: [{ pigment: '#2b2118', amount: 1 }], strength: 1 } } as const
+  const applications = Array.from({ length: 12 }, (_, i) => subjectFrameMarks(subject, 'slate-front',
+    { address: ['hatch', `stroke-${i}`], token, brush, diameterPx: 3, charge },
+    (random) => [{ x: -1.2, y: i / 6 - 0.95 }, { x: 1.2, y: i / 6 - 0.95 + 0.1 * random() }],
+    { square: { kind: 'overhang' }, outline: { kind: 'overhang', reachPx: 6 } })).flat()
+  const key = subjectPaintKey(subject.id, ['hatch'])
+  return applications.length ? [{ key, washes: [{ key: `${key}.ink`, wetHistory: false, applications }] }] : []
+})
+export const slateLook = defineLook({
+  name: 'slate', palettes: [], sampling: { fps: 12 }, show: ['actor'],
+  steps: [masses, hatch, { name: 'actor', kind: 'place', sheet: ['masses', 'hatch'], paper, medium: 'gouache', card: 'none' }],
+}, {})
+// In the shot: each drawing projects its own pose, and the marks keep their seeds.
+const planes = lookPlanes(slateLook, { poses: drawingSchedule({ fps: 12 }), at: ({ time }) => clapperAt(time) }, size,
+  (place) => ({ id: place, depth: 1 }))
 ```
 
-- **The key is the mark's identity:** address it by what it paints, never where it lands, so a cheek turns and its
-  hatching stays on it. `random` is seeded by the key and the draw's token: a new drawing on a boiling schedule
-  deals a new stroke, the same token the same one. Each drawing projects every mark through its own pose.
+- **Refining toward a reference** is any draw's to do: each gets `before`, the sheet's layers so far, and
+  `lookCanvasSoFar(before, grid)` estimates what they deposit. `lookRefineDraw` paints any `StampRaster`: a
+  subject's lit picture (`subjectPicture(subject, shade)`, `shade` grading each material), a still
+  (`lookStillReference`), a footage frame. Every drawing paints alone, never from the last.
+- **Anchored paint** (`subjectFrameMarks`, `subjectFrameFill` for a region) is drawn in a frame's local square
+  [-1,1]² and returns applications ready to lay. Its `address` names what it paints, so a cheek turns and its hatching
+  stays on it; `random` is seeded by it and the token, so a boiling schedule deals new strokes.
 - A frame from landmarks (a face) is unavailable while one is hidden, as under a hand; a frame the projection gives
-  (a flat side) holds. Anchor marks that must survive an occlusion to the latter.
-- **Edges** (last argument): `square` and `outline`, each `clip` (default), `feather` (fades inside) or `overhang`
-  (`reachPx`, fading out past it). Overhang the outline, with `occluders: subject`, on a `card: 'none'` sheet, so
-  marks leave the silhouette yet stop at nearer parts. `hidden: 'keep'` lays a mark whose path is covered, faded by
-  `subjectMarkFadedCharge(charge, mark.shown)`; `'over'` paints over what covers it.
-- **A moving model:** give `lookPlanes` `{ poses: drawingSchedule({ fps: 12 }), at: ({ time }) => subject }` and
-  each drawing projects its own pose, with marks seeded apart from the pose. A look's `process` step, shown through an
-  `image` place, runs as a shot effect over its sheets.
+  (a flat side) holds.
+- **Edges:** `square` and `outline`, each `clip` (default), `feather` (fades inside) or `overhang` (`reachPx`, fading
+  out past it, on any medium). An overhanging outline stops at nearer parts; an overhanging square lets the path
+  run past [-1,1]. Paint on a `card: 'none'` sheet to leave the silhouette. `hidden: 'fade'` eases paint out as its
+  part turns away; `'over'` paints over what covers it.
 
 ## Painting a subject
 
@@ -90,7 +109,7 @@ a drawn `pupil`, a blush landmark `cheek`.
 - **Retune** a whole draw: `.with({ shadowDepth: 1.8 })` in a `deriveLook` `replace`. `shadowDepth: 0` lays no shade.
 - **Add paint** as a derived look's added draw, joined to a sheet (`to: 'actor.sheet'`, `before` or `after` a draw)
   or shown on a sheet of its own. Key its layers with `subjectPaintKey` from what they paint; place by
-  `findSubjectPart`, `subjectAreaBox` or a frame (`subjectFrameMarks`).
+  `findSubjectPart`, `subjectAreaBox` or a frame (`subjectFrameMarks`, `subjectFrameFill`).
 - **One piece alone**: `subjectShowingOnly(subject, [selectPart('glove-left')])` hides the other parts, so an effect
   can read a hand apart from its body; layers group by pass, not part.
 
