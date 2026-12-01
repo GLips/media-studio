@@ -3,13 +3,11 @@ import { test } from 'node:test';
 import type { AnyApplication, LayerNode } from '#lib/paint/document/models/painting-document.ts';
 import type { SurfaceEvidence } from '#lib/paint/subject/models/subject-evidence.ts';
 import { SUBJECT_HIDDEN, subjectVisible, type SubjectArea } from '#lib/paint/subject/models/subject-geometry.ts';
-import { selectFeature, selectFeatureGroup, selectMaterial, selectPart } from '#lib/paint/subject/models/subject-selector.ts';
-import { defineSubject } from '#lib/paint/subject/models/subject.ts';
-import { paintSubject, requireSubjectPainting, type SubjectOverridesFor, type SubjectPainting } from '../paint-subject.ts';
-import { subjectIntent, subjectReplace, subjectTune } from '../subject-overrides.ts';
-import { subjectLayerDocumentKeys } from '../subject-painting-report.ts';
-import { gouacheSubjectPainter } from './gouache.ts';
-import { watercolorSubjectPainter } from './watercolor.ts';
+import { requireSubjectEvidence } from '#lib/paint/subject/models/subject-check.ts';
+import { defineSubject, type Subject } from '#lib/paint/subject/models/subject.ts';
+import { GOUACHE_SUBJECT_DEFAULTS, paintGouacheSubject, type GouacheSubjectBinding } from './gouache.ts';
+import type { LitSubject } from './subject-light-zones.ts';
+import { paintWatercolorSubject, WATERCOLOR_SUBJECT_DEFAULTS, type WatercolorSubjectBinding, type WatercolorSubjectOptions } from './watercolor.ts';
 
 const rect = (x0: number, y0: number, x1: number, y1: number): SubjectArea => ({ rings: [[{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]] });
 
@@ -32,13 +30,18 @@ function ballSurface(): SurfaceEvidence {
 
 const keyLight = { x: -0.5, y: -0.6, z: 0.62 }, keyLength = Math.hypot(keyLight.x, keyLight.y, keyLight.z);
 
-/** A frog of rectangles on a ball's surface, lit from the top left; its arm is on the far side, or hidden; `bib` adds a cream belly marking. */
-const frog = (armShows = true, bib = false) => defineSubject({
+/**
+ * A frog of rectangles on a ball's surface, lit from the top left; its arm is on the far side, or hidden; `bib` adds a
+ * cream belly marking; `belly` is the belly's material.
+ */
+const frog = (armShows = true, bib = false, belly: 'skin' | 'sand' = 'skin') => defineSubject({
   id: 'frog',
-  materials: [{ id: 'skin', localColor: '#5e9b3c' }, { id: 'ink', localColor: '#1a1a1a', preserveLocalColor: true }, { id: 'cream', localColor: '#f4ecd0' }],
+  materials: [
+    { id: 'skin', localColor: '#5e9b3c' }, { id: 'ink', localColor: '#1a1a1a', preserveLocalColor: true }, { id: 'cream', localColor: '#f4ecd0' }, { id: 'sand', localColor: '#c8a860' },
+  ],
   parts: [
     { id: 'body', material: 'skin', visibility: subjectVisible(rect(20, 60, 140, 110)) },
-    { id: 'belly', material: 'skin', tags: ['belly'], visibility: subjectVisible(rect(40, 110, 120, 140)) },
+    { id: 'belly', material: belly, tags: ['belly'], visibility: subjectVisible(rect(40, 110, 120, 140)) },
     { id: 'head', material: 'skin', visibility: subjectVisible(rect(40, 15, 120, 60)) },
     { id: 'arm', material: 'skin', side: 'far', visibility: armShows ? subjectVisible(rect(140, 70, 152, 100)) : SUBJECT_HIDDEN },
   ],
@@ -56,77 +59,65 @@ const frog = (armShows = true, bib = false) => defineSubject({
 });
 
 const brush = (name: string) => ({ style: 'test', brush: name });
-const watercolor = watercolorSubjectPainter({
+const watercolorBinding: WatercolorSubjectBinding = {
   brushes: { wash: brush('wash'), wet: brush('wet'), mark: brush('mark'), texture: brush('texture'), detail: brush('detail'), line: brush('line') },
   pigments: { cool: '#3050a0', warm: '#6a4a30', sky: '#5090c0' },
-});
-const gouache = gouacheSubjectPainter({ brushes: { block: brush('block'), detail: brush('detail') }, paperColor: '#f6efde' });
+};
+const gouacheBinding: GouacheSubjectBinding = { brushes: { block: brush('block'), detail: brush('detail') }, paperColor: '#f6efde' };
 
-const formOf = ({ report }: SubjectPainting) => report.contributions.find(({ key }) => key === 'frog.form')?.targets;
+/** `subject` as the painters read it: it carries its surface and light, or the test fails here. */
+function lit(subject: Subject): LitSubject {
+  const checked = requireSubjectEvidence(subject, ['surface', 'illumination'], 'test');
+  if (!checked.ok) throw new Error('the fixture carries no surface or light');
+  return checked.value;
+}
+/** Each painter, its options over its defaults; gouache with its contours on, as its look draws it. */
+const painters = {
+  watercolor: (subject: Subject, options: { shadowDepth?: number } = {}) => paintWatercolorSubject(lit(subject), watercolorBinding, Object.assign({}, WATERCOLOR_SUBJECT_DEFAULTS, options)),
+  gouache: (subject: Subject, options: { shadowDepth?: number } = {}) => paintGouacheSubject(lit(subject), gouacheBinding, Object.assign({}, GOUACHE_SUBJECT_DEFAULTS, { contours: true }, options)),
+};
+
 const applicationsOf = (layers: readonly LayerNode[]): AnyApplication[] =>
   layers.flatMap((node) => [...applicationsOf(node.children ?? []), ...(node.washes ?? []).flatMap(({ applications }) => applications)]);
 /** Every application in the layers keyed `key`. */
-const applicationsIn = (result: SubjectPainting, key: string) => applicationsOf(result.layers.filter((layer) => layer.key === key));
-/** Every footprint the frog's form layer keeps clear. */
-const formReservesOf = (result: SubjectPainting) => applicationsIn(result, 'frog.form').flatMap((application) => ('reserves' in application ? application.reserves ?? [] : []));
-const handLayer = (name: string): LayerNode => ({ key: name, washes: [] });
-const documentKeys = (layers: readonly LayerNode[]) => new Set(subjectLayerDocumentKeys(layers));
-
-type Frog = ReturnType<typeof frog>;
-/** Each painter paints the frog with the overrides both painters accept: their shared slots and controls. */
-const painters = {
-  watercolor: (subject: Frog, overrides: SubjectOverridesFor<Frog, typeof watercolor> = []) => requireSubjectPainting(paintSubject(subject, watercolor, {}, overrides)),
-  gouache: (subject: Frog, overrides: SubjectOverridesFor<Frog, typeof gouache> = []) => requireSubjectPainting(paintSubject(subject, gouache, {}, overrides)),
-};
+const applicationsIn = (layers: readonly LayerNode[], key: string) => applicationsOf(layers.filter((layer) => layer.key === key));
+/** Every key the layers hold: layers', washes' and applications'. */
+function documentKeys(layers: readonly LayerNode[], into = new Set<string>()): Set<string> {
+  for (const node of layers) {
+    into.add(node.key);
+    documentKeys(node.children ?? [], into);
+    for (const wash of node.washes ?? []) {
+      into.add(wash.key);
+      for (const { key } of wash.applications) if (key) into.add(key);
+    }
+  }
+  return into;
+}
+/** The rings of each region footprint, once each. */
+const footprintRings = (footprints: readonly { kind: string; region?: { kind: string; rings?: unknown } }[]) =>
+  [...new Set(footprints.map((footprint) => JSON.stringify(footprint.kind === 'region' && footprint.region?.kind === 'polygon' && footprint.region.rings)))];
+const seeds = (layers: readonly LayerNode[]) => new Set(applicationsOf(layers).map(({ key, seed }) => `${key} ${seed}`));
 
 for (const [name, paint] of Object.entries(painters)) {
-  test(`${name}: a part painted by hand leaves the shared wash and the light, which keep their keys, and sits over the light`, () => {
-    const plain = paint(frog());
-    const result = paint(frog(), [subjectReplace(selectPart('belly'), { slot: 'all', paint: ({ paintKey }) => [handLayer(paintKey('glaze'))] })]);
-    assert.deepEqual(formOf(plain), ['part:body', 'part:belly', 'part:head', 'part:arm']);
-    assert.deepEqual(formOf(result), ['part:body', 'part:head', 'part:arm']);
-    assert.ok(!result.report.contributions.some(({ targets }) => targets.includes('part:belly')));
-    // The light was read from the ball's normals, and replanned without the belly under the same keys.
-    assert.ok(documentKeys(result.layers).has('frog.light.shade.material:skin'));
-    assert.deepEqual(result.report.contributions.map(({ key }) => key), plain.report.contributions.map(({ key }) => key));
-    const order = result.layers.map(({ key }) => key);
-    assert.ok(order.indexOf('frog.light') < order.indexOf('frog.replace.part-belly.all.glaze'));
-    assert.ok(order.indexOf('frog.replace.part-belly.all.glaze') < order.indexOf('frog.accents'));
+  test(`${name}: a part given a material of its own splits off its wash and light, and no other part's key or seed moves`, () => {
+    const before = seeds(paint(frog())), after = seeds(paint(frog(true, false, 'sand')));
+    const added = [...after].filter((each) => !before.has(each));
+    assert.ok(added.length > 0 && added.every((each) => each.includes('material:sand')), `added: ${added.join(', ')}`);
+    // The skin wash, now without the belly, keeps its key and seed: only what changed where is repainted.
+    assert.deepEqual([...before].filter((each) => !after.has(each) && !each.includes('material:skin')), []);
   });
 
-  test(`${name}: a face replaced in the accents slot takes its eyes, keeps its mouth and brow, and sits before the lines`, () => {
-    const result = paint(frog(), [
-      subjectReplace(selectFeatureGroup('face'), { slot: 'accents', frame: 'face', paint: ({ paintKey }) => [handLayer(paintKey('eyes'))] }),
-    ]);
-    const keys = new Set(result.report.contributions.map(({ key }) => key));
-    assert.ok(!keys.has('frog.accents'));
-    assert.ok(keys.has('frog.lines.feature:brow'));
-    assert.ok(result.report.contributions.some(({ targets }) => targets.includes('feature:mouth')));
-    const order = result.layers.map(({ key }) => key);
-    assert.match(order[order.indexOf('frog.replace.feature-group-face.accents.eyes') + 1], /^frog\.lines\./);
+  test(`${name}: hiding a far part drops only its far band and its stretch of the silhouette`, () => {
+    const hidden = documentKeys(paint(frog(false)));
+    assert.deepEqual([...documentKeys(paint(frog()))].filter((each) => !hidden.has(each) && !each.startsWith('frog.lines.silhouette.part:arm')), ['frog.light.far.material:skin']);
   });
 
-  test(`${name}: a tuned shade splits only the light, keyed by its part; retuning it moves no key or seed, nor does a hidden part`, () => {
-    const seeds = (result: SubjectPainting) => new Set(applicationsOf(result.layers).map(({ key, seed }) => `${key} ${seed}`));
-    const plain = seeds(paint(frog()));
-    const tuned = seeds(paint(frog(), [subjectTune(selectPart('belly'), { shadowDepth: 1.6 })]));
-    assert.deepEqual([...plain].filter((each) => !tuned.has(each)), []);
-    const added = [...tuned].filter((each) => !plain.has(each));
-    assert.ok(added.length > 0 && added.every((each) => /^frog\.light\.[a-z-]+\.material:skin\.part:belly /.test(each)), `added: ${added.join(', ')}`);
-    assert.deepEqual(seeds(paint(frog(), [subjectTune(selectPart('belly'), { shadowDepth: 1.8 })])), tuned);
-    // Hiding the far arm drops only its far band and, where contours are drawn, its stretch of the silhouette.
-    const hidden = documentKeys(paint(frog(false)).layers);
-    assert.deepEqual([...documentKeys(paint(frog()).layers)].filter((each) => !hidden.has(each) && each !== 'frog.lines.silhouette.part:arm'), ['frog.light.far.material:skin']);
+  test(`${name}: shadowDepth 0 lays no shade at all, and an option out of range is refused`, () => {
+    assert.ok(!paint(frog(), { shadowDepth: 0 }).some(({ key }) => key === 'frog.light'));
+    assert.throws(() => paint(frog(), { shadowDepth: 3 }), /shadowDepth is 3, outside 0\.\.2/);
   });
 
-  test(`${name}: a part keeps its seeds whatever another part sharing its tune is retuned to`, () => {
-    const bellySeeds = (head: number) => applicationsOf(paint(frog(), [subjectTune(selectPart('belly'), { shadowDepth: 1.6 }), subjectTune(selectPart('head'), { shadowDepth: head })]).layers)
-      .filter(({ key }) => key?.includes('part:belly')).map(({ key, seed }) => `${key} ${seed}`);
-    assert.ok(bellySeeds(1.6).length > 0);
-    assert.deepEqual(bellySeeds(1.8), bellySeeds(1.6));
-  });
-
-  test(`${name}: a glint replaced by hand keeps its paper inside the pupil painted around it`, () => {
+  test(`${name}: a pupil keeps the paper of the lighter glint inside it, and the form keeps a cream marking's`, () => {
     const glint = rect(76, 30, 82, 36);
     const eyed = defineSubject({
       id: 'frog',
@@ -141,65 +132,38 @@ for (const [name, paint] of Object.entries(painters)) {
       surface: ballSurface(),
       illumination: frog().illumination,
     });
-    const byHand = subjectReplace(selectFeature('glint'), { slot: 'features', paint: ({ paintKey }) => [handLayer(paintKey('glint'))] });
-    const result = requireSubjectPainting(name === 'watercolor' ? paintSubject(eyed, watercolor, {}, [byHand]) : paintSubject(eyed, gouache, {}, [byHand]));
-    const pupil = applicationsOf(result.layers).find(({ key }) => key === 'frog.features.feature:pupil');
-    const reserves = pupil && 'reserves' in pupil ? pupil.reserves ?? [] : [];
-    assert.deepEqual(reserves.map((footprint) => footprint.kind === 'region' && footprint.region.kind === 'polygon' && footprint.region.rings), [glint.rings]);
-  });
-
-  test(`${name}: shadowDepth 0 lays no shade at all`, () => {
-    const flat = paint(frog(), [subjectTune(selectMaterial('skin'), { shadowDepth: 0 })]);
-    assert.ok(!flat.layers.some(({ key }) => key === 'frog.light'));
-  });
-
-  test(`${name}: a replaced cream belly keeps its paper under the form unless the replacement paints over it or reserves its own`, () => {
-    const bib = rect(50, 80, 110, 106).rings, own = rect(60, 84, 100, 104).rings;
-    // Watercolour's tint and local wash each keep it clear: one entry per distinct footprint.
-    const regions = (result: SubjectPainting) => [...new Set(formReservesOf(result).map((footprint) => JSON.stringify(footprint.kind === 'region' && footprint.region.kind === 'polygon' && footprint.region.rings)))];
-    const replaced = (ground?: 'over' | { readonly reserve: SubjectArea }) => paint(frog(true, true), [subjectReplace(selectFeature('bib'), {
-      slot: 'all', ...(ground && { ground }), paint: ({ paintKey }) => [handLayer(paintKey('glaze'))],
-    })]);
-    const plain = regions(paint(frog(true, true)));
-    assert.deepEqual(plain, [JSON.stringify(bib)]);
-    assert.deepEqual(regions(replaced()), plain);
-    assert.deepEqual(regions(replaced('over')), []);
-    assert.deepEqual(regions(replaced({ reserve: { rings: own } })), [JSON.stringify(own)]);
+    const pupil = applicationsOf(paint(eyed)).find(({ key }) => key === 'frog.features.feature:pupil');
+    assert.deepEqual(footprintRings(pupil && 'reserves' in pupil ? pupil.reserves ?? [] : []), [JSON.stringify(glint.rings)]);
+    const form = applicationsIn(paint(frog(true, true)), 'frog.form').flatMap((application) => ('reserves' in application ? application.reserves ?? [] : []));
+    assert.deepEqual(footprintRings(form), [JSON.stringify(rect(50, 80, 110, 106).rings)]);
   });
 }
 
 /** The frog's form washes: each application's area and clips, as the form layer lays them. */
-const formAreas = (result: SubjectPainting) => result.layers.filter(({ key }) => key === 'frog.form')
-  .flatMap((layer) => ('washes' in layer ? (layer.washes ?? []).flatMap(({ applications }) => applications) : []))
+const formAreas = (layers: readonly LayerNode[]) => applicationsIn(layers, 'frog.form')
   .flatMap((application) => (application.kind === 'fill' ? (application.clips ?? []).concat(application.area) : []));
 /** How far a point lies from the frog's silhouette, the box 20..152 × 15..140. */
 const offSilhouette = ({ x, y }: { x: number; y: number }) => Math.min(Math.abs(x - 20), Math.abs(x - 152), Math.abs(y - 15), Math.abs(y - 140));
+const watercolor = (subject: Subject, options: Partial<WatercolorSubjectOptions> = {}) => paintWatercolorSubject(lit(subject), watercolorBinding, Object.assign({}, WATERCOLOR_SUBJECT_DEFAULTS, options));
 
-test('watercolour bleeds past the silhouette and nowhere inside the figure; bleed 0 or a firm edge stops it at the outline', () => {
-  const bleeding = (result: SubjectPainting) => formAreas(result).filter(({ edge }) => edge?.kind === 'bleed').length;
-  const opened = (result: SubjectPainting) => formAreas(result).flatMap(({ boundaries }) => boundaries ?? []);
-  const plain = painters.watercolor(frog());
+test('watercolour bleeds past the silhouette and nowhere inside the figure; bleed 0 stops it at the outline', () => {
+  const bleeding = (layers: readonly LayerNode[]) => formAreas(layers).filter(({ edge }) => edge?.kind === 'bleed').length;
+  const opened = (layers: readonly LayerNode[]) => formAreas(layers).flatMap(({ boundaries }) => boundaries ?? []);
+  const plain = watercolor(frog());
   // The washes bleed all round; their clips open only where they meet the silhouette.
   assert.ok(bleeding(plain) > 0 && opened(plain).length > 0);
   // Within a cell and a half of the ball's 4 px samples: how far a traced edge may wander from the silhouette.
   assert.ok(opened(plain).every(({ path }) => path.every((point) => offSilhouette(point) <= 6)), 'a clip opens inside the figure');
-  const held = (overrides: SubjectOverridesFor<Frog, typeof watercolor>, options = {}) => requireSubjectPainting(paintSubject(frog(), watercolor, options, overrides));
-  for (const result of [held([], { bleed: 0 }), held([subjectIntent(selectMaterial('skin'), { edge: 'firm' })])]) {
-    assert.equal(bleeding(result), 0);
-    assert.deepEqual(opened(result), []);
-  }
+  const held = watercolor(frog(), { bleed: 0 });
+  assert.equal(bleeding(held), 0);
+  assert.deepEqual(opened(held), []);
 });
 
-test('the one silhouette is inked stretch by stretch, each with its own part\'s line options and edge', () => {
-  const silhouette = (result: SubjectPainting) => new Map(applicationsIn(result, 'frog.lines.silhouette').map((application) => [application.key, 'diameterPx' in application ? application.diameterPx : 0]));
-  const results = [
-    requireSubjectPainting(paintSubject(frog(), watercolor, {}, [subjectTune(selectPart('head'), { lineWeight: 2 }), subjectIntent(selectPart('arm'), { edge: 'lost' })])),
-    requireSubjectPainting(paintSubject(frog(), gouache, { contours: true }, [subjectTune(selectPart('head'), { lineWeight: 2 }), subjectIntent(selectPart('arm'), { edge: 'lost' })])),
-  ];
-  for (const result of results) {
-    const widths = silhouette(result);
-    assert.deepEqual([...widths.keys()], ['frog.lines.silhouette.part:body', 'frog.lines.silhouette.part:belly', 'frog.lines.silhouette.part:head']);
-    assert.equal(widths.get('frog.lines.silhouette.part:head'), 2 * (widths.get('frog.lines.silhouette.part:body') ?? 0));
+test('the one silhouette is inked stretch by stretch, keyed by the part each bounds', () => {
+  for (const layers of [painters.watercolor(frog()), painters.gouache(frog())]) {
+    assert.deepEqual(applicationsIn(layers, 'frog.lines.silhouette').map(({ key }) => key), [
+      'frog.lines.silhouette.part:body', 'frog.lines.silhouette.part:belly', 'frog.lines.silhouette.part:head', 'frog.lines.silhouette.part:arm',
+    ]);
   }
 });
 
@@ -221,6 +185,6 @@ test('watercolour inks an occluding edge only where it parts two materials: a se
     surface: ballSurface(),
     illumination: frog().illumination,
   });
-  const inked = requireSubjectPainting(paintSubject(seams, watercolor)).report.contributions.filter(({ slot }) => slot === 'lines').map(({ key }) => key);
+  const inked = paintWatercolorSubject(lit(seams), watercolorBinding, WATERCOLOR_SUBJECT_DEFAULTS).filter(({ key }) => key.startsWith('toy.lines')).map(({ key }) => key);
   assert.deepEqual(inked, ['toy.lines.silhouette', 'toy.lines.feature:sac-edge']);
 });

@@ -23,7 +23,7 @@ const tile = defineSubject({
 });
 const brush = { style: 'watercolor', brush: 'ink' };
 const line = createLineLook({ ink: brush, pencil: brush });
-const blue = deriveLook(line, { name: 'blue', replace: { contour: c => c.with({ colour: '#2455bb' }) } });
+const blue = deriveLook(line, { name: 'blue', replace: { contour: c => c.with({ lineColor: '#2455bb' }) } });
 
 function evaluation(look: typeof line) {
   const [plane] = lookPlanes(look, tile, { widthPx: 180, heightPx: 180 }, name => ({ id: name, depth: 1 }));
@@ -61,13 +61,13 @@ test('an empty named derivation reuses every chained sheet solve key', () => {
 
 test('a knob edits both widths and a later replacement inherits the result', () => {
   const thin = line.with({ inkWeight: 0.6 });
-  const edited = deriveLook(thin, { replace: { contour: c => c.with({ colour: '#2455bb' }) } });
-  assert.match(printLook(edited), /contour .*"colour":"#2455bb","weight":0.6/);
-  assert.match(printLook(edited), /features .*"colour":"#1c1a19","weight":0.6/);
+  const edited = deriveLook(thin, { replace: { contour: c => c.with({ lineColor: '#2455bb' }) } });
+  assert.match(printLook(edited), /contour .*"lineWeight":0.6,.*"lineColor":"#2455bb"/);
+  assert.match(printLook(edited), /features .*"lineWeight":0.6,.*"lineColor":"#1c1a19"/);
   assert.match(printLook(edited), /sheet \[fill, contour, features\]/);
-  assert.match(printLook(line), /contour .*"weight":1/);
+  assert.match(printLook(line), /contour .*"lineWeight":1/);
   const conflicting = defineLook(line, { pen: line.knobs.inkWeight, nib: line.knobs.inkWeight });
-  assert.throws(() => conflicting.with({ pen: 1, nib: 1 }), /conflicting writes to contour.weight/);
+  assert.throws(() => conflicting.with({ pen: 1, nib: 1 }), /conflicting writes to contour.lineWeight/);
 });
 
 test('a private replacement publishes its own settings and evidence requirements', () => {
@@ -75,7 +75,7 @@ test('a private replacement publishes its own settings and evidence requirements
   const faint = deriveLook(relit, { replace: { fill: f => f.with({ opacity: 0.3 }) } });
   assert.match(printLook(faint), /lit paper.*"opacity":0.3/);
   assert.throws(() => lookPlanes(faint, tile, { widthPx: 180, heightPx: 180 }, id => ({ id, depth: 1 })), /fill reads illumination evidence/);
-  assert.throws(() => deriveLook(line, { replace: { contour: () => lookDraw('contour', 'fixed nib', {}, () => []) } }), /inkWeight.*contour.weight/);
+  assert.throws(() => deriveLook(line, { replace: { contour: () => lookDraw('contour', 'fixed nib', {}, () => []) } }), /inkWeight.*contour.lineWeight/);
 });
 
 test('graph diagnostics identify the broken connection before painting', () => {

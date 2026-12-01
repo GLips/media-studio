@@ -1,7 +1,6 @@
 import type { DirectApplication, Hex, LayerNode, Subpath } from '#lib/paint/document/models/painting-document.ts';
 import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
-import { paintSubject, requireSubjectPainting } from '#lib/paint/subject-painting/models/paint-subject.ts';
-import { LINE_SUBJECT_DEFAULTS, lineSubjectPainter, type LineSubjectBrushes, type LineTool } from '#lib/paint/subject-painting/models/painters/line.ts';
+import { LINE_SUBJECT_DEFAULTS, paintLineSubject, type LineSubjectBrushes, type LineSubjectOptions, type LineSubjectPass, type LineTool } from '#lib/paint/subject-painting/models/painters/line.ts';
 import { subjectPaintKey } from '#lib/paint/subject-painting/models/subject-painter.ts';
 import { subjectFramePoint } from '#lib/paint/subject/models/subject-frame.ts';
 import { subjectAreaBox, type SubjectArea } from '#lib/paint/subject/models/subject-geometry.ts';
@@ -9,23 +8,19 @@ import type { Subject } from '#lib/paint/subject/models/subject.ts';
 import { defineLook } from './paint-look.ts';
 import { lookDraw } from './look-step.ts';
 
+/** A line draw's params: every line option but the tool, which the look chooses. */
+const { lineWeight, detail, lineColor, spotBlacks, overshoot } = LINE_SUBJECT_DEFAULTS;
+const LINE_DRAW_DEFAULTS: Omit<LineSubjectOptions, 'tool'> = { lineWeight, detail, lineColor, spotBlacks, overshoot };
+
 /** The line recipe's three draws in one tool: spot blacks, visible outlines, and face and stated lines. */
 function lineDraws(brushes: LineSubjectBrushes, tool: LineTool) {
-  function ink<const N extends 'contour' | 'features'>(name: N, description: string) {
-    const painter = lineSubjectPainter(brushes, [name]);
-    return lookDraw(name, description, { colour: LINE_SUBJECT_DEFAULTS.lineColor, weight: LINE_SUBJECT_DEFAULTS.lineWeight },
-      (subject, { colour, weight }) => requireSubjectPainting(paintSubject(subject, painter, { tool, lineColor: colour, lineWeight: weight })).layers);
-  }
-  const fill = lineSubjectPainter(brushes, ['fill']);
-  return [
-    lookDraw('fill', 'spot blacks', { colour: LINE_SUBJECT_DEFAULTS.lineColor }, (subject, { colour }) =>
-      requireSubjectPainting(paintSubject(subject, fill, { tool, lineColor: colour })).layers),
-    ink('contour', 'visible outlines'), ink('features', 'face and stated lines'),
-  ] as const;
+  const pass = <const N extends LineSubjectPass>(name: N, description: string) =>
+    lookDraw(name, description, LINE_DRAW_DEFAULTS, (subject, options) => paintLineSubject(subject, brushes, name, Object.assign({ tool }, options)));
+  return [pass('fill', 'spot blacks'), pass('contour', 'visible outlines'), pass('features', 'face and stated lines')] as const;
 }
 
 /** Each line look's control: inkWeight scales contour and face strokes from the subject's size. */
-const LINE_KNOBS = { inkWeight: [['contour', 'weight'], ['features', 'weight']] } as const;
+const LINE_KNOBS = { inkWeight: [['contour', 'lineWeight'], ['features', 'lineWeight']] } as const;
 
 /** Bind the line recipe to a style's brushes, in ink. */
 export function createLineLook(brushes: LineSubjectBrushes) {

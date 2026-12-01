@@ -102,6 +102,7 @@ export {
   drawingSchedule, redrawSeed, type DrawingCadence, type DrawingPhase, type DrawingSchedule, type RedrawToken, type ScheduledDrawing,
 } from '#lib/timing/drawings/models/drawing-schedule.ts';
 export { createLineLook, createPencilLook } from '#lib/paint/looks/models/line-look.ts';
+export { createGouacheLook, createWatercolorLook } from '#lib/paint/looks/models/painter-looks.ts';
 export { deriveLook, defineLook, printLook, type LookAddition, type PaintLook } from '#lib/paint/looks/models/paint-look.ts';
 export { lookDraw, type LookRedraw, type LookStep, type LookPlace, type LookProcess } from '#lib/paint/looks/models/look-step.ts';
 export { lookPlanes, lookSheets, type LookPosedSubject } from '#lib/paint/looks/models/look-planes.ts';
@@ -163,8 +164,8 @@ export type { ResolvedStampPaintStyle } from '#lib/paint/style/models/style.ts';
 export { paintFigurePartPieces, paintFigurePartRegion, type PaintFigurePart, type PaintFigureShapes, type PaintFigureSilhouette } from '#lib/paint/animation/models/figure/paint-figure-shapes.ts';
 export { posedFigureShapes, posedPrimitiveFigure, type PaintFigurePose, type PaintFigurePrimitive, type PaintFigureView, type PosedPrimitiveFigure } from '#lib/paint/animation/models/figure/posed-primitive-figure.ts';
 export { svgPathRegions, type SvgPathPlacement } from '#lib/paint/animation/models/figure/svg-path-figure.ts';
-// Subject painting: a subject (what exists and what shows, by semantic id) painted whole by a style's painter, with
-// intents, per-target tunes and hand-painted replacements resolved before it plans.
+// Subjects: what exists and what shows, by semantic id, painted by a look's draws (the built-in painters' looks, or
+// your own draws keyed with subjectPaintKey).
 export { SUBJECT_HIDDEN, subjectAreaBox, subjectAreaVisibility, subjectPathVisibility, subjectVisible, type SubjectArea, type SubjectLandmarkPoint, type SubjectPath, type SubjectPathRun, type SubjectRing, type Visibility, type Visible } from '#lib/paint/subject/models/subject-geometry.ts';
 export type { FeatureGroupId, FeatureId, FrameId, MaterialId, PartId, SubjectId, SubjectIds, SubjectTag } from '#lib/paint/subject/models/subject-id.ts';
 export { formatSubjectDiagnostics, SubjectDiagnosticError, type SubjectDiagnostic, type SubjectDiagnosticCode, type SubjectResult } from '#lib/paint/subject/models/subject-diagnostic.ts';
@@ -185,31 +186,15 @@ export {
   definePrimitiveSubject, primitiveSubjectEdgeId,
   type PrimitiveFrameBinding, type PrimitiveLandmarkBinding, type PrimitivePartBinding, type PrimitiveRegionBinding, type PrimitiveSubjectBinding, type PrimitiveSubjectView,
 } from '#lib/paint/subject/models/subject-primitive.ts';
-export {
-  defineSubjectPainter, subjectPaintKey,
-  type ResolvedSubjectIntent, type SubjectContribution, type SubjectEdgeIntent, type SubjectEmphasis, type SubjectIntent, type SubjectPainter, type SubjectPainterContext,
-  type SubjectPainterOptions, type SubjectPainterReport, type SubjectPaintKey, type VisibleSubjectFeature, type VisibleSubjectPart,
-} from '#lib/paint/subject-painting/models/subject-painter.ts';
-export { subjectIntent, subjectReplace, subjectTune, type SubjectOverride, type SubjectReplacementContext } from '#lib/paint/subject-painting/models/subject-overrides.ts';
-export { paintSubject, requireSubjectPainting, type SubjectOverridesFor, type SubjectPainting } from '#lib/paint/subject-painting/models/paint-subject.ts';
-export { type SubjectPaintingDiagnostic, type SubjectPaintingReport } from '#lib/paint/subject-painting/models/subject-painting-report.ts';
+export { subjectPaintKey, type SubjectKeySegment, type SubjectPaintKey } from '#lib/paint/subject-painting/models/subject-painter.ts';
 export { subjectAreaRegion, subjectPathSubpaths } from '#lib/paint/subject-painting/models/subject-document-geometry.ts';
-export { SUBJECT_FIGURE_CARD_FADE, SUBJECT_GROUND_SLOT, subjectFigureCard } from '#lib/paint/subject-painting/models/subject-figure-card.ts';
 export { burstRays, type BurstRaysOptions } from '#lib/paint/subject-painting/models/subject-burst-rays.ts';
 export { subjectAreasUnion } from '#lib/paint/subject/models/subject-area-union.ts';
 export { subjectShowingOnly } from '#lib/paint/subject/models/subject-showing-only.ts';
-export {
-  WATERCOLOR_SUBJECT_DEFAULTS, watercolorSubjectPainter,
-  type SubjectPigment, type WatercolorSubjectBinding, type WatercolorSubjectBrushes, type WatercolorSubjectOptions, type WatercolorSubjectSlot,
-} from '#lib/paint/subject-painting/models/painters/watercolor.ts';
-export {
-  GOUACHE_SUBJECT_DEFAULTS, gouacheSubjectPainter,
-  type GouacheSubjectBinding, type GouacheSubjectBrushes, type GouacheSubjectOptions, type GouacheSubjectSlot,
-} from '#lib/paint/subject-painting/models/painters/gouache.ts';
-export { SUBJECT_LIGHT_TREATMENTS, type SubjectLightTreatment } from '#lib/paint/subject-painting/models/painters/subject-light-zones.ts';
-export {
-  LINE_SUBJECT_DEFAULTS, lineSubjectPainter, type LineSubjectBrushes, type LineSubjectOptions, type LineTool,
-} from '#lib/paint/subject-painting/models/painters/line.ts';
+export type { SubjectPigment, WatercolorSubjectBinding, WatercolorSubjectBrushes, WatercolorSubjectOptions } from '#lib/paint/subject-painting/models/painters/watercolor.ts';
+export type { GouacheSubjectBinding, GouacheSubjectBrushes, GouacheSubjectOptions } from '#lib/paint/subject-painting/models/painters/gouache.ts';
+export type { SubjectLightTreatment } from '#lib/paint/subject-painting/models/painters/subject-light-zones.ts';
+export type { LineSubjectBrushes, LineSubjectOptions } from '#lib/paint/subject-painting/models/painters/line.ts';
 export { hasSubjectTag, SUBJECT_WELL_KNOWN_TAGS, type SubjectWellKnownTag } from '#lib/paint/subject/models/subject-tags.ts';
 // Painted motion (plan 1): nodes over a compiled painting's groups, with pins and how their marks live (a live node
 // registers its poser), clips played through clocks written as parts, evaluated per frame into StampPainting's `frame`.

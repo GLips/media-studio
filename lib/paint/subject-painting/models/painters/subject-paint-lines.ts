@@ -8,7 +8,7 @@ import { stampRingsDistance, type StampPoint } from '#lib/paint/painting/models/
 import { subjectAreaBox, type SubjectArea, type SubjectPath, type SubjectRing } from '#lib/paint/subject/models/subject-geometry.ts';
 import type { MaterialId } from '#lib/paint/subject/models/subject-id.ts';
 import type { Subject } from '#lib/paint/subject/models/subject.ts';
-import type { SubjectPainterContext, VisibleSubjectPart } from '../subject-painter.ts';
+import { visibleSubjectParts, type VisibleSubjectPart } from '../subject-painter.ts';
 import { subjectSmoothStep } from './subject-paint-kit.ts';
 
 /** `points` cut into runs about `lengthPx` long, each starting where the last ended; a closed line returns to its start. */
@@ -61,14 +61,13 @@ function densifiedRing(ring: SubjectRing, stepPx: number): StampPoint[] {
 export type SubjectSilhouetteStretches = { readonly part: VisibleSubjectPart; readonly stretches: readonly StampPoint[][] };
 
 /**
- * The silhouette cut into the stretches each part painted in `slot` owns, so each is inked with its part's options and
- * edge: a point belongs to the visible part whose edge lies nearest. Replaced parts count too, so their stretch is left
- * to the replacement, never a neighbour. Each stretch runs on to where the next begins.
+ * The silhouette cut into the stretches each visible part owns: a point belongs to the part whose edge lies nearest.
+ * Each stretch runs on to where the next begins.
  */
-export function subjectSilhouetteStretches<S extends Subject, O, Slot extends string>(context: SubjectPainterContext<S, O, Slot>, slot: Slot, stepPx: number): SubjectSilhouetteStretches[] {
-  const { silhouette } = context.subject;
+export function subjectSilhouetteStretches(subject: Subject, stepPx: number): SubjectSilhouetteStretches[] {
+  const { silhouette } = subject;
   if (silhouette.kind === 'hidden') return [];
-  const parts = [...context.subject.parts.values()].filter((part): part is VisibleSubjectPart => part.visibility.kind === 'visible');
+  const parts = visibleSubjectParts(subject);
   const boxes = parts.map((part) => subjectAreaBox(part.visibility.geometry));
   const ownerAt = ({ x, y }: StampPoint) => {
     let best = -1, nearest = Infinity;
@@ -99,7 +98,7 @@ export function subjectSilhouetteStretches<S extends Subject, O, Slot extends st
   }
   return parts.flatMap((part, i) => {
     const stretches = owned.get(i);
-    return stretches && context.paints(part.ref, slot) ? [{ part, stretches }] : [];
+    return stretches ? [{ part, stretches }] : [];
   });
 }
 
