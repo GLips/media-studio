@@ -29,7 +29,8 @@ export type PictureCameraMarks = {
   readonly frame: FrameSize;
   /**
    * Two or more lines on or parallel to the ground that run one way, converging on a vanishing point: a street's
-   * kerbs, a boardwalk's edge, a roofline. They become the world's −z, and they fix the horizon and the camera's tilt.
+   * kerbs, a boardwalk's edge, a roofline. They become the world's −z and fix the horizon and the camera's tilt.
+   * With no across or upright lines (or `level`), the camera is taken to have no roll.
    */
   readonly forwardLines: readonly PictureLine[];
   /**
@@ -99,6 +100,11 @@ const deg = (rad: number) => (rad * 180) / Math.PI;
  */
 export function matchPictureCamera(marks: PictureCameraMarks): PictureCameraMatch {
   const { frame, references, near = 0.1, far = 1000 } = marks;
+  for (const { height, baseHeight = 0 } of references) {
+    if (!(height > 0 && Number.isFinite(height) && baseHeight >= 0 && Number.isFinite(baseHeight))) {
+      throw new Error(`camera match: a reference is taller than 0 m and stands 0 m or more up, not ${height} m from ${baseHeight} m`);
+    }
+  }
   const forwardAtCentre = vanishingPoint('forward', marks.forwardLines, frame);
   // The principal point, frame heights from the centre: on the horizon for a level camera, else the centre.
   const principal = { x: 0, y: marks.level ? forwardAtCentre.at.y / forwardAtCentre.at.z : 0 };
@@ -109,7 +115,7 @@ export function matchPictureCamera(marks: PictureCameraMarks): PictureCameraMatc
   const upright = marks.uprightLines && aboutPrincipal(vanishingPoint('upright', marks.uprightLines, frame));
   const square = marks.level ? across : across ?? upright;
   // The focal length in frame heights.
-  const focal = marks.fov !== undefined ? 1 / 2 / Math.tan((marks.fov * Math.PI) / 360) : square && focalFromSquarePair(forward.at, square.at);
+  const focal = marks.fov !== undefined ? 1 / 2 / Math.tan((marks.fov * Math.PI) / 360) : square && focalFromSquarePair(forward.at, square.at, across ? 'across' : 'upright');
   if (focal === undefined) throw new Error(`camera match: the field of view needs across ${marks.level ? '' : 'or upright '}lines, or a given fov`);
   const toward = (at: Vector3) => new Vector3(at.x, -at.y, -focal * at.z).normalize();
 
@@ -163,8 +169,18 @@ export function matchPictureCamera(marks: PictureCameraMarks): PictureCameraMatc
   };
 }
 
+// A vanishing point this many frame heights out comes from lines nearly parallel in the picture: a px of marking moves
+// it anywhere, and the focal length with it, while every fit metric still reads clean.
+const FARTHEST_TRUSTED_VANISHING_POINT = 10;
+
 /** The focal length, frame heights, two square directions' vanishing points imply: about the centre, v·w = −f². */
-function focalFromSquarePair(a: Vector3, b: Vector3): number {
+function focalFromSquarePair(a: Vector3, b: Vector3, squareGroup: 'across' | 'upright'): number {
+  for (const [at, group] of [[a, 'forward'], [b, squareGroup]] as const) {
+    if (!(Math.hypot(at.x, at.y) <= FARTHEST_TRUSTED_VANISHING_POINT * Math.abs(at.z))) {
+      const level = group === 'upright' ? '; parallel uprights mean a level camera: pass level: true' : '';
+      throw new Error(`camera match: the ${group} lines run too nearly parallel in the picture to give the field of view; give fov${level}`);
+    }
+  }
   const f2 = -(a.x * b.x + a.y * b.y) / (a.z * b.z);
   if (!(f2 > 0 && Number.isFinite(f2))) {
     throw new Error(`camera match: these two line groups can't run square to each other through any lens (their vanishing points sit on one side of the picture's centre, or one is at infinity); check the marks, or give fov`);
@@ -221,7 +237,8 @@ function vanishingPoint(group: string, lines: readonly PictureLine[], frame: Fra
     const line = centred(a).cross(centred(b));
     return line.divideScalar(Math.hypot(line.x, line.y));
   });
-  const at = smallestEigenvector(homogeneous);
+  const { vector: at, flatness } = smallestEigenvector(homogeneous);
+  if (flatness < 1e-9) throw new Error(`camera match: the ${group} lines all lie along one line; mark separate edges`);
   const missDegrees = Math.max(...lines.map(([a, b]) => {
     const mid = centred({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
     const toward = Math.abs(at.z) < 1e-12 ? { x: at.x, y: at.y } : { x: at.x / at.z - mid.x, y: at.y / at.z - mid.y };
@@ -233,8 +250,11 @@ function vanishingPoint(group: string, lines: readonly PictureLine[], frame: Fra
   return { at, missDegrees };
 }
 
-/** The unit vector v minimising Σ (row · v)²: the smallest eigenvector of Σ row rowᵀ, by Jacobi rotations. */
-function smallestEigenvector(rows: readonly Vector3[]): Vector3 {
+/**
+ * The unit vector v minimising Σ (row · v)²: the smallest eigenvector of Σ row rowᵀ, by Jacobi rotations. `flatness`
+ * is the middle eigenvalue over the largest: about 0 when the rows are one row, so v could be any vector square to it.
+ */
+function smallestEigenvector(rows: readonly Vector3[]): { vector: Vector3; flatness: number } {
   const m = [0, 1, 2].map((i) => [0, 1, 2].map((j) => rows.reduce((sum, r) => sum + r.getComponent(i) * r.getComponent(j), 0)));
   const v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
   for (let sweep = 0; sweep < 50; sweep++) {
@@ -251,6 +271,9 @@ function smallestEigenvector(rows: readonly Vector3[]): Vector3 {
     }
     if (off < 1e-30) break;
   }
-  const i = [0, 1, 2].reduce((best, j) => (m[j][j] < m[best][best] ? j : best), 0);
-  return new Vector3(v[0][i], v[1][i], v[2][i]);
+  const byEigenvalue = (j: number, k: number) => m[j][j] - m[k][k];
+  const i = [0, 1, 2].reduce((best, j) => (byEigenvalue(j, best) < 0 ? j : best), 0);
+  const largest = [0, 1, 2].reduce((best, j) => (byEigenvalue(j, best) >= 0 ? j : best), 0);
+  const middle = 3 - i - largest;
+  return { vector: new Vector3(v[0][i], v[1][i], v[2][i]), flatness: m[middle][middle] / m[largest][largest] };
 }
