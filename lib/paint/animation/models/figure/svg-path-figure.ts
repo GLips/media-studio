@@ -1,14 +1,10 @@
 // svg-path-figure.ts: SVG path data as regions and paths, so a traced or drawn SVG drops in. `svgPathRegions` reads
-// one path: closed subpaths become regions, open ones paths to stroke. `svgFigureShapes` takes one path per named
-// part, stacked as SVG paints them (later in front), and builds a figure through the shared stage, so an imported
-// drawing gets the same parts, silhouette, lines and anchors as any other source.
+// one path: closed subpaths become regions, open ones paths to stroke.
 //
 // Negative space: arcs (A) are refused rather than approximated, and transforms, styles and fill rules beyond
 // even-odd aren't read. A path's own data is all it takes; flatten arcs in the drawing tool first.
 
-import { stampPolygonBox, stampPolygonDistance, type StampPoint, type StampRegion } from '#lib/paint/painting/models/stamp-region.ts';
-import { paintFigureSampling, paintFigureShapesFromFields, type PaintFigureShapes } from './paint-figure-shapes.ts';
-import { PAINT_FIGURE_TRACE_DEFAULTS, type PaintFigureTraceSettings } from './paint-figure-trace.ts';
+import type { StampPoint, StampRegion } from '#lib/paint/painting/models/stamp-region.ts';
 
 /** Where SVG units land: a point (x, y) in the path is (place.x + x·scale, place.y + y·scale) px. */
 export type SvgPathPlacement = { readonly x: number; readonly y: number; readonly scale: number };
@@ -144,66 +140,4 @@ export function svgPathRegions(d: string, placement: SvgPathPlacement = IDENTITY
     regions: subpaths.filter((s) => s.closed).map((s): StampRegion => ({ kind: 'polygon', points: s.points })),
     paths: subpaths.filter((s) => !s.closed).map((s) => s.points),
   };
-}
-
-/** A figure from SVG: one path's data per part (back to front), anchors in the SVG's units, placed together. */
-export type SvgPathFigure<P extends string, A extends string> = {
-  readonly parts: Readonly<Record<P, string>>;
-  readonly anchors: Readonly<Record<A, StampPoint>>;
-  readonly placement?: SvgPathPlacement;
-  readonly cell?: number;
-  readonly trace?: PaintFigureTraceSettings;
-};
-
-const EMPTY = -1e6;
-
-/**
- * The SVG figure's shapes, px. A part's closed subpaths fill even-odd, as SVG's evenodd rule; its open subpaths join
- * the figure's lines as drawn. Costs a polygon distance per sample, so trace a static drawing once, not per frame.
- */
-export function svgFigureShapes<P extends string, A extends string>(figure: SvgPathFigure<P, A>): PaintFigureShapes<P, A> {
-  const placement = figure.placement ?? IDENTITY_PLACEMENT, cell = figure.cell ?? 2;
-  // SAFETY: the keys of a Record<P, …> are P.
-  const names = Object.keys(figure.parts) as P[];
-  const read = names.map((name) => svgPathRegions(figure.parts[name], placement));
-  const loops = read.map(({ regions }) => regions.flatMap((r) => (r.kind === 'polygon' ? [r.points] : [])));
-  const boxes = loops.map((own) => stampPolygonBox(own.flat(), 2 * cell));
-  // A part of open strokes alone has no area: it adds lines, and no box.
-  const filled = boxes.filter((_, k) => loops[k].length > 0);
-  if (filled.length === 0) throw new Error('svgFigureShapes: no part has a closed subpath, so the figure has no area');
-  const sampling = paintFigureSampling({ x0: Math.min(...filled.map((b) => b.x0)), y0: Math.min(...filled.map((b) => b.y0)), x1: Math.max(...filled.map((b) => b.x1)), y1: Math.max(...filled.map((b) => b.y1)) }, cell);
-  const count = sampling.columns * sampling.rows;
-  const inside = names.map(() => new Float32Array(count).fill(EMPTY));
-  for (let j = 0; j < sampling.rows; j++) {
-    for (let i = 0; i < sampling.columns; i++) {
-      const x = sampling.x0 + i * cell, y = sampling.y0 + j * cell, at = j * sampling.columns + i;
-      loops.forEach((own, k) => {
-        const box = boxes[k];
-        if (own.length === 0 || x < box.x0 || x > box.x1 || y < box.y0 || y > box.y1) return;
-        let odd = false, nearest = Infinity;
-        for (const loop of own) {
-          const distance = stampPolygonDistance(loop, x, y);
-          if (distance > 0) odd = !odd;
-          nearest = Math.min(nearest, Math.abs(distance));
-        }
-        inside[k][at] = odd ? nearest : -nearest;
-      });
-    }
-  }
-  const union = new Float32Array(count).fill(EMPTY);
-  const visible = names.map((_, k) => inside[k].map((value, at) => {
-    union[at] = Math.max(union[at], value);
-    let field = value;
-    for (let other = k + 1; other < names.length; other++) field = Math.min(field, -inside[other][at]);
-    return field;
-  }));
-  // Later parts are nearer, as SVG paints them: a constant depth per part ranks them for the lines.
-  const depth = names.map((_, k) => new Float32Array(count).fill((names.length - k) * 100 * cell));
-  const shapes = paintFigureShapesFromFields(
-    { sampling, union, parts: names.map((name, k) => ({ name, visible: visible[k], depth: depth[k] })) },
-    // SAFETY: built from the keys of figure.anchors, a Record<A, …>.
-    Object.fromEntries(Object.entries<StampPoint>(figure.anchors).map(([name, p]) => [name, { x: placement.x + p.x * placement.scale, y: placement.y + p.y * placement.scale }])) as Record<A, StampPoint>,
-    figure.trace ?? PAINT_FIGURE_TRACE_DEFAULTS,
-  );
-  return { ...shapes, lines: [...shapes.lines, ...read.flatMap(({ paths }) => paths)] };
 }

@@ -162,8 +162,7 @@ export type { ResolvedStampPaintStyle } from '#lib/paint/style/models/style.ts';
 // paths a painting fills, clips and pins with, from posed 3D primitives, named 2D construction or SVG path data.
 export { paintFigurePartPieces, paintFigurePartRegion, type PaintFigurePart, type PaintFigureShapes, type PaintFigureSilhouette } from '#lib/paint/animation/models/figure/paint-figure-shapes.ts';
 export { posedFigureShapes, posedPrimitiveFigure, type PaintFigurePose, type PaintFigurePrimitive, type PaintFigureView, type PosedPrimitiveFigure } from '#lib/paint/animation/models/figure/posed-primitive-figure.ts';
-export { constructedFigureShapes, figureConstructionChain, type ConstructedFigure, type PaintFigureConstruction } from '#lib/paint/animation/models/figure/constructed-figure.ts';
-export { svgFigureShapes, svgPathRegions, type SvgPathFigure, type SvgPathPlacement } from '#lib/paint/animation/models/figure/svg-path-figure.ts';
+export { svgPathRegions, type SvgPathPlacement } from '#lib/paint/animation/models/figure/svg-path-figure.ts';
 // Subject painting: a subject (what exists and what shows, by semantic id) painted whole by a style's painter, with
 // intents, per-target tunes and hand-painted replacements resolved before it plans.
 export { SUBJECT_HIDDEN, subjectAreaBox, subjectAreaVisibility, subjectPathVisibility, subjectVisible, type SubjectArea, type SubjectLandmarkPoint, type SubjectPath, type SubjectPathRun, type SubjectRing, type Visibility, type Visible } from '#lib/paint/subject/models/subject-geometry.ts';

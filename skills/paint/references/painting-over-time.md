@@ -132,9 +132,8 @@ about `crease?` radians through its pivot), with a `pivot`. `back?`, one of its 
   lands on a target (a planted foot that never slides; keep targets inside the reach, where a knee straightens fast);
   `paintRigMirroredPose(pose, 'y')` poses a reflection in level water; `paintRigPosedPoint` gives where a pose puts a
   rest point (aim a strike's ring there).
-- Take a figure's outlines from a figure, not typed coordinates: `posedFigureShapes`, `constructedFigureShapes` and
-  `svgFigureShapes` (`#lib/paint/animation/models/figure/`) give each part's region, the silhouette, interior lines and
-  anchors. Their polygons are `{points}`: a document ring is those points.
+- Take a figure's outlines from a figure, not typed coordinates: `posedFigureShapes`
+  (`#lib/paint/animation/models/figure/`) gives each part's region, the silhouette, interior lines and anchors. Their polygons are `{points}`: a document ring is those points.
 
 ## Recipes
 
