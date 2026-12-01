@@ -57,14 +57,16 @@ export function createStampSheetSteps(owner: StampPaintGpuOwner, device: StampPa
 
   /** Checks of steps closed, oldest first, not yet waited for. */
   const checking: Promise<void>[] = [];
-  /** Waits for the oldest check past STAMP_SHEET_CHECKS_IN_FLIGHT. */
-  const checked = async (check: Promise<void>) => {
+  const checked = (check: Promise<void>) => {
     // Seen by `settle`; caught here only so a failure waiting its turn isn't reported unhandled meanwhile.
     check.catch(() => {});
     checking.push(check);
+  };
+  /** Waits for the oldest checks past STAMP_SHEET_CHECKS_IN_FLIGHT: a step's, so only a step's waits are timed. */
+  const throttle = async () => {
     if (checking.length <= STAMP_SHEET_CHECKS_IN_FLIGHT) return;
     const waited = costs?.timing('check wait');
-    await checking.shift();
+    await Promise.all(checking.splice(0, checking.length - STAMP_SHEET_CHECKS_IN_FLIGHT));
     waited?.();
   };
 
@@ -92,7 +94,7 @@ export function createStampSheetSteps(owner: StampPaintGpuOwner, device: StampPa
     gpu.arena.reset();
     const { check, first, last } = open;
     open = null;
-    void checked(check.close(first === last ? first : `the steps ${first} to ${last}`));
+    checked(check.close(first === last ? first : `the steps ${first} to ${last}`));
   };
 
   /** Submits the steps held, then waits for every check asked for so far, rejecting with the first that failed. */
@@ -116,15 +118,18 @@ export function createStampSheetSteps(owner: StampPaintGpuOwner, device: StampPa
       // An asynchronous check runs, which a check left open would interleave with: this step is checked alone.
       if (!check) {
         let result!: T;
-        await checked(owner.checked(what, () => {
+        checked(owner.checked(what, () => {
           result = encode(work);
           submitHeld();
         }));
+        await throttle();
         return result;
       }
       open = { check, first: what, last: what };
     }
-    return encode(work);
+    const result = encode(work);
+    await throttle();
+    return result;
   }, { kind: 'sheet-step' });
 
   const encode = <T,>(work: (encoder: GPUCommandEncoder) => T): T => {
