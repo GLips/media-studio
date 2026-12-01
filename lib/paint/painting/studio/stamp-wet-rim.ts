@@ -14,9 +14,9 @@ import type { CompiledStampDeposit } from '../models/stamp-paint-recipe-compile.
 import type { StampStage } from '../models/stamp-stage.ts';
 import { stampWetStageExtentOf, type StampLoadedWetStage, type StampWetDryingMoment, type StampWetStage, type StampWetStageContext, type StampWetStageExtent, type StampWetWall } from './stamp-wet-stages.ts';
 import { gpuUniformWriter } from '#lib/platform/gpu/models/gpu-uniform-layout.ts';
-import { STAMP_DRYING_RIM_FLOOD_FIRST_STEP, STAMP_DRYING_RIM_SIZING_BYTES, STAMP_DRYING_RIM_UNIFORM, stampDryingRimGroupPasses, stampDryingRimPasses } from './stamp-wet-rim-passes.ts';
+import { STAMP_DRYING_RIM_FLOOD_FIRST_STEP, STAMP_DRYING_RIM_SIZING_BYTES, STAMP_DRYING_RIM_WORKGROUP, STAMP_DRYING_RIM_UNIFORM, stampDryingRimGroupPasses, stampDryingRimPasses } from './stamp-wet-rim-passes.ts';
 import { destroyStampTexturesOnceSubmitted } from './stamp-paint-gpu.ts';
-import { encodeStampWetTransportSteps, stampWetSpreads, stampWetTransportGate } from './stamp-wet-transport.ts';
+import { createStampWetDispatch, encodeStampWetSpread, stampWetTransportGate, type StampWetSpread } from './stamp-wet-transport.ts';
 
 /**
  * A drying's rim as its bank plans it: its box, uniform (whose seed `writeSeed` sets), its deposits' walls each with
@@ -25,12 +25,15 @@ import { encodeStampWetTransportSteps, stampWetSpreads, stampWetTransportGate } 
  */
 type PlannedRim = {
   box: StampPixelBox; uniform: GPUBuffer; writeSeed: (seed: number) => void;
-  walls: readonly { wall: StampWetWall | null; uniform: GPUBuffer }[]; layers: number; moved: string; spreads: ReturnType<typeof stampWetSpreads>;
+  walls: readonly { wall: StampWetWall | null; uniform: GPUBuffer }[]; layers: number; moved: string; spreads: readonly [line: StampWetSpread, sent: StampWetSpread];
 };
 
 type RimStep = { pipeline: GPUComputePipeline; bindGroup: GPUBindGroup };
-/** A rim's dispatches: its sizing over its box, its finalize, and the rest as its finalize says. */
-type RimSteps = { sizing: RimStep[]; finalize: RimStep; rim: RimStep[] };
+/**
+ * A rim's own dispatches: its sizing over its box, its finalize, and the rest as its finalize says, around its two
+ * spreads: the line's weights, then what's sent, then the rim laid.
+ */
+type RimSteps = { sizing: RimStep[]; finalize: RimStep; weighed: RimStep[]; sending: RimStep[]; laying: RimStep[] };
 
 /**
  * The scratch textures, as big as the largest box planned, the most layers a rim carries, and each rim's steps bound
@@ -46,7 +49,8 @@ type RimScratch = {
 /** A Wall uniform's bytes: its box's four floats and `first`, padded to its vec4f's alignment. */
 const WALL_BYTES = 32;
 
-function loadDryingRim({ device, stage, layer, wash, field }: StampWetStageContext): StampLoadedWetStage<StampWetDryingMoment> {
+function loadDryingRim({ device, stage, layer, wash, field, arena }: StampWetStageContext): StampLoadedWetStage<StampWetDryingMoment> {
+  const dispatch = createStampWetDispatch(device, arena);
   // Every rim sizes itself and opens this or keeps it shut, one after another in a frame.
   const gate = stampWetTransportGate(device);
   const sizing = device.createBuffer({ size: STAMP_DRYING_RIM_SIZING_BYTES, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
@@ -76,6 +80,7 @@ function loadDryingRim({ device, stage, layer, wash, field }: StampWetStageConte
     const size = { w: Math.max(w, scratch?.w ?? 0), h: Math.max(h, scratch?.h ?? 0) }, layers = Math.max(atLeast, scratch?.layers ?? 1);
     // Work already encoded with the old set keeps it until its submit.
     destroyStampTexturesOnceSubmitted(scratch?.textures ?? []);
+    dispatch.forget();
     const textures: GPUTexture[] = [];
     // A one-layer array still binds as an array.
     const view = (format: GPUTextureFormat, depth?: number) => {
@@ -93,7 +98,7 @@ function loadDryingRim({ device, stage, layer, wash, field }: StampWetStageConte
   };
 
   // A rim's dispatches, in order, bound to one generation of scratch textures.
-  const rimSteps = ({ uniform, moved, layers, spreads, walls }: PlannedRim, bound: RimScratch): RimSteps => {
+  const rimSteps = ({ uniform, moved, layers, walls }: PlannedRim, bound: RimScratch): RimSteps => {
     const { transport, domain, grainRows, send, seenRows, seen, contourRows, contour, levelRows, closed, seeds, weights, barrier } = bound;
     // Every pass after the sizing is behind the gate (stamp-wet-rim-passes.ts's GATE_WGSL binding).
     const step = (pipeline: GPUComputePipeline, resources: GPUBindingResource[], gated = true) => ({
@@ -106,7 +111,7 @@ function loadDryingRim({ device, stage, layer, wash, field }: StampWetStageConte
     return {
       sizing: [step(passes.seenRows, [u, field.rim, seenRows], false), step(passes.seen, [u, seenRows, seen, s], false)],
       finalize: step(passes.finalize, [u, s, { buffer: gate }], false),
-      rim: [
+      weighed: [
         // With no wall, one empty one lays it afresh: any texture stands for its region, as an empty box reads none.
         ...walls.map(({ wall, uniform: laid }) => step(passes.barrier, [u, { buffer: laid }, wall?.view ?? contour, barrier])),
         step(passes.domain, [u, seen, layer.view, domain]),
@@ -117,12 +122,9 @@ function loadDryingRim({ device, stage, layer, wash, field }: StampWetStageConte
         step(passes.contour, [u, contourRows, contour]),
         step(passes.levelRows, [u, contour, levelRows]),
         step(own.weights, [u, seen, domain, seeds[jumps.length % 2], layer.view, weights, transport.values[1], contour, levelRows, closed, barrier, s]),
-        ...spreads.steps(0, transport),
-        step(passes.send, [u, weights, transport.values[1], send]),
-        step(own.sent, [u, layer.view, send, transport.values[0]]),
-        ...spreads.steps(1, transport),
-        step(own.rim, [u, layer.view, weights, send, transport.values[0]]),
       ],
+      sending: [step(passes.send, [u, weights, transport.values[1], send]), step(own.sent, [u, layer.view, send, transport.values[0]])],
+      laying: [step(own.rim, [u, layer.view, weights, send, transport.values[0]])],
     };
   };
 
@@ -145,8 +147,7 @@ function loadDryingRim({ device, stage, layer, wash, field }: StampWetStageConte
         const sigma = band / 2, layers = wash.layersOf(painted[0]);
         extents.push({ w: box.w, h: box.h, layers });
         // The line, laid in values[1], spreads back there; what's sent spreads in values[0].
-        const spreads = stampWetSpreads(on, [{ sigma, order: 'transposed', layers: 1, from: 1 }, { sigma, order: 'forward', layers, from: 0 }], gate);
-        spreads.write(box);
+        const spreads = [{ sigma, order: 'transposed', layers: 1, from: 1 }, { sigma, order: 'forward', layers, from: 0 }] as const;
         const words = new ArrayBuffer(STAMP_DRYING_RIM_UNIFORM.words * 4);
         const put = gpuUniformWriter(STAMP_DRYING_RIM_UNIFORM, { floats: new Float32Array(words), ints: new Int32Array(words), words: new Uint32Array(words) });
         put('origin', [box.x, box.y]);
@@ -185,10 +186,19 @@ function loadDryingRim({ device, stage, layer, wash, field }: StampWetStageConte
             steps = rimSteps(rim, bound);
             bound.steps.set(rim, steps);
           }
+          const encodeRimSpread = (into: GPUCommandEncoder, spread: StampWetSpread) => {
+            const pass = into.beginComputePass({ label: 'wet rim' });
+            encodeStampWetSpread(pass, dispatch, spread, bound.transport, gate, rim.box);
+            pass.end();
+          };
           encoder.clearBuffer(sizing);
-          encodeStampWetTransportSteps(encoder, 'wet rim', steps.sizing, rim.box);
-          encodeStampWetTransportSteps(encoder, 'wet rim', [steps.finalize], { w: 1, h: 1 });
-          encodeStampWetTransportSteps(encoder, 'wet rim', steps.rim, rim.box);
+          encodeRimSteps(encoder, steps.sizing, rim.box);
+          encodeRimSteps(encoder, [steps.finalize], { w: 1, h: 1 });
+          encodeRimSteps(encoder, steps.weighed, rim.box);
+          encodeRimSpread(encoder, rim.spreads[0]);
+          encodeRimSteps(encoder, steps.sending, rim.box);
+          encodeRimSpread(encoder, rim.spreads[1]);
+          encodeRimSteps(encoder, steps.laying, rim.box);
           return rim.box;
         },
         ownsWetEdges: (deposit) => rimmed.has(deposit),
@@ -212,3 +222,14 @@ function stageBox(boxes: readonly (StampPixelBox | null)[], { width, height }: S
 
 /** Pigment gathered at a wash's edge as it dries, at each of its dryings. */
 export const STAMP_DRYING_RIM_STAGE = { id: 'drying-rim', after: 'drying', load: loadDryingRim } satisfies StampWetStage;
+
+/** Runs `steps` over a box `w` × `h`, a compute pass each. */
+function encodeRimSteps(encoder: GPUCommandEncoder, steps: readonly RimStep[], { w, h }: { w: number; h: number }) {
+  for (const { pipeline, bindGroup } of steps) {
+    const compute = encoder.beginComputePass({ label: 'wet rim' });
+    compute.setPipeline(pipeline);
+    compute.setBindGroup(0, bindGroup);
+    compute.dispatchWorkgroups(Math.ceil(w / STAMP_DRYING_RIM_WORKGROUP), Math.ceil(h / STAMP_DRYING_RIM_WORKGROUP));
+    compute.end();
+  }
+}

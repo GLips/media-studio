@@ -545,7 +545,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
        * lies in the layer: by when each runs. Plan them for each bank (planStampWetStages).
        */
       loadStages(stages: readonly StampWetStage[], layer: StampWashLayer): StampLoadedWetStages {
-        const context: StampWetStageContext = { device, stage, layer: targets.layer, wash: layer, footprint: wetTargets.footprint, fresh: wetTargets.fresh, field: wetTargets.field.views };
+        const context: StampWetStageContext = { device, stage, layer: targets.layer, wash: layer, footprint: wetTargets.footprint, fresh: wetTargets.fresh, field: wetTargets.field.views, arena };
         return {
           deposit: stages.flatMap((wetStage) => (wetStage.after === 'deposit' ? [wetStage.load(context)] : [])),
           drying: stages.flatMap((wetStage) => (wetStage.after === 'drying' ? [wetStage.load(context)] : [])),
