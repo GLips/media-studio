@@ -59,7 +59,7 @@ const ProjectVideo = ({ bedTrack, ...props }: VideoProps & CompositionRenderSett
 const ReplayVideo = ({ order, ...props }: ReplayProps & CompositionRenderSettings) => (
   <PictureRoot>
     <Freeze frame={order[Math.min(useCurrentFrame(), order.length - 1)]}>
-      <Video video={projectVideo} previsClips={previsClips} sfxCues={sfxCues} {...props} reportTimeline={false} />
+      <Video video={projectVideo} previsClips={previsClips} sfxCues={sfxCues} {...props} />
     </Freeze>
   </PictureRoot>
 );

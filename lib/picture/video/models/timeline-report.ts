@@ -1,5 +1,5 @@
-// timeline-report.ts: the video as its composition laid it out (timeline.json), emitted once per render for the
-// render pipeline, the checks and `studio sfx`, which read it in Node.
+// timeline-report.ts: the video as its composition lays it out (timeline.json), built in Node from the project's
+// video.tsx (video-timeline-report.ts) for the render pipeline, the checks and `studio sfx`.
 
 import type { SceneRung } from '#lib/timing/timeline/models/scene-rung.ts';
 import type { SpokenRemoval } from '#lib/timing/voice/models/recorded-speech.ts';
@@ -7,7 +7,7 @@ import type { SpokenRemoval } from '#lib/timing/voice/models/recorded-speech.ts'
 /** What `studio gen video` asks for a previs scene, read from the timeline report. */
 export type PrevisRequest = { blockout: '3d' | '2d'; prompt: string; references: readonly string[]; audio: boolean; from: number; duration: number };
 
-/** What lib/output/render/engine/render-pipeline.ts needs about the timeline (for the sidecar and reports), emitted once as an artifact. */
+/** What lib/output/render/engine/render-pipeline.ts needs about the timeline (for the sidecar and reports). */
 export type TimelineReport = {
   title: string;
   fps: number;

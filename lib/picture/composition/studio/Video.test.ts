@@ -29,7 +29,7 @@ const markupOf = (component: ComponentType) => renderToStaticMarkup(createElemen
 
 test('a previs scene\'s overlay plays over its footage, and stays out of the blockout sent to the model', () => {
   const played = markupOf(() => createElement(Video, {
-    video, previsClips: { house: { src: 'house.mp4', from: 0, duration: 2 } }, sfxCues: null, captions: false, probe: false, blockouts: false, reportTimeline: false,
+    video, previsClips: { house: { src: 'house.mp4', from: 0, duration: 2 } }, sfxCues: null, captions: false, probe: false, blockouts: false,
   }));
   assert.match(played, /THE-TITLE/);
   assert.doesNotMatch(played, /THE-BLOCKOUT/);
@@ -37,4 +37,13 @@ test('a previs scene\'s overlay plays over its footage, and stays out of the blo
   const sent = markupOf(() => createElement(BlockoutSolo, { video, scene: 'house', seconds: 2 }));
   assert.match(sent, /THE-BLOCKOUT/);
   assert.doesNotMatch(sent, /THE-TITLE/);
+});
+
+test('the timeline report lays the video out as the composition plays it, a previs scene\'s request included', async () => {
+  const { videoTimelineReport } = await import('./video-timeline-report.ts');
+  const report = videoTimelineReport(video);
+  assert.deepEqual([report.fps, report.durationInFrames, report.captions], [FPS, 60, null]);
+  assert.deepEqual(report.scenes.map(({ id, from, to, previs }) => ({ id, from, to, previs })), [
+    { id: 'house', from: 0, to: 60, previs: { blockout: '3d', prompt: 'A house.', references: [], audio: false, from: 0, duration: 2 } },
+  ]);
 });

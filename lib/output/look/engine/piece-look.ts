@@ -7,9 +7,10 @@ import { pathToFileURL } from 'node:url';
 import { rasterizeSvgs } from '#lib/platform/raster/engine/html-raster.ts';
 import { listProjectSceneFiles } from '#lib/platform/project/engine/studio-project.ts';
 import { readProjectTimeline } from '#lib/output/render/engine/project-clock.ts';
+import { importProjectVideo } from '#lib/output/render/engine/project-video.ts';
 import { buildPieceGraph } from '#lib/output/picture-checks/models/piece-graph.ts';
 import { formatPieceTables, isPieceTracksDefinition, samplePieceTracks, type PieceTracksDefinition } from '#lib/picture/measurement/models/piece-tracks.ts';
-import { videoFormatOf, type VideoDef } from '#lib/picture/video/studio/video.ts';
+import { videoFormatOf } from '#lib/picture/video/studio/video.ts';
 
 const MODEL_FILE = /-model\.ts$/;
 
@@ -46,8 +47,8 @@ export async function lookPieceModels(project: string, { frames, tracks, out }: 
   const shown = scenes.find(({ scene }) => sampled.some((p) => p.scene === scene.id));
   const keepClear = shown?.pieces.keepClear;
   const keepClearAt = keepClear && ((f: number) => keepClear(f - shown.scene.origin));
-  // The map draws the video's frame, which its video.tsx sets; readProjectTimeline's hooks let it load here.
-  const video: VideoDef = (await import(pathToFileURL(join(project, 'video.tsx')).href)).default;
+  // The map draws the video's frame, which its video.tsx sets.
+  const video = await importProjectVideo(project);
   const graph = buildPieceGraph(sampled, {
     frames, beatFrames: timeline.beatFrames, keepClearAt, frameSize: videoFormatOf(video),
     title: `${relative(process.cwd(), project) || project}: ${sampled.map((p) => p.id).join(', ')}`,

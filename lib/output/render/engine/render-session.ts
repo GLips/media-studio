@@ -42,13 +42,11 @@ import type { MotionTracks } from '#lib/picture/measurement/models/motion-tracks
 import type { BlockoutSoloProps, CompositionRenderSettings, PaintingValuesProp, ReplayProps, VideoProps } from '#lib/picture/video/models/composition-props.ts';
 import { timelineFrameText, type TimelineReport } from '#lib/picture/video/models/timeline-report.ts';
 import type { LensMode } from '#lib/picture/lens/models/lens-mode.ts';
+import { readProjectTimelineReport } from './project-video.ts';
 
 export type RenderSession = Awaited<ReturnType<typeof openRenderSession>>;
 
-/**
- * The timeline report's file name: the artifact frame 0 emits (Video.tsx's TIMELINE_ARTIFACT, which Node can't load
- * from a .tsx), and the check's report in out/check/.
- */
+/** The timeline report's file name in out/check/. */
 export const TIMELINE_REPORT_NAME = 'timeline.json';
 
 /** The delivered soundtrack's codec: a mastered mix is muxed with it, and checked through the same encode. */
@@ -396,8 +394,8 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   }
 
   /**
-   * Renders `frames` with no picture, only to collect the artifacts they emit (the timeline report on frame 0, a
-   * probe's measurements on every frame), into `onArtifact`. Drawing nothing, it runs in one browser.
+   * Renders `frames` with no picture, only to collect the artifacts they emit (a probe's measurements on every
+   * frame), into `onArtifact`. Drawing nothing, it runs in one browser.
    */
   function measureFrames(pass: string, frames: number[], inputProps: VideoProps, onArtifact: OnArtifact) {
     return inBrowser(pass, async (browser, watch) => {
@@ -406,12 +404,11 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
     });
   }
 
-  /** The timeline as the composition lays it out, from the report frame 0 emits. */
-  async function readTimeline(): Promise<TimelineReport> {
-    const sink = artifactSink();
-    // Its scenes unmounted: mounted, frame 0's paintings would load, evaluating drawings nothing reads.
-    await measureFrames('timeline', [0], { ...props(), scenes: false }, sink.onArtifact);
-    return sink.json<TimelineReport>(TIMELINE_REPORT_NAME);
+  /** The timeline as the composition lays it out, built in Node from the project's video.tsx once a session. */
+  let timelineRead: Promise<TimelineReport> | undefined;
+  function readTimeline(): Promise<TimelineReport> {
+    timelineRead ??= trace.run('timeline', () => readProjectTimelineReport(project));
+    return timelineRead;
   }
 
   /**

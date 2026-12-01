@@ -5,12 +5,10 @@
 // around each scene and voice line are for the Studio's timeline, where they show up by name, and for mounting.
 
 import { useMemo, useRef } from 'react';
-import { AbsoluteFill, Artifact, Sequence, useCurrentFrame, useRemotionEnvironment, useVideoConfig, type VideoConfig } from 'remotion';
-import { sfxSoundLabel } from '#lib/timing/sound/models/library.ts';
+import { AbsoluteFill, Sequence, useCurrentFrame, useRemotionEnvironment, useVideoConfig } from 'remotion';
 import { levelGain, musicBedGainAt, recordedPieceClips, VOICE_LUFS } from '#lib/timing/sound/models/mix.ts';
 import { libraryMediaUrl } from '#lib/footage/library/studio/library-media.ts';
-import { previsRequestFor, previsSpan, type PrevisClip } from '#lib/footage/previs/studio/previs.ts';
-import type { TimelineReport } from '#lib/picture/video/models/timeline-report.ts';
+import { previsSpan, type PrevisClip } from '#lib/footage/previs/studio/previs.ts';
 import type { BlockoutSoloProps, VideoProps } from '#lib/picture/video/models/composition-props.ts';
 import { PrevisClipPlayer } from '#lib/footage/previs/studio/previs.tsx';
 import { unmeasuredAttrs } from '#lib/picture/measurement/studio/motion-tag.ts';
@@ -20,85 +18,16 @@ import { traceDetailCovers } from '#lib/platform/trace/models/trace-detail.ts';
 import { NO_PAGE_TRACE, renderPageTrace } from '#lib/platform/trace/studio/page-trace.ts';
 import { logToRenderHost } from '#lib/platform/browser/studio/render-page-log.ts';
 import { SceneContext } from '#lib/picture/video/studio/scene.tsx';
-import { randomSeedFromKey } from '#lib/picture/motion/models/random.ts';
 import { SFX, Sfx, SfxCueListAudio, SfxCueListPlaying, type SfxCueSound } from '#lib/timing/sound/studio/sfx.tsx';
 import { SoundClip, SoundClipProbe } from '#lib/timing/sound/studio/sound-clip.tsx';
-import { sceneClockAt, sceneTimes, scenesAtFrame } from '#lib/timing/timeline/models/video-layout.ts';
+import { sceneClockAt, scenesAtFrame } from '#lib/timing/timeline/models/video-layout.ts';
 import { laidVideoOf, videoFormatOf, type LaidScene, type LaidVideo, type VideoDef } from '#lib/picture/video/studio/video.ts';
-import { BurnedCaptions, burnedCaptionPages, CaptionBandContext, sidecarCaptionPages } from '#lib/picture/captions/studio/caption-style.tsx';
-import { captionsToSrt, captionsToVtt } from '#lib/picture/captions/models/caption-sidecar.ts';
-import { captionTrackOfVoice, type CaptionTrack } from '#lib/picture/captions/models/caption-track.ts';
-import { pillCaptions } from '#lib/picture/captions/studio/pill-captions.tsx';
-import type { CaptionStyle } from '#lib/picture/captions/studio/caption-style.tsx';
+import { BurnedCaptions, burnedCaptionPages, CaptionBandContext } from '#lib/picture/captions/studio/caption-style.tsx';
+import { videoCaptionsOf, videoPlaysBeatClicks } from './video-timeline-report.ts';
 import { PictureDrawnContext } from '#lib/picture/frame/studio/picture-drawn.ts';
 import { PictureDraftContext } from '#lib/picture/frame/studio/picture-draft.ts';
 import { VideoTransparentContext } from '#lib/picture/frame/studio/video-format.ts';
 import { LensModeContext } from '#lib/picture/lens/studio/lens-mode-context.ts';
-
-export const TIMELINE_ARTIFACT = 'timeline.json';
-
-// Made here, in the composition, rather than in a models module plain Node loads: a style is React.
-const HOUSE_CAPTIONS = pillCaptions();
-
-/** The video's caption style and what it captions: its table, or its voiced lines. */
-/**
- * The video's caption style and what it captions: its table, or its voiced lines. `burned` is the track less the
- * lines the picture already shows; the .srt and .vtt page the whole `track`.
- */
-export function videoCaptionsOf(video: VideoDef): { style: CaptionStyle; track: CaptionTrack; burned: CaptionTrack } {
-  const { style = HOUSE_CAPTIONS, table, shownInPicture = [] } = video.captions ?? {};
-  if (table && Object.keys(video.voice).length) throw new Error('the video has a voice and a caption table: a voiced video captions its lines, so drop the table');
-  const track = table ?? captionTrackOfVoice(video.timeline, video.voice);
-  const unknown = shownInPicture.filter((id) => !track.some((phrase) => phrase.id === id));
-  if (unknown.length) throw new Error(`captions.shownInPicture names ${unknown.join(', ')}, which the video doesn't speak`);
-  return { style, track, burned: track.filter((phrase) => !shownInPicture.includes(phrase.id)) };
-}
-
-
-function timelineReport(video: VideoDef, tl: LaidVideo, { fps, width, height, durationInFrames }: VideoConfig, sfxCueList: boolean, captions: { style: CaptionStyle; track: CaptionTrack }): string {
-  const sidecar = captions.track.length ? sidecarCaptionPages(captions.style, captions.track, { width, height }) : null;
-  const report: TimelineReport = {
-    title: video.title,
-    fps,
-    width,
-    height,
-    transparent: videoFormatOf(video).transparent,
-    duration: video.timeline.end / fps,
-    durationInFrames,
-    scenes: tl.scenes.map((scene) => ({
-      id: scene.id, from: scene.from, to: scene.to, visible: scene.visible, start: scene.start, dur: scene.dur, note: scene.note, rung: scene.rung, lines: Object.keys(scene.spans), previs: previsRequestFor(tl, scene),
-    })),
-    cues: tl.cues.map(({ id, start, end, text, src }) => {
-      const scene = tl.scenes.find((sc) => id in sc.spans)!, span = scene.spans[id];
-      const at = scene.start + span.start, line = video.voice[id], speech = line && 'speech' in line ? line.speech : undefined;
-      const words = span.words.map((w) => ({ text: w.text, start: at + w.start, end: at + w.end }));
-      if (!speech) return { id, start, end, text, voiced: src !== null, words };
-      return { id, start, end, text, voiced: src !== null, words, speech: {
-        scene: scene.id,
-        removals: speech.removals.map((r) => Object.assign({}, r, { at: at + r.at })),
-        unheard: speech.unheard.map((u) => ({ start: at + u.at, end: at + u.at + u.to - u.from, from: u.from, to: u.to })),
-      } };
-    }),
-    captions: sidecar && { srt: captionsToSrt(sidecar), vtt: captionsToVtt(sidecar) },
-    crossfades: tl.scenes.flatMap((scene, i) => (scene.xfade ? [{
-      from: tl.scenes[i - 1].id, to: scene.id, start: scene.start - scene.xfade / 2, end: scene.start + scene.xfade / 2,
-    }] : [])),
-    expectations: tl.scenes.flatMap((scene) => (scene.expect?.(sceneTimes(scene)) ?? []).map(({ during, ...promise }) => {
-      // Here rather than in the check, so a bad hold fails on frame 0, not after every frame has rendered.
-      if ('hold' in promise && !(promise.for > 0 && (promise.within === undefined || promise.within >= 0))) {
-        throw new Error(`scene ${scene.id}: hold "${promise.hold}" needs a \`for\` above 0 and a \`within\` of 0 or more`);
-      }
-      return { scene: scene.id, ...promise, start: scene.start + during.start, end: scene.start + during.end };
-    })),
-    sfxCueList,
-    beatClicks: playsBeatClicks(video),
-    sounds: (video.sounds ?? []).map(({ at, sound, id }, i) => {
-      const takes = [sound].flat();
-      return { id: String(id ?? i), at, sound: sfxSoundLabel(takes[randomSeedFromKey(id ?? i) % takes.length].request) };
-    }),
-  };
-  return JSON.stringify(report);
-}
 
 /**
  * What a video plays from its project's generated modules: a bundle's `@previs-clips` and `@sfx-cues` (Root.tsx), or the
@@ -111,9 +40,7 @@ export type VideoProjectModules = {
   sfxCues: readonly SfxCueSound[] | null;
 };
 
-// `reportTimeline` is off in the replay composition: its Freeze can land on frame 0 more than once, and Remotion
-// refuses a second artifact with the same name.
-export function Video({ video, previsClips, sfxCues, captions, probe, blockouts, auditionSfxCueList = false, traceDetail, lens = 'fast', picture = true, scenes = true, draft, soundClips = false, reportTimeline = true }: VideoProps & VideoProjectModules & { video: VideoDef; reportTimeline?: boolean }) {
+export function Video({ video, previsClips, sfxCues, captions, probe, blockouts, auditionSfxCueList = false, traceDetail, lens = 'fast', picture = true, draft, soundClips = false }: VideoProps & VideoProjectModules & { video: VideoDef }) {
   const frame = useCurrentFrame();
   const config = useVideoConfig(), { fps } = config;
   const tl = useMemo(() => laidVideoOf(video), [video]);
@@ -139,7 +66,7 @@ export function Video({ video, previsClips, sfxCues, captions, probe, blockouts,
       <LensModeContext value={lens}>
       <CaptionBandContext value={captioned.style.band}>
       <SfxCueListPlaying.Provider value={playsCueList}>
-        {scenes && tl.scenes.map((scene, k) => {
+        {tl.scenes.map((scene, k) => {
           const paint = painted.find((p) => p.k === k);
           return (
             <Sequence key={scene.id} name={scene.id} from={scene.visible.from} durationInFrames={Math.max(1, scene.visible.to - scene.visible.from)} layout="none">
@@ -159,9 +86,8 @@ export function Video({ video, previsClips, sfxCues, captions, probe, blockouts,
       {video.sounds?.map((s, i) => <Sfx key={i} sound={s.sound} at={s.at} t={t} id={s.id ?? i} volume={s.volume} />)}
       {tl.cues.map((cue) => (cue.src ? <VoiceLineSound key={cue.id} cue={cue} t={t} /> : null))}
       {video.bed && <MusicBedSound video={video} tl={tl} t={t} />}
-      {playsBeatClicks(video) && <BeatClickAudio timeline={video.timeline} fps={fps} />}
+      {videoPlaysBeatClicks(video) && <BeatClickAudio timeline={video.timeline} fps={fps} />}
       {captions && <BurnedCaptions style={captioned.style} pages={pages} t={t} />}
-      {reportTimeline && frame === 0 && <Artifact filename={TIMELINE_ARTIFACT} content={timelineReport(video, tl, config, playsCueList, captioned)} />}
       {probe && <FrameProbe root={root} />}
       {soundClips && <SoundClipProbe root={root} />}
     </AbsoluteFill>
@@ -192,12 +118,6 @@ function MusicBedSound({ video, tl, t }: { video: VideoDef; tl: LaidVideo; t: nu
   return <SoundClip src={bed.track.src} t={t} at={0} from={bed.sourceStartSeconds ?? 0} duration={seconds} loop volume={gainAt} id="music" />;
 }
 
-/**
- * Whether `video` plays a click on each beat: cut to a tempo grid with no `bed` yet, so a render has a beat to hear
- * the cuts against rather than refusing a silent mix. A draft. Not on a recorded grid: its track exists, so no
- * `bed` there is a video.tsx that forgot it, which clicks would hide.
- */
-const playsBeatClicks = (video: VideoDef) => !video.bed && video.timeline.spec.grid?.kind === 'tempo' && video.timeline.beatFrames.length > 0;
 
 /**
  * A click on each grid beat, where the music will sound: a beat's hit frame plus the picture's lead over its sound.

@@ -66,14 +66,9 @@ export type ProjectCheck = { ok: boolean; timeline: TimelineReport; motion: Moti
  * lib/picture/measurement/models/motion-tracks.ts), whose instrumentation errors do.
  */
 export async function checkProject(session: RenderSession, scope: CheckScope = {}): Promise<ProjectCheck> {
-  const inputProps = checkedProps(session);
-  const sink = artifactSink();
-  // Frame 0 carries the timeline, which says where a scene is.
-  await session.measureFrames('check frame 0', [0], inputProps, sink.onArtifact);
-  const timeline = sink.json<TimelineReport>(TIMELINE_REPORT_NAME);
-  const span = checkScopeFrames(timeline, scope);
-  const frames = Array.from({ length: span.last - span.first + 1 }, (_, i) => span.first + i).filter((f) => f !== 0);
-  if (frames.length) await session.measureFrames('check', frames, inputProps, sink.onArtifact);
+  const sink = artifactSink(), timeline = await session.readTimeline(), span = checkScopeFrames(timeline, scope);
+  const frames = Array.from({ length: span.last - span.first + 1 }, (_, i) => span.first + i);
+  await session.measureFrames('check', frames, checkedProps(session), sink.onArtifact);
   return judgeCheckedFrames(session, sink, timeline, span);
 }
 

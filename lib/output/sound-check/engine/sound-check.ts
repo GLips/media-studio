@@ -2,15 +2,14 @@
 // plays them before mastering (which moves both together): how far the sound's attack lands from the music's nearest
 // one, and how loud it plays against the music there. Then the beats where the music leaves no attack, where a sound
 // can speak for the picture. `studio mix` prints it. Node only: ffmpeg decodes and measures the files.
-import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readProjectHostSpec } from '#lib/platform/host/engine/project-host-spec.ts';
+import { fileURLToPath } from 'node:url';
 import { beatGrid, type BeatGrid } from '#lib/timing/timeline/models/beat-grid.ts';
 import { musicBedGainAt, type MusicBed } from '#lib/timing/sound/models/mix.ts';
 import type { SfxSound } from '#lib/timing/sound/studio/sfx.tsx';
 import { laidVideoOf, videoFormatOf, type VideoDef } from '#lib/picture/video/studio/video.ts';
 import { randomSeedFromKey } from '#lib/picture/motion/models/random.ts';
 import { runFfmpeg } from '#lib/platform/ffmpeg/engine/ffmpeg.ts';
+import { importProjectVideo } from '#lib/output/render/engine/project-video.ts';
 import { ATTACK_LOOKBACK_SECONDS, attacksInEnvelope, audioLevelEnvelope, loudestWindowIn, type AudioAttack, type AudioLevelEnvelope } from '#lib/timing/sound/models/audio-attacks.ts';
 
 // Attacks are found at 16 kHz in two bands: above 1.5 kHz, where a hit's attack is sharpest, and the full band, which
@@ -244,12 +243,6 @@ export function formatVideoSoundCheck({ fps, sounds, emptyBeats }: VideoSoundChe
  * `sounds` over music.
  */
 export async function videoSoundCheckReport(project: string): Promise<string[]> {
-  // A video about a host imports its components as `@host/…`, which only its bundle resolves, so it can't load here
-  // and goes unchecked.
-  if (readProjectHostSpec(project)) return [];
-  // Transpiles .tsx as it loads, and imports a sound or a track as its file URL.
-  await import('#lib/output/render/engine/tsx-test-hooks.ts');
-  const video: VideoDef = (await import(pathToFileURL(join(project, 'video.tsx')).href)).default;
-  const check = checkVideoSoundsAgainstMusic(video);
+  const check = checkVideoSoundsAgainstMusic(await importProjectVideo(project));
   return check ? formatVideoSoundCheck(check) : [];
 }

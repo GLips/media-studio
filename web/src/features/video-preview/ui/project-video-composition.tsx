@@ -6,7 +6,7 @@ import type { ProjectVideoModules } from '../controllers/project-video-modules.t
 export function ProjectVideoComposition({ modules: { video, previsClips, sfxCues }, captions }: { modules: ProjectVideoModules; captions: boolean }) {
   return (
     <PictureRoot>
-      <Video video={video} previsClips={previsClips} sfxCues={sfxCues} captions={captions} probe={false} blockouts={false} reportTimeline={false} />
+      <Video video={video} previsClips={previsClips} sfxCues={sfxCues} captions={captions} probe={false} blockouts={false} />
     </PictureRoot>
   );
 }

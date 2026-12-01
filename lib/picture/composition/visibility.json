@@ -1,0 +1,3 @@
+{
+  "lib/output/render": "A render builds the timeline report in Node from the project's video.tsx, as the composition lays the video out (videoTimelineReport)."
+}
