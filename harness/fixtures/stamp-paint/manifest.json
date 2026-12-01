@@ -146,11 +146,11 @@
     },
     "painting/pigment-gouache": {
       "file": "painting/pigment-gouache.png",
-      "output": "7737de9a6ab4374c28b55c5487388b9470aa8dbdab0ab8e05979863bc962d610",
+      "output": "96da299bb7d627669c5bf344db0e5f3111f5095416360b3a1fa795c1159dfe1a",
       "inputs": "455bd4e8b7d252c586f3f9024739373f3241fc99e86346c1d69904ebbfc062cc",
-      "reason": "vid-163 packed-placement: a deposit's stamps stream into packed float32 rows from numeric per-stamp draws, no stamp objects; jitter reshuffles once and stored marks round to float32",
-      "accepted": "2026-10-08",
-      "acceptedOver": "b8f7369c",
+      "reason": "vid-257: a hex in a masstone medium dries to itself (ecc92e82)",
+      "accepted": "2026-12-01",
+      "acceptedOver": "a5b26176",
       "adapter": "apple metal-3"
     },
     "painting/pigment-watercolour": {
@@ -200,11 +200,11 @@
     },
     "shot/approach": {
       "file": "shot/approach.png",
-      "output": "aebfe812479c3c6e25864cc0896f1a7ab0d62fd870f6c5340dcd3d71b39479fb",
+      "output": "d5e374a209e22799a3223e0e9f97444aa23b15f1e24011ff9bacce9b1dc907c2",
       "inputs": "9dcb52a8c2ca756ce35aa001cd449356461b952a6a7dec16d8c2d7361b23109e",
-      "reason": "p.vid-10 cut paper: own sheets are cards by default (shadow, cut line, lip under the shot's light), fold shading, PCSS receiver-plane bias",
-      "accepted": "2026-11-23",
-      "acceptedOver": "4247cd66",
+      "reason": "vid-257: a hex in a masstone medium dries to itself (ecc92e82)",
+      "accepted": "2026-12-01",
+      "acceptedOver": "a5b26176",
       "adapter": "apple metal-3"
     },
     "shot/card-shadows": {
@@ -272,11 +272,11 @@
     },
     "shot/light-spill": {
       "file": "shot/light-spill.png",
-      "output": "90c86862557258d653d9391bf02d0dafe9d03281d4e54595dc34f4d6667b4dc3",
+      "output": "dc23c5f87a6d61d0b108a745aef883098cbf843fa173efa5ea9a48a3ef2e1b53",
       "inputs": "0f4507448a6ae5516d06d1e5945cdf71aba63d4c0c4bcb268ffb97e733746865",
-      "reason": "vid-219: neon tubes light a dark wall, bloomed, behind a bar",
-      "accepted": "2026-11-26",
-      "acceptedOver": "108e2f34",
+      "reason": "vid-257: a hex in a masstone medium dries to itself (ecc92e82)",
+      "accepted": "2026-12-01",
+      "acceptedOver": "a5b26176",
       "adapter": "apple metal-3"
     },
     "shot/masks": {
@@ -326,11 +326,11 @@
     },
     "shot/paper-card": {
       "file": "shot/paper-card.png",
-      "output": "2cd588c3fa79d5b1b85d73315a8fd5b01df6ec2340d7c7275d7b4cf78b1838aa",
+      "output": "3ceebcf5add778fb5e29dd53b255040169d8f6d56bef485c30ef2ee0e82a600c",
       "inputs": "f19f6493ab4a498208e73c0e43ddbfc7a86641a5bd538987f42d1402f051ad4d",
-      "reason": "vid-187: the pop-up's shadow fits its furthest sheet (a tighter map: smooth soft shadows where the loose fit stippled) and its normal bias is at least a shadow texel",
-      "accepted": "2026-11-23",
-      "acceptedOver": "1cd008cd",
+      "reason": "vid-257: a hex in a masstone medium dries to itself (ecc92e82)",
+      "accepted": "2026-12-01",
+      "acceptedOver": "a5b26176",
       "adapter": "apple metal-3"
     },
     "shot/paper-diorama": {
@@ -398,11 +398,11 @@
     },
     "shot/slices-reroll": {
       "file": "shot/slices-reroll.png",
-      "output": "57f938384908af92435cfe6685b90baf05b7b04366ac2b956a89c34d921cfe71",
+      "output": "586d48e9f163a911e4d5471b8fc0bf986c51e5379e73edfac4ffa7913b0f23c9",
       "inputs": "4ecab55d1c34e25cac345e4508b7cea3cb61057eeafd5273fc8dd03f3b3a7d69",
-      "reason": "vid-238 slice 3: slices seed their cells from the source's redraw token, so a drawing picks different cells than the old per-effect seed",
-      "accepted": "2026-11-26",
-      "acceptedOver": "92ca413e",
+      "reason": "vid-257: a hex in a masstone medium dries to itself (ecc92e82)",
+      "accepted": "2026-12-01",
+      "acceptedOver": "a5b26176",
       "adapter": "apple metal-3"
     },
     "shot/trail": {
@@ -416,11 +416,11 @@
     },
     "shot/two-looks": {
       "file": "shot/two-looks.png",
-      "output": "956a16889e9adbd832a787cde608409479eb84c041491439fba1c4561219c2b4",
+      "output": "5355c7ca6d62225339b0040915d905b0978591aa5935d78a04fe536e51237076",
       "inputs": "7d99a91a6726990f5555018f2f9531249696714a7118e8559933759add71cc0a",
-      "reason": "vid-218: channelSplit over coloured footage, and two looks tiled by slices with neither placed",
-      "accepted": "2026-11-26",
-      "acceptedOver": "9d19c97d",
+      "reason": "vid-257: a hex in a masstone medium dries to itself (ecc92e82)",
+      "accepted": "2026-12-01",
+      "acceptedOver": "a5b26176",
       "adapter": "apple metal-3"
     },
     "shot/wet-contact": {
