@@ -181,13 +181,28 @@ export function spectralPaintBands(count: number): PaintBands {
   const inverse = invert3(mmt);
   const correctionColumn = (c: number) => Float64Array.from({ length: count }, (_, b) => [0, 1, 2].reduce((s, a) => s + toLinearRgb[a][b] * inverse[a][c], 0));
   const correctionBasis: PaintBands['correctionBasis'] = [correctionColumn(0), correctionColumn(1), correctionColumn(2)];
+  // Fitted once a colour: a look fits each colour it lays (paint-color-laying.ts) and its compile fits the same colour
+  // again as a pigment, 1.9 s of the oil look's compile. Copies go out, as callers may write into theirs.
+  const fitted = new Map<string, PaintBandValues>();
   const bands: PaintBands = {
     count, toLinearRgb, correctionBasis, averageFine: bandOf,
-    // Averaging a curve into wide bands moves its colour a little; the correction puts it back where it was written.
-    reflectanceOf: (rgb) => paintCorrectedToColor(bands, bandOf(paintUpsampleReflectance(rgb)), rgb).map((v) => Math.min(1, Math.max(0, v))),
+    reflectanceOf: (rgb) => {
+      const key = `${rgb[0]},${rgb[1]},${rgb[2]}`;
+      let reflectance = fitted.get(key);
+      if (!reflectance) {
+        if (fitted.size >= PAINT_REFLECTANCES_KEPT) fitted.clear();
+        // Averaging a curve into wide bands moves its colour a little; the correction puts it back where it was written.
+        reflectance = paintCorrectedToColor(bands, bandOf(paintUpsampleReflectance(rgb)), rgb).map((v) => Math.min(1, Math.max(0, v)));
+        fitted.set(key, reflectance);
+      }
+      return reflectance.slice();
+    },
   };
   return bands;
 }
+
+/** Colours a band set keeps fitted before it forgets them all: far more than a painting lays, a few MB at most. */
+const PAINT_REFLECTANCES_KEPT = 1 << 16;
 
 function invert3(m: number[][]): number[][] {
   return [0, 1, 2].map((c) => solve3(m, [0, 1, 2].map((r) => (r === c ? 1 : 0)))).reduce<number[][]>((rows, column, c) => {
