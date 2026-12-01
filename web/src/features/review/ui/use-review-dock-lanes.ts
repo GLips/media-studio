@@ -40,7 +40,7 @@ const isOnTimeline = (thread: PlacedReviewThread): thread is ReviewTimelineNote 
  * review, voiced lines from the render's timing, sound once its peaks say it isn't silent or the cue list marks one.
  */
 export function useReviewDockLanes(wanted: readonly ReviewLaneId[] = REVIEW_LANE_ORDER): ReviewDockLanes {
-  const { artifact, search, draft } = useReviewScreen();
+  const { artifact, search } = useReviewScreen();
   const threads = useReviewThreads();
   const peaks = useQuery({
     ...reviewPeaksQueryOptions(artifact.project, artifact.path, artifact.render.hash, { pinned: true }),
@@ -59,8 +59,8 @@ export function useReviewDockLanes(wanted: readonly ReviewLaneId[] = REVIEW_LANE
     ruler: true,
     scenes: (artifact.scenes?.length ?? 0) > 0,
     marks: (artifact.marks?.moments.length ?? 0) > 0,
-    // The draft's pin or range shows here too, so a note being written has its lane.
-    notes: notes.length > 0 || projectNotes.length > 0 || (draft.anchor.on === 'video' && draft.anchor.frame !== undefined),
+    // Always on a timed render, empty too: a drag here is how a range is set for a note or the loop.
+    notes: reviewMediaIsTimed(artifact.kind),
     voice: lines.length > 0,
     sound: (artifact.sounds?.length ?? 0) > 0 || (peaks?.peaks.some((p) => p > 0) ?? false),
   };
