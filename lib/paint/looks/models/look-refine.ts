@@ -31,7 +31,7 @@ export type LookRefinePass = {
 /** A stroke a pass decided on: its points, its colour (sRGB 0..1) and its seed. */
 export type LookRefineStroke = { readonly points: readonly { x: number; y: number }[]; readonly rgb: readonly [number, number, number]; readonly seed: string };
 
-const distance = (a: Float32Array, i: number, b: Float32Array, j: number) =>
+const distance = (a: ArrayLike<number>, i: number, b: ArrayLike<number>, j: number) =>
   Math.abs(a[3 * i] - b[3 * j]) + Math.abs(a[3 * i + 1] - b[3 * j + 1]) + Math.abs(a[3 * i + 2] - b[3 * j + 2]);
 const luma = (r: StampRaster, at: number) => 0.25 * r.rgb[3 * at] + 0.58 * r.rgb[3 * at + 1] + 0.17 * r.rgb[3 * at + 2];
 
@@ -61,15 +61,48 @@ export function lookRefineStrokes(reference: StampRaster, canvas: StampRaster, p
       }
       if (!count || sum / count < pass.threshold) continue;
       const seed = redrawSeed(`${key}.c-${ci}-${cj}`, token);
-      strokes.push(curvedStroke(blurred, tinted, canvas, worstAt, pass, seed, field));
+      strokes.push(curvedStroke(reference, blurred, tinted, canvas, worstAt, pass, seed, field));
     }
   }
   const order = seededRandom(redrawSeed(`${key}.order`, token));
   return strokes.map((stroke) => ({ stroke, rank: order() })).toSorted((a, b) => a.rank - b.rank).map(({ stroke }) => stroke);
 }
 
+/**
+ * How far, |Δr|+|Δg|+|Δb|, the sharp reference may stray from a stroke's colour before the stroke stops: enough to
+ * ride a gradient's slow turn and a loaded brush's own shift, little enough that a stripe or a lid edge ends it.
+ */
+const LOOK_STROKE_STOP = 0.3;
+
+/**
+ * Whether a stroke of colour `rgb` (sRGB 0..1), `radiusPx` wide, reaching `at` heading `heading` (a unit vector), has
+ * met an edge: the sharp reference there, or where its leading edge lies, has left its colour. A blurred reference
+ * would let a broad stroke run a radius past a hard edge. Where the reference shows nothing, nothing stops it.
+ */
+export function lookStrokeDeparts(reference: StampRaster, rgb: ArrayLike<number>, at: { readonly x: number; readonly y: number }, heading: { readonly dx: number; readonly dy: number }, radiusPx: number): boolean {
+  return [0, 0.8 * radiusPx].some((ahead) => {
+    const k = stampRasterIndex(reference, at.x + ahead * heading.dx, at.y + ahead * heading.dy);
+    return k >= 0 && reference.cover[k] > 0.5 && distance(reference.rgb, k, rgb, 0) > LOOK_STROKE_STOP;
+  });
+}
+
+/**
+ * The stretch of a laid-out path, `points[first..last]`, a stroke of colour `rgb` keeps around `points[from]` before
+ * meeting an edge either way (lookStrokeDeparts): for a pull placed at its middle rather than grown from one end.
+ */
+export function lookStrokeHeldSpan(reference: StampRaster, rgb: ArrayLike<number>, points: readonly { readonly x: number; readonly y: number }[], radiusPx: number, from: number): { readonly first: number; readonly last: number } {
+  const held = (k: number, toward: number) => {
+    const p = points[toward], q = points[k], length = Math.hypot(p.x - q.x, p.y - q.y) || 1;
+    return !lookStrokeDeparts(reference, rgb, p, { dx: (p.x - q.x) / length, dy: (p.y - q.y) / length }, radiusPx);
+  };
+  let first = from, last = from;
+  while (last + 1 < points.length && held(last, last + 1)) last++;
+  while (first > 0 && held(first, first - 1)) first--;
+  return { first, last };
+}
+
 /** Hertzmann's curved stroke from sample `at`: steps of the radius along the reference's isophote, at most `reach` of them. */
-function curvedStroke(blurred: StampRaster, tinted: StampRaster, canvas: StampRaster, at: number, { radiusPx, reach }: LookRefinePass, seed: string,
+function curvedStroke(reference: StampRaster, blurred: StampRaster, tinted: StampRaster, canvas: StampRaster, at: number, { radiusPx, reach }: LookRefinePass, seed: string,
   field: LookStrokeField | undefined): LookRefineStroke {
   const { grid } = blurred, rgb = [tinted.rgb[3 * at], tinted.rgb[3 * at + 1], tinted.rgb[3 * at + 2]] as const;
   const random = seededRandom(seed);
@@ -97,6 +130,7 @@ function curvedStroke(blurred: StampRaster, tinted: StampRaster, canvas: StampRa
     }
     x += radiusPx * dx;
     y += radiusPx * dy;
+    if (lookStrokeDeparts(reference, rgb, { x, y }, { dx, dy }, radiusPx)) break;
     last = { dx, dy };
     points.push({ x, y });
   }

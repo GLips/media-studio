@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defineSubject } from '#lib/paint/subject/models/subject.ts';
 import { subjectVisible } from '#lib/paint/subject/models/subject-geometry.ts';
-import { lookCanvasSoFar, lookRefineDraw, lookStillReference } from './look-refine.ts';
+import { stampRasterOf } from '#lib/paint/painting/models/stamp-raster.ts';
+import { lookCanvasSoFar, lookRefineDraw, lookRefineStrokes, lookStillReference } from './look-refine.ts';
 import { lookSheets } from './look-planes.ts';
 import { defineLook } from './paint-look.ts';
 
@@ -36,4 +37,12 @@ test('a refine draw paints a still toward it, the finer pass only where the coar
   const fine = layers.filter((layer) => layer.key.startsWith('refine.p-1')).flatMap((layer) => layer.washes?.[0].applications ?? []);
   const starts = fine.flatMap((application) => (application.kind === 'stroke' ? [application.subpaths[0][0].x] : []));
   assert.ok(starts.length > 0 && starts.every((x) => Math.abs(x - 30) < 18), `fine starts ${starts.join(' ')}`);
+});
+
+test('a broad stroke ends at a hard edge in the reference, though the canvas there is still bare and its field runs across', () => {
+  // A dark canvas differs from both halves, so only the reference's edge can stop a stroke pulled straight across it.
+  const bare = stampRasterOf(reference.grid, [0, 0, 0]);
+  const strokes = lookRefineStrokes(reference, bare, { radiusPx: 8, threshold: 0, reach: 10 }, 'edge', 'initial/0', { field: () => 0 });
+  assert.ok(strokes.some((stroke) => stroke.points.length > 2));
+  for (const { points } of strokes) assert.ok(points.every(({ x }) => x < 30 === points[0].x < 30), points.map(({ x }) => x.toFixed(0)).join(' '));
 });
