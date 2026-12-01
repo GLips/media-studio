@@ -166,7 +166,11 @@ function morphedVertex(mesh: Mesh, rest: BufferAttribute | InterleavedBufferAttr
  * `mesh`'s vertices and normals in its own space as three draws them: morph targets weighted in, then skinned to its
  * bones. Normals turn by the skin matrix itself, as three's skinning does. A bone `boneWorld` can't place comes back instead.
  */
-function posedThreeVertices(mesh: Mesh, world: Matrix4, boneWorld: BoneWorld): { positions: Float32Array; normals: Float32Array } | { unplaced: Bone } {
+type PosedThreeVertices = { positions: Float32Array; normals: Float32Array };
+/** A resolver that places every bone poses every mesh; only one that can't place a bone may come back unplaced. */
+function posedThreeVertices(mesh: Mesh, world: Matrix4, boneWorld: (bone: Bone) => Matrix4): PosedThreeVertices;
+function posedThreeVertices(mesh: Mesh, world: Matrix4, boneWorld: BoneWorld): PosedThreeVertices | { unplaced: Bone };
+function posedThreeVertices(mesh: Mesh, world: Matrix4, boneWorld: BoneWorld): PosedThreeVertices | { unplaced: Bone } {
   const { geometry } = mesh, restPositions = geometry.getAttribute('position'), restNormals = normalsOf(geometry), count = restPositions.count;
   const skin = isSkinned(mesh) ? threeSkinMatrices(mesh, world, boneWorld) : undefined;
   if (skin && 'unplaced' in skin) return skin;
@@ -336,7 +340,6 @@ export function rasterThreeMeshes(meshes: readonly { readonly mesh: Mesh; readon
   return nearestSubjectRaster(layout, meshes.map(({ mesh, world }) => {
     if (isInstanced(mesh)) throw new Error(`${mesh.name || 'a mesh'} is instanced ${mesh.count} times, and the raster draws each mesh once`);
     const posed = posedThreeVertices(mesh, world, (bone) => bone.matrixWorld);
-    if ('unplaced' in posed) throw new Error(`${mesh.name || 'a mesh'}'s bone can't be placed`);
     const projected = projectThreeVertices(posed, world, camera);
     if (!projected) throw new Error(`${mesh.name || 'a mesh'} reaches behind the camera`);
     const ranges = materialRanges(mesh).filter(({ material }) => material.visible);
