@@ -53,8 +53,6 @@ export async function serveRenderDrawings(project: string, { paintingValues, tra
   };
   const sources = Promise.all(Array.from({ length: RENDER_DRAWING_WORKERS }, (_, lane) => new Promise<readonly string[]>((ready, failed) => {
     const worker = new Worker(new URL('render-drawings-worker.ts', import.meta.url), { workerData: work });
-    // Unref'd, it lasts as long as the render's process does and never holds it open.
-    worker.unref();
     const loading = traceClock();
     worker.on('message', (said: RenderDrawingsSaid) => {
       if ('sources' in said) {
@@ -79,6 +77,9 @@ export async function serveRenderDrawings(project: string, { paintingValues, tra
     });
     worker.once('error', failed);
     worker.once('exit', (code) => failed(new Error(`a worker preparing drawings exited ${code}`)));
+    // Unref'd, it lasts as long as the render's process does and never holds it open. Warning: after its listeners,
+    // since a 'message' listener refs the worker again.
+    worker.unref();
   }))).then(([first]) => new Set(first));
   // A failure is told to each page that asks; none may be left waiting, and the render goes on without them.
   sources.catch((error: Error) => process.stderr.write(`  preparing drawings in Node failed: ${error.message}\n`));
