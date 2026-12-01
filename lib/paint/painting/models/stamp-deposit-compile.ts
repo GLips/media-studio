@@ -21,12 +21,12 @@ const STAMP_MEDIA_FILLS: Record<StampBrushMedia, StampFillApplication> = { wet: 
 const brushesIn = new WeakMap<StampBrush, WeakMap<PaintMedium, StampBrush>>();
 
 /**
- * `brush` as a stroke in `medium` (null for flat colour) carries it: running out as the medium's `unloading` says,
- * evenly where water thins it and in streaks where white does; never for flat colour, a dry brush, or a medium saying
- * so. A fill lays an even film and placed stamps are dabs, so neither unloads.
+ * `brush` as a deposit in `medium` (null for flat colour) carries it: a painting stroke runs out as the medium's
+ * `unloading` says, evenly where water thins it, in streaks where white does. Flat colour, a dry brush, a fill, a dab,
+ * water and a lift never do.
  */
-function stampBrushIn(brush: StampBrush, medium: PaintMedium | null, stroke: boolean): StampBrush {
-  const unloading = stroke && medium && brush.media !== 'dry' && medium.unloading.kind === 'runs-out' ? medium.unloading : null;
+function stampBrushIn(brush: StampBrush, medium: PaintMedium | null, paintingStroke: boolean): StampBrush {
+  const unloading = paintingStroke && medium && brush.media !== 'dry' && medium.unloading.kind === 'runs-out' ? medium.unloading : null;
   if (!unloading) return brush;
   const known = brushesIn.get(brush) ?? brushesIn.set(brush, new WeakMap()).get(brush)!;
   let loaded = known.get(medium!);
@@ -51,7 +51,7 @@ export function compileDeposit<A extends CompiledStampAction>(
   full: string, { geometry, tool, action }: StampPaintRecipeDeposit, compiledAction: (colorDraws: readonly number[]) => A, mask: CompiledStampMask | null, seed: string,
   within: readonly CompiledStampArea[] | undefined, medium: PaintMedium | null,
 ): CompiledStampDeposit<A> {
-  const { opacity = 1, diameter } = tool, brush = stampBrushIn(tool.brush, medium, geometry.kind === 'stroke');
+  const { opacity = 1, diameter } = tool, brush = stampBrushIn(tool.brush, medium, geometry.kind === 'stroke' && action.kind === 'paint');
   if (!(diameter > 0) || !Number.isFinite(diameter)) throw new Error(`stamp paint: ${full} has diameter ${diameter}, and a stamp needs a positive one`);
   if (geometry.kind !== 'fill' && !(geometry.kind === 'stroke' ? geometry.path : geometry.at).length) throw new Error(`stamp paint: ${full} has no points to stamp`);
   if (geometry.kind === 'fill') checkedStampPolygon(geometry.region, full);

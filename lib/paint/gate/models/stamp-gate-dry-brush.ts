@@ -53,7 +53,10 @@ function stampGateDryBrushPainting(medium: StampGateDryBrushMedium): StampGatePa
   const painting = compileStampPaintRecipe(stampPaintRecipe({ paper: PAPER, mixing: { kind: 'pigment', medium: PAINT_MEDIA[medium], pigments: W } }, (p) => p.group('strokes', { composite: 'glaze', opacity: 1 }, (g) => g.passage('strokes', { wetHistory: false }, (pass) => {
     pass.stroke('wet', { brush: wet, size: 44, well: { paint: ULTRAMARINE }, path: across(ROWS.wet.y) });
     pass.stroke('dry', { brush: dry, size: 44, well: { paint: ULTRAMARINE }, path: across(ROWS.dry.y) });
-    pass.stroke('band', { brush: wet, size: 60, well: { paint: ULTRAMARINE }, path: across(ROWS.band.y) });
+    // Each tile's half dipped afresh and pulled out from the tiles' far edges, so its paint runs out (gouache's
+    // unloading) alike at mirrored cells, which the scumble is read against.
+    const { y } = ROWS.band, half = SIZE.width / 2;
+    pass.stroke('band', { brush: wet, size: 60, well: { paint: ULTRAMARINE }, path: [{ x: 0, y }, { x: half, y }, { x: SIZE.width, y, lift: true }, { x: half, y }] });
     pass.stroke('scumble', { brush: dry, size: 44, well: { paint: { kind: 'color', color: '#f4ecd0' } }, path: across(ROWS.band.y, SCUMBLE_FROM) });
   }))));
   return { painting, ...SIZE, t: Number.MAX_VALUE, images: STAMP_GATE_IMAGES };

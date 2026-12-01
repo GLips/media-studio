@@ -156,7 +156,7 @@ export const stampMixedPainting = ({ paper, mixing, groups }: CompiledStampPaint
  */
 export function compileStampPaintRecipe(recipe: StampPaintRecipe): CompiledStampPaint {
   const seen = new Set<string>(), duplicates = new Set<string>();
-  const { paper, mixing } = recipe.environment, medium = mixing.kind === 'pigment' ? mixing.medium : null;
+  const { paper, mixing } = recipe.environment;
   /** `id` claimed under `parent`, each of its segments checked (a deposit's name has its iterations' segments). */
   const claim = (id: string, parent?: string) => {
     id.split('/').forEach(checkedStampIdSegment);
@@ -210,7 +210,7 @@ export function compileStampPaintRecipe(recipe: StampPaintRecipe): CompiledStamp
    */
   const compileGroup = ({ id, options, passes }: StampPaintRecipeGroup, token?: RedrawToken): CompiledStampGroup => {
     const named = token !== undefined ? (child: string, parent?: string) => (parent ? `${parent}/${child}` : child) : claim;
-    const groupId = named(id), held = holders.get(id)!;
+    const groupId = named(id), held = holders.get(id)!, groupMixing = options.mixing ?? mixing, medium = groupMixing.kind === 'pigment' ? groupMixing.medium : null;
     const compiledWithin = new Map<readonly StampDepositWithin[], readonly CompiledStampArea[]>();
     /** An application's areas, compiled once for every deposit written under it. */
     const withinOf = (within: readonly StampDepositWithin[] | undefined) => {
