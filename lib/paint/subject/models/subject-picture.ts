@@ -8,9 +8,9 @@ import { stampRasterOf, type StampRaster } from '#lib/paint/painting/models/stam
 import { stampRingsScan } from '#lib/paint/painting/models/stamp-region.ts';
 import type { SubjectWithEvidence } from './subject-check.ts';
 import type { SubjectVector3 } from './subject-evidence.ts';
-import { subjectMaterialOf, type Subject, type SubjectMaterial, type SubjectPart } from './subject.ts';
+import { subjectMaterialOf, type Subject, type SubjectMaterial } from './subject.ts';
 
-/** A subject's picture on its surface layout, covered where it shows; `part`: its surface's, per sample the index in its parts of the part seen there. */
+/** A subject's picture on its surface layout, covered where it shows; `part`: per sample the index in its parts of the part seen there, -1 where it isn't covered. */
 export type SubjectPicture = StampRaster & { readonly part: Int16Array };
 
 /** How lit a sample is with no light reaching it: the room's bounce, so a shadow keeps its colour. */
@@ -53,17 +53,17 @@ export function subjectPicture(subject: SubjectWithEvidence<'surface' | 'illumin
   // Parts, regions and lines are laid on a grid of SUB × SUB per sample, so a boundary or a line crossing a sample
   // blends its colours by the share of it each covers, where one sample per cell would step at the cell.
   const fine = { x0: layout.x0 - (layout.cell * (SUB - 1)) / (2 * SUB), y0: layout.y0 - (layout.cell * (SUB - 1)) / (2 * SUB), cell: layout.cell / SUB, columns: SUB * layout.columns, rows: SUB * layout.rows };
-  const materials: SubjectMaterial[] = [], fineMaterial = new Int16Array(fine.columns * fine.rows).fill(-1), finePart = new Int16Array(fineMaterial.length).fill(-1);
+  const materials: SubjectMaterial[] = [], fineMaterial = new Int16Array(fine.columns * fine.rows).fill(-1), fineInside = new Uint8Array(fineMaterial.length);
   const fineLine = new Int16Array(fineMaterial.length).fill(-1);
   const indexOf = (material: SubjectMaterial) => (materials.includes(material) ? materials.indexOf(material) : materials.push(material) - 1);
-  [...subject.parts.values()].forEach((one: SubjectPart, index) => {
-    if (one.visibility.kind === 'hidden') return;
+  for (const one of subject.parts.values()) {
+    if (one.visibility.kind === 'hidden') continue;
     const own = indexOf(subjectMaterialOf(subject, one));
     stampRingsScan(one.visibility.geometry.rings, fine, (at) => {
-      finePart[at] = index;
+      fineInside[at] = 1;
       fineMaterial[at] = own;
     });
-  });
+  }
   for (const feature of subject.features.values()) {
     if (feature.kind === 'region' && feature.visibility.kind !== 'hidden') {
       const own = indexOf(subjectMaterialOf(subject, feature));
@@ -91,7 +91,7 @@ export function subjectPicture(subject: SubjectWithEvidence<'surface' | 'illumin
     for (let b = 0; b < SUB; b++) {
       for (let a = 0; a < SUB; a++) {
         const sub = (SUB * j + b) * fine.columns + SUB * i + a;
-        if (finePart[sub] < 0) continue;
+        if (!fineInside[sub]) continue;
         inside++;
         const line = fineLine[sub], m = fineMaterial[sub];
         const colour = line >= 0
@@ -104,7 +104,8 @@ export function subjectPicture(subject: SubjectWithEvidence<'surface' | 'illumin
     cover[at] = inside / (SUB * SUB);
     rgb.set([shown[0] / inside, shown[1] / inside, shown[2] / inside], 3 * at);
   }
-  const picture = { grid: layout, rgb, cover, part };
+  // The surface names parts a derived subject hides (subjectShowingOnly); the picture names only what it covers.
+  const picture = { grid: layout, rgb, cover, part: part.map((index, at) => (cover[at] > 0 ? index : -1)) };
   byShade.set(shade, picture);
   return picture;
 }
