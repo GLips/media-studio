@@ -46,7 +46,7 @@ PaintedShotProps {camera, span, light?, planes, paintedTextures?, warm?}
 | hold | `clock: {hold: n}` holds presentation and motion; `scheduledSource(source, drawings)` samples the pose | the camera and unscheduled presentation still move through the shutter |
 | masks | `masks: [{kind: 'alphaOf', drawable: '<plane>' or '<plane>/<key>', invert?}]` on a painted plane | cuts by another drawable's coverage where the frame shows it, through parallax; no mask reads its own plane through any chain; to leave a layer unmasked, put it on a second plane at the same depth |
 | instances | `{kind: 'instanced', depths, variants, instances(m)}` | each variant solved once and shared by every item; paint a variant on a document tight round its paint; one key per item's lifetime, so the shutter blurs it along its own travel |
-| figure | `shotPlace(shotFigure(painting, card), plane)` | `subjectFigureCard`'s group alone, as an image; `shotFigureSilhouette` reads its outline |
+| figure | `shotPlace(shotFigure(painting, card), plane)` | a look's figure-card place alone, as an image; `shotFigureSilhouette` reads its outline |
 | effect | `shotPlace(offsetCopies(hero, {count, dx, dy, fade}), plane)`; `shotPlace(trail(hero, {count, every: {drawings}, fade}), plane)` | an image made from others: below |
 | light spill | `illuminate(wall, lightSpill('sign', {reach, gain?, added?, map?}))` | light a plane throws on another: below |
 | neon | `neon({palette, tube?, spill?, flicker?})` | parts: `tubes(figure)`, `flicker`, `place(figure, plane)`, `light(wall, id)` |

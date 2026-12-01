@@ -600,25 +600,21 @@ where a nearer part covers a farther one. `definePrimitiveSubject` (`subject-pri
 figure: each part's area is the samples where it is the nearest inside, traced with no smoothing so neighbours share
 their seam (`traceArea` on the figure's projection).
 
-A painter (`subject-painting/models/subject-painter.ts`, made by `defineSubjectPainter`) declares its id, the evidence
-it reads, its defaults, its slots back to front, the slot a whole replacement sits at, the controls a tune may set per
-target and the intent fields it reads. Its `paint` returns contributions, each a slot, the targets it painted and layers
-keyed by `subjectPaintKey`, so a key names the subject, the pass and the target and never moves when another part is
-hidden or tuned. `paintSubject` (`paint-subject.ts`) resolves overrides first: `subjectIntent` and `subjectTune` reach a
-selection's targets (a tuned target washes apart under a key of its own), and `subjectReplace` takes targets out of a
-slot, or out of every slot with `all`, and calls the replacement's own `paint`, in a frame when it names one
-(`subject-frame.ts`). The painter plans from `paintedParts` and `paintedFeatures`, which leave out what is hidden or
-replaced; contributing a replaced target is an error. The report (`subject-painting-report.ts`) maps each document key
-back to its slot and targets; `paintSubject` records each layer's origin (`painting-layer-origin.ts`), so `studio paint
-check` names the contribution and parts behind a problem on its keys.
+The built-in painters live in `subject-painting/models/painters/`: `watercolor.ts`, `gouache.ts` and `line.ts`, plain
+functions from a lit subject, a binding (a style's brushes, pigments and paper colour) and options to `LayerNode[]`,
+over shared helpers for grouping parts by material (`subject-paint-plan.ts`), light zones read from the surface normals
+(`subject-light-zones.ts`, three treatments: `soft`, `cel`, `cel-full`), colour arithmetic and line strokes. A part's
+colour is its material's (`subjectMaterialOf`), so retinting one part means giving it a material of its own; each
+material washes as one under a key naming it (`subjectPaintKey`), so a key names the subject, the pass and the target
+and never moves when another part is hidden or retinted. Watercolour and gouache cast their ground shadow from a
+function of its own. Each painter throws its options' problems and records its layers' origin
+(`subjectPainterLayers`, `painting-layer-origin.ts`), so `studio paint check` names the painter behind a problem.
 
-The painters live in `subject-painting/models/painters/`: `watercolor.ts`, `gouache.ts` and `line.ts`, over shared
-helpers for grouping parts by material and intent (`subject-paint-plan.ts`), light zones read from the surface normals
-(`subject-light-zones.ts`, three treatments: `soft`, `cel`, `cel-full`), colour arithmetic and line strokes. Each is a
-factory over a binding: a style's brushes, pigments and paper colour. A style adds its painter in
-`work/styles/<name>/subject-painter.ts`, binding one of these to its brushes; a new medium is a new painter here, with
-its slots, its defaults and `checkOptions` for their ranges. A painter's tests paint a small subject of rectangles on a
-ball's surface and assert keys, contributions and order, never pixels (`watercolor.test.ts`).
+Looks are the only route to them (`looks/models/painter-looks.ts`, `line-look.ts`): each painter is a `lookDraw` whose
+params are its options and whose evidence is what it reads, a cast shadow a draw of its own shown on a `card: 'none'`
+place before the actor, the actor's sheet on a figure card (`subjectFigureSheet`). A style binds a factory in
+`work/styles/<name>/subject-painter.ts`; a new medium is its own look. A painter's tests paint a small subject of
+rectangles on a ball's surface and assert keys, seeds and order, never pixels (`watercolor.test.ts`).
 
 **shot** is what a scene puts on screen from evaluations: a plane shows a `LayerSelection` (`layersOf`, the
 document's, as a film readback reads one), `dissolve` blends two, `paintedSourceShares` weighs the selections a dissolve blends (linear in
