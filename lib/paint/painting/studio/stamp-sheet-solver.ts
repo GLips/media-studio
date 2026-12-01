@@ -224,6 +224,23 @@ async function resumeStampSheet(run: StampSheetRun, known: readonly StampSheetDe
 }
 
 /**
+ * How far past the last checkpoint a wash's start must be, as a share of the entries before that one, to keep
+ * another there. Each copies every film painted so far, a terabyte over a sheet of a thousand thin layers kept at
+ * every wash. A resumed solve replays at most a quarter more than from the wash before it.
+ */
+const STAMP_SHEET_CHECKPOINT_SPACING = 0.25;
+
+/**
+ * Whether a solve keeps a checkpoint before entry `k`, its last kept before `last`: before a wash that starts there,
+ * spaced by STAMP_SHEET_CHECKPOINT_SPACING, unless a later prefix must undo it (`undoable`) or a pose first moves
+ * marks there (`posed`), where one is always kept.
+ */
+export function stampSheetKeepsCheckpoint(k: number, last: number, { starts, undoable, posed }: { starts: boolean; undoable: boolean; posed: boolean }): boolean {
+  if (k === 0) return false;
+  return posed || undoable || (starts && k - last >= STAMP_SHEET_CHECKPOINT_SPACING * last);
+}
+
+/**
  * `run`'s entries from `from` (`decisions` those before it) until `limit`, or one landing past `at`: where it
  * stopped and each landed entry's decision. A wash started past `at` is undone from the checkpoint before it.
  */
@@ -233,20 +250,29 @@ async function runStampSheet(program: StampSheetProgram, run: StampSheetRun, pla
   const { entries } = program, { keys, limit, at } = plan, decisions = [...plan.decisions], { first } = stampSheetWashSpans(program);
   // A pose moved this entry's marks: a deposit carries its map back to rest only once posed (painting-pose.ts).
   const firstPosed = entries.findIndex(({ deposit }) => deposit.rest !== undefined);
-  const from = async (k: number): Promise<number> => {
+  /** From entry `k`, the last checkpoint kept before `last`. */
+  const from = async (k: number, last: number): Promise<number> => {
     if (k === limit) return k;
-    const starts = first[entries[k].wash] === k;
+    const starts = first[entries[k].wash] === k, posed = k === firstPosed;
+    // Only a clocked wash lands past `at`: the unclocked run has no scene second to be past it by.
+    const undoable = at !== undefined && starts && k > 0 && entries[k].orderTime !== null;
     // The checkpoint a wash started past `at` is undone from is held in the step keeping it: another user of the
     // device making an entry while that step's checks are awaited could give it up otherwise.
-    const holds = at !== undefined && starts && k > 0, releases: (() => void)[] = [];
+    const releases: (() => void)[] = [];
+    let kept = last;
     try {
-      if (k > 0 && (starts || k === firstPosed) && !run.kept(k)) {
+      // Asked only where one can be: a checkpoint's key names the clips it keeps, read over every wash.
+      const could = k > 0 && (starts || posed);
+      if (could && run.kept(k)) kept = k;
+      else if (could && stampSheetKeepsCheckpoint(k, last, { starts, undoable, posed })) {
         await run.steps.settle();
         await run.steps.step('keeping a checkpoint', (encoder) => {
           run.keep(encoder, k);
-          if (holds) releases.push(run.hold(k));
+          if (undoable) releases.push(run.hold(k));
         });
-      } else if (holds) releases.push(run.hold(k));
+        kept = k;
+      }
+      if (undoable && !releases.length) releases.push(run.hold(k));
       const ran = await run.entry(k, stampSheetKnownDecision(keys[k + 1]), limit, at ?? null);
       if (!ran.lands) {
         if (!ran.known) rememberStampSheet(keys[k + 1], { past: ran.scene });
@@ -258,7 +284,7 @@ async function runStampSheet(program: StampSheetProgram, run: StampSheetRun, pla
     } finally {
       for (const release of releases) release();
     }
-    return from(k + 1);
+    return from(k + 1, kept);
   };
-  return { stop: await from(plan.from), decisions };
+  return { stop: await from(plan.from, plan.from), decisions };
 }
