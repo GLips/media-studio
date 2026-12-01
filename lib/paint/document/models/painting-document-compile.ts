@@ -100,6 +100,7 @@ function compilePaintingSheet(evaluation: PaintingEvaluation, order: PaintingShe
     const { medium } = films[entry.layer], { charge } = application, firstOfWash = washEnds.first[k];
     const capped = charge.kind === 'paint' && charge.maxSpreadPx !== undefined ? paintingCappedMedium(medium, charge.maxSpreadPx, application.diameterPx) : medium;
     const marks = paintingEntryMarks(deposit, firstOfWash ? washes[w].prewet : null);
+    costs?.count('stamps compiled', deposit.stamps.length + deposit.dualStamps.length);
     const digesting = costs?.timing('digest'), digest = stampCanonicalDigest({ reads: reads[k].datum, marks, boil: token });
     digesting?.();
     return {

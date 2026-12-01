@@ -109,6 +109,8 @@ export {
   lookCanvasSoFar, lookPigmentLayers, lookRefineDraw, lookRefineLayer, lookRefineStrokes, lookStillReference,
   type LookPigmentMark, type LookRefinePass, type LookRefineSettings, type LookRefineStroke,
 } from '#lib/paint/looks/models/look-refine.ts';
+// A look's own passes and rounds, traced under the painting's evaluation as `studio trace` reads them.
+export { addToAmbientTraceSpan, tracedSync } from '#lib/platform/trace/models/trace-recorder.ts';
 export { stampRasterAt, stampRasterBlur, stampRasterIndex, stampRasterOf, type StampRaster } from '#lib/paint/painting/models/stamp-raster.ts';
 export { lookPlanes, lookSheets, type LookPosedSubject } from '#lib/paint/looks/models/look-planes.ts';
 export { defineLookCatalog, type LookCatalog, type LookDescription, type LookPaletteOf, type LookSampling } from '#lib/paint/looks/models/look-catalog.ts';

@@ -1,3 +1,4 @@
+import { tracedSync } from '#lib/platform/trace/models/trace-recorder.ts';
 import type { LayerNode, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
 import type { PaintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
@@ -8,7 +9,7 @@ import { scheduledSource, type PlaneProps } from '#lib/paint/shot/models/shot-pr
 import { subjectFigureSheet } from '#lib/paint/subject-painting/models/subject-figure-card.ts';
 import type { Subject } from '#lib/paint/subject/models/subject.ts';
 import { drawingSchedule, type DrawingSchedule, type RedrawToken, type ScheduledDrawing } from '#lib/timing/drawings/models/drawing-schedule.ts';
-import { checkLookGraph, type LookPlace, type LookRedraw, type LookSheetSoFar, type LookStep } from './look-step.ts';
+import { checkLookGraph, LOOK_TRACE_KIND, type LookPlace, type LookRedraw, type LookSheetSoFar, type LookStep } from './look-step.ts';
 
 /** A layer whose step redraws on its own schedule. */
 type LookSheetRedraw = { readonly key: string; readonly redraw: LookRedraw };
@@ -44,7 +45,11 @@ export function lookSheets(
     const step = named.get(name);
     if (step?.kind !== 'draw') throw new Error(`expected a draw at ${name}`);
     const { redraw } = step.params, key = JSON.stringify([name, before.paper, before.layers.map((layer) => layer.key)]);
-    const layers = draws.get(key) ?? step.draw(subject, redraw && at !== undefined ? redraw.at(at).token : LOOK_HELD_TOKEN, before);
+    const layers = draws.get(key) ?? tracedSync(`look ${name}`, (span) => {
+      const drawn = step.draw(subject, redraw && at !== undefined ? redraw.at(at).token : LOOK_HELD_TOKEN, before);
+      span?.add('layers', drawn.length, 'layers');
+      return drawn;
+    }, { kind: LOOK_TRACE_KIND });
     draws.set(key, layers);
     return layers;
   }

@@ -13,11 +13,13 @@ import { seededRandom } from '#lib/picture/motion/models/random.ts';
 import { redrawSeed, type RedrawToken } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import type { SubjectWithEvidence } from '#lib/paint/subject/models/subject-check.ts';
 import type { SubjectEvidenceKind } from '#lib/paint/subject/models/subject-evidence.ts';
-import { lookDraw, type LookSheetSoFar } from './look-step.ts';
+import { addToAmbientTraceSpan, tracedSync } from '#lib/platform/trace/models/trace-recorder.ts';
+import { LOOK_TRACE_KIND, lookDraw, type LookSheetSoFar } from './look-step.ts';
 import type { LookStrokeField } from './look-stroke-field.ts';
 
 /** The sheet so far as a raster on `grid`: an estimate of what its earlier draws laid, never the solve itself. */
-export const lookCanvasSoFar = ({ layers, paper, medium }: LookSheetSoFar, grid: StampSampleGrid): StampRaster => paintingCanvasEstimate(layers, grid, paper.color, medium);
+export const lookCanvasSoFar = ({ layers, paper, medium }: LookSheetSoFar, grid: StampSampleGrid): StampRaster =>
+  tracedSync('canvas so far', () => paintingCanvasEstimate(layers, grid, paper.color, medium), { kind: LOOK_TRACE_KIND });
 
 /** One brush size of a refinement: marks `radiusPx` wide laid where canvas and reference differ by `threshold` or more. */
 export type LookRefinePass = {
@@ -194,6 +196,8 @@ export type LookPigmentMark = { readonly application: Omit<StrokeApplication, 'c
  */
 export function lookPigmentLayers(key: string, marks: readonly LookPigmentMark[], opacity: number, { paper, medium }: Pick<LookSheetSoFar, 'paper' | 'medium'>): LayerNode[] {
   const layers: LayerNode[] = [];
+  addToAmbientTraceSpan('marks', marks.length, 'marks');
+  addToAmbientTraceSpan('pigment batches', Math.ceil(marks.length / LOOK_PIGMENT_BATCH), 'layers');
   for (let start = 0; start < marks.length; start += LOOK_PIGMENT_BATCH) {
     const run = marks.slice(start, start + LOOK_PIGMENT_BATCH), { centres, nearest } = colourCentres(run.map(({ rgb }) => rgb), 12);
     const pigments = centres.map((centre) => paintColorLaying(toHex(centre), medium, paper.color));
@@ -236,11 +240,11 @@ export function lookRefineDraw<N extends string, E extends SubjectEvidenceKind =
   return lookDraw(name, description, settings, (subject, { passes, ...lay }, token, before) => {
     const target = reference(subject);
     let laid = before.layers;
-    passes.forEach((pass, p) => {
+    passes.forEach((pass, p) => tracedSync(`round ${p} at ${pass.radiusPx} px`, () => {
       const canvas = lookCanvasSoFar({ ...before, layers: laid }, target.grid);
       const strokes = lookRefineStrokes(target, canvas, pass, `${name}.p-${p}`, token).map((stroke) => Object.assign({ radiusPx: pass.radiusPx }, stroke));
       laid = [...laid, ...lookRefineLayer(`${name}.p-${p}`, strokes, lay, before)];
-    });
+    }, { kind: LOOK_TRACE_KIND }));
     return laid.slice(before.layers.length);
   }, evidence);
 }

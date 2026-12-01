@@ -53,3 +53,41 @@ export type TraceNesting = ReturnType<typeof traceNesting>;
 
 /** Nesting that traces nothing: work outside a traced solve, or under a maker that traces none. */
 export const UNTRACED_NESTING: TraceNesting = traceNesting(null);
+
+/**
+ * The span synchronous work records under now (tracedSync's), set around a task that can't be handed one: evaluating a
+ * painting runs a project's own code, which calls back into the engine's looks.
+ */
+let ambientTraceSpan: TraceRecorderSpan | null = null;
+
+/** Runs synchronous `work` with `span` (null: nothing) as the span tracedSync records under. */
+export function withAmbientTraceSpan<T>(span: TraceRecorderSpan | null, work: () => T): T {
+  const outer = ambientTraceSpan;
+  ambientTraceSpan = span;
+  try {
+    return work();
+  } finally {
+    ambientTraceSpan = outer;
+  }
+}
+
+/**
+ * Runs synchronous `work` as a span `name` under the ambient one, ambient itself while `work` runs; given the span (null
+ * when nothing is traced) to add quantities to. Warning: synchronous only; an await inside would lend the span to
+ * whatever ran meanwhile.
+ */
+export function tracedSync<T>(name: string, work: (span: TraceRecorderSpan | null) => T, options?: TraceRecorderBegin): T {
+  const span = ambientTraceSpan?.begin(name, options) ?? null;
+  if (!span) return work(null);
+  try {
+    const result = withAmbientTraceSpan(span, () => work(span));
+    span.end();
+    return result;
+  } catch (error) {
+    span.fail(error instanceof Error ? error : new Error(String(error)));
+    throw error;
+  }
+}
+
+/** Adds `value` in `unit` to the ambient span's quantity `name`; nothing when nothing is traced. */
+export const addToAmbientTraceSpan = (name: string, value: number, unit: string): void => ambientTraceSpan?.add(name, value, unit);

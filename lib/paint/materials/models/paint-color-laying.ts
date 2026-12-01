@@ -2,6 +2,7 @@
 // colour is fitted as a pigment of its own (paintPigmentFromColor) whose masstone dries to it, but a film hides only
 // so much: in gouache a saturated mid red shows its ground. A painter matching a picture asks for the colour that lands.
 
+import { addToAmbientTraceSpan } from '#lib/platform/trace/models/trace-recorder.ts';
 import { paintPigmentFromColor, PAINT_MEDIA } from './paint-medium.ts';
 import { paintFilm, paintLayered } from './paint-mixture.ts';
 import { PAINT_BANDS, paintBandsToLinearRgb, paintHexToLinear, paintLinearToHex, type PaintBandValues } from './paint-spectrum.ts';
@@ -33,6 +34,7 @@ export function paintColorLaid(color: `#${string}`, medium: PaintMediumName, und
  */
 export function paintColorLaying(target: `#${string}`, medium: PaintMediumName, under: `#${string}`): `#${string}` {
   const key = `${medium}|${under}|${target}`, known = laying.get(key);
+  addToAmbientTraceSpan(known ? 'colours fitted before' : 'colours fitted', 1, 'colours');
   if (known) return known;
   const want = paintHexToLinear(target), below = PAINT_BANDS.reflectanceOf(paintHexToLinear(under)), written = [...want];
   // A fixed point: the laid colour rises with the written one in every channel, so stepping by the miss converges.

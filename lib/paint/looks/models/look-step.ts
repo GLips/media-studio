@@ -6,6 +6,9 @@ import { SubjectDiagnosticError } from '#lib/paint/subject/models/subject-diagno
 import type { SubjectEvidenceKind } from '#lib/paint/subject/models/subject-evidence.ts';
 import type { Subject } from '#lib/paint/subject/models/subject.ts';
 
+/** The kind of a look's spans (a draw, its rounds, its canvas estimates), as `studio trace` finds them. */
+export const LOOK_TRACE_KIND = 'look';
+
 /** The schedule supplying mark tokens to the layers this step draws. */
 export type LookRedraw = DrawingSchedule;
 

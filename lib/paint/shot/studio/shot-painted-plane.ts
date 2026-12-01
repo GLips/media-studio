@@ -13,7 +13,7 @@ import { compilePaintingSelection, type PaintingSelectionCompiled } from '#lib/p
 import type { PaintingPoses } from '#lib/paint/document/models/painting-pose.ts';
 import type { LayerSelection } from '#lib/paint/document/models/painting-selection.ts';
 import { paintingEvaluationCounts } from '#lib/paint/document/models/painting-source.ts';
-import { UNTRACED_NESTING } from '#lib/platform/trace/models/trace-recorder.ts';
+import { UNTRACED_NESTING, withAmbientTraceSpan } from '#lib/platform/trace/models/trace-recorder.ts';
 import { solvePaintingSheetFilms } from '#lib/paint/document/studio/painting-sheets-solve.ts';
 import type { PaintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 import { stampPictureDefocus, type StampPictureDefocus, type StampPlaneLook } from '#lib/paint/painting/models/stamp-plane.ts';
@@ -298,7 +298,8 @@ export function createShotPaintedPlanes(owner: StampPaintGpuOwner, { shot, effec
     async solve(plane: CompiledShotPaintedPlane, frameAt: PaintMoment, read: ShotRigRead): Promise<ShotPlaneSolved> {
       // A callback source evaluates its paintings as it's read: those count as the frame's.
       const before = paintingEvaluationCounts();
-      const blended = await (costs?.trace() ?? UNTRACED_NESTING).within('evaluate', async () => shotPlaneSharesAt(shot, plane, frameAt), SOLVE_PART);
+      const nesting = costs?.trace() ?? UNTRACED_NESTING;
+      const blended = await nesting.within('evaluate', async () => withAmbientTraceSpan(nesting.current(), () => shotPlaneSharesAt(shot, plane, frameAt)), SOLVE_PART);
       const after = paintingEvaluationCounts();
       costs?.count('evaluations made', after.made - before.made);
       costs?.count('evaluation memo hits', after.memoHits - before.memoHits);

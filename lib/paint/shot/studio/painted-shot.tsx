@@ -30,7 +30,7 @@ import { unmeasuredAttrs } from '#lib/picture/measurement/studio/motion-tag.ts';
 import { whenLaidOut } from '#lib/picture/measurement/studio/screen-rect.ts';
 import { frameCostsTraceAttributes } from '#lib/picture/profiling/models/frame-costs-table.ts';
 import { usePageTrace, usePageTraceDetail, usePageTraceFrame } from '#lib/picture/profiling/studio/page-trace-context.ts';
-import { traceNesting, UNTRACED_NESTING, type TraceRecorderSpan } from '#lib/platform/trace/models/trace-recorder.ts';
+import { traceNesting, UNTRACED_NESTING, withAmbientTraceSpan, type TraceRecorderSpan } from '#lib/platform/trace/models/trace-recorder.ts';
 import type { PageTrace } from '#lib/platform/trace/studio/page-trace.ts';
 import { useSceneOrNull } from '#lib/picture/video/studio/scene.tsx';
 import { logRenderPageWarning } from '#lib/platform/browser/studio/render-page-log.ts';
@@ -290,8 +290,8 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
     const placements = paintingRenderPlacementsAdopted();
     placements.catch(() => {});
     await phase(load, 'laid out', () => whenLaidOut(holder));
-    const { shot, layings } = await phase(load, 'compile', () => {
-      const compiled = compilePaintedShot(props, names, { htmlBehind: shotHtmlBehind(holder, canvases[0]) });
+    const { shot, layings } = await phase(load, 'compile', (span) => {
+      const compiled = withAmbientTraceSpan(span, () => compilePaintedShot(props, names, { htmlBehind: shotHtmlBehind(holder, canvases[0]) }));
       const laid = compiled.shot ? shotCanvasLayings(compiled.shot) : [];
       const placed = [
         ...shotCanvasFillProblems(holder, canvases, names), ...shotGlazeIsolationProblems(holder, canvases, names, laid),

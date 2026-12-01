@@ -3,6 +3,7 @@
 // gets the same one; checkPaintingSource() is the same checks as a list, for a test or `studio paint check`. A render
 // may override a painting's values over every scene's (`studio look --set`), installed before any scene loads.
 
+import { tracedSync } from '#lib/platform/trace/models/trace-recorder.ts';
 import type { PaintingDocument } from './painting-document.ts';
 import { checkPaintingDocument } from './painting-document-check.ts';
 import { paintingFirstDifference } from './painting-document-difference.ts';
@@ -67,6 +68,9 @@ const schemaProblemsOf = new WeakMap<object, readonly PaintingProblem[]>();
  * shot's key drawings or a short cycle to be met again.
  */
 export const PAINTING_EVALUATIONS_KEPT = 64;
+
+/** The kind of the span evaluating a painting, its look's spans under it, as `studio trace` finds it. */
+export const PAINTING_EVALUATION_TRACE_KIND = 'painting-evaluation';
 /** Each source's evaluations, by its full values' key, in the order last asked for. */
 const evaluationsOf = new WeakMap<object, Map<string, PaintingEvaluation>>();
 /** How many evaluations painting() has made, and answered from its memo, since the module loaded. */
@@ -121,9 +125,9 @@ function evaluateAt<S extends PropertySchema>(
 export function painting<S extends PropertySchema>(source: PaintingSourceModule<S>, values: Partial<PropertyValues<S>> = {}): PaintingEvaluation {
   const name = paintingSourceName(source), overrides = Object.hasOwn(paintingValueOverrides, name) ? paintingValueOverrides[name] : {};
   const given: Readonly<Partial<PaintingPropertyRecord>> = { ...values, ...overrides };
-  const checked = sourceValues(source, given);
-  if (!checked.values) throw paintingProblemsError(name, checked.problems);
-  const key = paintingValuesKey(checked.values);
+  const checked = sourceValues(source, given), { values: valuesChecked } = checked;
+  if (!valuesChecked) throw paintingProblemsError(name, checked.problems);
+  const key = paintingValuesKey(valuesChecked);
   const evaluations = evaluationsOf.get(source) ?? new Map<string, PaintingEvaluation>();
   evaluationsOf.set(source, evaluations);
   const kept = evaluations.get(key);
@@ -134,7 +138,15 @@ export function painting<S extends PropertySchema>(source: PaintingSourceModule<
     return kept;
   }
   evaluationCounts.made++;
-  const { problems, evaluation } = evaluateAt(source, checked.values, false);
+  const { problems, evaluation } = tracedSync(`evaluating ${name}`, (span) => {
+    const evaluated = evaluateAt(source, valuesChecked, false);
+    const tree = evaluated.evaluation?.tree;
+    if (span && tree) {
+      span.add('layers', tree.layers.length, 'layers');
+      span.add('deposits', tree.layers.reduce((sum, { node }) => sum + node.washes.reduce((n, wash) => n + wash.applications.length, 0), 0), 'deposits');
+    }
+    return evaluated;
+  }, { kind: PAINTING_EVALUATION_TRACE_KIND });
   if (!evaluation) throw paintingProblemsError(name, problems);
   evaluations.set(key, evaluation);
   // A Map iterates in insertion order and a hit re-inserts, so the first key is the least recently asked for.
