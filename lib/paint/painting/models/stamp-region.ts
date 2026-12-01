@@ -115,6 +115,32 @@ export function stampPolygonInside(polygon: readonly StampPoint[], x: number, y:
   return inside;
 }
 
+/** A grid of samples at cell corners from (x0, y0), `cell` px apart, `columns` × `rows`, row by row. */
+export type StampSampleGrid = { readonly x0: number; readonly y0: number; readonly cell: number; readonly columns: number; readonly rows: number };
+
+/**
+ * Visit each sample of `grid` inside `rings` (even-odd), row by row: its index. A scanline fill, so a whole area costs
+ * its edges per row plus the samples it covers, where testing each sample against the rings would cost their edges each.
+ */
+export function stampRingsScan(rings: readonly (readonly StampPoint[])[], grid: StampSampleGrid, visit: (at: number) => void): void {
+  const crossings: number[] = [];
+  for (let j = 0; j < grid.rows; j++) {
+    const y = grid.y0 + j * grid.cell;
+    crossings.length = 0;
+    for (const ring of rings) {
+      for (let k = 0, n = ring.length; k < n; k++) {
+        const a = ring[k], b = ring[(k + 1) % n];
+        if ((a.y > y) !== (b.y > y)) crossings.push(a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x));
+      }
+    }
+    crossings.sort((a, b) => a - b);
+    for (let c = 0; c + 1 < crossings.length; c += 2) {
+      const from = Math.max(0, Math.ceil((crossings[c] - grid.x0) / grid.cell)), to = Math.min(grid.columns - 1, Math.ceil((crossings[c + 1] - grid.x0) / grid.cell) - 1);
+      for (let i = from; i <= to; i++) visit(j * grid.columns + i);
+    }
+  }
+}
+
 /** Each polygon's segments, made once: a region's distance is read per pixel by gates and figures. */
 const segmentsOfPolygon = new WeakMap<readonly StampPoint[], StampSegments>();
 

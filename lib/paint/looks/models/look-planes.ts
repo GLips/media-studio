@@ -8,7 +8,7 @@ import { scheduledSource, type PlaneProps } from '#lib/paint/shot/models/shot-pr
 import { subjectFigureSheet } from '#lib/paint/subject-painting/models/subject-figure-card.ts';
 import type { Subject } from '#lib/paint/subject/models/subject.ts';
 import { drawingSchedule, type DrawingSchedule, type RedrawToken, type ScheduledDrawing } from '#lib/timing/drawings/models/drawing-schedule.ts';
-import { checkLookGraph, type LookPlace, type LookRedraw, type LookStep } from './look-step.ts';
+import { checkLookGraph, type LookPlace, type LookRedraw, type LookSheetSoFar, type LookStep } from './look-step.ts';
 
 /** A layer whose step redraws on its own schedule. */
 type LookSheetRedraw = { readonly key: string; readonly redraw: LookRedraw };
@@ -38,12 +38,13 @@ export function lookSheets(
 ): { name: string; document: PaintingDocument; redraws: LookSheetRedraw[] }[] {
   checkLookGraph(look.steps, look.show);
   const named = new Map(look.steps.map((step) => [step.name, step]));
+  // A draw on two sheets is drawn once, reading what was laid before it on the first.
   const draws = new Map<string, PaintingDocument['layers']>();
-  function layersOfDraw(name: string) {
+  function layersOfDraw(name: string, before: LookSheetSoFar) {
     const step = named.get(name);
     if (step?.kind !== 'draw') throw new Error(`expected a draw at ${name}`);
     const { redraw } = step.params;
-    const layers = draws.get(name) ?? step.draw(subject, redraw && at !== undefined ? redraw.at(at).token : LOOK_HELD_TOKEN);
+    const layers = draws.get(name) ?? step.draw(subject, redraw && at !== undefined ? redraw.at(at).token : LOOK_HELD_TOKEN, before);
     draws.set(name, layers);
     return layers;
   }
@@ -51,12 +52,13 @@ export function lookSheets(
     const place = named.get(name);
     if (!isSheetPlace(place)) throw new Error(`'${name}' places an image, which a shot draws: place the look with lookPlanes`);
     const { paper, medium } = place;
-    const children = place.sheet.flatMap(layersOfDraw);
+    const children: LayerNode[] = [];
+    for (const draw of place.sheet) children.push(...layersOfDraw(draw, { layers: [...children], paper }));
     const sheet: LayerNode = place.card === 'none' ? { key: name, children } : subjectFigureSheet(subject, children, { paper, key: name });
     const redraws = place.sheet.flatMap((id) => {
       const step = named.get(id);
       const redraw = step?.kind === 'draw' && step.params.redraw;
-      return redraw ? layersOfDraw(id).map((layer) => ({ key: layer.key, redraw })) : [];
+      return redraw ? (draws.get(id) ?? []).map((layer) => ({ key: layer.key, redraw })) : [];
     });
     return { name, document: { ...size, paper, medium, layers: [sheet] }, redraws };
   });

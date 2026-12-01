@@ -1,5 +1,5 @@
 import type { DrawingSchedule, RedrawToken } from '#lib/timing/drawings/models/drawing-schedule.ts';
-import type { LayerNode, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
+import type { LayerNode, Paper, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import type { ShotEffectImage } from '#lib/paint/shot/models/shot-effect.ts';
 import { requireSubjectEvidence, type SubjectWithEvidence } from '#lib/paint/subject/models/subject-check.ts';
 import { SubjectDiagnosticError } from '#lib/paint/subject/models/subject-diagnostic.ts';
@@ -9,6 +9,9 @@ import type { Subject } from '#lib/paint/subject/models/subject.ts';
 /** The schedule supplying mark tokens to the layers this step draws. */
 export type LookRedraw = DrawingSchedule;
 
+/** A sheet as a draw finds it: the layers the draws ahead of it laid there, on its paper. */
+export type LookSheetSoFar = { readonly layers: readonly LayerNode[]; readonly paper: Paper };
+
 type DrawSettings = { readonly redraw?: LookRedraw };
 type LookDraw<N extends string, P extends object> = {
   readonly kind: 'draw';
@@ -16,24 +19,28 @@ type LookDraw<N extends string, P extends object> = {
   readonly description: string;
   readonly params: Readonly<P> & DrawSettings;
   readonly changed: readonly string[];
-  /** `token`: this drawing's identity on the step's redraw schedule, for choices the draw deals itself (seed them with redrawSeed). */
-  readonly draw: (subject: Subject, token: RedrawToken) => readonly LayerNode[];
+  /**
+   * `token`: this drawing's identity on the step's redraw schedule, for choices the draw deals itself (seed them with
+   * redrawSeed). `before`: the sheet so far, for a pass refining what's there (lookCanvasSoFar estimates it).
+   */
+  readonly draw: (subject: Subject, token: RedrawToken, before: LookSheetSoFar) => readonly LayerNode[];
   with(fields: Partial<P> & DrawSettings): LookDraw<N, P>;
 };
 
 /** A named subject-local pass. Its settings are the fields a derivation may change independently. */
 export function lookDraw<const N extends string, P extends object, E extends SubjectEvidenceKind = never>(
-  name: N, description: string, params: P & DrawSettings, draw: (subject: SubjectWithEvidence<E>, params: P, token: RedrawToken) => readonly LayerNode[],
+  name: N, description: string, params: P & DrawSettings,
+  draw: (subject: SubjectWithEvidence<E>, params: P, token: RedrawToken, before: LookSheetSoFar) => readonly LayerNode[],
   evidence: readonly E[] = [],
 ): LookDraw<N, P> {
   function resolve(settings: P & DrawSettings): LookDraw<N, P> {
     // SAFETY: each key belongs to these settings, copied from the declared parameters plus redraw.
     const keys = Object.keys(settings) as (keyof typeof settings & string)[];
     return { kind: 'draw', name, description, params: settings, changed: keys.filter(key => settings[key] !== params[key]),
-      draw(subject, token) {
+      draw(subject, token, before) {
         const checked = requireSubjectEvidence(subject, evidence, name);
         if (!checked.ok) throw new SubjectDiagnosticError(`look draw '${name}'`, checked.diagnostics);
-        return draw(checked.value, settings, token);
+        return draw(checked.value, settings, token, before);
       },
       with(fields) {
         for (const key of Object.keys(fields)) {

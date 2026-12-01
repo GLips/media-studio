@@ -82,3 +82,14 @@ test('an image placement shows a process step as an effect reading its sheets', 
   assert.throws(() => placed('stage', ['echoed']), /reads 'actor' in stage space, which needs it shown/);
   assert.throws(() => lookSheets({ steps, show: ['echoed'] }, card(0), size), /'echoed' places an image/);
 });
+
+test('a draw reads the layers the draws ahead of it on its sheet laid, to refine them', () => {
+  const read: string[][] = [];
+  const refine = lookDraw('refine', 'a pass reading what is laid', {}, (_subject, _params, _token, before): LayerNode[] => {
+    read.push(before.layers.map(({ key }) => key));
+    return [];
+  });
+  const [{ document }] = lookSheets({ steps: [hatch, refine, { name: 'actor', kind: 'place', sheet: ['hatch', 'refine'], paper, medium: 'watercolour', card: 'none' }], show: ['actor'] }, card(0), size);
+  assert.deepEqual(read, [['card.part:face.hatch.layer']]);
+  assert.equal(document.layers.length, 1);
+});

@@ -104,7 +104,12 @@ export {
 export { createLineLook, createPencilLook } from '#lib/paint/looks/models/line-look.ts';
 export { createGouacheLook, createWatercolorLook } from '#lib/paint/looks/models/painter-looks.ts';
 export { deriveLook, defineLook, printLook, type LookAddition, type PaintLook } from '#lib/paint/looks/models/paint-look.ts';
-export { lookDraw, type LookRedraw, type LookStep, type LookPlace, type LookProcess } from '#lib/paint/looks/models/look-step.ts';
+export { lookDraw, type LookRedraw, type LookSheetSoFar, type LookStep, type LookPlace, type LookProcess } from '#lib/paint/looks/models/look-step.ts';
+export {
+  lookCanvasSoFar, lookColourMixes, lookRefineDraw, lookRefineLayer, lookRefineStrokes, lookStillReference,
+  type LookRefinePass, type LookRefineSettings, type LookRefineStroke,
+} from '#lib/paint/looks/models/look-refine.ts';
+export { stampRasterAt, stampRasterBlur, stampRasterIndex, stampRasterOf, type StampRaster } from '#lib/paint/painting/models/stamp-raster.ts';
 export { lookPlanes, lookSheets, type LookPosedSubject } from '#lib/paint/looks/models/look-planes.ts';
 export { defineLookCatalog, type LookCatalog, type LookDescription, type LookPaletteOf, type LookSampling } from '#lib/paint/looks/models/look-catalog.ts';
 export {
@@ -178,6 +183,7 @@ export {
 } from '#lib/paint/subject/models/subject.ts';
 export { selectFeature, selectFeatureGroup, selectMaterial, selectPart, selectTag, type PaintableSelector, type SubjectSelector, type SubjectTarget } from '#lib/paint/subject/models/subject-selector.ts';
 export { requireSubjectEvidence, type SubjectWithEvidence } from '#lib/paint/subject/models/subject-check.ts';
+export { subjectPicture, subjectPictureLocalShade, type SubjectPicture, type SubjectPictureShade } from '#lib/paint/subject/models/subject-picture.ts';
 export {
   defineSubjectFromThree, projectSubjectFromThree, type SubjectThreeAnnotation, type SubjectThreeCenterline, type SubjectThreeDiagnostic,
   type SubjectThreeFrameInput, type SubjectThreePlaneFrame, type SubjectThreeFeatureInput, type SubjectThreeInput, type SubjectThreeLight, type SubjectThreePartInput, type SubjectThreeSurfaceAnnotation,
