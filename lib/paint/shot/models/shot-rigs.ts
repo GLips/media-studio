@@ -24,7 +24,7 @@ import { paintRigCelLayer, paintRigPicturePainted, type PaintRigCelPart } from '
 import { paintRigPartCrease, type PaintRigCutLayer } from '#lib/paint/rig/models/paint-rig-cuts.ts';
 import { paintRigSkinGroupPicture, type PaintRigPicture, type PaintRigPiece, type PaintRigPieceFace } from '#lib/paint/rig/models/paint-rig-pieces.ts';
 import {
-  paintRigBandStretch, paintRigSkinGroups, paintRigSkinMesh, paintRigSkinProblems, paintRigSkinRestMap, paintRigSkinTriangles,
+  paintRigBandStretch, paintRigSkinned, paintRigSkinRestMap, paintRigSkinTriangles,
   type PaintRigSkinGroup, type PaintRigSkinProblem, type PaintRigSkinMesh,
 } from '#lib/paint/rig/models/paint-rig-skin.ts';
 import { paintedSourceNodeKeys, shotEntryProblem } from './shot-occurrences.ts';
@@ -301,7 +301,7 @@ export type ShotRigCel = ShotRigKeyedPicture & { readonly cel: NodeKey };
 /** Problems that leave `rig`'s cels unskinnable, as one error naming the rig. */
 const shotRigSkinError = (rig: CompiledShotRig, problems: readonly PaintingProblem[]) => paintingProblemsError(`shot's rig ${rig.occurrence}`, problems);
 
-/** Why part `k` of `rig`, showing `shown`, can't be posed by its own paint (`problem`, paintRigSkinProblems'). */
+/** Why part `k` of `rig`, showing `shown`, can't be posed by its own paint (`problem`, paintRigSkinned's). */
 function shotRigSkinProblem(rig: CompiledShotRig, k: number, shown: ShotRigCel, problem: PaintRigSkinProblem, onDocument: string): PaintingProblem {
   const at = `parts.${rig.parts[k].id}`, posed = 'a skinned part is posed through its own paint';
   if (problem === 'unreached') {
@@ -334,9 +334,9 @@ export function shotRigSkin(rig: CompiledShotRig, cels: readonly ShotRigCel[]): 
   }
   const parts: PaintRigCelPart[] = rig.parts.map((part, k) => ({ declaration: part, picture: cels[k].picture }));
   const { picture, cuts } = paintRigCelLayer(rig.occurrence, parts), key = stampCanonicalJson(cels.map((cel) => cel.key));
-  const problems = paintRigSkinProblems(cuts);
-  if (problems.length) throw shotRigSkinError(rig, problems.map(({ part, problem }) => shotRigSkinProblem(rig, part, cels[part], problem, onDocument)));
-  return { picture, skin: { key, cuts, groups: paintRigSkinGroups(cuts).map((group) => ({ group, mesh: paintRigSkinMesh(cuts, group) })) } };
+  const skinned = paintRigSkinned(cuts);
+  if (skinned.kind === 'refused') throw shotRigSkinError(rig, skinned.problems.map(({ part, problem }) => shotRigSkinProblem(rig, part, cels[part], problem, onDocument)));
+  return { picture, skin: { key, cuts, groups: skinned.groups } };
 }
 
 /**

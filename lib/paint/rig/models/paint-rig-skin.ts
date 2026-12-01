@@ -38,7 +38,7 @@ export type PaintRigSkinMesh = {
 };
 
 /** The layer's groups, back to front by z (ties in the order their roots were cut). */
-export function paintRigSkinGroups(layer: PaintRigCutLayer): PaintRigSkinGroup[] {
+function paintRigSkinGroups(layer: PaintRigCutLayer): PaintRigSkinGroup[] {
   const { parts, owner, matte, overlaps } = layer;
   const skinParent = (k: number) => {
     const { joint } = parts[k];
@@ -62,16 +62,23 @@ export function paintRigSkinGroups(layer: PaintRigCutLayer): PaintRigSkinGroup[]
   }).toSorted((a, b) => a.z - b.z);
 }
 
-/** The nearest texel centre to (x, y) within `reach` px for which `is` holds, as its distance and texel; none past reach. */
-function nearest(box: PaintRigTexelBox, x: number, y: number, reach: number, is: (t: number) => boolean): { distance: number; texel: number } | null {
-  let best: { distance: number; texel: number } | null = null;
+/**
+ * The nearest texel to (x, y) by its centre within `reach` px for which `is` holds, the first in scan order on a tie;
+ * -1 for none. Squared distances: a skin's layout asks this of every vertex for every joint.
+ */
+function nearest(box: PaintRigTexelBox, x: number, y: number, reach: number, is: (t: number) => boolean): number {
+  let best = -1, bestSquared = reach * reach;
   const i0 = Math.max(0, Math.floor(x - box.x0 - reach)), i1 = Math.min(box.w - 1, Math.ceil(x - box.x0 + reach));
   const j0 = Math.max(0, Math.floor(y - box.y0 - reach)), j1 = Math.min(box.h - 1, Math.ceil(y - box.y0 + reach));
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const t = j * box.w + i;
-    if (!is(t)) continue;
-    const distance = Math.hypot(box.x0 + i + 0.5 - x, box.y0 + j + 0.5 - y);
-    if (distance <= reach && (!best || distance < best.distance)) best = { distance, texel: t };
+  for (let j = j0; j <= j1; j++) {
+    const dy = box.y0 + j + 0.5 - y;
+    for (let i = i0; i <= i1; i++) {
+      const t = j * box.w + i, dx = box.x0 + i + 0.5 - x, squared = dx * dx + dy * dy;
+      if ((squared < bestSquared || (best < 0 && squared === bestSquared)) && is(t)) {
+        best = t;
+        bestSquared = squared;
+      }
+    }
   }
   return best;
 }
@@ -89,6 +96,8 @@ function paintRigSkinLayout(layer: PaintRigCutLayer, group: PaintRigSkinGroup): 
   });
   const parentOf = new Map(joints.map(({ child, parent }) => [child, parent]));
   const within = (k: number, child: number): boolean => k === child || (parentOf.has(k) && within(parentOf.get(k)!, child));
+  // By joint, whether each part is the child's or hangs from it.
+  const insideOf = joints.map(({ child }) => Uint8Array.from(parts, (_, k) => (within(k, child) ? 1 : 0)));
   const kept: number[] = [];
   for (let cj = 0; cj < rows; cj++) for (let ci = 0; ci < columns; ci++) {
     let any = false;
@@ -114,19 +123,19 @@ function paintRigSkinLayout(layer: PaintRigCutLayer, group: PaintRigSkinGroup): 
   for (const v of new Set(triangles)) {
     const x = rest[2 * v], y = rest[2 * v + 1];
     // A kept cell holds a covered texel within a texel of it, so every vertex has one within 2 cells.
-    const own = mover[nearest(box, x, y, 2 * cell, (t) => mover[t] >= 0)!.texel];
+    const own = mover[nearest(box, x, y, 2 * cell, (t) => mover[t] >= 0)];
     owners[v] = own;
     // In a joint's band: within half its blend of paint on the joint's other side (the child's and what hangs from it,
     // or the rest of the group). Paint of the parent's far from the child's isn't, so it stays put as the child turns.
-    joints.forEach(({ child, blend }, n) => {
-      const inside = within(own, child);
-      if (nearest(box, x, y, blend / 2, (t) => mover[t] >= 0 && within(mover[t], child) !== inside)) inBandOf[n][v] = 1;
+    joints.forEach(({ blend }, n) => {
+      const inside = insideOf[n], side = inside[own];
+      if (nearest(box, x, y, blend / 2, (t) => mover[t] >= 0 && inside[mover[t]] !== side) >= 0) inBandOf[n][v] = 1;
     });
   }
   // A triangle spanning a seam is in its band whatever the blend, else a blend under a cell would leave it stretched
   // between two parts' maps with no vertex free to give.
-  for (let t = 0; t < triangles.length / 3; t++) joints.forEach(({ child }, n) => {
-    const inside = [0, 1, 2].filter((k) => within(owners[triangles[3 * t + k]], child)).length;
+  for (let t = 0; t < triangles.length / 3; t++) joints.forEach((_, n) => {
+    const inside = [0, 1, 2].filter((k) => insideOf[n][owners[triangles[3 * t + k]]] === 1).length;
     if (inside > 0 && inside < 3) for (let k = 0; k < 3; k++) inBandOf[n][triangles[3 * t + k]] = 1;
   });
   const free = Uint8Array.from(owners, (_, v) => (inBandOf.some((inBand) => inBand[v]) ? 1 : 0));
@@ -149,24 +158,28 @@ function paintRigSkinLayout(layer: PaintRigCutLayer, group: PaintRigSkinGroup): 
  */
 export type PaintRigSkinProblem = 'unowned' | 'unreached';
 
-/** The skinned parts of `layer` paintRigSkinMesh refuses, by index into its parts and why, for a caller to name before it skins. */
-export function paintRigSkinProblems(layer: PaintRigCutLayer): { readonly part: number; readonly problem: PaintRigSkinProblem }[] {
+/**
+ * `layer` skinned: its groups back to front, each with its mesh, its solve factored; or the skinned parts it refuses,
+ * by index into its parts and why, for a caller to name.
+ */
+export type PaintRigSkinned =
+  | { readonly kind: 'skinned'; readonly groups: readonly { readonly group: PaintRigSkinGroup; readonly mesh: PaintRigSkinMesh }[] }
+  | { readonly kind: 'refused'; readonly problems: readonly { readonly part: number; readonly problem: PaintRigSkinProblem }[] };
+
+/** `layer`'s groups and their meshes, each laid out once; refused where a skinned part's own paint can't pose it. */
+export function paintRigSkinned(layer: PaintRigCutLayer): PaintRigSkinned {
   const owned = new Set(layer.owner);
   const unowned = layer.parts.flatMap(({ joint }, part) => (joint.kind === 'skin' && !owned.has(part) ? [{ part, problem: 'unowned' as const }] : []));
-  if (unowned.length) return unowned;
-  return paintRigSkinGroups(layer).flatMap((group) => paintRigSkinLayout(layer, group).unreached.map((part) => ({ part, problem: 'unreached' as const })));
-}
-
-/** `group`'s mesh over `layer`, its solve factored. Refuses what paintRigSkinProblems names. */
-export function paintRigSkinMesh(layer: PaintRigCutLayer, group: PaintRigSkinGroup): PaintRigSkinMesh {
-  const owned = new Set(layer.owner), name = (k: number) => layer.parts[k].id;
-  const unowned = group.members.filter((k) => layer.parts[k].joint.kind === 'skin' && !owned.has(k));
-  if (unowned.length) throw new Error(`paint rig: ${unowned.map(name).join(', ')} skinned on ${layer.id} with no paint of its own there`);
-  const { rest, unreached, ...mesh } = paintRigSkinLayout(layer, group);
-  if (unreached.length) {
-    throw new Error(`paint rig: ${unreached.map(name).join(', ')}'s paint on ${layer.id} is narrower than a ${mesh.cell} px cell or lies wholly within its skin bands, so its own pose never reaches it: widen the part or narrow the blend`);
-  }
-  return { ...mesh, arap: paintRigArapSystem(rest, mesh.triangles, (v) => mesh.free[v] === 1) };
+  if (unowned.length) return { kind: 'refused', problems: unowned };
+  const laid = paintRigSkinGroups(layer).map((group) => ({ group, layout: paintRigSkinLayout(layer, group) }));
+  const unreached = laid.flatMap(({ layout }) => layout.unreached.map((part) => ({ part, problem: 'unreached' as const })));
+  if (unreached.length) return { kind: 'refused', problems: unreached };
+  return {
+    kind: 'skinned',
+    groups: laid.map(({ group, layout: { box, cell, columns, rows, triangles, joints, owners, free, bands, rest } }) => ({
+      group, mesh: { box, cell, columns, rows, triangles, joints, owners, free, bands, arap: paintRigArapSystem(rest, triangles, (v) => free[v] === 1) },
+    })),
+  };
 }
 
 /**
