@@ -13,7 +13,7 @@ import { compilePaintingSelection, type PaintingSelectionCompiled } from '#lib/p
 import type { PaintingPoses } from '#lib/paint/document/models/painting-pose.ts';
 import type { LayerSelection } from '#lib/paint/document/models/painting-selection.ts';
 import { paintingEvaluationCounts } from '#lib/paint/document/models/painting-source.ts';
-import { UNTRACED_NESTING, withAmbientTraceSpan } from '#lib/platform/trace/models/trace-recorder.ts';
+import { tracedSync, UNTRACED_NESTING, withAmbientTraceSpan } from '#lib/platform/trace/models/trace-recorder.ts';
 import { solvePaintingSheetFilms } from '#lib/paint/document/studio/painting-sheets-solve.ts';
 import type { PaintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 import { stampPictureDefocus, type StampPictureDefocus, type StampPlaneLook } from '#lib/paint/painting/models/stamp-plane.ts';
@@ -220,6 +220,13 @@ export function createShotPaintedPlanes(owner: StampPaintGpuOwner, { shot, effec
    * `key`, the coverage read of it in its last layers: none for a nearer plane that lays nothing.
    */
   function paint(
+    encoder: GPUCommandEncoder, plane: CompiledShotPaintedPlane, moment: ShotShareMoment, share: number, key: string, coverageOf: (drawable: OccurrenceKey) => ShotMaskCoverage | null,
+  ): StampPlanePicture | null {
+    const trace = costs?.trace() ?? UNTRACED_NESTING;
+    return withAmbientTraceSpan(trace.current(), () => tracedSync('painting its picture', () => paintPicture(encoder, plane, moment, share, key, coverageOf), { kind: SOLVE_PART.kind }));
+  }
+
+  function paintPicture(
     encoder: GPUCommandEncoder, plane: CompiledShotPaintedPlane, moment: ShotShareMoment, share: number, key: string, coverageOf: (drawable: OccurrenceKey) => ShotMaskCoverage | null,
   ): StampPlanePicture | null {
     const { share: { lays }, plan, frame: planned, pieces } = moment, drawn = new Map<string, ShotPiecesDrawn>();
