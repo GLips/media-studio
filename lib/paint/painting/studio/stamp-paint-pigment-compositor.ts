@@ -29,11 +29,12 @@ const COMPONENT_WORDS = 4;
 
 /**
  * A deposit's components (first and count), its group, its grade (StampPigmentGrade), its group's open-share
- * channel and knockout layer (0 for none), 1 if in its group's knockout, 1 if a dry brush (`dryBrush`), and each
- * component's amounts at its material's ends, two to a vec4f: written each frame, so a recolour uploads no more.
+ * channel and knockout layer (0 for none), 1 if in its knockout, 1 if a dry brush, 1 if its brush unloads
+ * (`filmed`), and each component's amounts at its material's ends, two to a vec4f: written each frame.
  */
 const PIGMENT_PAINT_DEPOSIT = gpuUniformLayout('PaintDeposit', [
   ['first', 'u32'], ['count', 'u32'], ['group', 'u32'], ['gradeKind', 'i32'], ['grade', 'vec4f'], ['open', 'u32'], ['knockoutLayer', 'u32'], ['knockout', 'u32'], ['dryBrush', 'u32'],
+  ['filmed', 'u32'],
   ['amounts', { vec4fArray: STAMP_PIGMENT_GROUP_SLOTS / 2 }],
 ]);
 
@@ -132,6 +133,7 @@ ${media.map((_, m) => `    case ${m === 0 ? '0u, default' : `${m}u`}: { ${name}$
       put('knockoutLayer', paint.groups[group].knockoutLayer ?? 0);
       put('knockout', knockout ? 1 : 0);
       put('dryBrush', dryBrush ? 1 : 0);
+      put('filmed', deposit.brush.load ? 1 : 0);
       components.forEach((component, i) => amounts.set(stampPigmentAmountsAt(component, t), i * 2));
       put('amounts', amounts);
     });
@@ -282,6 +284,14 @@ fn washHold(l: u32, at: vec2f, tooth: vec2f, depth: f32, held: vec4f, wrap: vec2
 ${PAINT_PAPER_WGSL}
 struct PigmentComponent { slot: u32, seed: u32, granulation: f32, flocculation: f32 }
 @group(0) @binding(24) var<storage, read> components: array<PigmentComponent>;
+// The stamps' tints' second target: a loaded brush's film in y over its paint in w (stampBrushLaysTints).
+@group(0) @binding(25) var tintB: texture_2d<f32>;
+// The share of a full film's pigment the deposit's stamps laid at \`pixel\`: a loaded brush's, thinning as it unloads.
+// Any other deposit's tints are blank, which reads no film at all.
+fn stampFilmAt(pixel: vec2u) -> f32 {
+  let b = textureLoad(tintB, pixel, 0);
+  return select(1.0, b.y / b.w, paint.filmed != 0u && b.w > 0.0);
+}
 const LAYERS = ${layers}u;
 // The tooth moves each pigment about in layDeposit, rather than cutting the deposit's coverage.
 fn paperKept(tooth: f32, mean: f32, depth: f32) -> f32 { return 1.0; }
@@ -295,14 +305,15 @@ fn pigmentMask(l: u32) -> vec4f {
 fn isKnockoutLayer(l: u32) -> bool { return paint.knockoutLayer != 0u && l == paint.knockoutLayer; }
 ${groupMediaWgsl}
 ${eachMedium((medium, s) => /* wgsl */ `
-// A full stroke's pigment amounts here, graded between its material's ends by amount, where the paper's tooth and
+// A full stroke's pigment amounts at \`pixel\`, graded between its material's ends by amount, where the paper's tooth and
 // each pigment's habits put them: a dry medium's as hard as it's \`press\`ed, the tooth \`filled\` so far by wax; its
-// clumps repeating every \`wrap\` px across (0 for none).
-fn incomingAt${s}(tooth: vec2f, at: vec2f, press: f32, filled: f32, wrap: vec2f) -> array<vec4f, LAYERS> {
+// clumps repeating every \`wrap\` px across (0 for none); thinned as a loaded brush's film is there.
+fn incomingAt${s}(pixel: vec2u, tooth: vec2f, at: vec2f, press: f32, filled: f32, wrap: vec2f) -> array<vec4f, LAYERS> {
   let h = 1.0 - tooth.x;
   let meanHeight = 1.0 - tooth.y;
   let valley = paintValley(h, meanHeight);
   let graded = paintFieldShare(at, paint.gradeKind, paint.grade);
+  let film = stampFilmAt(pixel);
   var incoming: array<vec4f, LAYERS>;
   for (var i = 0u; i < paint.count; i++) {
     let c = components[paint.first + i];
@@ -311,7 +322,7 @@ fn incomingAt${s}(tooth: vec2f, at: vec2f, press: f32, filled: f32, wrap: vec2f)
     let amount = ends.x + (ends.y - ends.x) * graded;
     let share = max(0.0, ${layContactOf(medium)} * paintClumpsWrapped(c.flocculation, at.x, at.y, c.seed, wrap));
     let channel = c.slot + 1u;
-    incoming[channel / 4u][channel % 4u] += amount * share;
+    incoming[channel / 4u][channel % 4u] += amount * share * film;
   }
   return incoming;
 }
@@ -319,7 +330,7 @@ ${stampPigmentLayWgsl(medium, s)}`)}
 ${dispatched('layDeposit', 'pixel: vec2u, coverage: f32, rims: vec2f, tooth: vec2f, at: vec2f, press: f32, wrap: vec2f', 'pixel, coverage, rims, tooth, at, press, wrap')}`,
       wet: /* wgsl */ `
 ${STAMP_WET_LIFT_WGSL}
-@group(0) @binding(25) var<storage, read> residueShares: array<vec4f>;
+@group(0) @binding(26) var<storage, read> residueShares: array<vec4f>;
 // A knockout layer: x, where its fluid held its brushes off, the paint behind never reaching (a cover: another
 // brush over the same fluid reserves no more); yzw, how much of a thin stain behind of staining 0, ½ and 1 its lifts
 // took, each blot by wetLift as wet as it lands, taking its share of what the last left and holding its own share of
@@ -383,7 +394,7 @@ fn landDeposit${s}(pixel: vec2u, coverage: f32, rims: vec2f, tooth: vec2f, at: v
     return;
   }
   // A wash's paint is drawn at a firm hand's pressure, the tooth as the paper's own.
-  let incoming = incomingAt${s}(tooth, at, 1.0, 0.0, wrap);
+  let incoming = incomingAt${s}(pixel, tooth, at, 1.0, 0.0, wrap);
   var kept = 0.0;
   var gained = 0.0;
   for (var l = 0u; l < LAYERS; l++) {
@@ -406,7 +417,7 @@ ${dispatched('landDeposit', 'pixel: vec2u, coverage: f32, rims: vec2f, tooth: ve
         if (!writer) throw new Error(`stamp paint: ${deposit.id} isn't in the painting its pigment compositor was made for`);
         return writer;
       },
-      resources: ({ wet }) => [{ buffer: components }, ...(wet ? [{ buffer: residueShares }] : [])],
+      resources: ({ tints: { b }, wet }) => [{ buffer: components }, b, ...(wet ? [{ buffer: residueShares }] : [])],
     },
     wash: {
       group: washGroup,

@@ -324,6 +324,39 @@ export type StampBrushColorDynamics = {
 };
 
 /**
+ * How a brush carries its paint along a stroke: dense and covering at first, then its film thins and its bristles run
+ * dry one by one, so paper shows in streaks and its tail breaks as it lifts. Only a stroke unloads: a fill lays an
+ * even film, and an authored stamp is a dab.
+ */
+export type StampBrushLoad = {
+  /** Diameters a full load lays before it's spent; past that a stroke lays nothing. */
+  reach: number;
+  /**
+   * How far its film thins as the load is spent, 0..1: where a stroke's load is down to `load`, its paint lays
+   * 1 − thins × (1 − load) of its pigment, lighter over paper; a bristle running dry thins it further.
+   */
+  thins: number;
+  /** Bristles across the brush's width, each running dry at its own load: how fine its streaks are. */
+  bristles: number;
+  /** How unevenly the bristles run dry, 0..1: 0 thins evenly to the end, 1 breaks into streaks as soon as it unloads. */
+  streaks: number;
+  /** How far one side runs dry before the other, 0..1, its side drawn per stroke: a brush loaded unevenly. */
+  lean: number;
+  /** Diameters at the stroke's end over which the brush lifts, its bristles leaving the paper: the broken tail. */
+  lift: number;
+  /** How much wider than its diameter the brush lays fully loaded, as a share of it. */
+  swell: number;
+  /** How far its load wanders along the stroke, 0..1, every couple of diameters, as the paint gives unevenly. */
+  drift: number;
+};
+
+/**
+ * A full brush of body colour pulled across the paper: covering for its first diameters, then streaking along its
+ * bristles, one side first, to a broken tail; a good start for an oil or gouache round or filbert.
+ */
+export const STAMP_BRUSH_LOADED_PULL: StampBrushLoad = { reach: 6, thins: 0.5, bristles: 16, streaks: 0.9, lean: 0.3, lift: 0.8, swell: 0.12, drift: 0.12 };
+
+/**
  * How a stroke's own stamps combine. `glaze`: overlaps darken by `build` (0..1): at 0 to the darkest stamp, at 1 to
  * a stamp's paint before its tip (flow through grain); only a later stroke builds past. `build`: each lays
  * flow × opacity over the last, toward full. `buildToOpacity`, Photoshop's: each lays its flow toward its own
@@ -408,6 +441,8 @@ export type StampBrush<Image = StampBrushAsset> = StampBrushLayer<Image> & {
   blend: StampBlend;
   /** How its colour varies stamp to stamp and stroke to stroke; none when left out. */
   color?: StampBrushColorDynamics;
+  /** How it unloads along a stroke; left out, a stroke lays one even charge from end to end. */
+  load?: StampBrushLoad;
   /**
    * A second, whole brush stamped along the same stroke and combined with the first by `blend`, only where the first
    * has paint: a dry, broken texture inside the main shape. It places its stamps by its own settings, pools by its own
@@ -419,11 +454,11 @@ export type StampBrush<Image = StampBrushAsset> = StampBrushLayer<Image> & {
 };
 
 /**
- * `brush` as it lays a firm stroke: untapered and unfading, as a fill's edge is and a profile's probes are, so
- * its paint reaches the same way all along.
+ * `brush` as it lays a firm stroke: untapered, unfading and never unloading, as a fill's edge is and a profile's
+ * probes are, so its paint reaches the same way all along.
  */
 export function stampFirmStroke<B extends StampBrush>(brush: B): B {
-  return { ...brush, taper: { ...brush.taper, start: 0, end: 0, size: 1, opacity: 1 }, falloff: 0 };
+  return { ...brush, taper: { ...brush.taper, start: 0, end: 0, size: 1, opacity: 1 }, falloff: 0, load: undefined };
 }
 
 /**

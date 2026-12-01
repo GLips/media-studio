@@ -20,13 +20,13 @@ import { stampStageTexelsWithin, type StampStage } from '../models/stamp-stage.t
 import type { StampTipHull } from '../models/stamp-tip-hull.ts';
 import { stampMarksSupport, stampMarksTipHull, stampTipFootprintOf, type StampTipFootprint, type StampTipsOf } from '../models/stamp-tip-support.ts';
 import type { StampWashLaw } from '../models/stamp-wet-landing.ts';
-import type { StampPaintCompositor } from './stamp-paint-compositor.ts';
+import { stampBrushLaysTints, type StampPaintCompositor } from './stamp-paint-compositor.ts';
 import { stampPaintBuffer, type StampPaintDevice, type StampPaintImage } from './stamp-paint-gpu.ts';
 import type { StampPaintGpuOwner, StampPaintImageKind } from './stamp-paint-gpu-owner.ts';
 import { stampWetScales, type StampWetScale } from './stamp-wet-field.ts';
 
-/** A brush's layer with its images on the GPU. */
-export type StampBoundLayer = StampBrushLayer<StampPaintImage>;
+/** A brush's layer with its images on the GPU, and its load when it's a main brush that unloads. */
+export type StampBoundLayer = StampBrushLayer<StampPaintImage> & Pick<StampBrush, 'load'>;
 
 /** How a layer's stamps are laid (stampMarksPlan), an `ordered` one's bins' table in its marks' bin buffer. */
 export type StampLoadedPlan = Exclude<StampAccumulationPlan, { kind: 'ordered' }> | { kind: 'ordered'; bins: number };
@@ -131,7 +131,7 @@ export type StampDepositBankLoading = StampMarksLoading & {
 /** `entries`' deposits on the GPU, made through `on`, by deposit. */
 export function loadStampDepositBank(on: StampPaintDevice, loading: StampDepositBankLoading, entries: readonly StampDepositToLoad[]): ReadonlyMap<CompiledStampDeposit, StampLoadedDeposit> {
   const { compositor, wetReach } = loading;
-  const loaded = loadStampMarks(on, loading, entries.map(({ deposit, brush, medium }) => ({ marks: deposit, brush, medium, tinted: compositor.readsStampTints && !!deposit.brush.color })));
+  const loaded = loadStampMarks(on, loading, entries.map(({ deposit, brush, medium }) => ({ marks: deposit, brush, medium, tinted: stampBrushLaysTints(compositor, deposit.brush) })));
   const washed = entries.flatMap(({ deposit, wash }) => (wash ? [deposit] : []));
   const scales = washed.length ? stampWetScales(on, washed) : null;
   return new Map(entries.map(({ deposit, identity, wash }, i): [CompiledStampDeposit, StampLoadedDeposit] => {

@@ -200,6 +200,7 @@ function mappedStamps(marks: FrozenStampMarks, by: PaintingMap): FrozenStampMark
     // Mirrored across x, a stamp at angle ρ lies at −ρ, flipped across its length; then the turn.
     r[o + M.rotation] = mirrored ? turn - r[o + M.rotation] : r[o + M.rotation] + turn;
     r[o + M.grainTurn] = mirrored ? turn - r[o + M.grainTurn] : r[o + M.grainTurn] + turn;
+    r[o + M.acrossTurn] = mirrored ? turn - r[o + M.acrossTurn] : r[o + M.acrossTurn] + turn;
     if (mirrored) r[o + M.flips] = r[o + M.flips] ^ 2;
   }
   if (marks.tints) into.tints!.set(marks.tints);

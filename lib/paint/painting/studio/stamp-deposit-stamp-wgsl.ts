@@ -45,7 +45,7 @@ const STAMP_EDGE_SLIVER = (1 / 64).toFixed(6);
 export const STAMP_DRAW = gpuUniformLayout('StampDraw', [
   ['resolution', 'vec2f'], ['roundness', 'f32'], ['rolling', 'u32'], ['grain', gpuUniformStruct(STAMP_GRAIN)], ['diameter', 'f32'], ['zoom', 'f32'],
   ['movement', 'f32'], ['hull', { vec4fArray: STAMP_TIP_HULL_SIDES / 2 }], ['span', 'f32'], ['towardFull', 'u32'], ['center', 'vec2f'], ['noise', 'f32'], ['pressed', 'vec4f'],
-  ['fullContact', 'f32'],
+  ['fullContact', 'f32'], ['loading', 'vec4f'],
 ]);
 export const stampDrawWgsl = (stage: StampStage) => /* wgsl */ `
 ${stampStageWgsl(stage)}
@@ -59,14 +59,18 @@ ${STAMP_DRAW.wgsl}
 // A pressed tip's contact image, blank when the tip has none (StampBrushTip's pressed, and u.pressed: softness, its
 // range's low and high, and the diameter its contacts grow over, 0 for none).
 @group(0) @binding(5) var contact: texture_2d<f32>;
-struct Corner { @builtin(position) position: vec4f, @location(0) tipUv: vec2f, @location(1) alpha: f32, @location(2) @interpolate(flat) tipGrad: vec4f, @location(3) grainUv: vec2f, @location(4) tint: vec4f, @location(5) toward: f32, @location(6) grainDepth: f32, @location(7) noiseAt: vec2f, @location(8) @interpolate(flat) seed: u32, @location(9) @interpolate(flat) pressure: f32, @location(10) @interpolate(flat) grow: f32, @location(11) @interpolate(flat) grainGrad: vec4f }
+// u.loading: a loaded brush's bristles across its width, how unevenly they run dry, how far one side leads and how far
+// its film thins (StampBrushLoad), all 0 for a brush that never unloads.
+struct Corner { @builtin(position) position: vec4f, @location(0) tipUv: vec2f, @location(1) alpha: f32, @location(2) @interpolate(flat) tipGrad: vec4f, @location(3) grainUv: vec2f, @location(4) tint: vec4f, @location(5) toward: f32, @location(6) grainDepth: f32, @location(7) noiseAt: vec2f, @location(8) @interpolate(flat) seed: u32, @location(9) @interpolate(flat) pressure: f32, @location(10) @interpolate(flat) grow: f32, @location(11) @interpolate(flat) grainGrad: vec4f, @location(12) across: vec2f, @location(13) @interpolate(flat) load: f32 }
 struct Covered { @location(0) mask: vec4f, @location(1) cap: vec4f }
 struct Stamp { @location(0) mask: vec4f, @location(1) cap: vec4f, @location(2) tintA: vec4f, @location(3) tintB: vec4f }
 ${STAMP_GRAIN_WGSL}
 ${STAMP_TURNED_WGSL}
-// \`rest\`: where the stamp was placed, which seeds its noise and places its rolling grain, so a stamp a pose moved
-// keeps its tip's, and a copy round a wrapping sheet's seam lays as its stamp does.
-@vertex fn place(@builtin(vertex_index) i: u32, @location(0) stamp: vec4f, @location(1) more: vec4f, @location(2) tint: vec4f, @location(3) last: vec4f, @location(4) rest: vec2f) -> Corner {
+// \`placed\`: where the stamp was placed (xy), which seeds its noise and places its rolling grain, so a stamp a pose moved
+// keeps its tip's, and a copy round a wrapping sheet's seam lays as its stamp does; then a loaded brush's load left (z)
+// and its bristles' turn across the stroke (w). \`bristle\`: where the stamp lies among them.
+@vertex fn place(@builtin(vertex_index) i: u32, @location(0) stamp: vec4f, @location(1) more: vec4f, @location(2) tint: vec4f, @location(3) last: vec4f, @location(4) placed: vec4f, @location(5) bristle: f32) -> Corner {
+  let rest = placed.xy;
   let pair = u.hull[i / 2u];
   let corner = select(pair.xy, pair.zw, (i & 1u) == 1u);
   let flips = u32(more.w);
@@ -95,8 +99,14 @@ ${STAMP_TURNED_WGSL}
   let full = u.towardFull == 1u;
   // Noise goes by the tip's pixels at the stamp's width (tipNoiseAt), so it keeps its grain as a stamp shrinks.
   let grow = select(1.0, stamp.z / u.pressed.w, u.pressed.w > 0.0);
-  return Corner(vec4f(at.x, -at.y, 0.0, 1.0), uv, select(more.x, more.x * opacity, full), tipGrad, grainUv, tint, select(opacity, 1.0, full), last.z, uv * stamp.z * u.span, stampNoiseSeed(rest), last.w, grow, grainGrad);
+  // Affine in the corner, as \`local\` is, so it interpolates exactly: diameters across the stroke, and bristles.
+  let across = dot(local, vec2f(cos(placed.w), sin(placed.w))) / stamp.z;
+  return Corner(vec4f(at.x, -at.y, 0.0, 1.0), uv, select(more.x, more.x * opacity, full), tipGrad, grainUv, tint, select(opacity, 1.0, full), last.z, uv * stamp.z * u.span, stampNoiseSeed(rest), last.w, grow, grainGrad, vec2f(across, across * u.loading.x + bristle), placed.z);
 }
+// The share of its paint a loaded brush's stamp keeps here (loadKept), 1 for any other.
+fn kept(corner: Corner) -> f32 { return loadKept(corner.load, corner.across.x, corner.across.y, u.loading.y, u.loading.z); }
+// The share of its pigment the film it lays here carries (loadFilm), given what it keeps.
+fn film(corner: Corner, keep: f32) -> f32 { return loadFilm(corner.load, keep, u.loading.w); }
 // A stamp's paint (x) and its cap (y): the paint without its tip, how far a glaze's stroke may build there. A rolling
 // grain, carried by the stamp, cuts each one.
 fn covered(corner: Corner) -> vec2f {
@@ -110,17 +120,20 @@ fn covered(corner: Corner) -> vec2f {
     let mean = grainMean(grain, tile);
     coverage = vec2f(grained(tipped, raw, mean, u.grain, corner.grainDepth), grained(1.0, raw, mean, u.grain, corner.grainDepth));
   }
-  return coverage * corner.alpha;
+  return coverage * corner.alpha * kept(corner);
 }
 // The mask blends the stamp's paint as alpha over the stroke, toward full or its opacity (colour): B ← lerp(B, O, t·f),
 // the layer's fixedBlend plan (stampAccumulationPlan). The pipeline's write masks keep the brush's channel or its
 // dual's. A glaze keeps, by max, each pixel's cap (red, green) and its densest stamp (blue, alpha): its stroke builds
 // up to the cap, as far as its build says.
-@fragment fn cover(corner: Corner) -> Covered { let a = covered(corner); return Covered(vec4f(vec3f(corner.toward), a.x), a.yyxx); }
+// A loaded brush's dry bristle builds no further than it lays, so its opacity falls with its paint.
+@fragment fn cover(corner: Corner) -> Covered { let a = covered(corner); return Covered(vec4f(vec3f(corner.toward * kept(corner)), a.x), a.yyxx); }
 // A brush with colour dynamics also lays its tint, premultiplied by its coverage, over the tints before it.
+// A loaded brush's film (tintB's y) is laid the same way, the share of pigment it carries weighed by its paint.
 @fragment fn coverTinted(corner: Corner) -> Stamp {
   let a = covered(corner);
-  return Stamp(vec4f(vec3f(corner.toward), a.x), a.yyxx, vec4f(corner.tint.xyz * a.x, a.x), vec4f(corner.tint.w * a.x, 0.0, 0.0, a.x));
+  let keep = kept(corner);
+  return Stamp(vec4f(vec3f(corner.toward * keep), a.x), a.yyxx, vec4f(corner.tint.xyz * a.x, a.x), vec4f(corner.tint.w * a.x, film(corner, keep) * a.x, 0.0, a.x));
 }
 // 1 past the stamp's pressure wherever it lays paint, kept by max, so 0 is where no stamp laid any and a stamp at
 // pressure 0 still shows (StampPaintCompositor's reads.press).
@@ -142,6 +155,7 @@ export const STAMP_ORDERED_DRAW = gpuUniformLayout('OrderedDraw', [
   ['grain', gpuUniformStruct(STAMP_GRAIN)], ['roundness', 'f32'], ['rolling', 'u32'], ['diameter', 'f32'], ['zoom', 'f32'], ['movement', 'f32'],
   // `first`: the layer's first stamp's first float in its bound slice; `tint`: its first tint's index there.
   ['span', 'f32'], ['first', 'u32'], ['count', 'u32'], ['tint', 'u32'], ['bins', 'u32'], ['tilesX', 'u32'], ['accumulation', 'i32'], ['center', 'vec2f'], ['noise', 'f32'], ['pressed', 'vec4f'],
+  ['loading', 'vec4f'],
 ]);
 export const stampOrderedDrawWgsl = (stage: StampStage) => /* wgsl */ `
 ${stampStageWgsl(stage)}
@@ -200,14 +214,17 @@ fn laidInOrder(p: vec2f, tinted: bool) -> Laid {
       let raw = textureSampleGrad(grain, tile, grainUv, turned(vec2f(1.0, 0.0), -grainTurn) / size, turned(vec2f(0.0, 1.0), -grainTurn) / size).r;
       a = grained(a, raw, mean, u.grain, stamps[at + 10u]);
     }
-    let paint = a * stamps[at + 4u];
-    laid.built = accumulationLay(laid.built, paint, stamps[at + 8u], u.accumulation);
+    // A loaded brush's bristles (loadKept), each laying its paint until it runs dry, up to as much opacity.
+    let across = dot(local, vec2f(cos(stamps[at + 15u]), sin(stamps[at + 15u]))) / z;
+    let keep = loadKept(stamps[at + 14u], across, across * u.loading.x + stamps[at + 16u], u.loading.y, u.loading.z);
+    let paint = a * stamps[at + 4u] * keep;
+    laid.built = accumulationLay(laid.built, paint, stamps[at + 8u] * keep, u.accumulation);
     // Tints lay premultiplied, each over those before, as the fixed path's blend lays them. Only a buildToOpacity is
     // laid in order (stampAccumulationPlan), whose blend weighs a tint by the stamp's paint.
     if (tinted) {
       let t = tints[u.tint + i];
       laid.tintA = vec4f(t.xyz * paint, paint) + laid.tintA * (1.0 - paint);
-      laid.tintB = vec4f(t.w * paint, 0.0, 0.0, paint) + laid.tintB * (1.0 - paint);
+      laid.tintB = vec4f(t.w * paint, loadFilm(stamps[at + 14u], keep, u.loading.w) * paint, 0.0, paint) + laid.tintB * (1.0 - paint);
     }
   }
   return laid;

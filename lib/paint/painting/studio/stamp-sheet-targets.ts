@@ -16,8 +16,11 @@ import { STAMP_WET_FIELD_FORMATS } from './stamp-wet-field.ts';
 /** A layered target: its texture, a view of it as an array, and a view of each layer. */
 export type StampSheetLayered = StampDepositTarget & { layers: readonly GPUTextureView[] };
 
-/** A sheet solve's targets on `owner`'s device, held by `scope`, over `stage`, its layer shaped as `compositor` keeps one, `films` of them. */
-export function createStampSheetTargets(owner: StampPaintGpuOwner, scope: StampPaintGpuScope, stage: StampStage, compositor: StampPaintCompositor, films: number) {
+/**
+ * A sheet solve's targets on `owner`'s device, held by `scope`, over `stage`, its layer shaped as `compositor` keeps one,
+ * `films` of them, and tint targets if it `laysTints`.
+ */
+export function createStampSheetTargets(owner: StampPaintGpuOwner, scope: StampPaintGpuScope, stage: StampStage, compositor: StampPaintCompositor, films: number, laysTints: boolean) {
   // Read here, not at module scope: Node imports this module (a project's tests through #studio) with no WebGPU.
   const RENDER = GPUTextureUsage.RENDER_ATTACHMENT, STORAGE = GPUTextureUsage.STORAGE_BINDING, SAMPLED = GPUTextureUsage.TEXTURE_BINDING;
   const COPIED = GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
@@ -48,6 +51,8 @@ export function createStampSheetTargets(owner: StampPaintGpuOwner, scope: StampP
     blurA: plain('blur a', halfW, halfH, 'rgba16float', STORAGE),
     blurB: plain('blur b', halfW, halfH, 'rgba16float', STORAGE),
     clip: plain('clip', width, height, 'rgba16float', STORAGE | RENDER | COPIED),
+    /** Where its stamps' tints are laid, for a solve with a brush that lays them (stampBrushLaysTints): a loaded brush's film. */
+    tints: laysTints ? { a: plain('tint a', width, height, 'rgba16float', RENDER), b: plain('tint b', width, height, 'rgba16float', RENDER) } : null,
     blank: { texture: blank, view: blank.createView() },
     touch: plain('touch', width, height, 'r16float', RENDER),
     /** The core a schedule reduces over: an application's touch, drawn before its decision (drawTouch). */

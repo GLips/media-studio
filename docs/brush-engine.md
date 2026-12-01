@@ -30,7 +30,7 @@ Kubelka–Munk (`paint-kubelka-munk.ts`), pigments, the mixture a painter makes 
 it, the paper it meets (`paint-paper.ts`), and a deposit's material, a colour or a mixture (`paint-material.ts`).
 
 **brush** is what a brush is and how a hand lays it, and knows no app. `stamp-brush.ts` is the brush (`StampBrush`: a
-tip, spacing, dynamics keyed by target and sensor, scatter, rotation, grain, dual, edges, accumulation). Its tip is an
+tip, spacing, dynamics keyed by target and sensor, scatter, rotation, grain, dual, edges, accumulation, load). Its tip is an
 image or a bristle tip (`stamp-bristle-tip.ts`), drawn at the diameter a deposit paints at: `bindStampBrushImages`
 binds either at that diameter, and each renderer caches what it draws by key. `stamp-placement.ts` places its stamps
 along a stroke by one rule (`writeStamp`), streaming each as a packed row (`stamp-mark-rows.ts`: `FrozenStampMarks`,
@@ -39,6 +39,9 @@ through `stamp-dynamics.ts` (each step's and stamp's context, what each sensor r
 its parameters (`StampSensorParams`) and its signal there. `stamp-stroke-hand.ts` is the hand: the pressure and speed
 a painter moves along an authored stroke. `coverage-formulas.ts` is the one registry of every blend, grain
 adjustment, pooling and accumulation, and their WGSL: a brush's modes and the maths they paint by are one table.
+A loaded brush (`StampBrushLoad`, `STAMP_BRUSH_LOADED_PULL`) unloads along a stroke: placement writes each stamp's
+load left and its bristles' turn across the stroke, and the deposit pass (`loadKept`, `loadFilm`) dries bristles into
+streaks and thins the film, which it lays in the tint targets' spare channel for every compositor to read.
 
 **painting** is the engine. `stamp-paint-recipe.ts` writes the painting a scene paints against its environment (its
 paper and mixing; a resolved style is one): groups, each of passages, each a tree of applications

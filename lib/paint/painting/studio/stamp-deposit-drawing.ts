@@ -171,7 +171,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
   const stampVertex = (tintStride: number): GPUVertexState => ({
     module: stampModule,
     buffers: [
-      { arrayStride: STAMP_FLOATS * 4, stepMode: 'instance', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }, { shaderLocation: 1, offset: 16, format: 'float32x4' }, { shaderLocation: 3, offset: 32, format: 'float32x4' }, { shaderLocation: 4, offset: 48, format: 'float32x2' }] },
+      { arrayStride: STAMP_FLOATS * 4, stepMode: 'instance', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }, { shaderLocation: 1, offset: 16, format: 'float32x4' }, { shaderLocation: 3, offset: 32, format: 'float32x4' }, { shaderLocation: 4, offset: 48, format: 'float32x4' }, { shaderLocation: 5, offset: 64, format: 'float32' }] },
       { arrayStride: tintStride, stepMode: 'instance', attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x4' }] },
     ],
   });
@@ -246,15 +246,17 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
     const { pressed } = layer.tip;
     const center: [number, number] = [layer.tip.center?.[0] ?? 0.5, layer.tip.center?.[1] ?? 0.5];
     const pressedWords: [number, number, number, number] = pressed ? [pressed.softness, ...pressed.range, pressed.diameter ?? 0] : [0, 0, 0, 0];
+    // Only a main brush unloads (StampBrush's load); a dual's stamps lay their own paint where it has any.
+    const { load } = layer, loadingWords: [number, number, number, number] = load ? [load.bristles, load.streaks, load.lean, load.thins] : [0, 0, 0, 0];
     return {
-      rolling, diameter, offset: grainOffset[stampChannel === 0 ? 'main' : 'dual'], center, pressedWords,
+      rolling, diameter, offset: grainOffset[stampChannel === 0 ? 'main' : 'dual'], center, pressedWords, loadingWords,
       textures: [layer.tip.image.view, rolling ? rolling.image.view : targets.blank.view, layer.tip.sampling === 'anisotropic' ? anisotropicClamp : linearClamp, rolling?.tiling === 'mirror' ? mirrorTile : tile],
       contact: pressed ? pressed.contact.view : targets.blank.view,
     };
   };
   /** The fixed path's bindings (STAMP_DRAW) for `layer`'s stamps, each laid toward full or its opacity. */
   const fixedStampResources = (grainOffset: CompiledStampDeposit['grainOffset'], layer: StampBoundLayer, active: StampActiveLayer<StampPaintImage>, hull: StampTipHull, stampChannel: 0 | 1, towardFull: boolean) => {
-    const { rolling, diameter, offset, textures, center, contact, pressedWords } = stampInputs(grainOffset, layer, active, stampChannel);
+    const { rolling, diameter, offset, textures, center, contact, pressedWords, loadingWords } = stampInputs(grainOffset, layer, active, stampChannel);
     return [
       slot((views) => {
         const put = gpuUniformWriter(STAMP_DRAW, views);
@@ -278,6 +280,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
         put('noise', layer.tip.noise ?? 0);
         put('pressed', pressedWords);
         put('fullContact', stampTipFullContact(tipFootprint(layer).levels));
+        put('loading', loadingWords);
       }),
       ...textures, contact,
     ];
@@ -314,7 +317,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
     pass.setIndexBuffer(fanBuffer, 'uint16');
     const stamp = (layer: StampBoundLayer, active: StampActiveLayer<StampPaintImage>, plan: StampLoadedPlan, first: number, n: number, hull: StampTipHull, stampChannel: 0 | 1) => {
       if (!n) return;
-      const { rolling, diameter, offset, textures, center, contact, pressedWords } = stampInputs(placed.grainOffset, layer, active, stampChannel);
+      const { rolling, diameter, offset, textures, center, contact, pressedWords, loadingWords } = stampInputs(placed.grainOffset, layer, active, stampChannel);
       const tintBinding = stampChannel === 0 && tinted ? { buffer: marks.tintBuffer, at: marks.tint! } : { buffer: noTintBuffer, at: 0 };
       if (plan.kind === 'ordered') {
         // Only this layer's stamps and tints are bound, so no painting's whole buffer meets the storage binding limit.
@@ -343,6 +346,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
             put('center', center);
             put('noise', layer.tip.noise ?? 0);
             put('pressed', pressedWords);
+            put('loading', loadingWords);
           }),
           ...textures, stampSlice.binding, tintSlice.binding, { buffer: marks.binBuffer }, contact,
         ]));

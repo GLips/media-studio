@@ -17,9 +17,10 @@ type StampMarks = FrozenStampMarks;
 
 /**
  * Floats per stamp in the instance buffer: x, y, diameter, rotation, then alpha, blur, grain turn and flips (x 1, y 2),
- * then opacity, roundness, grain depth and pressure, then where it was placed (its x and y, unless a pose moved it).
+ * then opacity, roundness, grain depth and pressure, then where it was placed (x, y), a loaded brush's load left and
+ * its bristles' turn across the stroke, then where it lies among them.
  */
-export const STAMP_FLOATS = 14;
+export const STAMP_FLOATS = 17;
 /** Floats per stamp in the tint buffer, for a brush with colour dynamics: hue, saturation, lightness, secondary. */
 export const TINT_FLOATS = 4;
 /** Pixels a side of the tiles an `ordered` layer's stamps are binned by (stampMarksOrderedBins). */
@@ -37,6 +38,7 @@ export function stampInstanceFloatsInto(marks: StampMarks, source: StampGrainDep
     into[f + 8] = r[o + M.opacity]; into[f + 9] = r[o + M.roundness];
     into[f + 10] = stampGrainDepthIn(r[o + M.grainDepth], r[o + M.grainDepthByPressure], source);
     into[f + 11] = r[o + M.pressure]; into[f + 12] = r[o + M.restX]; into[f + 13] = r[o + M.restY];
+    into[f + 14] = r[o + M.load]; into[f + 15] = r[o + M.acrossTurn]; into[f + 16] = r[o + M.bristle];
   }
 }
 

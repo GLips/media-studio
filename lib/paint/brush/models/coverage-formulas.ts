@@ -178,6 +178,28 @@ fn tipNoiseAt(x: u32, y: u32, seed: u32) -> f32 { return f32(pcgHash(x ^ pcgHash
   pressedTip: /* wgsl */ `fn pressedTip(a: f32, c: f32, pressure: f32, softness: f32, lo: f32, hi: f32, grow: f32) -> f32 {
   return a * clamp(0.5 + (pressure - (hi - c * (hi - lo)) * grow) / softness, 0.0, 1.0);
 }`,
+  /**
+   * The share of a loaded brush's paint a texel keeps (StampBrushLoad): each bristle runs dry once `load` falls past
+   * its own dryness, so paper shows between those still laying. `b`: the texel's place among the bristles, a knot
+   * each; `across`: its offset across the stroke in diameters, by which `lean` dries one side first.
+   */
+  loadKept: /* wgsl */ `fn bristleDryness(b: f32) -> f32 {
+  let i = floor(b);
+  let f = b - i;
+  // Past any stroke's bristles below 0, so a knot's index is never negative.
+  let k = u32(i + 1048576.0);
+  return mix(tipNoiseAt(k, 0u, 0x6c6f6164u), tipNoiseAt(k + 1u, 0u, 0x6c6f6164u), f * f * (3.0 - 2.0 * f));
+}
+fn loadKept(load: f32, across: f32, b: f32, streaks: f32, lean: f32) -> f32 {
+  if (load >= 1.0) { return 1.0; }
+  let dry = 0.7 * bristleDryness(b) + 0.3 * bristleDryness(b * 2.618 + 517.0);
+  let leaning = mix(dry, clamp(0.5 + across, 0.0, 1.0), lean);
+  // Each bristle fades over a third of the load, thinning before it breaks, and a full load lays every one.
+  return clamp((load - 0.7 * streaks * leaning) / 0.3, 0.0, 1.0);
+}
+// The share of its pigment a loaded brush's film carries where it keeps \`keep\` of its paint, thinning by \`thins\` as
+// its load is spent: 1 for a full load, or a brush that never unloads.
+fn loadFilm(load: f32, keep: f32, thins: f32) -> f32 { return select(keep * (1.0 - thins * (1.0 - load)), 1.0, load >= 1.0); }`,
   /** Wet edges' pooling of built coverage `c`: rising to `peak` at half coverage, easing to `body` at full. */
   pooled: /* wgsl */ `fn pooled(c: f32, peak: f32, body: f32) -> f32 {
   return select(peak - 4.0 * (peak - body) * (c - 0.5) * (c - 0.5), 2.0 * peak * c, c <= 0.5);

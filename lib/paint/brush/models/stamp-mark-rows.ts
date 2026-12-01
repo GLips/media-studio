@@ -13,10 +13,15 @@ export const STAMP_MARK = {
   blur: 8, grainTurn: 9, grainDepth: 10, grainDepthByPressure: 11, pressure: 12,
   /** Where it was placed, which a pose leaves as it moves the stamp: what its tip's noise is seeded by. */
   restX: 13, restY: 14,
+  /**
+   * A loaded brush's stamp (StampBrushLoad): the share of its load left to its bristles here, 1 for any other; the
+   * turn its bristles lie across the stroke at; and where its place falls among them, the stroke's own offset added.
+   */
+  load: 15, acrossTurn: 16, bristle: 17,
 } as const;
 
 /** Numbers in a stamp's row. */
-export const STAMP_MARK_FIELDS = 15;
+export const STAMP_MARK_FIELDS = 18;
 
 /** Where each of a tint's numbers lies in its row (StampTint). */
 export const STAMP_TINT = { hue: 0, saturation: 1, lightness: 2, secondary: 3 } as const;
@@ -71,6 +76,12 @@ export type PlacedStamp = {
   pressure: number;
   /** Where it was placed: where it lies until a pose moves it. */
   rest: { readonly x: number; readonly y: number };
+  /** The share of a loaded brush's load left to its bristles, 0..1: 1 for a brush that never unloads. */
+  load: number;
+  /** The turn a loaded brush's bristles lie across its stroke at, radians. */
+  acrossTurn: number;
+  /** Where the stamp's place falls among its bristles, in bristles: the stroke's own offset and the stamp's from its line. */
+  bristle: number;
   tint: StampTint;
 };
 
@@ -151,6 +162,7 @@ export function stampMarkAt(marks: FrozenStampMarks, i: number): PlacedStamp {
     x: r[o], y: r[o + 1], diameter: r[o + 2], rotation: r[o + 3], roundness: r[o + 4], alpha: r[o + 5], opacity: r[o + 6],
     flipX: (flips & 1) !== 0, flipY: (flips & 2) !== 0, blur: r[o + 8], grainTurn: r[o + 9], grainDepth: r[o + 10],
     grainDepthByPressure: r[o + 11], pressure: r[o + 12], rest: { x: r[o + 13], y: r[o + 14] },
+    load: r[o + STAMP_MARK.load], acrossTurn: r[o + STAMP_MARK.acrossTurn], bristle: r[o + STAMP_MARK.bristle],
     tint: t ? { hue: t[u], saturation: t[u + 1], lightness: t[u + 2], secondary: t[u + 3] } : { hue: 0, saturation: 0, lightness: 0, secondary: 0 },
   };
 }
@@ -159,13 +171,14 @@ export function stampMarkAt(marks: FrozenStampMarks, i: number): PlacedStamp {
 export const stampMarksList = (marks: FrozenStampMarks): PlacedStamp[] => Array.from({ length: marks.length }, (_, i) => stampMarkAt(marks, i));
 
 /** `stamps` written as marks, each placed where it lies unless its rest says otherwise: for a test or a probe. */
-export function stampMarksOf(stamps: readonly (Omit<PlacedStamp, 'rest' | 'tint'> & { rest?: PlacedStamp['rest']; tint?: StampTint })[]): FrozenStampMarks {
+export function stampMarksOf(stamps: readonly (Omit<PlacedStamp, 'rest' | 'tint' | 'load' | 'acrossTurn' | 'bristle'> & Partial<Pick<PlacedStamp, 'rest' | 'tint' | 'load' | 'acrossTurn' | 'bristle'>>)[]): FrozenStampMarks {
   const writer = createStampMarksWriter(stamps.some(({ tint }) => tint));
   for (const s of stamps) {
     const o = writer.next(), r = writer.rows;
     r[o] = s.x; r[o + 1] = s.y; r[o + 2] = s.diameter; r[o + 3] = s.rotation; r[o + 4] = s.roundness; r[o + 5] = s.alpha; r[o + 6] = s.opacity;
     r[o + 7] = (s.flipX ? 1 : 0) + (s.flipY ? 2 : 0); r[o + 8] = s.blur; r[o + 9] = s.grainTurn; r[o + 10] = s.grainDepth;
     r[o + 11] = s.grainDepthByPressure; r[o + 12] = s.pressure; r[o + 13] = s.rest?.x ?? s.x; r[o + 14] = s.rest?.y ?? s.y;
+    r[o + STAMP_MARK.load] = s.load ?? 1; r[o + STAMP_MARK.acrossTurn] = s.acrossTurn ?? 0; r[o + STAMP_MARK.bristle] = s.bristle ?? 0;
     if (writer.tints && s.tint) writer.tints.set([s.tint.hue, s.tint.saturation, s.tint.lightness, s.tint.secondary], (o / STAMP_MARK_FIELDS) * STAMP_TINT_FIELDS);
   }
   return writer.finish();

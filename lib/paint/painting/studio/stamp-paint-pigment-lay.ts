@@ -38,7 +38,7 @@ const mixedLay = (medium: PaintMedium, s: string) => /* wgsl */ `${dryBrushShare
 fn layDeposit${s}(pixel: vec2u, coverage: f32, rims: vec2f, tooth: vec2f, at: vec2f, press: f32, wrap: vec2f) {
   let cover = clamp(coverage + max(rims.x, rims.y), 0.0, 1.0);
   if (cover <= 0.0) { return; }
-  let incoming = incomingAt${s}(tooth, at, press, 0.0, wrap);
+  let incoming = incomingAt${s}(pixel, tooth, at, press, 0.0, wrap);
   let under = textureLoad(layer, pixel, 0u).x;
   let rate = cover * dryBrushShare${s}(tooth, press) * (1.0 - ${f32(medium.pickup)} * under);
   for (var l = 0u; l < LAYERS; l++) {
@@ -81,7 +81,7 @@ fn layDeposit${s}(pixel: vec2u, coverage: f32, rims: vec2f, tooth: vec2f, at: ve
     was[l] = textureLoad(layer, pixel, l);
     if (!isKnockoutLayer(l)) { held += dot(was[l], pigmentMask(l)); }
   }
-  let incoming = incomingAt${s}(tooth, at, press, heldAround${s}(pixel) / ${f32(holds * body)} * ${f32(fill)}, wrap);
+  let incoming = incomingAt${s}(pixel, tooth, at, press, heldAround${s}(pixel) / ${f32(holds * body)} * ${f32(fill)}, wrap);
   var added = 0.0;
   for (var l = 0u; l < LAYERS; l++) { if (!isKnockoutLayer(l)) { added += cover * dot(incoming[l], pigmentMask(l)); } }
   // What's there gives way only as far as the stroke's own wax overfills the tooth.

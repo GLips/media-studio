@@ -23,7 +23,7 @@ import { paintPigmentSeed } from '#lib/paint/materials/models/paint-paper.ts';
 import type { PaintMedium } from '#lib/paint/materials/models/paint-medium.ts';
 import type { StampPixelBox } from '../models/stamp-blur-region.ts';
 import type { StampTipsOf } from '../models/stamp-tip-support.ts';
-import { type StampPaintCompositor, type StampPaintTarget, type StampWashLayer } from './stamp-paint-compositor.ts';
+import { stampBrushLaysTints, type StampPaintCompositor, type StampPaintTarget, type StampWashLayer } from './stamp-paint-compositor.ts';
 import { stampPaintCompositorFor } from './stamp-paint-compositor-for.ts';
 import { clearStampTarget, copyStampTextureBox, stampArrayView, stampBindGroup, stampPaintSamplers, type StampPaintDevice } from './stamp-paint-gpu.ts';
 import { createStampUniformArena } from './stamp-uniform-arena.ts';
@@ -402,7 +402,7 @@ function rendererOnSurface({
   // What a film is copied out of and back into.
   const SAVED = GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
   const halfW = Math.ceil(width / 2), halfH = Math.ceil(height / 2);
-  const laysTints = compositor.readsStampTints && painting.groups.some((group) => group.passes.some((pass) => stampPassDeposits(pass).some((deposit) => deposit.brush.color)));
+  const laysTints = painting.groups.some((group) => group.passes.some((pass) => stampPassDeposits(pass).some((deposit) => stampBrushLaysTints(compositor, deposit.brush))));
   const targets = {
     painting: layered('painting', compositor.targets.painting, STORAGE | SAVED),
     // Kept as films, and copied out by readLayer for the GPU gate's pigment checks.

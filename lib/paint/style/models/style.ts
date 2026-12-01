@@ -5,7 +5,7 @@
 // Negative space: a style sets no per-brush defaults (diameter, opacity, material). A recipe states them on each
 // deposit until a style shows which ones repeat.
 
-import { stampBrushImages, type StampBrush, type StampBrushAsset, type StampBrushMedia } from '#lib/paint/brush/models/stamp-brush.ts';
+import { stampBrushImages, type StampBrush, type StampBrushAsset, type StampBrushLoad, type StampBrushMedia } from '#lib/paint/brush/models/stamp-brush.ts';
 import type { PaintMedium } from '#lib/paint/materials/models/paint-medium.ts';
 import type { PaintPigmentAppearance } from '#lib/paint/materials/models/paint-pigment.ts';
 import type { StampPaintPaper } from '#lib/paint/painting/models/stamp-paint-recipe-types.ts';
@@ -26,9 +26,10 @@ export type StampPaintStyle = {
   packs: Readonly<Record<string, { source: string; media: StampBrushMedia }>>;
   /**
    * The brushes it paints with, by the style's own names for them (`wash`, `blotch`), each a brush in one of its packs,
-   * of its pack's media unless it states its own (a dry brush in a watercolour pack).
+   * of its pack's media unless it states its own (a dry brush in a watercolour pack), and unloading along a stroke as
+   * its `load` says (STAMP_BRUSH_LOADED_PULL), which no app's brush file says.
    */
-  brushes: Readonly<Record<string, { pack: string; brush: string; media?: StampBrushMedia }>>;
+  brushes: Readonly<Record<string, { pack: string; brush: string; media?: StampBrushMedia; load?: StampBrushLoad }>>;
   /** Named colours, `#rrggbb`. */
   palette: Readonly<Record<string, StampPaintColor>>;
   /**
@@ -114,10 +115,10 @@ export type StampPaintStyleBrush = { readonly brush: StampStyleBrush } | { reado
  * its pack found for it (refused, saying why and what measures it, when none is stored at its key now).
  */
 export function stampPaintStyleBrushes(name: string, style: StampPaintStyle, packs: Readonly<Record<string, ProfiledStampPaintPack>>): Map<string, StampPaintStyleBrush> {
-  return new Map(Object.entries(style.brushes).map(([key, { pack, brush, media }]): [string, StampPaintStyleBrush] => {
+  return new Map(Object.entries(style.brushes).map(([key, { pack, brush, media, load }]): [string, StampPaintStyleBrush] => {
     if (!packs[pack]) return [key, { missing: `its pack ${pack} isn't among ${name}'s imported packs` }];
     const found = resolveStampPaintPackBrush(packs[pack], brush);
-    return [key, found ? { brush: { ...found.brush, media: media ?? style.packs[pack].media } } : { missing: `${pack}'s manifest has no brush ${JSON.stringify(brush)}` }];
+    return [key, found ? { brush: { ...found.brush, media: media ?? style.packs[pack].media, ...(load && { load }) } } : { missing: `${pack}'s manifest has no brush ${JSON.stringify(brush)}` }];
   }));
 }
 

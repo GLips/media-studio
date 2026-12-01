@@ -19,7 +19,7 @@ import { stampDepositWalled, type StampPaintMedia } from '../models/stamp-wetnes
 import { encodeStampBrushedMasks } from './stamp-brushed-mask-textures.ts';
 import { loadStampDepositBank, type StampPaintBrushes } from './stamp-deposit-bank.ts';
 import { createStampDepositDrawing, stampPaperTooth, type StampDepositBounds } from './stamp-deposit-drawing.ts';
-import type { StampPaintCompositor, StampWashGroupLayer, StampWashLayer } from './stamp-paint-compositor.ts';
+import { stampBrushLaysTints, type StampPaintCompositor, type StampWashGroupLayer, type StampWashLayer } from './stamp-paint-compositor.ts';
 import type { StampPaintGpuOwner, StampPaintGpuScope } from './stamp-paint-gpu-owner.ts';
 import { encodeStampRegionTextures, type StampRegionCoverage, type StampRegionTexture } from './stamp-region-textures.ts';
 import { stampSheetFieldPasses } from './stamp-sheet-field-passes.ts';
@@ -66,13 +66,13 @@ export function loadStampSheetSolve(owner: StampPaintGpuOwner, scope: StampPaint
     layersOf: (deposit) => layoutOf(deposit).layers, movedWgsl: (deposit) => layoutOf(deposit).movedWgsl, holdWgsl: (deposit) => layoutOf(deposit).holdWgsl,
   };
 
-  const targets = createStampSheetTargets(owner, scope, stage, compositor, program.films.length);
+  const targets = createStampSheetTargets(owner, scope, stage, compositor, program.films.length, posed.some((deposit) => stampBrushLaysTints(compositor, deposit.brush)));
   const arena = createStampUniformArena(device, stampSheetSlots(program.films.length, brushedMasks.reduce((sum, { marks }) => sum + marks.length, 0)));
   const field = stampWetField(device, stage, { paper: targets.paper, rim: targets.rim, landing: targets.landing, scale: targets.scale }, targets.blank.view);
   const drawing = createStampDepositDrawing(device, {
     stage, compositor, arena, tipFootprint: brushes.tipFootprint,
     targets: {
-      layer: targets.working, mask: targets.mask, cap: targets.cap, blurA: targets.blurA, blurB: targets.blurB, clip: targets.clip, blank: targets.blank, tints: null,
+      layer: targets.working, mask: targets.mask, cap: targets.cap, blurA: targets.blurA, blurB: targets.blurB, clip: targets.clip, blank: targets.blank, tints: targets.tints && { a: targets.tints.a.view, b: targets.tints.b.view },
       press: targets.press?.view ?? null, before: targets.before,
       wet: { field, touch: targets.touch.view, footprint: targets.footprint, fresh: targets.fresh },
     },

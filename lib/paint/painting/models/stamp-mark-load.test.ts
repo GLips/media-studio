@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { stampMarksOf, type PlacedStamp } from '#lib/paint/brush/models/stamp-mark-rows.ts';
+import { stampMarksOf } from '#lib/paint/brush/models/stamp-mark-rows.ts';
 import { createStampBinBuffer, stampMarksOrderedBins } from './stamp-mark-load.ts';
 import { stampRoundTipFootprint } from './stamp-tip-support.ts';
 
-const stampAt = (x: number, y: number): PlacedStamp => ({
+const stampAt = (x: number, y: number): Parameters<typeof stampMarksOf>[0][number] => ({
   x, y, diameter: 20, rotation: 0, roundness: 1, alpha: 1, opacity: 1, flipX: false, flipY: false, blur: 0, grainTurn: 0,
   grainDepth: 1, grainDepthByPressure: 1, pressure: 1, rest: { x, y }, tint: { hue: 0, saturation: 0, lightness: 0, secondary: 0 },
 });
