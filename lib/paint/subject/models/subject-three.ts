@@ -114,7 +114,8 @@ type SubjectThreeIds<P, M, F, R, G, T> = { readonly part: P; readonly material: 
 /** One mesh's range drawn under one material, with what it is. */
 type DrawUnit = { readonly mesh: number; readonly address: string; readonly annotation: SubjectThreeSurfaceAnnotation; readonly triangles: SubjectRasterTriangles };
 type PathSource = { readonly feature: string; readonly world: Matrix4; readonly centerline: SubjectThreeCenterline };
-type WalkedMesh = { readonly mesh: Mesh; readonly world: Matrix4; readonly address: string; readonly annotation: Exclude<SubjectThreeAnnotation, { kind: 'path' }> };
+/** `rest`: the mesh's own space into that of the object its annotation is on, where its rest positions are read. */
+type WalkedMesh = { readonly mesh: Mesh; readonly world: Matrix4; readonly rest: Matrix4; readonly address: string; readonly annotation: Exclude<SubjectThreeAnnotation, { kind: 'path' }> };
 
 const isThreeMesh = (object: Object3D): object is Mesh => 'isMesh' in object && object.isMesh === true;
 const isSkinned = (mesh: Mesh): mesh is SkinnedMesh => 'isSkinnedMesh' in mesh && mesh.isSkinnedMesh === true;
@@ -202,19 +203,19 @@ const localMatrixOf = (object: Object3D) =>
 /** Every visible mesh with its world matrix and annotation, and every path an annotation draws, or why one isn't known. */
 function walkSubjectThree(root: Object3D, annotations: ReadonlyMap<Object3D, SubjectThreeAnnotation>, problems: SubjectThreeDiagnostic[]) {
   const meshes: WalkedMesh[] = [], paths: PathSource[] = [];
-  const visit = (object: Object3D, parent: Matrix4, inherited: SubjectThreeAnnotation | 'path-drawn' | undefined, address: string) => {
+  const visit = (object: Object3D, parent: Matrix4, inherited: SubjectThreeAnnotation | 'path-drawn' | undefined, annotated: Matrix4, address: string) => {
     if (!object.visible) return;
     const world = parent.clone().multiply(localMatrixOf(object));
-    const own = annotations.get(object);
+    const own = annotations.get(object), frame = own ? world : annotated;
     if (own?.kind === 'path') paths.push({ feature: own.feature, world, centerline: own.centerline });
     const annotation = own?.kind === 'path' ? 'path-drawn' : own ?? inherited;
     if (isThreeMesh(object) && annotation !== 'path-drawn') {
       if (annotation === undefined) problems.push(subjectError('unannotated-mesh', address, 'no annotation says what this mesh is', 'annotate it, or a group above it, as a part, a region, a path or unpainted'));
-      else if (annotation.kind !== 'path') meshes.push({ mesh: object, world, address, annotation });
+      else if (annotation.kind !== 'path') meshes.push({ mesh: object, world, rest: frame.clone().invert().multiply(world), address, annotation });
     }
-    object.children.forEach((child, i) => visit(child, world, annotation, `${address}/${child.name || `[${i}]`}`));
+    object.children.forEach((child, i) => visit(child, world, annotation, frame, `${address}/${child.name || `[${i}]`}`));
   };
-  visit(root, new Matrix4(), undefined, root.name || 'root');
+  visit(root, new Matrix4(), undefined, new Matrix4(), root.name || 'root');
   return { meshes, paths };
 }
 
@@ -279,10 +280,18 @@ function projectMesh(walked: WalkedMesh, index: number, camera: ShotCamera, bone
     return undefined;
   }
   const { screen, depth, normals, frontSign, scenePositions } = projected;
+  const rest = restThreeVertices(geometry, walked.rest);
   const units = ranges.map(({ start, count: length, material, surface }) => ({
-    mesh: index, address, annotation: surface, triangles: { screen, depth, frontSign, ...rangeTriangles(geometry, start, length, material), ...(surface.kind === 'part' && { normals }) },
+    mesh: index, address, annotation: surface, triangles: { screen, depth, frontSign, ...rangeTriangles(geometry, start, length, material), ...(surface.kind === 'part' && { normals, rest }) },
   }));
   return { units, scenePositions };
+}
+
+/** The geometry's own positions, before morphs and skin, carried by `frame` into its annotated object's space. */
+function restThreeVertices(geometry: BufferGeometry, frame: Matrix4) {
+  const source = geometry.getAttribute('position'), rest = new Float32Array(3 * source.count), v = new Vector3();
+  for (let i = 0; i < source.count; i++) v.fromBufferAttribute(source, i).applyMatrix4(frame).toArray(rest, 3 * i);
+  return rest;
 }
 
 /** A material range's corners, and the faces its material draws. */
@@ -468,7 +477,7 @@ export function projectSubjectFromThree<
   for (let k = 0; k < sampleCount; k++) depthPx[k] = covered[k] ? nearest.depth[k] * pxPerUnit : 0;
   const partIndex = new Map<string, number>(input.parts.map(({ id }, index) => [id, index]));
   const part = Int16Array.from(nearest.unit, (u) => partIndex.get(partOf(u)?.part ?? '') ?? -1);
-  const surface: SurfaceEvidence = { convention: 'view-x-right-y-down-z-toward-viewer', layout, coverage: subjectMaskSignedDistance(layout, covered), normals: nearest.normals, depth: depthPx, part };
+  const surface: SurfaceEvidence = { convention: 'view-x-right-y-down-z-toward-viewer', layout, coverage: subjectMaskSignedDistance(layout, covered), normals: nearest.normals, depth: depthPx, part, restPosition: nearest.rest };
 
   const subjectInput: SubjectInput<P, M, F, R, G, T> = {
     id: input.id, materials: input.materials, parts, features: [...features, ...outlines], silhouette, surface,

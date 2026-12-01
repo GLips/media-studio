@@ -18,6 +18,8 @@ export type SubjectRasterTriangles = {
   readonly screen: Float64Array;
   readonly depth: Float64Array;
   readonly normals?: Float32Array;
+  /** Rest positions per vertex (x, y, z each), interpolated like normals but not renormalised; given with `normals`. */
+  readonly rest?: Float32Array;
   readonly corners: Uint32Array;
   /** +1 when a front face winds with a positive screen cross product (y down), -1 when negative. */
   readonly frontSign: 1 | -1;
@@ -25,8 +27,8 @@ export type SubjectRasterTriangles = {
   readonly faces: { readonly front: boolean; readonly back: boolean };
 };
 
-/** What one unit covers: per sample in `box`, its nearest depth (Infinity where it misses) and normal there. */
-export type SubjectRasterUnit = { readonly box: SubjectRasterBox; readonly depth: Float32Array; readonly normals?: Float32Array };
+/** What one unit covers: per sample in `box`, its nearest depth (Infinity where it misses), and its normal and rest position there. */
+export type SubjectRasterUnit = { readonly box: SubjectRasterBox; readonly depth: Float32Array; readonly normals?: Float32Array; readonly rest?: Float32Array };
 
 const boxSize = ({ i0, j0, i1, j1 }: SubjectRasterBox) => (i1 - i0 + 1) * (j1 - j0 + 1);
 
@@ -53,12 +55,15 @@ export function rasterSubjectUnit(layout: SubjectSampleLayout, sets: readonly Su
   const width = box.i1 - box.i0 + 1, depth = new Float32Array(boxSize(box)).fill(Infinity);
   const withNormals = sets.some(({ normals }) => normals);
   const normals = withNormals ? new Float32Array(3 * boxSize(box)) : undefined;
-  for (const set of sets) rasterTriangles(layout, box, width, set, depth, normals);
-  return normals ? { box, depth, normals } : { box, depth };
+  const rest = sets.some((set) => set.rest) ? new Float32Array(3 * boxSize(box)) : undefined;
+  for (const set of sets) rasterTriangles(layout, box, width, set, depth, normals, rest);
+  return { box, depth, ...(normals && { normals }), ...(rest && { rest }) };
 }
 
-function rasterTriangles(layout: SubjectSampleLayout, box: SubjectRasterBox, width: number, set: SubjectRasterTriangles, depth: Float32Array, normals: Float32Array | undefined) {
-  const { screen, depth: z, normals: n, corners, frontSign, faces } = set, { cell } = layout;
+function rasterTriangles(
+  layout: SubjectSampleLayout, box: SubjectRasterBox, width: number, set: SubjectRasterTriangles, depth: Float32Array, normals: Float32Array | undefined, rest: Float32Array | undefined,
+) {
+  const { screen, depth: z, normals: n, rest: r, corners, frontSign, faces } = set, { cell } = layout;
   for (let t = 0; t + 2 < corners.length; t += 3) {
     const a = corners[t], b = corners[t + 1], c = corners[t + 2];
     const ax = screen[2 * a], ay = screen[2 * a + 1], bx = screen[2 * b], by = screen[2 * b + 1], cx = screen[2 * c], cy = screen[2 * c + 1];
@@ -81,6 +86,7 @@ function rasterTriangles(layout: SubjectSampleLayout, box: SubjectRasterBox, wid
         const d = 1 / inverse;
         if (d >= depth[at]) continue;
         depth[at] = d;
+        if (rest && r) for (let axis = 0; axis < 3; axis++) rest[3 * at + axis] = (pa * r[3 * a + axis] + pb * r[3 * b + axis] + pc * r[3 * c + axis]) * d;
         if (!normals || !n) continue;
         let nx = pa * n[3 * a] + pb * n[3 * b] + pc * n[3 * c], ny = pa * n[3 * a + 1] + pb * n[3 * b + 1] + pc * n[3 * c + 1], nz = pa * n[3 * a + 2] + pb * n[3 * b + 2] + pc * n[3 * c + 2];
         const length = Math.hypot(nx, ny, nz);
@@ -99,10 +105,10 @@ export function subjectRasterDepthAt(layout: SubjectSampleLayout, unit: SubjectR
   return unit.depth[(j - box.j0) * (box.i1 - box.i0 + 1) + (i - box.i0)];
 }
 
-/** Per sample, the nearest of `units` (by index, -1 for none), its depth and its normal: what the eye sees. */
+/** Per sample, the nearest of `units` (by index, -1 for none), its depth, normal and rest position: what the eye sees. */
 export function nearestSubjectRaster(layout: SubjectSampleLayout, units: readonly (SubjectRasterUnit | undefined)[]) {
   const size = layout.columns * layout.rows;
-  const unit = new Int32Array(size).fill(-1), depth = new Float32Array(size).fill(Infinity), normals = new Float32Array(3 * size);
+  const unit = new Int32Array(size).fill(-1), depth = new Float32Array(size).fill(Infinity), normals = new Float32Array(3 * size), rest = new Float32Array(3 * size);
   units.forEach((raster, u) => {
     if (!raster) return;
     const { box } = raster, width = box.i1 - box.i0 + 1;
@@ -113,10 +119,11 @@ export function nearestSubjectRaster(layout: SubjectSampleLayout, units: readonl
         depth[k] = d;
         unit[k] = u;
         if (raster.normals) normals.set(raster.normals.subarray(3 * local, 3 * local + 3), 3 * k);
+        if (raster.rest) rest.set(raster.rest.subarray(3 * local, 3 * local + 3), 3 * k);
       }
     }
   });
-  return { unit, depth, normals };
+  return { unit, depth, normals, rest };
 }
 
 /** The layout sample nearest page point `p`, or -1 off the layout. */

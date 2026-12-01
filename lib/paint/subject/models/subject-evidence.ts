@@ -27,12 +27,14 @@ export type SurfaceEvidence = {
   readonly coverage: Float32Array;
   readonly normals: Float32Array;
   readonly depth: Float32Array;
-  /**
-   * The index, in the subject's parts, of the part seen there, -1 where none is. Any other per-sample field joins
-   * from the same raster, as normals do; a surface position would be the mesh's rest position, before skin and
-   * morphs, so a mark laid on it stays put as the mesh bends.
-   */
+  /** The index, in the subject's parts, of the part seen there, -1 where none is. */
   readonly part: Int16Array;
+  /**
+   * Three per sample: the point seen there as it lies on the subject at rest, before any pose, skin or morph, so a
+   * mark laid at it stays on the surface as the subject moves. Its space is the part's own (see each producer), so
+   * compare positions only within one part. Meaningless where `part` is -1.
+   */
+  readonly restPosition: Float32Array;
 };
 
 /** A light: the unit direction toward it, and its strength against the key's 1. */
@@ -59,19 +61,20 @@ const isUnit = (x: number, y: number, z: number) => Math.abs(Math.hypot(x, y, z)
 
 /** Problems with `surface` against itself, and its part ids against the `partCount` parts its subject declares. */
 export function surfaceEvidenceProblems(surface: SurfaceEvidence, partCount: number, address: string): SubjectDiagnostic[] {
-  const { layout, coverage, normals, depth, part } = surface;
+  const { layout, coverage, normals, depth, part, restPosition } = surface;
   const counts = [layout.columns, layout.rows];
   if (!counts.every((n) => Number.isInteger(n) && n > 0) || !(layout.cell > 0) || !Number.isFinite(layout.x0) || !Number.isFinite(layout.y0)) {
     return [subjectError('invalid-evidence', `${address}.layout`, 'a sample layout needs whole positive columns and rows, a cell above 0 and a finite origin', 'rebuild the layout from the projection\'s grid')];
   }
   const size = layout.columns * layout.rows;
-  const lengths: [string, Float32Array | Int16Array, number][] = [['coverage', coverage, size], ['normals', normals, 3 * size], ['depth', depth, size], ['part', part, size]];
+  const lengths: [string, Float32Array | Int16Array, number][] = [['coverage', coverage, size], ['normals', normals, 3 * size], ['depth', depth, size], ['part', part, size], ['restPosition', restPosition, 3 * size]];
   const wrong = lengths.filter(([, values, expected]) => values.length !== expected);
   if (wrong.length) {
     return wrong.map(([name, values, expected]) => subjectError('invalid-evidence', `${address}.${name}`, `${name} holds ${values.length} values; the layout needs ${expected}`, 'sample every field on the one layout'));
   }
   const isBad = (at: number) => !Number.isFinite(coverage[at])
-    || (coverage[at] > 0 && (!isUnit(normals[3 * at], normals[3 * at + 1], normals[3 * at + 2]) || !Number.isFinite(depth[at])));
+    || (coverage[at] > 0 && (!isUnit(normals[3 * at], normals[3 * at + 1], normals[3 * at + 2]) || !Number.isFinite(depth[at])))
+    || (part[at] >= 0 && !(Number.isFinite(restPosition[3 * at]) && Number.isFinite(restPosition[3 * at + 1]) && Number.isFinite(restPosition[3 * at + 2])));
   let firstBad = -1, badCount = 0, strayPart = -1;
   for (let at = 0; at < size; at++) {
     if (strayPart < 0 && (part[at] < -1 || part[at] >= partCount)) strayPart = at;
@@ -80,7 +83,7 @@ export function surfaceEvidenceProblems(surface: SurfaceEvidence, partCount: num
     if (firstBad < 0) firstBad = at;
   }
   return [
-    ...(badCount ? [subjectError('invalid-evidence', `${address}.normals`, `${badCount} covered samples (first at ${firstBad}) have a non-unit normal, or a non-finite depth or coverage`, 'renormalise interpolated normals, and write depth wherever coverage is positive')] : []),
+    ...(badCount ? [subjectError('invalid-evidence', `${address}.normals`, `${badCount} covered samples (first at ${firstBad}) have a non-unit normal, or a non-finite depth, coverage or rest position`, 'renormalise interpolated normals, and write depth wherever coverage is positive and a rest position wherever a part shows')] : []),
     ...(strayPart >= 0 ? [subjectError('invalid-evidence', `${address}.part`, `sample ${strayPart} names part ${part[strayPart]}; the subject has ${partCount}`, 'index the parts in the order the subject declares them, -1 for none')] : []),
   ];
 }

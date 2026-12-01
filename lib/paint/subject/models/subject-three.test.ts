@@ -146,6 +146,13 @@ test('a skinned mesh projects where its bent bone puts it, a morph where its wei
   assert.ok(nearPoint(centreOf('cheek'), seen([0, 2, 0])), 'the cheek stands where its morph lifted it');
   const { layout, normals } = subject.surface!, at = subjectSampleAt(layout, seen([-2, 0, 0]));
   assert.ok(Math.abs(normals[3 * at] - Math.sin(Math.PI / 3)) < 0.05, 'the arm\'s normal turned with its bone');
+  // Rest positions are the meshes' own, before skin and morph: a point keeps its place on the surface as it moves.
+  const restAt = (point: [number, number, number]) => [...subject.surface!.restPosition.subarray(3 * subjectSampleAt(layout, seen(point)), 3 * subjectSampleAt(layout, seen(point)) + 3)];
+  const turn = Math.PI / 3;
+  for (const [rest, posed] of [[[0.25, 0.25, 0], [-2 + 0.25 * Math.cos(turn), 0.25, -0.25 * Math.sin(turn)]], [[0.2, 0.3, 0], [0.2, 2.3, 0]]] as const) {
+    const found = restAt([...posed]);
+    assert.ok(found.every((v, k) => Math.abs(v - rest[k]) < 0.03), `seen at ${posed.join(', ')}, at rest ${found.join(', ')}; expected ${rest.join(', ')}`);
+  }
 
   const leaves = Object.assign(new InstancedMesh(new PlaneGeometry(1, 1), material, 3), { name: 'leaves' });
   const tree = Object.assign(new Group(), { name: 'tree' });

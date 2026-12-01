@@ -59,3 +59,16 @@ test('surface evidence carries the primitives\' own normals, facing the viewer a
   const [, ty] = normalAt(200, 104);
   assert.ok(ty < -0.9, `near the skull's top the normal points up the page: ${ty}`);
 });
+
+test('the surface names the part seen at each sample, and where that point lies on the figure at rest', () => {
+  const turned = headSubject({ view, pose: { turns: { root: { y: 90 } } } });
+  assert.ok(turned.surface);
+  const { layout, part, restPosition } = turned.surface;
+  const at = Math.round((200 - layout.y0) / layout.cell) * layout.columns + Math.round((200 - layout.x0) / layout.cell);
+  assert.equal([...turned.parts.keys()][part[at]], 'skull');
+  const rest = [...restPosition.subarray(3 * at, 3 * at + 3)];
+  // The head turned a quarter round to its left: the point facing the viewer is its right side at rest.
+  assert.ok(Math.abs(rest[0] + 1) < 0.02 && Math.abs(rest[1]) < 0.02 && Math.abs(rest[2]) < 0.02, `rest ${rest.join(', ')}`);
+  const eye = headSubject({ view }).surface!, onEye = Math.round((170 - eye.layout.y0) / eye.layout.cell) * eye.layout.columns + Math.round((230 - eye.layout.x0) / eye.layout.cell);
+  assert.equal(eye.part[onEye], 1, 'the eye ball, a region, counts as the skull it lies on');
+});

@@ -88,6 +88,11 @@ function invert(m: Matrix): Matrix {
   return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
 }
 
+const invertAffine = ({ m, t }: Affine): Affine => {
+  const inverse = invert(m), back = apply(inverse, t);
+  return { m: inverse, t: [-back[0], -back[1], -back[2]] };
+};
+
 /** Ry · Rz · Rx: heading, then the bend, then the roll. */
 function turnMatrix(turn: PaintFigureTurn): Matrix {
   const [cy, sy] = [Math.cos((turn.y ?? 0) * RADIANS), Math.sin((turn.y ?? 0) * RADIANS)];
@@ -133,9 +138,10 @@ function viewTransform(view: PaintFigureView): Affine {
 }
 
 /** One primitive in camera space, ready to meet rays. */
+/** A primitive in camera space; `toRest` carries a point on it back to where it lies on the figure at rest. */
 type CameraPrimitive =
-  | { kind: 'ellipsoid'; inverse: Matrix; centre: [number, number, number]; edgeScale: number; box: number[] }
-  | { kind: 'capsule'; a: [number, number, number]; b: [number, number, number]; radius: number; box: number[] };
+  | { kind: 'ellipsoid'; inverse: Matrix; centre: [number, number, number]; edgeScale: number; box: number[]; toRest: Affine }
+  | { kind: 'capsule'; a: [number, number, number]; b: [number, number, number]; radius: number; box: number[]; toRest: Affine };
 
 /** A ray per sample: from `origin` along unit `direction`, in camera space. */
 type Ray = { origin: [number, number, number]; direction: [number, number, number] };
@@ -230,6 +236,8 @@ export type PaintFigureSurface = {
   readonly depth: Float32Array;
   /** The index, in the figure's parts, of the part whose surface that is, -1 where none is. */
   readonly part: Int16Array;
+  /** Three per sample: where that surface point lies on the figure at rest (no pose, no part grown), in figure units. */
+  readonly restPosition: Float32Array;
 };
 
 /**
@@ -278,7 +286,7 @@ function samplePosedFigure<J extends string, P extends string, A extends string>
   pose: PaintFigurePose<J, P>,
   view: PaintFigureView,
 ): PosedFigureSamples<P, A> {
-  const joints = posedJoints(figure, pose);
+  const joints = posedJoints(figure, pose), restJoints = posedJoints(figure, {});
   const camera = viewTransform(view);
   const { scale, centre } = view;
   const cell = view.cell ?? 3;
@@ -309,6 +317,7 @@ function samplePosedFigure<J extends string, P extends string, A extends string>
     const centres: number[] = [];
     const primitives = figure.parts[name].primitives.map((primitive): CameraPrimitive => {
       const onJoint = compose(toCamera, joints.get(primitive.joint)!);
+      const toRest = compose(restJoints.get(primitive.joint)!, invertAffine(onJoint));
       const figureJoint = compose(inFigure, joints.get(primitive.joint)!);
       if (primitive.kind === 'ellipsoid') {
         centres.push(place(figureJoint, primitive.at ?? [0, 0, 0])[2]);
@@ -316,12 +325,12 @@ function samplePosedFigure<J extends string, P extends string, A extends string>
         const local: Affine = { m: multiply(turnMatrix(primitive.turn ?? {}), [rx, 0, 0, 0, ry, 0, 0, 0, rz]), t: [...(primitive.at ?? [0, 0, 0])] };
         const whole = compose(onJoint, local);
         const extent = [0, 3, 6].map((row) => Math.hypot(whole.m[row], whole.m[row + 1], whole.m[row + 2]));
-        return { kind: 'ellipsoid', inverse: invert(whole.m), centre: whole.t, edgeScale: Math.min(rx, ry, rz) * grow, box: boxOf(cornersAround(whole.t, extent)) };
+        return { kind: 'ellipsoid', inverse: invert(whole.m), centre: whole.t, edgeScale: Math.min(rx, ry, rz) * grow, box: boxOf(cornersAround(whole.t, extent)), toRest };
       }
       centres.push((place(figureJoint, primitive.from ?? [0, 0, 0])[2] + place(figureJoint, primitive.to)[2]) / 2);
       const a = place(onJoint, primitive.from ?? [0, 0, 0]), b = place(onJoint, primitive.to), radius = primitive.radius * grow;
       const lo = [0, 1, 2].map((i) => Math.min(a[i], b[i])), hi = [0, 1, 2].map((i) => Math.max(a[i], b[i]));
-      return { kind: 'capsule', a, b, radius, box: boxOf(cornersAround(lo.map((v, i) => (v + hi[i]) / 2), lo.map((v, i) => (hi[i] - v) / 2 + radius))) };
+      return { kind: 'capsule', a, b, radius, toRest, box: boxOf(cornersAround(lo.map((v, i) => (v + hi[i]) / 2), lo.map((v, i) => (hi[i] - v) / 2 + radius))) };
     });
     const box = [Math.min(...primitives.map((p) => p.box[0])), Math.min(...primitives.map((p) => p.box[1])), Math.max(...primitives.map((p) => p.box[2])), Math.max(...primitives.map((p) => p.box[3]))];
     return { name, primitives, box, sideZ: centres.reduce((sum, z) => sum + z, 0) / centres.length };
@@ -336,7 +345,7 @@ function samplePosedFigure<J extends string, P extends string, A extends string>
   }));
   const own = parts.map(() => new Float32Array(count).fill(EMPTY)), depth = parts.map(() => new Float64Array(count).fill(FAR));
   const nearest = new Float64Array(count).fill(Infinity), normals = new Float32Array(3 * count), viewDepth = new Float32Array(count).fill(FAR);
-  const nearestPart = new Int16Array(count).fill(-1);
+  const nearestPart = new Int16Array(count).fill(-1), restPosition = new Float32Array(3 * count);
   const normal: [number, number, number] = [0, 0, 0];
   const ray: Ray = { origin: [0, 0, 0], direction: [0, 0, -1] }, met: RayMeeting = { edge: 0, depth: 0, hit: false };
   /** Points `ray` through the page point (x, y) px, from the eye or, orthographic, from in front. */
@@ -373,6 +382,8 @@ function samplePosedFigure<J extends string, P extends string, A extends string>
               // Camera space has y up; evidence has y down the page.
               normals[3 * at] = normal[0]; normals[3 * at + 1] = -normal[1]; normals[3 * at + 2] = normal[2];
               viewDepth[at] = -ray.direction[2] * met.depth * scale;
+              const [ox, oy, oz] = ray.origin, [dx, dy, dz] = ray.direction;
+              restPosition.set(place(primitive.toRest, [ox + met.depth * dx, oy + met.depth * dy, oz + met.depth * dz]), 3 * at);
             }
           }
           if (met.edge > edge) { edge = met.edge; missDepth = met.depth; }
@@ -439,7 +450,7 @@ function samplePosedFigure<J extends string, P extends string, A extends string>
   return {
     fields: { sampling, union, parts: parts.map((part, k) => ({ name: part.name, visible: visible[k], depth: Float32Array.from(depth[k]) })) },
     sides,
-    surface: { sampling, coverage: union, normals, depth: viewDepth, part: nearestPart },
+    surface: { sampling, coverage: union, normals, depth: viewDepth, part: nearestPart, restPosition },
     // SAFETY: built from the keys of figure.anchors, a Record<A, …>.
     anchors: anchors as Record<A, PaintFigureAnchorSeen<P>>,
   };
