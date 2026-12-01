@@ -27,26 +27,36 @@ can leave the model's edge. A painted texture stops at the mesh: keep it for art
 One route paints any subject, a posed 3D model included: a look of your own draws, placed by `lookPlanes`.
 
 ```ts
-import { defineLook, drawingSchedule, lookDraw, lookPlanes, lookRefineDraw, subjectFrameMarks, subjectPaintKey, subjectPicture } from '#studio'
+import { defineLook, drawingSchedule, findSubjectFrame, lookDraw, lookPlanes, lookRefineDraw, stampRasterAt, subjectFrameMarks, subjectFramePoint, subjectPaintKey, subjectPicture } from '#studio'
 
 const brush = { style: 'gouache', brush: 'round' } as const
-// The subject's lit picture, painted large to small, each size only where the canvas so far still differs.
+// The lit picture, large brushes then small, each only where the canvas still differs.
 const masses = lookRefineDraw('masses', 'the lit picture, large to small', {
   passes: [{ radiusPx: 8, threshold: 0, reach: 6 }, { radiusPx: 3, threshold: 0.3, reach: 4 }],
   brush, breadth: 1, opacity: 0.9,
 }, (subject) => subjectPicture(subject), ['surface', 'illumination'])
-// Hatching anchored to the slate: it turns with the part, and runs off its edge.
-const hatch = lookDraw('hatch', 'slate hatching', {}, (subject, _params, token) => {
+// Slate hatching: turns with the part, runs off its edge, presses harder in shadow. A shade returning `lit`
+// pictures how lit each point is, 0 to 1.
+const hatch = lookDraw('hatch', 'slate hatching, heavier in shadow', {}, (subject, _params, token) => {
+  const light = subjectPicture(subject, (_material, lit) => [lit, lit, lit]), front = findSubjectFrame(subject, 'slate-front')!.status
+  const pressureAt = (local: { x: number; y: number }) => {
+    if (front.kind !== 'available') return 0
+    const { x, y } = subjectFramePoint(front.basis, local)
+    return 1 - (stampRasterAt(light, x, y)?.[0] ?? 1)
+  }
   const charge = { kind: 'paint', mix: { parts: [{ pigment: '#2b2118', amount: 1 }], strength: 1 } } as const
   const applications = Array.from({ length: 12 }, (_, i) => subjectFrameMarks(subject, 'slate-front',
     { address: ['hatch', `stroke-${i}`], token, brush, diameterPx: 3, charge },
-    (random) => [{ x: -1.2, y: i / 6 - 0.95 }, { x: 1.2, y: i / 6 - 0.95 + 0.1 * random() }],
+    (random) => Array.from({ length: 9 }, (_, k) => {
+      const at = { x: -1.2 + 0.3 * k, y: i / 6 - 0.95 + 0.0125 * k * random() }
+      return { ...at, pressure: pressureAt(at) }
+    }),
     { square: { kind: 'overhang' }, outline: { kind: 'overhang', reachPx: 6 } })).flat()
   const key = subjectPaintKey(subject.id, ['hatch'])
   return applications.length ? [{ key, washes: [{ key: `${key}.ink`, wetHistory: false, applications }] }] : []
-})
+}, ['surface', 'illumination'])
 export const slateLook = defineLook({
-  name: 'slate', palettes: [], sampling: { fps: 12 }, show: ['actor'],
+  name: 'slate', palettes: ['local'], sampling: { fps: 12 }, show: ['actor'],
   steps: [masses, hatch, { name: 'actor', kind: 'place', sheet: ['masses', 'hatch'], paper, medium: 'gouache', card: 'none' }],
 }, {})
 // In the shot: each drawing projects its own pose, and the marks keep their seeds.
@@ -56,17 +66,15 @@ const planes = lookPlanes(slateLook, { poses: drawingSchedule({ fps: 12 }), at: 
 
 - **Refining toward a reference**: each draw gets `before`, the sheet's layers so far;
   `lookCanvasSoFar(before, grid)` estimates what lands. `lookRefineDraw` paints any `StampRaster`: a
-  subject's lit picture (`subjectPicture(subject, shade)`, `shade` grading each material), a still
-  (`lookStillReference`), a footage frame.
+  subject's lit picture (`subjectPicture`) or a still (`lookStillReference`).
 - **Anchored paint** (`subjectFrameMarks`, `subjectFrameFill` for a region) is drawn in a frame's local square
-  [-1,1]², returned ready to lay. Its `address` names what it paints, so a cheek turns and its hatching
-  stays on it; `random` is seeded by it and the token, so a boiling schedule deals new strokes.
+  [-1,1]², returned ready to lay. Its `address` keys it to the part; `random` is
+  seeded by it and the token, so each drawing deals new strokes.
 - A frame from landmarks (a face) is unavailable while one is hidden; one the projection gives (a flat side) holds.
 - **Change over time** (charcoal reaching a glove) belongs in the subject `at({ time })` returns: a growing feature.
-- **Edges:** `square` and `outline`, each `clip` (default), `feather` (fades inside) or `overhang` (`reachPx`, fading
-  out past it, on any medium). An overhanging outline stops at nearer parts; an overhanging square lets the path
-  run past [-1,1]. Paint on a `card: 'none'` sheet to leave the silhouette. `hidden: 'fade'` eases paint out as its
-  part turns away; `'over'` paints over what covers it.
+- **Edges** (`square`, `outline`, `hidden`; their kinds in `studio api`): an `overhang` outline leaves the model's
+  edge yet stops at nearer parts, on a `card: 'none'` sheet so the silhouette doesn't cut it. `hidden: 'fade'` eases
+  paint out as its part turns away.
 
 ## Painting a subject
 
@@ -86,17 +94,17 @@ export default function clapper(): PaintingDocument {
 
 - Looks: `watercolorLook`, `lineLook`, `pencilLook` from `#styles/watercolor/subject-painter.ts`, `gouacheLook` from
   `#styles/gouache/subject-painter.ts`; list the style in the project's `styles`. `printLook` lists each draw's
-  params: the painter's every option.
+  params.
 - Watercolour and gouache show two places: `ground` (the `shadow` draw on no card) and `actor` (the `paint` draw on
   its figure card, so over footage the figure keeps its whites and ends in a soft edge). In a shot, `lookPlanes`
   places both; name each plane by its place. Drop the shadow with `deriveLook`'s `replace` of `shadow`.
 - `light` (the knob), from the subject's own key: `soft` (glazes that save the lit side and shade the whole mass),
-  `cel` (one hard terminator) or `cel-full` (half-tone, shade and core).
-- `contours` inks the silhouette and wherever one part lies in front of another (watercolour only where two materials
-  meet: a seam inside one form is left to the washes). Line art holds every outline, thinning where it faces the key.
+  `cel` (one hard terminator) or `cel-full` (half-tone, shade and core); `shadowDepth: 0` lays no shade.
+- `contours` inks the silhouette and wherever one part lies in front of another (watercolour only where materials
+  meet). Line art holds every outline, thinning where it faces the key.
 - A draw throws an option out of range, or a subject without the evidence it reads; `studio paint check` names the
   draw behind a problem.
-- Make style, light and pose properties; check each pairing with `--set`.
+- Check each style, light and pose with `--set`.
 
 Your own subject: `defineSubjectFromThree` (an annotated three.js scene) or `definePrimitiveSubject` (a posed
 primitive figure); `checkSubject` says what's wrong. Painters read three tags (`SUBJECT_WELL_KNOWN_TAGS`): `eye`,
@@ -106,9 +114,8 @@ a drawn `pupil`, a blush landmark `cheek`.
 
 - **Retint a part** by giving it a material of its own: a painter washes each material as one, keyed by it, so the
   part splits off and nothing else reseeds. `preserveLocalColor` on a material holds a brand colour exact.
-- **Retune** a whole draw: `.with({ shadowDepth: 1.8 })` in a `deriveLook` `replace`. `shadowDepth: 0` lays no shade.
 - **Add paint** as a derived look's added draw, joined to a sheet (`to: 'actor.sheet'`, `before` or `after` a draw)
-  or shown on a sheet of its own. Key its layers with `subjectPaintKey` from what they paint; place by
+  or shown on a sheet of its own. Place it by
   `findSubjectPart`, `subjectAreaBox` or a frame (`subjectFrameMarks`, `subjectFrameFill`).
 - **One piece alone**: `subjectShowingOnly(subject, [selectPart('glove-left')])` hides the other parts, so an effect
   can read a hand apart from its body; layers group by pass, not part.
