@@ -37,7 +37,10 @@ export type PictureCameraMarks = {
    * perspective). With the forward lines they fix the field of view, unless `fov` is given.
    */
   readonly acrossLines?: readonly PictureLine[];
-  /** Two or more plumb lines (door jambs, posts, wall corners). They fix roll, and the field of view when no across lines are. */
+  /**
+   * Two or more plumb lines (door jambs, posts, wall corners). They fix roll, and the field of view when no across
+   * lines are, except for a `level` camera, whose uprights only measure the fit.
+   */
   readonly uprightLines?: readonly PictureLine[];
   /**
    * True when the picture's uprights stand parallel, straight up the frame, as generated images and architectural
@@ -122,8 +125,10 @@ export function matchPictureCamera(marks: PictureCameraMarks): PictureCameraMatc
   up.addScaledVector(ahead, -up.dot(ahead)).normalize();
   const xAxis = ahead.clone().cross(up);
 
-  const directions = [ahead, across && toward(across.at), upright && toward(upright.at)].filter((d) => d !== undefined);
-  const squarenessDegrees = Math.max(0, ...directions.flatMap((a, i) => directions.slice(i + 1).map((b) => Math.abs(90 - deg(Math.acos(Math.abs(a.dot(b))))))));
+  const acrossWay = across && toward(across.at), uprightWay = upright && toward(upright.at);
+  // A level camera's uprights must also stand square to its x axis, or the picture is rolled.
+  const squarePairs = [[ahead, acrossWay], [ahead, uprightWay], [acrossWay, uprightWay], [marks.level ? xAxis : undefined, uprightWay]];
+  const squarenessDegrees = Math.max(0, ...squarePairs.map(([a, b]) => (a && b ? Math.abs(90 - deg(Math.acos(Math.min(1, Math.abs(a.dot(b)))))) : 0)));
 
   // xAxis, up and −ahead are the columns of the world-to-camera turn; the camera's axes in the world are its rows.
   const axes = (position: ShotPoint) => ({
