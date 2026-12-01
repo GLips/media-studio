@@ -14,7 +14,7 @@ const ACROSS = [line([-3, 0, -6], [5, 0, -6]), line([-4, 2.5, -14], [6, 2.5, -14
 const DOOR = { base: px([-1, 0, -9]), top: px([-1, 2.1, -9]), height: 2.1 };
 
 test('marked lines and one known height recover the camera: its lens, its height, and the ground it sees', () => {
-  const { camera, height, fit } = matchPictureCamera({ frame: FRAME, forwardLines: FORWARD, acrossLines: ACROSS, reference: DOOR });
+  const { camera, height, fit } = matchPictureCamera({ frame: FRAME, forwardLines: FORWARD, acrossLines: ACROSS, references: [DOOR] });
   assert.ok(Math.abs(camera.fov - 38) < 1e-6, `fov ${camera.fov}`);
   assert.ok(Math.abs(height - 1.6) < 1e-6, `height ${height}`);
   assert.ok(fit.lineMissDegrees.forward < 1e-6 && fit.squarenessDegrees < 1e-6 && fit.referenceLeanPx < 1e-6, JSON.stringify(fit));
@@ -28,11 +28,20 @@ test('marked lines and one known height recover the camera: its lens, its height
   assert.equal(pictureScreenToGround(camera, { x: 480, y: 0 }), null);
 });
 
-test('a given fov stands in for the across lines, and a line that misses the vanishing point is reported, not hidden', () => {
-  const bent: PictureLine = [FORWARD[2][0], { x: FORWARD[2][1].x, y: FORWARD[2][1].y + 25 }];
-  const { camera, fit } = matchPictureCamera({ frame: FRAME, forwardLines: [...FORWARD.slice(0, 2), bent], fov: 38, reference: DOOR });
-  assert.equal(camera.fov, 38);
-  assert.ok(fit.lineMissDegrees.forward > 1, `miss ${fit.lineMissDegrees.forward}`);
-  const exact = matchPictureCamera({ frame: FRAME, forwardLines: FORWARD, fov: 38, reference: DOOR });
-  assert.ok(Math.abs(exact.height - 1.6) < 1e-6, `height ${exact.height}`);
+// A generated picture's camera: level, its uprights parallel, the horizon lifted above the centre by a lens shift.
+const LEVEL = shotCameraLookingAt({ frame: FRAME, fov: 38, near: 0.1, far: 1000, shift: { x: 0, y: -90 } }, { position: [3, 1.6, 8], target: [-2, 1.6, -12] });
+const levelPx = (point: ShotPoint) => { const { x, y } = shotCameraProject(LEVEL, point)!; return { x, y }; };
+
+test('a level camera with a lens shift, from a given fov, a door on a raised floor, and a stray line reported rather than hidden', () => {
+  const levelLine = (a: ShotPoint, b: ShotPoint): PictureLine => [levelPx(a), levelPx(b)];
+  const forwardLines = [levelLine([-2, 0, 0], [-2, 0, -20]), levelLine([4, 0, 2], [4, 0, -15]), levelLine([-2, 3, -1], [-2, 3, -18])];
+  const porchDoor = { base: levelPx([-1, 0.5, -11]), top: levelPx([-1, 2.6, -11]), height: 2.1, baseHeight: 0.5 };
+  const { camera, height } = matchPictureCamera({ frame: FRAME, forwardLines, fov: 38, level: true, references: [porchDoor] });
+  assert.ok(Math.abs(height - 1.6) < 1e-6 && Math.abs(camera.shift.y + 90) < 1e-6, `height ${height}, shift ${camera.shift.y}`);
+  const placed = pictureGroundToScreen(camera, { x: 2 - 3, z: -25 - 8 })!, truth = shotCameraProject(LEVEL, [2, 0, -25])!;
+  assert.ok(Math.hypot(placed.x - truth.x, placed.y - truth.y) < 1e-6, `${placed.x}, ${placed.y} against ${truth.x}, ${truth.y}`);
+
+  const bent: PictureLine = [forwardLines[2][0], { x: forwardLines[2][1].x, y: forwardLines[2][1].y + 25 }];
+  const stray = matchPictureCamera({ frame: FRAME, forwardLines: [...forwardLines.slice(0, 2), bent], fov: 38, level: true, references: [porchDoor] });
+  assert.ok(stray.fit.lineMissDegrees.forward > 1, `miss ${stray.fit.lineMissDegrees.forward}`);
 });

@@ -1,12 +1,12 @@
 // camera-match.ts: the camera that took a still picture, recovered from lines marked on it (fSpy-style camera
-// matching), and the picture's ground in metres through that camera. A generated plate, a photo or a video's first
-// frame becomes a set 3D content can stand in at the right place and size.
+// matching), and the picture's ground in metres through that camera.
 //
 // The matched world is the shot camera's (shot-camera.ts): y up, the ground at y = 0, the camera straight above the
-// origin. The marked forward lines run along −z and the across lines along x, so a ground position reads as metres
-// across and metres ahead along the picture's own lines, not the camera's heading.
+// origin. Forward lines run along −z and across lines along x, so a ground spot reads in metres along the picture's
+// own lines, not the camera's heading.
 //
-// The principal point is the frame's centre: a picture cropped off-centre (a lens shift) isn't recovered.
+// The principal point is the frame's centre, or for a `level` camera the horizon straight above or below it (a
+// vertical lens shift). A sideways shift, or a crop off-centre, isn't recovered.
 
 import { Vector3 } from 'three';
 import type { FrameSize } from '#lib/picture/frame/models/frame.ts';
@@ -17,10 +17,11 @@ import { shotCameraFromAxes, shotCameraProject, shotCameraRay, type ShotCamera, 
 export type PictureLine = readonly [Point, Point];
 
 /**
- * Something upright of known height standing on the picture's ground: its `base` where it meets the ground and its
- * `top`, both px, and its `height` in metres. A door (≈ 2.1 m), a person (≈ 1.7 m), a kerb, a table (≈ 0.75 m).
+ * Something upright of known height: its `base` where it stands and its `top`, both px, and its `height` in metres.
+ * A door (≈ 2.1 m), a person (≈ 1.7 m), a table (≈ 0.75 m). `baseHeight` is how far above the ground its floor is,
+ * metres, 0 unless given: a door on a boardwalk three steps up stands about 0.5 m up.
  */
-export type PictureReference = { readonly base: Point; readonly top: Point; readonly height: number };
+export type PictureReference = { readonly base: Point; readonly top: Point; readonly height: number; readonly baseHeight?: number };
 
 /** What `matchPictureCamera` reads off a picture. */
 export type PictureCameraMarks = {
@@ -39,12 +40,21 @@ export type PictureCameraMarks = {
   /** Two or more plumb lines (door jambs, posts, wall corners). They fix roll, and the field of view when no across lines are. */
   readonly uprightLines?: readonly PictureLine[];
   /**
+   * True when the picture's uprights stand parallel, straight up the frame, as generated images and architectural
+   * photos draw them: the camera is then level, without tilt or roll, and the horizon sits off the centre by a lens
+   * shift. Upright lines are only checked against it, so the field of view needs across lines or `fov`.
+   */
+  readonly level?: boolean;
+  /**
    * The vertical field of view in degrees, for a picture whose lines can't give it (one-point perspective with nothing
    * square marked). Given, it wins over what the lines imply, and `fit.squarenessDegrees` says how far they disagree.
    */
   readonly fov?: number;
-  /** The one object of known size, which fixes the scale: the camera's height and every distance. */
-  readonly reference: PictureReference;
+  /**
+   * Objects of known size, one or more, which fix the scale: the camera's height and every distance. The camera
+   * stands at the mean of the heights they imply; mark two or three in a generated picture, whose sizes often disagree.
+   */
+  readonly references: readonly [PictureReference, ...PictureReference[]];
   /** The camera's depth range in metres: 0.1 and 1000 unless given. */
   readonly near?: number;
   readonly far?: number;
@@ -65,7 +75,9 @@ export type PictureCameraFit = {
    * groups the solve needed are marked; a third group, or `fov` beside across or upright lines, measures it.
    */
   readonly squarenessDegrees: number;
-  /** How far the reference's marked top sits from straight above its base, in px. */
+  /** The camera height, metres, each reference implies on its own, in the order given: their spread is the scale's doubt. */
+  readonly referenceCameraHeights: readonly number[];
+  /** How far the worst reference's marked top sits from straight above its base, in px. */
   readonly referenceLeanPx: number;
 };
 
@@ -79,27 +91,33 @@ const deg = (rad: number) => (rad * 180) / Math.PI;
 
 /**
  * The camera that took a picture, from lines marked on it: forward lines fix horizon and tilt, across or upright
- * lines (or `fov`) the field of view, upright lines (else a level horizon) the roll, the reference the scale. The
- * camera stands at (0, height, 0). Throws, saying why, when the marks can't make a camera.
+ * lines (or `fov`) the field of view, upright lines (else a level horizon) the roll, references the scale. The camera
+ * stands at (0, height, 0). Throws, saying why, when the marks can't make a camera.
  */
 export function matchPictureCamera(marks: PictureCameraMarks): PictureCameraMatch {
-  const { frame, reference, near = 0.1, far = 1000 } = marks;
-  const forward = vanishingPoint('forward', marks.forwardLines, frame);
-  const across = marks.acrossLines && vanishingPoint('across', marks.acrossLines, frame);
-  const upright = marks.uprightLines && vanishingPoint('upright', marks.uprightLines, frame);
-  const square = across ?? upright;
+  const { frame, references, near = 0.1, far = 1000 } = marks;
+  const forwardAtCentre = vanishingPoint('forward', marks.forwardLines, frame);
+  // The principal point, frame heights from the centre: on the horizon for a level camera, else the centre.
+  const principal = { x: 0, y: marks.level ? forwardAtCentre.at.y / forwardAtCentre.at.z : 0 };
+  if (!Number.isFinite(principal.y)) throw new Error('camera match: a level camera needs forward lines that meet; these run parallel in the picture');
+  const aboutPrincipal = ({ at, missDegrees }: { at: Vector3; missDegrees: number }) => ({ at: new Vector3(at.x - principal.x * at.z, at.y - principal.y * at.z, at.z), missDegrees });
+  const forward = aboutPrincipal(forwardAtCentre);
+  const across = marks.acrossLines && aboutPrincipal(vanishingPoint('across', marks.acrossLines, frame));
+  const upright = marks.uprightLines && aboutPrincipal(vanishingPoint('upright', marks.uprightLines, frame));
+  const square = marks.level ? across : across ?? upright;
   // The focal length in frame heights.
   const focal = marks.fov !== undefined ? 1 / 2 / Math.tan((marks.fov * Math.PI) / 360) : square && focalFromSquarePair(forward.at, square.at);
-  if (focal === undefined) throw new Error('camera match: the field of view needs across or upright lines, or a given fov');
+  if (focal === undefined) throw new Error(`camera match: the field of view needs across ${marks.level ? '' : 'or upright '}lines, or a given fov`);
   const toward = (at: Vector3) => new Vector3(at.x, -at.y, -focal * at.z).normalize();
 
   const ahead = toward(forward.at);
   if (ahead.z > 0) ahead.negate();
-  // The world's axes in the camera's frame: ahead is −z; up is y, square to ahead, from the plumb lines, else square
-  // to the across lines, else level with the picture's x (no roll).
+  // The world's axes in the camera's frame: ahead is −z; up is y, square to ahead: the camera's own up when it's level,
+  // else from the plumb lines, else square to the across lines, else level with the picture's x (no roll).
   let up = new Vector3(1, 0, 0).cross(ahead);
   if (across) up = toward(across.at).cross(ahead);
   if (upright) up = toward(upright.at);
+  if (marks.level) up = new Vector3(0, 1, 0);
   if (up.y < 0) up.negate();
   up.addScaledVector(ahead, -up.dot(ahead)).normalize();
   const xAxis = ahead.clone().cross(up);
@@ -115,20 +133,27 @@ export function matchPictureCamera(marks: PictureCameraMarks): PictureCameraMatc
     forward: [-xAxis.z, -up.z, ahead.z] as const,
   });
   const fov = deg(2 * Math.atan(1 / 2 / focal));
-  const lens = { frame, fov, near, far };
+  const lens = { frame, fov, near, far, shift: { x: principal.x * frame.height, y: principal.y * frame.height } };
+  // Scale is linear: a camera 1 m above a reference's floor sees it `unitHeight` tall, so the real one stands
+  // height / unitHeight above that floor.
   const unitCamera = shotCameraFromAxes(lens, axes([0, 1, 0]));
-  const height = reference.height / referenceHeightAtUnitCamera(unitCamera, reference);
+  const referenceCameraHeights = references.map((reference) => (reference.baseHeight ?? 0) + reference.height / referenceHeightAtUnitCamera(unitCamera, reference));
+  const height = referenceCameraHeights.reduce((sum, h) => sum + h, 0) / references.length;
   const camera = shotCameraFromAxes(lens, axes([0, height, 0]));
-
-  const base = pictureScreenToGround(camera, reference.base)!;
-  const top = shotCameraProject(camera, [base.x, reference.height, base.z])!;
+  // A reference's lean is read through the camera its own height implies, so a disagreement in size isn't counted twice.
+  const referenceLeanPx = Math.max(...references.map(({ base, top, height: tall, baseHeight = 0 }, i) => {
+    const own = shotCameraFromAxes(lens, axes([0, referenceCameraHeights[i], 0]));
+    const plumbTop = shotCameraProject(own, floorPointUnder(own, base, baseHeight)!.setY(baseHeight + tall))!;
+    return Math.hypot(plumbTop.x - top.x, plumbTop.y - top.y);
+  }));
   return {
     camera,
     height,
     fit: {
       lineMissDegrees: { forward: forward.missDegrees, ...(across && { across: across.missDegrees }), ...(upright && { upright: upright.missDegrees }) },
       squarenessDegrees,
-      referenceLeanPx: Math.hypot(top.x - reference.top.x, top.y - reference.top.y),
+      referenceCameraHeights,
+      referenceLeanPx,
     },
   };
 }
@@ -155,19 +180,24 @@ export function pictureGroundToScreen(camera: ShotCamera, ground: PictureGroundP
 
 /** The ground spot under frame px `at` in a matched picture, metres; null at or above the horizon. */
 export function pictureScreenToGround(camera: ShotCamera, at: Point): PictureGroundPoint | null {
-  const { origin, direction } = shotCameraRay(camera, at);
-  if (!(direction.y < 0)) return null;
-  const t = -origin.y / direction.y;
-  return { x: origin.x + t * direction.x, z: origin.z + t * direction.z };
+  const spot = floorPointUnder(camera, at, 0);
+  return spot && { x: spot.x, z: spot.z };
 }
 
-/** The reference's height, metres, were the camera 1 m up: where its top ray passes closest to the plumb line over its base. */
+/** Where frame px `at`'s ray meets the level floor `floorY` up, or null when it never comes down to it. */
+function floorPointUnder(camera: ShotCamera, at: Point, floorY: number): Vector3 | null {
+  const { origin, direction } = shotCameraRay(camera, at);
+  const t = (floorY - origin.y) / direction.y;
+  return t > 0 && Number.isFinite(t) ? origin.addScaledVector(direction, t) : null;
+}
+
+/** The reference's height, metres, were the camera 1 m above its floor: where its top ray passes closest to the plumb line over its base. */
 function referenceHeightAtUnitCamera(camera: ShotCamera, { base, top }: PictureReference): number {
-  const foot = pictureScreenToGround(camera, base);
-  if (!foot) throw new Error(`camera match: the reference's base (${base.x}, ${base.y}) sits above the horizon, so it can't stand on the ground`);
+  const foot = floorPointUnder(camera, base, 0);
+  if (!foot) throw new Error(`camera match: the reference's base (${base.x}, ${base.y}) sits above the horizon, so it can't stand on a floor below the camera`);
   const { origin, direction } = shotCameraRay(camera, top);
   // Closest approach of the plumb line foot + s·y and the ray origin + t·direction, solved for s.
-  const w = new Vector3(foot.x, 0, foot.z).sub(origin);
+  const w = foot.sub(origin);
   const b = direction.y, e = direction.dot(w);
   const s = (b * e - w.y) / (1 - b * b);
   if (!(s > 0)) throw new Error('camera match: the reference\'s top must sit above its base in the picture');
