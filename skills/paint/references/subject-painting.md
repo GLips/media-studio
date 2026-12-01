@@ -41,6 +41,13 @@ for (const mark of subjectFrameMarks(frame, owner.visibility, key, token, random
   deals a new stroke, the same token the same one. Each drawing projects every mark through its own pose.
 - A frame from landmarks (a face) is unavailable while one is hidden, as under a hand; a frame the projection gives
   (a flat side) holds. Anchor marks that must survive an occlusion to the latter.
+- **Edges** (last argument): `square` and `outline`, each `clip` (default), `feather` (fades inside) or `overhang`
+  (`reachPx`, fading out past it). Overhang the outline, with `occluders: subject`, on a `card: 'none'` sheet, so
+  marks leave the silhouette yet stop at nearer parts. `hidden: 'keep'` lays a mark whose path is covered, faded by
+  `subjectMarkFadedCharge(charge, mark.shown)`; `'over'` paints over what covers it.
+- **A moving model:** give `lookPlanes` `{ poses: drawingSchedule({ fps: 12 }), at: ({ time }) => subject }` and
+  each drawing projects its own pose, with marks seeded apart from the pose. A look's `process` step, shown through an
+  `image` place, runs as a shot effect over its sheets.
 
 ## Painting a subject
 
