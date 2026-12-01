@@ -129,16 +129,16 @@ Gouache is a full gouache load dried on white. L* is lightness, 0 black to 100 w
 
 | Pigment | Over white | L* | Gouache | L* | Granulation | Flocculation | Staining |
 |---|---|---|---|---|---|---|---|
-| `ultramarine` | `#2b3994` | 28 | `#363fc2` | 35 | 0.9 | 0.35 | 0.1 |
-| `phthaloBlue` | `#1c4383` | 29 | `#244cad` | 35 | 0 | 0 | 0.9 |
-| `cerulean` | `#3986bc` | 54 | `#4693ce` | 59 | 0.8 | 0.2 | 0.1 |
-| `phthaloGreen` | `#095d51` | 35 | `#0a6b5e` | 40 | 0 | 0 | 0.9 |
-| `hansaYellow` | `#f4c419` | 81 | `#fbcd2e` | 84 | 0 | 0 | 0.5 |
-| `yellowOchre` | `#c89742` | 66 | `#d3a34f` | 70 | 0.3 | 0.1 | 0.2 |
-| `quinacridoneRose` | `#c42c62` | 45 | `#da3670` | 50 | 0 | 0 | 0.8 |
-| `cadmiumRed` | `#d12e22` | 46 | `#e4392a` | 51 | 0.15 | 0 | 0.2 |
-| `burntSienna` | `#9c4d26` | 42 | `#b3582e` | 48 | 0.4 | 0.1 | 0.3 |
-| `burntUmber` | `#5c412f` | 30 | `#6e4b37` | 35 | 0.8 | 0.25 | 0.3 |
+| `ultramarine` | `#2b3994` | 28 | `#342fb3` | 30 | 0.9 | 0.35 | 0.1 |
+| `phthaloBlue` | `#1c4383` | 29 | `#233f9a` | 30 | 0 | 0 | 0.9 |
+| `cerulean` | `#3986bc` | 54 | `#3986c2` | 54 | 0.8 | 0.2 | 0.1 |
+| `phthaloGreen` | `#095d51` | 35 | `#065e51` | 35 | 0 | 0 | 0.9 |
+| `hansaYellow` | `#f4c419` | 81 | `#f8c517` | 82 | 0 | 0 | 0.5 |
+| `yellowOchre` | `#c89742` | 66 | `#c99742` | 66 | 0.3 | 0.1 | 0.2 |
+| `quinacridoneRose` | `#c42c62` | 45 | `#d22566` | 47 | 0 | 0 | 0.8 |
+| `cadmiumRed` | `#d12e22` | 46 | `#de2920` | 49 | 0.15 | 0 | 0.2 |
+| `burntSienna` | `#9c4d26` | 42 | `#a44b25` | 43 | 0.4 | 0.1 | 0.3 |
+| `burntUmber` | `#5c412f` | 30 | `#5e412f` | 30 | 0.8 | 0.25 | 0.3 |
 
 None is near black: a gouache mix of them dries no darker than about L* 29, crayon's about 25, so a near-black is a
 hex part. A mix part takes the pigment's object (`WATERCOLOUR_PIGMENTS.ultramarine`), not its name.

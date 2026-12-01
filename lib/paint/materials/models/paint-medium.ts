@@ -152,9 +152,9 @@ export const PAINT_MEDIA = {
     wetting: { spread: 0.5, drying: 240, openTime: 0, rewetting: 0.35, defaultWater: 0.7, sheen: { shiny: 0.7, damp: 0.35 } },
     capabilities: ['wet-history', 'wet-conditions', 'water', 'lift'],
   },
-  // Tuned by eye (vid-109), not measured: a stroke mostly lays its own paint over wet paint, darks dry lighter and
-  // matte, and a dark colour holds its hue into tints with white. A stroke is about twenty washes thick and one coat
-  // of white nearly hides black, so a lift thins it toward the paper, paler as it goes (vid-122).
+  // Tuned by eye (vid-109), not measured: a stroke mostly lays its own paint over wet paint, and a dark holds its hue
+  // into tints with white. A stroke is about twenty washes thick and one coat of white nearly hides black, so a lift
+  // thins it toward the paper, paler as it goes (vid-122).
   gouache: {
     name: 'gouache', color: { kind: 'masstone', leastStrength: 0.05, cover: 0.9 }, body: 20, lightening: { kind: 'white', white: TITANIUM_WHITE }, granulation: 0.2,
     paperContact: { kind: 'valleys', dryBrush: { tooth: 0.85 } }, layering: { kind: 'mixes' }, dryingScatter: 0.4, pickup: 0.2, liftResidue: { kind: 'staining', films: 0.6 },
@@ -204,9 +204,11 @@ export function paintPigmentFromColor(color: PaintHex, medium: PaintMedium, band
   if (medium.color.kind === 'masstone') {
     const strength = Math.max(medium.color.leastStrength, 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]);
     const scatter = paintMasstoneScatter(medium.color, medium);
+    // Absorption is fitted to the dried scatter, so a full stroke dries to the colour written; fitted to the wet one, a
+    // dark dried lighter and greyer than asked, whatever lay under it.
     for (let b = 0; b < bands.count; b++) {
       S[b] = strength * scatter;
-      K[b] = S[b] * kubelkaMunkRatio(R[b]);
+      K[b] = S[b] * (1 + medium.dryingScatter) * kubelkaMunkRatio(R[b]);
     }
   } else {
     // The over-black swatch is the over-white one scaled per band, so it keeps its spectrum's shape.
