@@ -178,10 +178,23 @@ export function registerStampCanonicalJoin(joined: StampCanonicalRegistered, par
   registerStampCanonical(joined, inputs.every((each) => each !== null) ? { inputs: JSON.stringify(inputs), part: 'joined' } : { content: null });
 }
 
-/** `list`'s digest: its inputs' when registered by them, else its canonical words hashed, remembered as registered. */
-function stampCanonicalListDigest(list: StampCanonicalList | StampCanonicalRegistered): string {
+/**
+ * Digests of lists not registered, remembered by identity for as long as nothing they hold may change: one compile,
+ * whose entries share clip outlines by the thousand. Its holder drops it before any value it read is written again.
+ */
+export type StampCanonicalScope = WeakMap<object, string>;
+
+/** A scope remembering list digests by identity (StampCanonicalScope's). */
+export const createStampCanonicalScope = (): StampCanonicalScope => new WeakMap();
+
+/** `list`'s digest: its inputs' when registered by them, else its canonical words hashed, remembered as registered or in `scope`. */
+function stampCanonicalListDigest(list: StampCanonicalList | StampCanonicalRegistered, scope: StampCanonicalScope | null): string {
   const entry = registered.get(list);
   if (entry?.digest) return entry.digest;
+  if (!entry) {
+    const seen = scope?.get(list);
+    if (seen !== undefined) return seen;
+  }
   const identity = entry?.identity, name = identity && 'content' in identity ? identity.content : null;
   let digest = name ? digestsByName.get(name) : undefined;
   if (digest === undefined) {
@@ -192,12 +205,13 @@ function stampCanonicalListDigest(list: StampCanonicalList | StampCanonicalRegis
       putStampCanonicalDigest(hash, stampCanonicalInputsDigest(identity.inputs));
       hash.text(identity.part);
     } else {
-      hashStampCanonical(list, hash, true);
+      hashStampCanonical(list, hash, scope, true);
     }
     digest = hash.hex();
     if (name) digestsByName.set(name, digest, 2 * name.length + 256);
   }
   if (entry) entry.digest = digest;
+  else scope?.set(list, digest);
   return digest;
 }
 
@@ -212,7 +226,7 @@ function putStampCanonicalDigest(hash: Murmur128, digest: string) {
  * canonical JSON means equal words. A record names its fields the first time its shape is met, then gives its
  * number. A long list is its digest, but `root` when `listInline`.
  */
-function hashStampCanonical(root: StampCanonicalDatum, hash: Murmur128, listInline = false): void {
+function hashStampCanonical(root: StampCanonicalDatum, hash: Murmur128, scope: StampCanonicalScope | null, listInline = false): void {
   // The shapes met, numbered in the order met. By name: the caches may start again, making a shape met a new object.
   const shapesMet = new Map<string, number>(), shapesMetByObject = new Map<StampCanonicalFields, number>();
   const put = (value: StampCanonicalDatum): void => {
@@ -243,7 +257,7 @@ function hashStampCanonical(root: StampCanonicalDatum, hash: Murmur128, listInli
       const list = value as ArrayLike<StampCanonicalDatum>;
       if (list.length >= CANONICAL_LIST_DIGESTED && !(listInline && value === root)) {
         // SAFETY: as `list`, a view StampCanonicalDatum admits is a typed array.
-        putStampCanonicalDigest(hash, stampCanonicalListDigest(value as StampCanonicalList));
+        putStampCanonicalDigest(hash, stampCanonicalListDigest(value as StampCanonicalList, scope));
         return;
       }
       hash.word(CANONICAL_TAG.list);
@@ -255,7 +269,7 @@ function hashStampCanonical(root: StampCanonicalDatum, hash: Murmur128, listInli
       // SAFETY: every other kind StampCanonicalDatum admits has been written above.
       const record = value as { readonly [field: string]: StampCanonicalDatum };
       if (!(listInline && record === root) && registered.has(record)) {
-        putStampCanonicalDigest(hash, stampCanonicalListDigest(record));
+        putStampCanonicalDigest(hash, stampCanonicalListDigest(record, scope));
         return;
       }
       const all = stampCanonicalFields(Object.keys(record));
@@ -295,9 +309,12 @@ export function stampCanonicalJson(value: StampCanonicalDatum): string {
   return pieces.join('');
 }
 
-/** The 128-bit hash of `value`'s canonical words (hashStampCanonical's), as hex: hashed as they're written, never held whole. */
-export function stampCanonicalDigest(value: StampCanonicalDatum): string {
+/**
+ * The 128-bit hash of `value`'s canonical words (hashStampCanonical's), as hex: hashed as they're written, never held
+ * whole. Lists not registered are remembered by identity in `scope`, while its holder keeps them unchanged.
+ */
+export function stampCanonicalDigest(value: StampCanonicalDatum, { scope }: { readonly scope?: StampCanonicalScope } = {}): string {
   const hash = createMurmur128();
-  hashStampCanonical(value, hash);
+  hashStampCanonical(value, hash, scope ?? null);
   return hash.hex();
 }

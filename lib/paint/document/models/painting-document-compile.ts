@@ -17,7 +17,7 @@ import type { StampPaintCostTally, StampPaintKept } from '#lib/paint/painting/mo
 import type { CompiledStampDeposit } from '#lib/paint/painting/models/stamp-paint-recipe-compile.ts';
 import { rememberedOnce } from '#lib/paint/painting/models/stamp-remembered.ts';
 import type { StampSheetCompositeStep, StampSheetEntry, StampSheetFilm, StampSheetPrewet, StampSheetProgram, StampSheetWash } from '#lib/paint/painting/models/stamp-sheet-program.ts';
-import { stampCanonicalDigest, stampCanonicalJson } from '#lib/paint/painting/models/stamp-canonical.ts';
+import { createStampCanonicalScope, stampCanonicalDigest, stampCanonicalJson, type StampCanonicalScope } from '#lib/paint/painting/models/stamp-canonical.ts';
 import { compilePaintingArea } from './painting-area-compile.ts';
 import { compilePaintingDeposit, compilePaintingFluid, type PaintingBrushOf, type PaintingClipCache, type PaintingFluid } from './painting-deposit-compile.ts';
 import type { AnyApplication, LayerKey, NodeKey, Prewet, Wash } from './painting-document.ts';
@@ -65,9 +65,11 @@ const paintingEntryMarks = (deposit: CompiledStampDeposit, prewet: StampSheetPre
 
 /**
  * `order`, a sheet's order in `evaluation`, as its program at rest, brushes resolved by `brushOf`, each boiling layer
- * reseeded for its token in `tokens` (paintingLayerTokens').
+ * reseeded for its token in `tokens` (paintingLayerTokens'), its entries' digests reading lists already met in `scope`.
  */
-function compilePaintingSheet(evaluation: PaintingEvaluation, order: PaintingSheetOrder, brushOf: PaintingBrushOf, tokens: ReadonlyMap<number, RedrawToken>, costs: StampPaintCostTally | undefined): StampSheetProgram {
+function compilePaintingSheet(evaluation: PaintingEvaluation, order: PaintingSheetOrder, brushOf: PaintingBrushOf, { tokens, costs, scope }: {
+  tokens: ReadonlyMap<number, RedrawToken>; costs: StampPaintCostTally | undefined; scope: StampCanonicalScope;
+}): StampSheetProgram {
   const { document: paintingDocument, tree } = evaluation;
   const tokenOf = (sheetLayer: number) => tokens.get(order.layers[sheetLayer].layer);
   const reads = paintingEntryReads(tree, order), washEnds = paintingSheetWashEnds(order);
@@ -101,7 +103,7 @@ function compilePaintingSheet(evaluation: PaintingEvaluation, order: PaintingShe
     const capped = charge.kind === 'paint' && charge.maxSpreadPx !== undefined ? paintingCappedMedium(medium, charge.maxSpreadPx, application.diameterPx) : medium;
     const marks = paintingEntryMarks(deposit, firstOfWash ? washes[w].prewet : null);
     costs?.count('stamps compiled', deposit.stamps.length + deposit.dualStamps.length);
-    const digesting = costs?.timing('digest'), digest = stampCanonicalDigest({ reads: reads[k].datum, marks, boil: token });
+    const digesting = costs?.timing('digest'), digest = stampCanonicalDigest({ reads: reads[k].datum, marks, boil: token }, { scope });
     digesting?.();
     return {
       wash: w, name: owner, deposit, medium: capped, on: 'on' in application ? application.on ?? null : null, bloom: 'effect' in application && application.effect === 'bloom',
@@ -250,9 +252,11 @@ function compileSelectedLayers(
   // Refused whole, by owner, before any deposit is planned: the planner refuses one alone, naming no application.
   const unplannable = paintingFillBrushProblems(tree, selected, brushOf);
   if (unplannable.length) throw paintingProblemsError(evaluation.source, paintingProblemsWithOrigins(evaluation.document, unplannable));
+  // Entries share clip outlines by the thousand; nothing is written to a document or its compile while this one runs.
+  const scope = createStampCanonicalScope();
   const sheets = paintingSheetOrders(tree, selected).flatMap((order, s): PaintingSheetCompiled[] => (s > 0 && order.layers.length === 0
     ? []
-    : [{ sheet: order.sheet, layers: order.layers.map(({ layer }) => layer), ownerChain: order.ownerChain, program: compilePaintingSheet(evaluation, order, brushOf, tokens, costs) }]));
+    : [{ sheet: order.sheet, layers: order.layers.map(({ layer }) => layer), ownerChain: order.ownerChain, program: compilePaintingSheet(evaluation, order, brushOf, { tokens, costs, scope }) }]));
   const steps = tree.nodes.flatMap((place): StampSheetCompositeStep[] => {
     const sheet = sheets.findIndex((compiled) => compiled.sheet === place.sheet);
     if (sheet < 0) return [];

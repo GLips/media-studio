@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { registerStampCanonicalJoin, registerStampCanonical, stampCanonicalDigest, stampCanonicalJson, type StampCanonicalDatum } from './stamp-canonical.ts';
+import { createStampCanonicalScope, registerStampCanonicalJoin, registerStampCanonical, stampCanonicalDigest, stampCanonicalJson, type StampCanonicalDatum } from './stamp-canonical.ts';
 
 test('two values share a digest exactly when their canonical JSON is equal, whatever was digested before', () => {
   const long = 'x'.repeat(70_000), marks = Array.from({ length: 100 }, (_, i) => ({ x: i / 3, y: i, tint: { hue: 0 } }));
@@ -63,4 +63,13 @@ test("a registered list's digest is its inputs', or remembered by its name acros
   const first = stampCanonicalDigest({ marks: held });
   tint.hue = 1;
   assert.notEqual(stampCanonicalDigest({ marks: held }), first);
+});
+
+test('a scope remembers a long list met again by identity, and digests as though it read each afresh', () => {
+  const outline = Array.from({ length: 120 }, (_, i) => ({ x: i, y: i / 7 })), scope = createStampCanonicalScope();
+  const values: StampCanonicalDatum[] = [{ clips: [outline] }, { clips: [outline, outline] }, { clips: [outline.map((point) => ({ ...point }))] }, { clips: [outline.slice(1)] }];
+  const scoped = values.map((value) => stampCanonicalDigest(value, { scope }));
+  assert.deepEqual(scoped, values.map((value) => stampCanonicalDigest(value)));
+  assert.equal(scoped[0], scoped[2]);
+  assert.notEqual(scoped[0], scoped[3]);
 });
