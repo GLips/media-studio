@@ -5,9 +5,11 @@ import { resolve } from 'node:path';
 import { traceOfChromeTrace, type ChromeTrace } from '#lib/platform/trace/models/chrome-trace.ts';
 import type { TraceSpan } from '#lib/platform/trace/models/trace-model.ts';
 import {
-  TRACE_MS_QUANTITIES, traceChunkStartups, traceQuantitiesByName, traceTimeByName, traceTimeByNameChange, type TraceChunkStartup, type TraceNameTime,
+  TRACE_MS_QUANTITIES, traceChunkStartups, traceEvaluations, traceQuantitiesByName, traceSolves, traceTimeByName, traceTimeByNameChange,
+  type TraceChunkStartup, type TraceNameTime,
 } from '#lib/platform/trace/models/trace-summary.ts';
 import { renderHistoryFile, type RenderHistoryRecord } from './render-history.ts';
+import { renderGpuWaitSeconds } from './render-ledger.ts';
 
 /** The trace `which` names, and the history line it was written with, when it's found there. */
 function readRenderTrace(which: string): { file: string; spans: readonly TraceSpan[]; render: RenderHistoryRecord | null } {
@@ -50,6 +52,43 @@ function quantityLines(spans: readonly TraceSpan[], top: number): string[] {
   ];
 }
 
+/** A quantity as a reader takes it in: bytes in MB or GB, ms in s, a count with its unit. */
+function quantityText(name: string, { value, unit }: { readonly value: number; readonly unit: string }): string {
+  if (unit === 'bytes' || unit === 'B') return `${name} ${value >= 1e9 ? `${(value / 1e9).toFixed(2)} GB` : `${(value / 1e6).toFixed(1)} MB`}`;
+  if (unit === 'ms') return `${name} ${(value / 1000).toFixed(2)} s`;
+  return `${name} ${Math.round(value)}`;
+}
+
+/** Each painting evaluated, its look's draws, rounds and canvas estimates beneath it; none when nothing was evaluated. */
+function evaluationLines(spans: readonly TraceSpan[]): string[] {
+  const rows = traceEvaluations(spans);
+  if (!rows.length) return [];
+  return [
+    '', 'paintings evaluated, and their looks\' draws, rounds and canvas estimates (siblings alike folded):',
+    `${'s'.padStart(8)}${'count'.padStart(7)}  name: what it counted`,
+    ...rows.map((r) => `${s(r.seconds)}${String(r.count).padStart(7)}  ${'  '.repeat(r.depth)}${r.name}${r.quantities.size ? `: ${[...r.quantities].map(([name, q]) => quantityText(name, q)).join(', ')}` : ''}`),
+  ];
+}
+
+/** Each solve: its counts, its CPU and waits, and its GPU busy and idle when its steps were timed. */
+function solveLines(spans: readonly TraceSpan[]): string[] {
+  const rows = traceSolves(spans);
+  if (!rows.length) return [];
+  return [
+    '', 'solves: counts, CPU and waits, and the GPU busy and idle (timed on --trace detail steps):',
+    ...rows.flatMap((r) => {
+      const ms = (name: string) => (r.ms.get(name) ?? 0) / 1000, busy = ms('gpu busy');
+      const gpu = r.timedSteps
+        ? `GPU busy ${busy.toFixed(2)} s, idle ${(r.seconds - busy).toFixed(2)} s (${Math.round((100 * (r.seconds - busy)) / r.seconds)}%) over ${r.timedSteps} timed steps${r.untimedSteps ? `, ${r.untimedSteps} untimed` : ''}`
+        : 'GPU untimed: studio render --trace detail times it';
+      return [
+        `  ${r.name}: ${r.seconds.toFixed(2)} s; ${[...r.counts].map(([name, q]) => quantityText(name, q)).join(', ')}`,
+        `    CPU encoding ${ms('encode').toFixed(2)} s, submitting ${ms('submit').toFixed(2)} s; waits: checks ${ms('check wait').toFixed(2)} s, readbacks ${ms('readback wait').toFixed(2)} s; ${gpu}`,
+      ];
+    }),
+  ];
+}
+
 function startupLines(startup: TraceChunkStartup): string[] {
   return [
     `startup of ${startup.chunk}: ${startup.seconds.toFixed(2)} s`,
@@ -87,7 +126,11 @@ function changeLines(before: readonly TraceNameTime[], after: readonly TraceName
 export function renderTraceReportLines(which: string, { against, top }: { against?: string; top: number }): string[] {
   const after = readRenderTrace(which);
   if (against === undefined) {
-    const lines = [renderHeading(after), '', 'time by span name:', ...nameTimeLines(traceTimeByName(after.spans), top), ...quantityLines(after.spans, top)];
+    const lines = [
+      renderHeading(after), `  waited for the GPU lease ${renderGpuWaitSeconds(after.spans).toFixed(2)} s, apart from the work below`,
+      '', 'time by span name:', ...nameTimeLines(traceTimeByName(after.spans), top), ...quantityLines(after.spans, top),
+      ...evaluationLines(after.spans), ...solveLines(after.spans),
+    ];
     for (const startup of traceChunkStartups(after.spans)) lines.push('', ...startupLines(startup));
     return lines;
   }

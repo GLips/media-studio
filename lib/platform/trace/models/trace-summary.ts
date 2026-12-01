@@ -118,3 +118,79 @@ export function traceQuantitiesByName(spans: readonly TraceSpan[]): TraceNameQua
   }
   return [...byName].map(([name, { count, ms, untimed }]) => ({ name, count, ms, untimed })).toSorted((a, b) => b.ms[0] - a.ms[0] || b.ms.reduce((x, y) => x + y) - a.ms.reduce((x, y) => x + y));
 }
+
+/** Every span under `root`, at any depth. */
+function traceDescendants(children: ReadonlyMap<string, readonly TraceSpan[]>, root: TraceSpan): TraceSpan[] {
+  const found: TraceSpan[] = [];
+  for (let open = [...(children.get(root.id) ?? [])], next = open.pop(); next; next = open.pop()) {
+    found.push(next);
+    open.push(...(children.get(next.id) ?? []));
+  }
+  return found;
+}
+
+/** Each quantity `spans` carry, summed by name, its unit kept. */
+function traceQuantitiesSummed(spans: readonly TraceSpan[]): ReadonlyMap<string, { readonly value: number; readonly unit: string }> {
+  const sums = new Map<string, { value: number; unit: string }>();
+  for (const span of spans) {
+    for (const [name, value] of Object.entries(span.attributes ?? {})) {
+      if (typeof value !== 'object') continue;
+      const was = sums.get(name);
+      sums.set(name, { value: (was?.value ?? 0) + value.value, unit: value.unit });
+    }
+  }
+  return sums;
+}
+
+/** A row of a painting's evaluation: spans of one name under one parent, how deep, how many, their seconds and quantities. */
+export type TraceEvaluationRow = {
+  readonly name: string; readonly depth: number; readonly count: number; readonly seconds: number;
+  readonly quantities: ReadonlyMap<string, { readonly value: number; readonly unit: string }>;
+};
+
+/** The span kinds a painting's evaluation is traced in: the evaluation, and its look's draws, rounds and canvas estimates. */
+const EVALUATION_KIND = 'painting-evaluation', LOOK_KIND = 'look';
+
+/**
+ * Each painting evaluated, and the look spans under it as a tree, siblings of one name (traceGroupName) folded into a
+ * row: where an evaluation's time goes, pass by pass and round by round.
+ */
+export function traceEvaluations(spans: readonly TraceSpan[]): TraceEvaluationRow[] {
+  const children = traceChildren(spans), rows: TraceEvaluationRow[] = [];
+  const fold = (group: readonly TraceSpan[], depth: number) => {
+    const byName = new Map<string, TraceSpan[]>();
+    for (const span of group.toSorted((a, b) => a.start - b.start)) byName.set(traceGroupName(span.name), [...(byName.get(traceGroupName(span.name)) ?? []), span]);
+    for (const [name, alike] of byName) {
+      rows.push({ name, depth, count: alike.length, seconds: alike.reduce((sum, s) => sum + s.end - s.start, 0), quantities: traceQuantitiesSummed(alike) });
+      fold(alike.flatMap((s) => (children.get(s.id) ?? []).filter((c) => c.kind === LOOK_KIND)), depth + 1);
+    }
+  };
+  fold(spans.filter((s) => s.kind === EVALUATION_KIND), 0);
+  return rows;
+}
+
+/**
+ * A solve as the GPU saw it: its seconds and counts, its steps' summed ms (GPU from timestamp queries, encoding,
+ * submitting, waits), how many steps were timed on the GPU and how many went untimed.
+ */
+export type TraceSolveRow = {
+  readonly name: string; readonly seconds: number;
+  readonly counts: ReadonlyMap<string, { readonly value: number; readonly unit: string }>;
+  readonly ms: ReadonlyMap<string, number>; readonly timedSteps: number; readonly untimedSteps: number;
+};
+
+/** The ms quantities a solve's spans carry that its row sums: GPU busy, encoding, submitting and the waits. */
+export const TRACE_SOLVE_MS = ['gpu busy', 'encode', 'submit', 'readback wait', 'check wait'] as const;
+
+/** Each solve (spans of kind `solve`), in order: what it counted, and its steps' GPU, CPU and wait ms. */
+export function traceSolves(spans: readonly TraceSpan[]): TraceSolveRow[] {
+  const children = traceChildren(spans);
+  return spans.filter((s) => s.kind === 'solve').toSorted((a, b) => a.start - b.start).map((solve) => {
+    const under = traceDescendants(children, solve), summed = traceQuantitiesSummed(under);
+    return {
+      name: solve.name, seconds: solve.end - solve.start, counts: traceQuantitiesSummed([solve]),
+      ms: new Map(TRACE_SOLVE_MS.map((q) => [q, summed.get(q)?.value ?? 0])),
+      timedSteps: under.filter((s) => traceQuantity(s, 'gpu') !== undefined).length, untimedSteps: under.filter((s) => traceLabel(s, 'gpu') === 'untimed').length,
+    };
+  });
+}
