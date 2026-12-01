@@ -13,9 +13,10 @@ import { compilePaintingSelection, type PaintingSelectionCompiled } from '#lib/p
 import type { PaintingPoses } from '#lib/paint/document/models/painting-pose.ts';
 import type { LayerSelection } from '#lib/paint/document/models/painting-selection.ts';
 import { paintingEvaluationCounts } from '#lib/paint/document/models/painting-source.ts';
+import type { PaintingRenderDrawings } from '#lib/paint/document/studio/painting-render-drawings.ts';
 import { tracedSync, UNTRACED_NESTING, withAmbientTraceSpan } from '#lib/platform/trace/models/trace-recorder.ts';
 import { solvePaintingSheetFilms } from '#lib/paint/document/studio/painting-sheets-solve.ts';
-import type { PaintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
+import { paintMoment, type PaintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 import { stampPictureDefocus, type StampPictureDefocus, type StampPlaneLook } from '#lib/paint/painting/models/stamp-plane.ts';
 import { STAMP_FILMS_WHOLE } from '#lib/paint/painting/models/stamp-reveal.ts';
 import { stampStageExtent, stampStageTexelsWithin, stampWrapPeriods, type StampStage } from '#lib/paint/painting/models/stamp-stage.ts';
@@ -36,7 +37,7 @@ import { shotPlanePosesAt, shotPlaneSharesAt, shotRigGroupPivot, type ShotFrameR
 import { shotEffectImageKey, shotImageKeys, shotImageReadKey } from '../models/shot-images.ts';
 import type { ShotMaskAcross } from '../models/shot-masks.ts';
 import { shotOccurrencePlane } from '../models/shot-occurrences.ts';
-import type { OccurrenceKey } from '../models/shot-props.ts';
+import { sourceMoment, type OccurrenceKey } from '../models/shot-props.ts';
 import { shotRigFound } from '../models/shot-rigs.ts';
 import { shotPiecesPlaced, shotPlaneLayPlan, type ShotMomentAt, type ShotPlaneLayPlan, type ShotRigPiecesAt } from '../models/shot-sheet-lays.ts';
 import { createShotDissolve, type ShotDissolveShare } from './shot-dissolve-pass.ts';
@@ -164,10 +165,18 @@ export type ShotPaintedPlanesOptions = PaintedShotPaintOptions & {
   readonly layer: ShotSheetsLayer;
   readonly rigPictures: ShotRigPictures;
   readonly piecesDrawer: ShotRigPiecesDrawer | null;
+  /** The drawings the page's render prepares, awaited before a frame reads its sources: null for none. */
+  readonly drawings: PaintingRenderDrawings | null;
 };
 
+/**
+ * How many of a plane's next drawings a solve asks its render to prepare: enough to keep the workers busy while the
+ * GPU paints, few enough that a chunk's end wastes little.
+ */
+const SHOT_DRAWINGS_AHEAD = 3;
+
 /** A shot's painted planes on `owner`'s device, their pictures kept in its cache until `dispose`. */
-export function createShotPaintedPlanes(owner: StampPaintGpuOwner, { shot, effects, stage, brushOf, costs, arena, layer, rigPictures, piecesDrawer }: ShotPaintedPlanesOptions) {
+export function createShotPaintedPlanes(owner: StampPaintGpuOwner, { shot, effects, stage, brushOf, costs, arena, layer, rigPictures, piecesDrawer, drawings }: ShotPaintedPlanesOptions) {
   const { motion } = shot, { width, height, margin } = stage;
   // A stage texel's point to plane px and back: the stage's origin lies `margin` up and left of the frame's.
   const fromStage = { ma: 1, mb: 0, kx: -margin, ky: -margin }, toStage = { ma: 1, mb: 0, kx: margin, ky: margin };
@@ -297,19 +306,43 @@ export function createShotPaintedPlanes(owner: StampPaintGpuOwner, { shot, effec
     return summed(encoder, moment, defocused(encoder, lens, shares, sigma ? { kind: 'even', sigma } : null));
   }
 
+  /**
+   * Asks `prepared` for the drawings `plane`'s source reads at the first SHOT_DRAWINGS_AHEAD of the moments `ahead`
+   * (scene seconds) whose drawing isn't `frameAt`'s, as its frames to come will.
+   */
+  function askAhead(prepared: PaintingRenderDrawings, plane: CompiledShotPaintedPlane, frameAt: PaintMoment, ahead: readonly number[]) {
+    const seen = new Set([sourceMoment(plane.drawings, frameAt).at]);
+    for (const t of ahead) {
+      if (seen.size > SHOT_DRAWINGS_AHEAD) break;
+      const at = paintMoment(t), drawing = sourceMoment(plane.drawings, at).at;
+      if (seen.has(drawing)) continue;
+      seen.add(drawing);
+      prepared.ahead(() => shotPlaneSharesAt(shot, plane, at));
+    }
+  }
+
   return {
     /**
      * `plane` at frame moment `frameAt`: each selection its source blends compiled, its rigs found, its marks posed and
-     * solved, every selection posed by `read`, the frame's reader of its rigs.
+     * solved, every selection posed by `read`, the frame's reader of its rigs; the drawings its source reads at
+     * `ahead`, the scene seconds of the frames to come, asked of the render meanwhile.
      */
-    async solve(plane: CompiledShotPaintedPlane, frameAt: PaintMoment, read: ShotRigRead): Promise<ShotPlaneSolved> {
+    async solve(plane: CompiledShotPaintedPlane, frameAt: PaintMoment, read: ShotRigRead, ahead: readonly number[] = []): Promise<ShotPlaneSolved> {
       // A callback source evaluates its paintings as it's read: those count as the frame's.
       const before = paintingEvaluationCounts();
       const nesting = costs?.trace() ?? UNTRACED_NESTING;
-      const blended = await nesting.within('evaluate', async () => withAmbientTraceSpan(nesting.current(), () => shotPlaneSharesAt(shot, plane, frameAt)), SOLVE_PART);
+      const readShares = () => withAmbientTraceSpan(nesting.current(), () => shotPlaneSharesAt(shot, plane, frameAt));
+      const blended = await nesting.within('evaluate', async () => (drawings ? drawings.settled(readShares) : readShares()), SOLVE_PART);
       const after = paintingEvaluationCounts();
       costs?.count('evaluations made', after.made - before.made);
+      costs?.count('evaluations adopted', after.adopted - before.adopted);
       costs?.count('evaluation memo hits', after.memoHits - before.memoHits);
+      if (drawings) {
+        for (const evaluation of new Set(blended.map(({ selection }) => selection.painting))) {
+          drawings.compiling(evaluation, blended.flatMap(({ selection }) => (selection.painting === evaluation ? [selection] : [])));
+        }
+        askAhead(drawings, plane, frameAt, ahead);
+      }
       const releases: (() => void)[] = [];
       const release = () => {
         for (const each of releases.splice(0)) each();

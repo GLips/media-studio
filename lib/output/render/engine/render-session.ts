@@ -17,6 +17,7 @@ import { ManagedRuntime } from 'effect';
 import { blockoutSlug, projectSlug, replaySlug } from './project-bundle.ts';
 import { bundleStudioProject } from './studio-bundle.ts';
 import { refuseProjectPaintingErrors } from './render-preflight.ts';
+import { serveRenderDrawings } from './render-drawings.ts';
 import { serveRenderPlacements, type RenderPlacements } from './render-placements.ts';
 import { paintCacheNamespace, servePaintCache } from './render-paint-cache.ts';
 import { serveRenderFrameSink, type RenderFrame } from './render-frame-sink.ts';
@@ -203,6 +204,8 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   const ledger = opened ?? await openRenderLedger(project), { started, clock, paints, trace, recordGpuWait } = ledger;
   // Placed beside the check: a render the check refuses exits, its workers with it.
   const placing = placeRenderPaintings(project, ledger, paintingValues);
+  // Its workers load the video beside the check and the bundle, as the placements' do.
+  const preparing = paints ? serveRenderDrawings(project, { trace, ...(paintingValues && { paintingValues }) }) : null;
   // Opened beside the check too: naming its namespace reads the studio's code.
   const caching = paints ? trace.run('paint cache', async () => servePaintCache({ namespace: await paintCacheNamespace(STUDIO_ROOT) })) : null;
   const checking = traceClock();
@@ -211,10 +214,11 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   // The library's media server lives as long as the process, as the frame sink and the others do: none of them keeps
   // the process alive, decoders included, and a session is never closed.
   const libraryMediaRuntime = ManagedRuntime.make(libraryMediaServerLayer);
-  const placements = await placing, paintCache = await caching, frameSink = await serveRenderFrameSink(), libraryMedia = await libraryMediaRuntime.runPromise(LibraryMediaServer.useSync(({ url }) => url));
+  const placements = await placing, drawings = await preparing, paintCache = await caching, frameSink = await serveRenderFrameSink(), libraryMedia = await libraryMediaRuntime.runPromise(LibraryMediaServer.useSync(({ url }) => url));
   const serveUrl = await trace.run('bundle', () => bundleStudioProject(project)), soundFileOf = renderSoundFileOf({ bundle: serveUrl, libraryMedia });
   const props = (p: Partial<VideoProps> = {}): VideoProps => ({
-    captions: false, probe: false, blockouts: false, lens, libraryMedia, ...(paintingValues && { paintingValues }), ...(traceDetail && { traceDetail }), ...(placements && { stampPlacements: placements.url }), ...(paintCache && { paintCache: paintCache.url }), ...p,
+    captions: false, probe: false, blockouts: false, lens, libraryMedia, ...(paintingValues && { paintingValues }), ...(traceDetail && { traceDetail }), ...(placements && { stampPlacements: placements.url }), ...(drawings && { drawings: drawings.url }),
+    ...(paintCache && { paintCache: paintCache.url }), ...p,
   });
   /** How chunked passes lay their frames over browsers: on the CPU, shorter lanes (CPU_LANE_MIN_FRAMES). */
   const lanes = { browsers: RENDER_BROWSERS, device, ...(device === 'cpu' && { laneMinFrames: CPU_LANE_MIN_FRAMES }) };
@@ -264,7 +268,8 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   async function drawFrames(browser: HeadlessBrowser, watch: RenderWatch, frames: readonly number[], draw: FrameDraw): Promise<{ concurrency: number; heard: boolean }> {
     const { width, onFrame, onArtifact, onPageLine, take } = draw;
     const compose = 'compose' in draw ? draw.compose : (b: HeadlessBrowser) => selectVideo(draw.inputProps, b);
-    const route = take ? frameSink.open(take) : null, inputProps = route ? { ...draw.inputProps, frameSink: route.url } : draw.inputProps;
+    const route = take ? frameSink.open(take) : null, drawn = { ...draw.inputProps, drawUntil: Math.max(...frames) };
+    const inputProps = route ? { ...drawn, frameSink: route.url } : drawn;
     try {
       const composition = await (watch.trace ? trace.run('composition select', () => compose(browser), { parent: watch.trace.parent }) : compose(browser)), concurrency = Math.min('compose' in draw ? draw.tabs : (draw.tabs ?? workersFor(composition, draw.inputProps)), frames.length);
       const { assetsInfo } = await renderFrames({

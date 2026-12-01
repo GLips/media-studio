@@ -8,6 +8,7 @@
 // the drawable's view undone.
 
 import { sourceMoment } from '../models/shot-props.ts';
+import type { PaintingRenderDrawings } from '#lib/paint/document/studio/painting-render-drawings.ts';
 import { PAINT_SIMILARITY_IDENTITY, paintSimilarityAfter, paintSimilarityInverse, type PaintSimilarity } from '#lib/paint/animation/models/paint-similarity.ts';
 import { paintViewAcross } from '#lib/paint/animation/models/paint-camera-depths.ts';
 import { paintSpanDrawnProblem } from '#lib/paint/animation/models/paint-span-moments.ts';
@@ -79,7 +80,12 @@ export type PaintedShotWarmRun = { readonly fps: number; readonly sceneDur: numb
  * How a renderer paints: its brushes and costs; `progress`, told of each warm's and each frame's solves; and
  * `effects`, the studio halves of the effects it draws beside the built-ins (shot-effects-builtin.ts).
  */
-export type PaintedShotRendererOptions = PaintedShotPaintOptions & { readonly progress?: ShotSolveProgress; readonly effects?: readonly ShotEffectGpu[] };
+export type PaintedShotRendererOptions = PaintedShotPaintOptions & {
+  readonly progress?: ShotSolveProgress;
+  readonly effects?: readonly ShotEffectGpu[];
+  /** The drawings the page's render prepares in Node (painting-render-drawings.ts): null or left out for none. */
+  readonly drawings?: PaintingRenderDrawings | null;
+};
 
 /** `shot`'s effect table: the built-ins and `effects`. Throws every effect it can't draw (shotEffectTableProblems). */
 function shotRendererEffects(shot: CompiledPaintedShot, effects: readonly ShotEffectGpu[]): ShotEffectTable {
@@ -108,7 +114,8 @@ export type ShotImageReadback = { readonly layers: StampLayerReadback; readonly 
 export type PaintedShotRenderer = {
   readonly stage: StampStage;
   warm: (run: PaintedShotWarmRun) => Promise<void>;
-  draw: (t: number, mode: LensMode, pins?: ShotPinCentres) => Promise<void>;
+  /** `ahead`: the scene seconds of the frames this page draws next, whose drawings it asks its render for meanwhile. */
+  draw: (t: number, mode: LensMode, pins?: ShotPinCentres, ahead?: readonly number[]) => Promise<void>;
   image: (plane: string, at: PaintMoment, pins?: ShotPinCentres) => Promise<ShotImageReadback | null>;
   finish: () => Promise<void>;
   dispose: () => void;
@@ -163,7 +170,9 @@ export async function createPaintedShotRenderer(owner: StampPaintGpuOwner, surfa
     const piecesDrawer = [...shot.rigs.values()].some(({ pieces }) => pieces) ? await createShotRigPiecesDrawer(owner, stage) : null;
     if (piecesDrawer) made.push(piecesDrawer);
     const layer = createShotSheetsLayer(owner, { stage, arena, fade: createStampSpanFade(owner, arena) });
-    const planes = createShotPaintedPlanes(owner, { shot, effects, stage, brushOf, costs, arena, layer, rigPictures: createShotRigPictures(owner, costs), piecesDrawer });
+    const planes = createShotPaintedPlanes(owner, {
+      shot, effects, stage, brushOf, costs, arena, layer, rigPictures: createShotRigPictures(owner, costs), piecesDrawer, drawings: options.drawings ?? null,
+    });
     made.push(planes);
     const spill = createShotLightSpillPass(owner, { stage, arena });
     made.push(spill);
@@ -271,12 +280,14 @@ export async function createPaintedShotRenderer(owner: StampPaintGpuOwner, surfa
      * `use` given each of `sites` solved at its moment, by its key, its rigs posed as `read` reads them, one after
      * another on the solve lease, `progress` told of each; each solve's films are let go once `use` is done.
      */
-    const withSolved = async <T>(sites: readonly ShotSolveSite[], read: ShotRigRead, use: (solved: ReadonlyMap<string, ShotPlaneSolved>) => Promise<T>): Promise<T> => {
+    const withSolved = async <T>(
+      sites: readonly ShotSolveSite[], read: ShotRigRead, use: (solved: ReadonlyMap<string, ShotPlaneSolved>) => Promise<T>, ahead: readonly number[] = [],
+    ): Promise<T> => {
       const solved = new Map<string, ShotPlaneSolved>();
       try {
         await gpuEachInTurn(sites, async (site) => {
           progress?.solving({ what: site.plane.id, at: site.at.at });
-          solved.set(shotSiteKey(site, solvableOrder), await planes.solve(site.laid, site.at, read));
+          solved.set(shotSiteKey(site, solvableOrder), await planes.solve(site.laid, site.at, read, ahead));
           progress?.solved();
         });
         return await use(solved);
@@ -502,7 +513,7 @@ export async function createPaintedShotRenderer(owner: StampPaintGpuOwner, surfa
           progress?.solved();
         });
       }),
-      draw: (t, mode, pins = new Map()) => counted(async () => {
+      draw: (t, mode, pins = new Map(), ahead = []) => counted(async () => {
         if (disposed) return;
         owner.assertLive();
         const outside = paintSpanDrawnProblem(shot.span, t);
@@ -520,7 +531,7 @@ export async function createPaintedShotRenderer(owner: StampPaintGpuOwner, surfa
         await withSolved(sites, read, async (solved) => {
           await gpuEachInTurn(exposures, (exposure) => withHistory(exposure, drawnRoots, read, pinned.planes, async (earlier) =>
             drawExposure(exposure, await exposureLaid(exposure, solved, frame, t), shown.hidden, t, earlier)));
-        });
+        }, ahead);
       }),
       image: (id, at, pins = new Map()) => counted(async () => {
         if (disposed) throw new Error(`shot: ${id}'s image asked of a renderer disposed`);
