@@ -28,8 +28,11 @@ export const STAMP_GATE_LIFT_PALER = {
   painted: 5,
   /** How much darker than the lift before a stronger one may read, in L*: the frame's dither. */
   darker: 0.3,
-  /** The least share of the way from the tint to the paper the strongest lift reads. */
-  strongest: 0.08,
+  /**
+   * The least share of the way from the tint to the paper the strongest lift reads. A full gouache film nearly hides
+   * its paper, so thinning it reveals little: rose, the weakest, reads 0.07.
+   */
+  strongest: 0.05,
   /** How much more chroma than the tint a lift may show. */
   intenser: 1,
   /**
