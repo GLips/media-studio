@@ -5,7 +5,7 @@
 import type { AnyApplication, PaintingDocument, Wash } from './painting-document.ts';
 import type { PaintingDatum } from './painting-document-difference.ts';
 import { paintingApplicationOwner } from './painting-problem.ts';
-import type { PaintingSheetOrder } from './painting-sheet-program.ts';
+import { paintingSheetWashEnds, type PaintingSheetOrder } from './painting-sheet-program.ts';
 import type { PaintingTree } from './painting-tree.ts';
 
 /**
@@ -26,7 +26,7 @@ export type PaintingEntryRead = { readonly datum: PaintingDatum; readonly owners
  * keys chain, so each is read once. Not its node chain: ordinals shift; it's keyed as its pose's text.
  */
 export function paintingEntryReads(tree: PaintingTree, order: PaintingSheetOrder): PaintingEntryRead[] {
-  const seen = new Set<string>();
+  const seen = new Set<string>(), { last } = paintingSheetWashEnds(order);
   return order.entries.map((entry, k) => {
     const { slots, layer: ordinal } = order.layers[entry.layer], place = tree.layers[ordinal], wash: Wash = place.node.washes[entry.wash];
     const application: AnyApplication = wash.applications[entry.application];
@@ -39,7 +39,7 @@ export function paintingEntryReads(tree: PaintingTree, order: PaintingSheetOrder
       application,
       place: {
         layer: entry.layer, wash: entry.wash, application: entry.application, orderTime: entry.orderTime, medium: place.medium,
-        lastOfWash: order.entries.findIndex((other, j) => j > k && other.layer === entry.layer && other.wash === entry.wash) < 0,
+        lastOfWash: last[k],
       },
     };
     return { datum, owners: { layer: place.node.key, wash: wash.key, application: paintingApplicationOwner(wash, application, entry.application) } };

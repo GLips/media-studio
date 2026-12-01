@@ -46,6 +46,17 @@ export type PaintingSheetOrder = {
   readonly entries: readonly PaintingSheetEntry[];
 };
 
+const paintingEntryWashId = ({ layer, wash }: PaintingSheetEntry) => `${layer}/${wash}`;
+
+/** Per entry of `order`, whether it's its wash's first and whether its last, in one pass each way. */
+export function paintingSheetWashEnds({ entries }: PaintingSheetOrder): { readonly first: readonly boolean[]; readonly last: readonly boolean[] } {
+  const endsFrom = (ordered: readonly PaintingSheetEntry[]) => {
+    const seen = new Set<string>();
+    return ordered.map((entry) => !seen.has(paintingEntryWashId(entry)) && !!seen.add(paintingEntryWashId(entry)));
+  };
+  return { first: endsFrom(entries), last: endsFrom(entries.toReversed()).toReversed() };
+}
+
 /** Whether `wash` reads and writes its sheet's water and keeps a clock with it. */
 export const isPaintingClockedWetWash = (wash: Wash) => wash.clock !== undefined && wash.wetHistory !== false;
 

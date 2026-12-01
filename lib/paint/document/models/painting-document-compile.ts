@@ -29,7 +29,7 @@ import { paintingGeometryBox } from './painting-footprint.ts';
 import { paintingProblemsWithOrigins } from './painting-layer-origin.ts';
 import { paintingApplicationOwner, paintingProblem, paintingProblemsError, type PaintingProblem } from './painting-problem.ts';
 import { paintingReseeded } from './painting-reseed.ts';
-import { paintingSheetOrders, paintingSheetWashes, type PaintingSheetOrder } from './painting-sheet-program.ts';
+import { paintingSheetOrders, paintingSheetWashEnds, paintingSheetWashes, type PaintingSheetOrder } from './painting-sheet-program.ts';
 import type { PaintingEvaluation } from './painting-source.ts';
 import { paintingFillBrushProblem } from './painting-styles.ts';
 import { paintingLayersUnder, paintingSheetName, type PaintingSheet, type PaintingTree } from './painting-tree.ts';
@@ -70,7 +70,7 @@ const paintingEntryMarks = (deposit: CompiledStampDeposit, prewet: StampSheetPre
 function compilePaintingSheet(evaluation: PaintingEvaluation, order: PaintingSheetOrder, brushOf: PaintingBrushOf, tokens: ReadonlyMap<number, RedrawToken>, costs: StampPaintCostTally | undefined): StampSheetProgram {
   const { document: paintingDocument, tree } = evaluation;
   const tokenOf = (sheetLayer: number) => tokens.get(order.layers[sheetLayer].layer);
-  const reads = paintingEntryReads(tree, order);
+  const reads = paintingEntryReads(tree, order), washEnds = paintingSheetWashEnds(order);
   const sheetWashes = paintingSheetWashes(tree, order);
   const washIndex = new Map(sheetWashes.map(({ layer, wash }, w) => [`${layer}/${wash}`, w]));
   const films = order.layers.map(({ layer, medium, slots }): StampSheetFilm => {
@@ -97,7 +97,7 @@ function compilePaintingSheet(evaluation: PaintingEvaluation, order: PaintingShe
     const w = washIndex.get(`${entry.layer}/${entry.wash}`)!, owner = paintingApplicationOwner(wash, application, entry.application);
     const address = paintingApplicationDepositId(node.key, wash, application, entry.application), id = token === undefined ? address : redrawSeed(address, token);
     const { deposit, anchors } = compilePaintingDeposit(application, owner, { id, wet: washes[w].wetHistory, medium: films[entry.layer].medium, brushOf, fluids, clips });
-    const { medium } = films[entry.layer], { charge } = application, firstOfWash = order.entries.findIndex((other) => other.layer === entry.layer && other.wash === entry.wash) === k;
+    const { medium } = films[entry.layer], { charge } = application, firstOfWash = washEnds.first[k];
     const capped = charge.kind === 'paint' && charge.maxSpreadPx !== undefined ? paintingCappedMedium(medium, charge.maxSpreadPx, application.diameterPx) : medium;
     const marks = paintingEntryMarks(deposit, firstOfWash ? washes[w].prewet : null);
     const digesting = costs?.timing('digest'), digest = stampCanonicalDigest({ reads: reads[k].datum, marks, boil: token });
