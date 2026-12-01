@@ -182,6 +182,14 @@ export function paintRigSkinned(layer: PaintRigCutLayer): PaintRigSkinned {
   };
 }
 
+/** `layer`'s groups with their meshes, for a caller that names no problems of its own: throws naming each part refused. */
+export function paintRigSkinMeshes(layer: PaintRigCutLayer): Extract<PaintRigSkinned, { kind: 'skinned' }>['groups'] {
+  const skinned = paintRigSkinned(layer);
+  if (skinned.kind === 'skinned') return skinned.groups;
+  const named = skinned.problems.map(({ part, problem }) => `${layer.parts[part].id} (${problem})`).join(', ');
+  throw new Error(`paint rig: ${layer.id} can't skin ${named}: a part needs paint of its own, wider than a cell and outside its skin bands`);
+}
+
 /**
  * `mesh` posed by each part's rest-to-posed map, by index: a vertex out of every band exactly by its part's map, one in
  * a band where the mesh keeps its triangles' shapes best between them. Triangles as the GPU takes them: posed x, y,
