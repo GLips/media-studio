@@ -1,5 +1,5 @@
 import type { DrawingSchedule, RedrawToken } from '#lib/timing/drawings/models/drawing-schedule.ts';
-import type { LayerNode, Paper, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
+import type { LayerNode, MediumName, Paper, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import type { ShotEffectImage } from '#lib/paint/shot/models/shot-effect.ts';
 import { requireSubjectEvidence, type SubjectWithEvidence } from '#lib/paint/subject/models/subject-check.ts';
 import { SubjectDiagnosticError } from '#lib/paint/subject/models/subject-diagnostic.ts';
@@ -10,7 +10,7 @@ import type { Subject } from '#lib/paint/subject/models/subject.ts';
 export type LookRedraw = DrawingSchedule;
 
 /** A sheet as a draw finds it: the layers the draws ahead of it laid there, on its paper. */
-export type LookSheetSoFar = { readonly layers: readonly LayerNode[]; readonly paper: Paper };
+export type LookSheetSoFar = { readonly layers: readonly LayerNode[]; readonly paper: Paper; readonly medium: MediumName };
 
 type DrawSettings = { readonly redraw?: LookRedraw };
 type LookDraw<N extends string, P extends object> = {

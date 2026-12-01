@@ -38,27 +38,31 @@ export function lookSheets(
 ): { name: string; document: PaintingDocument; redraws: LookSheetRedraw[] }[] {
   checkLookGraph(look.steps, look.show);
   const named = new Map(look.steps.map((step) => [step.name, step]));
-  // A draw on two sheets is drawn once, reading what was laid before it on the first.
+  // A draw on two sheets is drawn once for each canvas it lands on: the same paper under the same layers draws once.
   const draws = new Map<string, PaintingDocument['layers']>();
   function layersOfDraw(name: string, before: LookSheetSoFar) {
     const step = named.get(name);
     if (step?.kind !== 'draw') throw new Error(`expected a draw at ${name}`);
-    const { redraw } = step.params;
-    const layers = draws.get(name) ?? step.draw(subject, redraw && at !== undefined ? redraw.at(at).token : LOOK_HELD_TOKEN, before);
-    draws.set(name, layers);
+    const { redraw } = step.params, key = JSON.stringify([name, before.paper, before.layers.map((layer) => layer.key)]);
+    const layers = draws.get(key) ?? step.draw(subject, redraw && at !== undefined ? redraw.at(at).token : LOOK_HELD_TOKEN, before);
+    draws.set(key, layers);
     return layers;
   }
   return look.show.map((name) => {
     const place = named.get(name);
     if (!isSheetPlace(place)) throw new Error(`'${name}' places an image, which a shot draws: place the look with lookPlanes`);
     const { paper, medium } = place;
-    const children: LayerNode[] = [];
-    for (const draw of place.sheet) children.push(...layersOfDraw(draw, { layers: [...children], paper }));
+    const children: LayerNode[] = [], laid = new Map<string, readonly LayerNode[]>();
+    for (const draw of place.sheet) {
+      const layers = layersOfDraw(draw, { layers: [...children], paper, medium });
+      laid.set(draw, layers);
+      children.push(...layers);
+    }
     const sheet: LayerNode = place.card === 'none' ? { key: name, children } : subjectFigureSheet(subject, children, { paper, key: name });
     const redraws = place.sheet.flatMap((id) => {
       const step = named.get(id);
       const redraw = step?.kind === 'draw' && step.params.redraw;
-      return redraw ? (draws.get(id) ?? []).map((layer) => ({ key: layer.key, redraw })) : [];
+      return redraw ? (laid.get(id) ?? []).map((layer) => ({ key: layer.key, redraw })) : [];
     });
     return { name, document: { ...size, paper, medium, layers: [sheet] }, redraws };
   });

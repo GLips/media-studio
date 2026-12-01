@@ -34,7 +34,7 @@ const brush = { style: 'gouache', brush: 'round' } as const
 const masses = lookRefineDraw('masses', 'the lit picture, large to small', {
   passes: [{ radiusPx: 8, threshold: 0, reach: 6 }, { radiusPx: 3, threshold: 0.3, reach: 4 }],
   brush, breadth: 1, opacity: 0.9,
-}, (subject) => subjectPicture(subject))
+}, (subject) => subjectPicture(subject), ['surface', 'illumination'])
 // Hatching anchored to the slate: it turns with the part, and runs off its edge.
 const hatch = lookDraw('hatch', 'slate hatching', {}, (subject, _params, token) => {
   const charge = { kind: 'paint', mix: { parts: [{ pigment: '#2b2118', amount: 1 }], strength: 1 } } as const
@@ -54,8 +54,8 @@ const planes = lookPlanes(slateLook, { poses: drawingSchedule({ fps: 12 }), at: 
   (place) => ({ id: place, depth: 1 }))
 ```
 
-- **Refining toward a reference** is any draw's to do: each gets `before`, the sheet's layers so far, and
-  `lookCanvasSoFar(before, grid)` estimates what they deposit. `lookRefineDraw` paints any `StampRaster`: a
+- **Refining toward a reference**: each draw gets `before`, the sheet's layers so far;
+  `lookCanvasSoFar(before, grid)` estimates what lands. `lookRefineDraw` paints any `StampRaster`: a
   subject's lit picture (`subjectPicture(subject, shade)`, `shade` grading each material), a still
   (`lookStillReference`), a footage frame.
 - **Anchored paint** (`subjectFrameMarks`, `subjectFrameFill` for a region) is drawn in a frame's local square

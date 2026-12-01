@@ -29,11 +29,11 @@ function painted(paper: `#${string}`) {
 
 test('a refine draw paints a still toward it, the finer pass only where the coarse one left it wrong', () => {
   const layers = painted('#203040');
-  const canvas = lookCanvasSoFar({ layers, paper: { color: '#203040', absorbency: 0.3 } }, reference.grid);
+  const canvas = lookCanvasSoFar({ layers, paper: { color: '#203040', absorbency: 0.3 }, medium: 'gouache' }, reference.grid);
   const off = (x: number, y: number) => [0, 1, 2].reduce((sum, c) => sum + Math.abs(canvas.rgb[3 * (y * 60 + x) + c] - reference.rgb[3 * (y * 60 + x) + c]), 0);
   assert.ok(off(10, 20) < 0.15 && off(50, 20) < 0.15, `left ${off(10, 20)}, right ${off(50, 20)}`);
   // The coarse pass covers the still; the fine one only mends the border between its halves that it smeared.
-  const [, fine] = layers.map((layer) => layer.washes?.[0].applications ?? []);
+  const fine = layers.filter((layer) => layer.key.startsWith('refine.p-1')).flatMap((layer) => layer.washes?.[0].applications ?? []);
   const starts = fine.flatMap((application) => (application.kind === 'stroke' ? [application.subpaths[0][0].x] : []));
   assert.ok(starts.length > 0 && starts.every((x) => Math.abs(x - 30) < 18), `fine starts ${starts.join(' ')}`);
 });

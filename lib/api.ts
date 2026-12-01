@@ -106,8 +106,8 @@ export { createGouacheLook, createWatercolorLook } from '#lib/paint/looks/models
 export { deriveLook, defineLook, printLook, type LookAddition, type PaintLook } from '#lib/paint/looks/models/paint-look.ts';
 export { lookDraw, type LookRedraw, type LookSheetSoFar, type LookStep, type LookPlace, type LookProcess } from '#lib/paint/looks/models/look-step.ts';
 export {
-  lookCanvasSoFar, lookColourMixes, lookRefineDraw, lookRefineLayer, lookRefineStrokes, lookStillReference,
-  type LookRefinePass, type LookRefineSettings, type LookRefineStroke,
+  lookCanvasSoFar, lookPigmentLayers, lookRefineDraw, lookRefineLayer, lookRefineStrokes, lookStillReference,
+  type LookPigmentMark, type LookRefinePass, type LookRefineSettings, type LookRefineStroke,
 } from '#lib/paint/looks/models/look-refine.ts';
 export { stampRasterAt, stampRasterBlur, stampRasterIndex, stampRasterOf, type StampRaster } from '#lib/paint/painting/models/stamp-raster.ts';
 export { lookPlanes, lookSheets, type LookPosedSubject } from '#lib/paint/looks/models/look-planes.ts';

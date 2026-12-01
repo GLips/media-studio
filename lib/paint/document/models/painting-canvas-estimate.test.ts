@@ -9,13 +9,15 @@ const stroke = (key: string, y: number, pigment: `#${string}`, opacityCap = 1): 
   charge: { kind: 'paint', mix: { parts: [{ pigment, amount: 1 }], strength: 1 }, opacityCap },
 });
 const layer = (applications: DirectApplication[]): LayerNode[] => [{ key: 'marks', washes: [{ key: 'marks.pass', wetHistory: false, applications }] }];
+const near = (got: number[], want: number[]) => assert.ok(got.every((v, c) => Math.abs(v - want[c]) < 0.04), `${got.join(' ')} for ${want.join(' ')}`);
 const grid = { x0: 0, y0: 0, cell: 1, columns: 100, rows: 100 };
 
-test('strokes lay their colour along their path in order, a glaze part of the way, and the paper shows elsewhere', () => {
-  const canvas = paintingCanvasEstimate(layer([stroke('red', 50, '#ff0000'), stroke('blue', 52, '#0000ff', 0.5)]), grid, '#ffffff');
+test('strokes lay the colour they dry to along their path in order, a glaze part of the way, and the paper shows elsewhere', () => {
+  const canvas = paintingCanvasEstimate(layer([stroke('dark', 50, '#261c29'), stroke('light', 52, '#b7c3b4', 0.5)]), grid, '#ffffff', 'gouache');
   const rgbAt = (x: number, y: number) => [...canvas.rgb.subarray(3 * stampRasterIndex(canvas, x, y), 3 * stampRasterIndex(canvas, x, y) + 3)];
-  assert.deepEqual(rgbAt(50, 46), [1, 0, 0]);
-  assert.deepEqual(rgbAt(50, 52), [0.5, 0, 0.5]);
+  const [dark, light] = [[0x26, 0x1c, 0x29], [0xb7, 0xc3, 0xb4]].map((rgb) => rgb.map((v) => v / 255));
+  near(rgbAt(50, 46), dark);
+  near(rgbAt(50, 52), dark.map((v, c) => (v + light[c]) / 2));
   assert.deepEqual(rgbAt(50, 20), [1, 1, 1]);
   assert.equal(canvas.cover[stampRasterIndex(canvas, 50, 20)], 0);
 });

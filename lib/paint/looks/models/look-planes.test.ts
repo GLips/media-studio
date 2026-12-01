@@ -88,7 +88,11 @@ test('a draw reads the layers the draws ahead of it on its sheet laid, to refine
     read.push(before.layers.map(({ key }) => key));
     return [];
   });
-  const [{ document }] = lookSheets({ steps: [hatch, refine, { name: 'actor', kind: 'place', sheet: ['hatch', 'refine'], paper, medium: 'watercolour', card: 'none' }], show: ['actor'] }, card(0), size);
-  assert.deepEqual(read, [['card.part:face.hatch.layer']]);
+  const [{ document }] = lookSheets({ steps: [hatch, refine,
+    { name: 'actor', kind: 'place', sheet: ['hatch', 'refine'], paper, medium: 'watercolour', card: 'none' },
+    { name: 'bare', kind: 'place', sheet: ['refine'], paper, medium: 'watercolour', card: 'none' },
+  ], show: ['actor', 'bare'] }, card(0), size);
+  // On a second sheet the same draw reads that sheet's own canvas, not the first's.
+  assert.deepEqual(read, [['card.part:face.hatch.layer'], []]);
   assert.equal(document.layers.length, 1);
 });
