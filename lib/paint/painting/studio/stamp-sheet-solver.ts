@@ -3,7 +3,7 @@
 // its last drying closed and every film settled, its films kept under its last key (stamp-sheet-films.ts).
 //
 // Remembered by state key: each landed entry's decision, or the scene second of an entry past a prefix's
-// `at`. Checkpoints (stamp-sheet-checkpoints.ts) are kept before each wash's first entry, the first posed one, and
+// `at`. Checkpoints (stamp-sheet-checkpoints.ts) are kept at wash starts spaced apart, the first posed entry, and
 // where an unfinished prefix stops. A known prefix with kept films solves nothing; else a solve replays what it
 // remembers from its latest checkpoint, reading entry reports, if asked, where a decision lacks one.
 
@@ -213,7 +213,7 @@ const STAMP_SHEET_CHECKPOINT_SPACING = 0.25;
  * spaced by STAMP_SHEET_CHECKPOINT_SPACING, unless a later prefix must undo it (`undoable`) or a pose first moves
  * marks there (`posed`), where one is always kept.
  */
-export function stampSheetKeepsCheckpoint(k: number, last: number, { starts, undoable, posed }: { starts: boolean; undoable: boolean; posed: boolean }): boolean {
+function stampSheetKeepsCheckpoint(k: number, last: number, { starts, undoable, posed }: { starts: boolean; undoable: boolean; posed: boolean }): boolean {
   if (k === 0) return false;
   return posed || undoable || (starts && k - last >= STAMP_SHEET_CHECKPOINT_SPACING * last);
 }
