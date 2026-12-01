@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { DirectApplication, LayerNode, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
+import type { LayerNode, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import { sourceDrawings } from '#lib/paint/shot/models/shot-props.ts';
 import { trail } from '#lib/paint/shot/models/shot-trail.ts';
 import { subjectFrameMarks } from '#lib/paint/subject-painting/models/subject-frame-marks.ts';
@@ -28,10 +28,9 @@ function card(dx: number) {
 
 /** One hatch anchored to the card's front, dealt by the draw's token. */
 const hatch = lookDraw('hatch', 'one anchored hatch', {}, (subject, _params, token): LayerNode[] => {
-  const frame = findSubjectFrame(subject, 'front')!, owner = subject.parts.get(frame.owner)!;
-  const key = subjectPaintKey(subject.id, [owner.ref, 'hatch']);
-  const applications = subjectFrameMarks(frame, owner.visibility, key, token, random => [{ x: -0.8, y: random() - 0.5 }, { x: 0.8, y: 0.5 - random() }])
-    .map(({ stroke }): DirectApplication => Object.assign({ kind: 'stroke' as const, brush, diameterPx: 4, charge: { kind: 'paint' as const, mix: { parts: [{ pigment: '#202020' as const, amount: 1 }], strength: 1 } } }, stroke));
+  const key = subjectPaintKey(subject.id, [subject.parts.get(findSubjectFrame(subject, 'front')!.owner)!.ref, 'hatch']);
+  const charge = { kind: 'paint', mix: { parts: [{ pigment: '#202020', amount: 1 }], strength: 1 } } as const;
+  const applications = subjectFrameMarks(subject, 'front', { address: ['hatch'], token, brush, diameterPx: 4, charge }, random => [{ x: -0.8, y: random() - 0.5 }, { x: 0.8, y: 0.5 - random() }]);
   return [{ key: `${key}.layer`, washes: [{ key: `${key}.ink`, wetHistory: false, applications }] }];
 });
 const paper = { color: '#ffffff', absorbency: 0.5 } as const;

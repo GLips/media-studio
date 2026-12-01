@@ -175,7 +175,7 @@ export { SUBJECT_HIDDEN, subjectAreaBox, subjectAreaVisibility, subjectPathVisib
 export type { FeatureGroupId, FeatureId, FrameId, MaterialId, PartId, SubjectId, SubjectIds, SubjectTag } from '#lib/paint/subject/models/subject-id.ts';
 export { formatSubjectDiagnostics, SubjectDiagnosticError, type SubjectDiagnostic, type SubjectDiagnosticCode, type SubjectResult } from '#lib/paint/subject/models/subject-diagnostic.ts';
 export { subjectKeyPageDirection, type IlluminationEvidence, type SubjectEvidenceKind, type SubjectLight, type SubjectSampleLayout, type SubjectVector3, type SurfaceEvidence } from '#lib/paint/subject/models/subject-evidence.ts';
-export { subjectFrameMarks, subjectMarkFadedCharge, type SubjectFrameMark, type SubjectFrameMarkOptions, type SubjectHiddenMark, type SubjectMarkEdge } from '#lib/paint/subject-painting/models/subject-frame-marks.ts';
+export { subjectFrameFill, subjectFrameMarks, type SubjectFrameMarkOptions, type SubjectFramePaint, type SubjectHiddenMark, type SubjectMarkEdge } from '#lib/paint/subject-painting/models/subject-frame-marks.ts';
 export { subjectFramePoint, subjectFrameUnitPx, type SubjectFrame, type SubjectFrameBasis, type SubjectFrameSource, type SubjectFrameStatus } from '#lib/paint/subject/models/subject-frame.ts';
 export {
   checkSubject, defineSubject, findSubjectFeature, findSubjectFrame, findSubjectMaterial, findSubjectPart, subjectMaterialOf, subjectRefKey,

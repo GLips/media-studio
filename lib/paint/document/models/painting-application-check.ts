@@ -204,7 +204,8 @@ export function checkPaintingApplication(list: PaintingProblemList, owner: strin
     if (problem) list.error(owner, 'on', problem, box);
   }
   application.clips?.forEach((clip, i) => {
-    checkPaintingEdgedRegion(list, owner, `clips[${i}]`, clip, setting.direct ? `bleed ${WET_HISTORY_NEEDED}` : null);
+    // A clip's bleed is geometry, its edge ramped past its line, so a dry wash takes one as a wet one does.
+    checkPaintingEdgedRegion(list, owner, `clips[${i}]`, clip, null);
     const anchor: string | undefined = clip.anchor;
     if (anchor !== undefined && anchor !== 'paper') list.error(owner, `clips[${i}].anchor`, `'${anchor}' isn't 'paper'`, box);
   });
