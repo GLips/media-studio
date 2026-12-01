@@ -91,13 +91,15 @@ type ReviewStageMarksProps = {
   readonly height: number;
   /** The stroke being dragged out now, drawn with the draft's. */
   readonly live: ReviewMark | null;
+  /** The draft's stroke the select tool has picked, by index: it glows cream. */
+  readonly selected: number | null;
 };
 
 /**
  * The notes on this frame over it: each one's strokes in its state's colour and its pin with its kind and id (a click
  * focuses the note), then the draft's pin and strokes in cobalt. Shown on a settled frame only: while playing, nothing.
  */
-export function ReviewStageMarks({ width, height, live }: ReviewStageMarksProps) {
+export function ReviewStageMarks({ width, height, live, selected }: ReviewStageMarksProps) {
   const { draft, search, setSearch, playback, mode } = useReviewScreen();
   const writing = useReviewComposerFocused();
   const data = useReviewThreads();
@@ -121,6 +123,9 @@ export function ReviewStageMarks({ width, height, live }: ReviewStageMarksProps)
     for (const note of notes) drawReviewMarks(ctx, { marks: note.marks }, size, paintOf(REVIEW_MARK_TONE_COLORS[note.tone]));
     if (!draftShown) return;
     ctx.globalAlpha = draftFaint ? FAINT_DRAFT_ALPHA : 1;
+    // The picked stroke glows cream under the rest, so its own colour and number stay readable on top.
+    const picked = selected === null ? undefined : draft.marks[selected];
+    if (picked) drawReviewMarks(ctx, { marks: [picked] }, size, { ...paintOf(colors.cream), width: STAGE_MARK_WIDTH * dpr * 2.5 });
     drawReviewMarks(ctx, { marks: draftMarks }, size, paintOf(colors.cobalt));
     ctx.globalAlpha = 1;
   });

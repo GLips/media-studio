@@ -1,4 +1,4 @@
-import { UnstyledButton } from '@mantine/core';
+import { Box } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { AudioWaveform, Quote } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -20,25 +20,20 @@ const REVIEW_LANE_GLYPHS: Readonly<Record<Exclude<ReviewLaneId, 'ruler'>, { glyp
 
 const styles = stylex.create({
   glyph: {
-    width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-    fontFamily: fonts.mono, lineHeight: typography.lineHeight,
-    color: { default: colors.dim, ':hover': colors.cream }, backgroundColor: { default: 'transparent', ':hover': colors.raised },
-    outlineColor: colors.cream, outlineWidth: { default: 0, ':focus-visible': '1px' }, outlineStyle: 'solid', outlineOffset: '-1px',
+    width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'help',
+    fontFamily: fonts.mono, lineHeight: typography.lineHeight, color: { default: colors.dim, ':hover': colors.cream },
   },
-  // Folded, the glyph stays plain to see: it's the only way back to the lane.
-  hidden: { color: colors.dim, backgroundColor: colors.laneA },
 });
 
-type ReviewLaneGutterProps = { readonly lane: Exclude<ReviewLaneId, 'ruler'>; readonly hidden: boolean; readonly onToggle: () => void };
-
-/** A lane's glyph in the dock's left column: named on hover, and a click folds the lane to a sliver or opens it again. */
-export function ReviewLaneGutter({ lane, hidden, onToggle }: ReviewLaneGutterProps) {
+/**
+ * A lane's glyph in the dock's left column, a label only: hover names the lane and says what it shows. Lanes don't
+ * hide; one with nothing to show isn't drawn at all.
+ */
+export function ReviewLaneGutter({ lane }: { readonly lane: Exclude<ReviewLaneId, 'ruler'> }) {
   const { glyph, name, hint } = REVIEW_LANE_GLYPHS[lane];
   return (
-    <HotkeyTooltip name={hidden ? `Show ${name.toLowerCase()}` : `Hide ${name.toLowerCase()}`} hint={hint}>
-      <UnstyledButton aria-label={name} aria-pressed={!hidden} onClick={onToggle} fz="sm" {...stylex.props(styles.glyph, hidden && styles.hidden)}>
-        {glyph}
-      </UnstyledButton>
+    <HotkeyTooltip name={name} hint={hint}>
+      <Box role="img" aria-label={name} fz="sm" {...stylex.props(styles.glyph)}>{glyph}</Box>
     </HotkeyTooltip>
   );
 }

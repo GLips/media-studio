@@ -35,3 +35,47 @@ export function reviewMarkOf(tool: ReviewMark['kind'], start: ReviewPoint, end: 
     rx: roundUnit(Math.abs(end.x - start.x) / 2), ry: roundUnit(Math.abs(end.y - start.y) / 2),
   };
 }
+
+/** How far a point lies from the segment `a`–`b`, all in the frame's pixels. */
+function distanceToSegment(p: ReviewPoint, a: ReviewPoint, b: ReviewPoint): number {
+  const dx = b.x - a.x, dy = b.y - a.y, length2 = dx * dx + dy * dy;
+  const t = length2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length2));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/** How far `p` lies from where `mark` is drawn, in the frame's pixels. */
+function reviewMarkDistance(mark: ReviewMark, p: ReviewPoint, size: { w: number; h: number }): number {
+  const px = (q: ReviewPoint) => ({ x: q.x * size.w, y: q.y * size.h });
+  const at = px(p);
+  if (mark.kind === 'arrow') return distanceToSegment(at, px(mark.from), px(mark.to));
+  if (mark.kind === 'path') {
+    const points = mark.points.map(px);
+    return points.length === 1 ? Math.hypot(at.x - points[0].x, at.y - points[0].y)
+      : Math.min(...points.slice(1).map((q, i) => distanceToSegment(at, points[i], q)));
+  }
+  // The ellipse's outline, not its inside: a circle drawn round something mustn't swallow clicks on what it rings.
+  const c = px(mark.c), rx = mark.rx * size.w, ry = mark.ry * size.h;
+  const angle = Math.atan2((at.y - c.y) * rx, (at.x - c.x) * ry);
+  return Math.hypot(at.x - (c.x + rx * Math.cos(angle)), at.y - (c.y + ry * Math.sin(angle)));
+}
+
+/**
+ * The index of the mark drawn nearest `p` within `reach` pixels of a `size` frame, the latest drawn winning a tie as
+ * it lies on top; -1 when none is that near.
+ */
+export function reviewMarkIndexAt(marks: readonly ReviewMark[], p: ReviewPoint, size: { w: number; h: number }, reach: number): number {
+  let best = -1, nearest = reach;
+  marks.forEach((mark, i) => {
+    const d = reviewMarkDistance(mark, p, size);
+    if (d <= nearest) [best, nearest] = [i, d];
+  });
+  return best;
+}
+
+/** `mark` moved by `dx`, `dy` in 0–1 frame units, each point kept on the frame. */
+export function moveReviewMark(mark: ReviewMark, dx: number, dy: number): ReviewMark {
+  const by = (p: ReviewPoint) => reviewUnitPoint(p.x + dx, p.y + dy);
+  if (mark.kind === 'arrow') return { kind: 'arrow', from: by(mark.from), to: by(mark.to) };
+  if (mark.kind === 'ellipse') return { ...mark, c: by(mark.c) };
+  return { kind: 'path', points: mark.points.map(by) };
+}

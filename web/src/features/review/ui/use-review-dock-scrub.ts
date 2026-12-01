@@ -9,7 +9,7 @@ const REVIEW_SKETCH_FRAMES = 2;
 /** A press in the dock: where it began, and whether it may become, or has become, a range sketch. */
 type ReviewDockPress = { from: number; canSketch: boolean; sketching: boolean };
 
-/** What a press on the dock ignores: a mark's own click, a gutter glyph, the overview strip's own drag. */
+/** What a press on the dock ignores: a mark's own click, the overview strip's own drag. */
 const REVIEW_DOCK_OWN_PRESS = 'button, [data-review-overview]';
 
 export type ReviewDockScrub = {
