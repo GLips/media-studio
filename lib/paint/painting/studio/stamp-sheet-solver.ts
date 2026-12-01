@@ -1,6 +1,6 @@
 // stamp-sheet-solver.ts: a sheet program, posed, solved forward through a prefix: its first `through`
-// entries, or those landing by a scene second `at`. Each entry is run by stamp-sheet-run.ts; a finished prefix has
-// its last drying closed and every film settled, its films kept under its last key (stamp-sheet-films.ts).
+// entries, or those landing by a scene second `at`, run by stamp-sheet-run.ts (a whole dry sheet as one stream,
+// stamp-sheet-dry-stream.ts). A finished prefix has its last drying closed, its films kept under its last key.
 //
 // Remembered by state key: each landed entry's decision, or the scene second of an entry past a prefix's
 // `at`. Checkpoints (stamp-sheet-checkpoints.ts) are kept at wash starts spaced apart, the first posed entry, and
@@ -19,6 +19,7 @@ import { stampDrying } from '../models/stamp-wetness.ts';
 import { bindStampPaintBrushes } from './stamp-deposit-bank.ts';
 import { stampSheetCompositorFor } from './stamp-paint-compositor-for.ts';
 import type { StampPaintGpuOwner } from './stamp-paint-gpu-owner.ts';
+import { solveStampSheetDryStream, stampSheetDryStream } from './stamp-sheet-dry-stream.ts';
 import { stampSheetDiskCached, stampSheetDiskKeepMemos, stampSheetDiskMemos } from './stamp-sheet-disk.ts';
 import { keepStampSheetFilms, keptStampSheetFilms, type StampSheetFilmKept } from './stamp-sheet-films.ts';
 import { loadStampSheetSolve } from './stamp-sheet-load.ts';
@@ -130,7 +131,12 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
   }, SOLVE_PHASE);
   const { plan, keys, filmKey } = keyed;
   const span = trace.current();
-  const fromDisk = !keyed.kept && stampSheetDiskCached();
+  // A whole dry sheet is painted as one stream; any other runs entry by entry. A stream asks the disk nothing: it
+  // keeps no films, and replaying a stream's decisions costs what painting it does.
+  const chosen = stampSheetCompositorFor(planned);
+  const streamed = !keyed.kept && limit === all && at === undefined && !entryReports && chosen.wet
+    && stampSheetDryStream(planned, chosen.media);
+  const fromDisk = !keyed.kept && !streamed && stampSheetDiskCached();
   const { known, kept } = fromDisk ? await trace.within('reading the disk', () => solvedOnDisk(owner, keyed, { limit, at, entryReports, films: planned.films.length }), SOLVE_PHASE) : keyed;
   costs?.count(kept ? 'film hits' : 'film misses', planned.films.length);
   span?.add('known prefix', known.decisions.length, 'entries');
@@ -145,8 +151,17 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
   const scope = owner.scope();
   try {
     const gpu = await trace.within('loading', () => owner.checked('loading a sheet solve', () => loadStampSheetSolve(owner, scope, {
-      program, stage: plan.stage, compositor: choice.compositorOn(scope.device), media: choice.media, brushes, brushedMasks,
+      program, stage: plan.stage, compositor: choice.compositorOn(scope.device), media: choice.media, brushes, brushedMasks, filmTargets: streamed ? 'none' : 'each',
     })), SOLVE_PHASE);
+    if (streamed) {
+      const { films, decisions } = await solveStampSheetDryStream(owner, program, gpu, filmKey(all), trace);
+      // Remembered as a run remembers them, a later solve finding these films by the prefix its decisions are known to;
+      // never given to the disk, which a stream never asks.
+      for (const [k, decision] of decisions.entries()) rememberStampSheet(keys[k + 1], { decision }, false);
+      costs?.solved({ program: program.name, from: entries[0]?.name ?? 'no entry', entries: all });
+      span?.add('entries run', all, 'entries');
+      return { key: keys[all], through: all, finished, films, decisions };
+    }
     // `never` dries nothing on the sheet, its unclocked run included.
     const drying = { ...stampDrying(program.water.wetting, program.paper), ...(program.clock.kind === 'never' && { rate: 0 }) };
     const run = stampSheetRun(owner, scope.device, { program, keys, gpu, drying, brushes, waterOf: choice.media.waterOf, costs: costs ?? null, trace: costs?.detailed() ? trace : UNTRACED_NESTING, entryReports });

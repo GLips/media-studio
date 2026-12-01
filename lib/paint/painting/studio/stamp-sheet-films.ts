@@ -37,13 +37,21 @@ function stampSheetFilmStore(owner: StampPaintGpuOwner): StampGpuCacheStore<Stam
 export function keepStampSheetFilms(
   owner: StampPaintGpuOwner, encoder: GPUCommandEncoder, key: string, stage: StampStage, films: readonly { texture: GPUTexture; box: StampPixelBox | null }[],
 ): StampSheetFilmKept[] {
+  return films.map((film, f) => keepStampSheetFilm(owner, encoder, key, f, stage, film));
+}
+
+/**
+ * Keeps film `f` of the films kept under `key`, as keepStampSheetFilms does: what of `film` (a film the size of `stage`
+ * and the stage texels painted in it) lies within the frame copied in `encoder`.
+ */
+export function keepStampSheetFilm(
+  owner: StampPaintGpuOwner, encoder: GPUCommandEncoder, key: string, f: number, stage: StampStage, film: { texture: GPUTexture; box: StampPixelBox | null },
+): StampSheetFilmKept {
   const store = stampSheetFilmStore(owner), keptUsage = GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING;
-  return films.map(({ texture, box: painted }, f) => {
-    const filmKey = `${key}|film${f}`, layers = texture.depthOrArrayLayers, box = painted && stampStageFramed(stage, painted);
-    const made = store.make(filmKey, encoder, box ? [{ width: box.w, height: box.h, layers, format: texture.format, usage: keptUsage }] : [], { box, layers });
-    if (box) copyStampTextureBox(encoder, { texture, ...stampStageTexelsOf(stage, box) }, { texture: made.textures[0], x: 0, y: 0 }, box);
-    return { key: filmKey, box };
-  });
+  const filmKey = `${key}|film${f}`, layers = film.texture.depthOrArrayLayers, box = film.box && stampStageFramed(stage, film.box);
+  const made = store.make(filmKey, encoder, box ? [{ width: box.w, height: box.h, layers, format: film.texture.format, usage: keptUsage }] : [], { box, layers });
+  if (box) copyStampTextureBox(encoder, { texture: film.texture, ...stampStageTexelsOf(stage, box) }, { texture: made.textures[0], x: 0, y: 0 }, box);
+  return { key: filmKey, box };
 }
 
 /** The `films` films kept under `key` (keepStampSheetFilms'), or null unless every one still is. */
