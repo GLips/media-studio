@@ -73,7 +73,7 @@ test('a killed holder frees its slot, and a look queued before the gate took the
 
     look.child.stdin.end();
     await look.exited;
-    assert.match(look.said.err, /GPU: yours after \d+s\nGPU: waited \d+s, ran \d+s, alone\n$/);
+    assert.match(look.said.err, /GPU: yours after \d+s\nGPU: waited \d+s, ran \d+s, alone; machine load up to [\d.]+ on \d+ cores\n$/);
     await waitUntil('the gate has the GPU', gate.granted);
     gate.child.stdin.end();
     await gate.exited;

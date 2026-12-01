@@ -8,6 +8,7 @@
 // another took it too, it's given back and asked for again. A holder's child draws inside its lease.
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { availableParallelism, loadavg } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { runningStudioProcesses, studioProcessRunning, thisStudioProcess } from '#lib/platform/process/engine/studio-process.ts';
@@ -26,7 +27,9 @@ const STUDIO_GPU_SHARING_SAMPLE_MS = 2000;
 /** The ticket folder: STUDIO_GPU_LEASE_DIR when set (a test's own queue), else the studio's user cache. */
 const studioGpuLeaseDir = () => process.env.STUDIO_GPU_LEASE_DIR || studioUserCacheDir('gpu-lease');
 
-type HeldStudioGpuLease = { file: string; ticket: StudioGpuTicket; waitedMs: number; grantedAt: number; sharedWith: Map<string, StudioGpuTicket>; sampler: NodeJS.Timeout };
+type HeldStudioGpuLease = {
+  file: string; ticket: StudioGpuTicket; waitedMs: number; grantedAt: number; sharedWith: Map<string, StudioGpuTicket>; loadPeak: number; sampler: NodeJS.Timeout;
+};
 
 /** What a process is to the queue: its kind, and what other processes' waits call it. */
 export type StudioGpuJob = { readonly kind: StudioGpuJobKind; readonly command: string };
@@ -80,7 +83,8 @@ function giveBackStudioGpuLease(atExit: boolean): void {
     const lease = heldLease;
     clearInterval(lease.sampler);
     noteStudioGpuSharing(lease);
-    const line = `${studioGpuSummaryLine({ waitedMs: lease.waitedMs, ranMs: Date.now() - lease.grantedAt, sharedWith: [...lease.sharedWith.values()] })}\n`;
+    const load = { peak: lease.loadPeak, cores: availableParallelism() };
+    const line = `${studioGpuSummaryLine({ waitedMs: lease.waitedMs, ranMs: Date.now() - lease.grantedAt, sharedWith: [...lease.sharedWith.values()], load })}\n`;
     if (atExit) writeStudioGpuSummaryAtExit(line);
     else process.stderr.write(line);
     delete process.env[STUDIO_GPU_PARENT_LEASE_ENV];
@@ -124,7 +128,7 @@ async function takeStudioGpuLease(): Promise<void> {
   const grantedAt = Date.now();
   if (granted.queued) process.stderr.write(`GPU: yours after ${formatStudioGpuSpan(grantedAt - arrived)}\n`);
   const lease: HeldStudioGpuLease = {
-    file, ticket: granted.ticket, waitedMs: grantedAt - arrived, grantedAt, sharedWith: new Map(),
+    file, ticket: granted.ticket, waitedMs: grantedAt - arrived, grantedAt, sharedWith: new Map(), loadPeak: 0,
     sampler: setInterval(() => noteStudioGpuSharing(lease), STUDIO_GPU_SHARING_SAMPLE_MS).unref(),
   };
   noteStudioGpuSharing(lease);
@@ -156,8 +160,9 @@ async function askForStudioGpuSlots(file: string, ticket: StudioGpuTicket, told:
   return askForStudioGpuSlots(file, ticket, telling);
 }
 
-/** Notes each other process drawing now, holding every slot it needs, beside this one. */
+/** Notes each other process drawing now, holding every slot it needs, beside this one, and the machine's load. */
 function noteStudioGpuSharing(lease: HeldStudioGpuLease) {
+  lease.loadPeak = Math.max(lease.loadPeak, loadavg()[0]);
   for (const other of readOtherStudioGpuTickets(dirname(lease.file), lease.ticket.id)) {
     if (studioGpuTicketRunning(other)) lease.sharedWith.set(other.id, other);
   }

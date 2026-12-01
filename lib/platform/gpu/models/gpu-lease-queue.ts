@@ -116,8 +116,17 @@ export function studioGpuQueueLines(tickets: readonly StudioGpuTicket[], now: nu
   return lines;
 }
 
-/** What a process prints when it gives the GPU back: how long it waited and drew, and whether anything drew beside it. */
-export function studioGpuSummaryLine({ waitedMs, ranMs, sharedWith }: { waitedMs: number; ranMs: number; sharedWith: readonly StudioGpuTicket[] }): string {
+/**
+ * The machine's load while a process drew: the highest one-minute load average sampled, over its cores. Test suites
+ * and builds take no GPU ticket, so this is how their contention shows.
+ */
+export type StudioGpuMachineLoad = { readonly peak: number; readonly cores: number };
+
+/**
+ * What a process prints when it gives the GPU back: how long it waited and drew, whether anything drew beside it, and
+ * how loaded the machine was meanwhile.
+ */
+export function studioGpuSummaryLine({ waitedMs, ranMs, sharedWith, load }: { waitedMs: number; ranMs: number; sharedWith: readonly StudioGpuTicket[]; load: StudioGpuMachineLoad }): string {
   const beside = sharedWith.length ? `sharing with ${sharedWith.map(studioGpuTicketName).join(', ')}` : 'alone';
-  return `GPU: waited ${formatStudioGpuSpan(waitedMs)}, ran ${formatStudioGpuSpan(ranMs)}, ${beside}`;
+  return `GPU: waited ${formatStudioGpuSpan(waitedMs)}, ran ${formatStudioGpuSpan(ranMs)}, ${beside}; machine load up to ${load.peak.toFixed(1)} on ${load.cores} cores`;
 }
