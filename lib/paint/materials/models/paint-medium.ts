@@ -93,14 +93,15 @@ export function checkPaintCapability(medium: PaintMedium | null, capability: Pai
 }
 
 /**
- * `medium` as a brush's profile probe sees it: without its dry brush's tooth, since probes paint a pack's brushes as
- * the pack reads them, never dragged dry. Profiles are keyed on this (stampBrushProbeMediumKey), so tuning what no
- * probe sees measures nothing anew.
+ * `medium` as a brush's profile probe sees it: without its dry brush's tooth or its unloading, since probes paint a
+ * pack's brushes as the pack reads them, never dragged dry nor running out. Profiles are keyed on this
+ * (stampBrushProbeMediumKey), so tuning what no probe sees measures nothing anew.
  */
-export type PaintMediumAsProbed = Omit<PaintMedium, 'paperContact'> & { paperContact: { kind: 'valleys' } | { kind: 'peaks'; tooth: number } };
+export type PaintMediumAsProbed = Omit<PaintMedium, 'paperContact' | 'unloading'> & { paperContact: { kind: 'valleys' } | { kind: 'peaks'; tooth: number } };
 
-export const paintMediumAsProbed = (medium: PaintMedium): PaintMediumAsProbed =>
-  (medium.paperContact.kind === 'valleys' ? { ...medium, paperContact: { kind: 'valleys' } } : medium);
+export function paintMediumAsProbed({ unloading: _unloading, ...medium }: PaintMedium): PaintMediumAsProbed {
+  return medium.paperContact.kind === 'valleys' ? { ...medium, paperContact: { kind: 'valleys' } } : medium;
+}
 
 /**
  * A masstone medium's colours: each the paint's own, thick. `cover` is what a full load of a perfect white reflects
