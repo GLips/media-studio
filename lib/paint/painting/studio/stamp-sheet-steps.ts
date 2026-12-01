@@ -150,6 +150,7 @@ export function createStampSheetSteps(owner: StampPaintGpuOwner, device: StampPa
         ? timer.bracket(encoder, work, (time) => span.note(time ? {
           gpu: { value: time.ms, unit: 'ms' }, 'gpu busy': { value: time.busyMs, unit: 'ms' }, 'gpu passes': { value: time.passes, unit: 'passes' },
           ...Object.fromEntries([...time.busyByLabel].map(([label, ms]) => [`${TRACE_GPU_BUSY_BY_PASS}${label}`, { value: ms, unit: 'ms' }])),
+          ...(time.untimed && { 'gpu passes untimed': { value: time.untimed, unit: 'passes' } }),
         } : { gpu: 'untimed' }))
         : { result: work(encoder), submitted: null };
       held.push({ commands: encoder.finish(), submitted });
