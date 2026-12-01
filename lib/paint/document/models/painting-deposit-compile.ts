@@ -20,7 +20,7 @@ import type { CompiledStampDeposit, CompiledStampMask } from '#lib/paint/paintin
 import type { StampResolvedGeometry } from '#lib/paint/painting/models/stamp-paint-recipe-types.ts';
 import type { StampSheetAnchors } from '#lib/paint/painting/models/stamp-sheet-program.ts';
 import { compilePaintingArea, paintingFloodEdge, paintingOuterRings, paintingRegionRings } from './painting-area-compile.ts';
-import type { AnyApplication, Amount, BrushRef, Charge, FillGeometry, Footprint, MarkFootprint, Mix, Resist, Subpath } from './painting-document.ts';
+import type { AnyApplication, Amount, BrushRef, Charge, Clip, FillGeometry, Footprint, MarkFootprint, Mix, Resist, Subpath } from './painting-document.ts';
 import { paintingMixture } from './painting-mix.ts';
 
 /**
@@ -83,18 +83,48 @@ export function compilePaintingFluid(id: string, reserves: readonly Footprint[],
 /** What an application compiles to: its deposit at rest, and what of it stays on the paper when posed. */
 export type PaintingCompiledDeposit = { deposit: CompiledStampDeposit; anchors: StampSheetAnchors };
 
-/** Where an application compiles: its deposit's ID, whether its wash keeps a wet history, and how brushes resolve. */
-export type PaintingDepositSetting = { id: string; wet: boolean; brushOf: PaintingBrushOf };
+/**
+ * Where an application compiles: its deposit's ID, whether its wash keeps a wet history, and how brushes resolve.
+ * `fluids`: a sheet's reserves compiled so far by their JSON, so marks reserving the same areas share one state of
+ * the fluid: the GPU makes a texture per state, and thousands of marks each stopping at the same parts overran it.
+ */
+export type PaintingDepositSetting = { id: string; wet: boolean; brushOf: PaintingBrushOf; fluids?: Map<string, PaintingFluid>; clips?: PaintingClipCache };
+
+/**
+ * Clips compiled once per sheet, by their rings' identity and the rest of them: marks feathered at one outline each
+ * clip to it, and the GPU makes a region texture per compiled area, so a clip each would run past its budget.
+ */
+export type PaintingClipCache = WeakMap<object, Map<string, CompiledStampArea>>;
+
+function applicationClip(clip: Clip, what: string, cache: PaintingClipCache | undefined): CompiledStampArea {
+  if (!cache) return compilePaintingArea(clip, what);
+  // A polygon made afresh per mark from one outline still holds that outline's rings.
+  const shape: object = 'rings' in clip.region ? clip.region.rings : clip.region;
+  const byRest = cache.get(shape) ?? cache.set(shape, new Map()).get(shape)!;
+  const key = JSON.stringify([clip.region.kind, clip.edge, clip.boundaries, clip.anchor]), known = byRest.get(key) ?? compilePaintingArea(clip, what);
+  byRest.set(key, known);
+  return known;
+}
+
+/** `application`'s masking fluid, shared through `fluids` with any earlier application reserving the same and resisting nothing. */
+function applicationFluid(application: AnyApplication, { id, brushOf, fluids }: PaintingDepositSetting): PaintingFluid {
+  const reserves = application.reserves ?? [], resists = application.resists ?? [];
+  if (!fluids || resists.length || !reserves.length) return compilePaintingFluid(id, reserves, resists, brushOf);
+  const key = JSON.stringify(reserves), known = fluids.get(key) ?? compilePaintingFluid(id, reserves, [], brushOf);
+  fluids.set(key, known);
+  return known;
+}
 
 /**
  * `application` of a checked document compiled at rest, `owner` naming it in errors; throws on what compileDeposit
  * refuses. A lift compiles as a wash's does wherever it's laid, an eraser in a direct wash too: it acts on the paper.
  */
-export function compilePaintingDeposit(application: AnyApplication, owner: string, { id, wet, brushOf }: PaintingDepositSetting): PaintingCompiledDeposit {
+export function compilePaintingDeposit(application: AnyApplication, owner: string, setting: PaintingDepositSetting): PaintingCompiledDeposit {
+  const { id, wet, brushOf } = setting;
   const brush = brushOf(application.brush), action = paintingAction(application.charge);
   const tool = { brush, diameter: application.diameterPx, ...(application.charge.kind === 'paint' && application.charge.opacityCap !== undefined && { opacity: application.charge.opacityCap }) };
-  const fluid = compilePaintingFluid(id, application.reserves ?? [], application.resists ?? [], brushOf);
-  const clips = (application.clips ?? []).map((clip, i) => compilePaintingArea(clip, `${owner}.clips[${i}]`));
+  const fluid = applicationFluid(application, setting);
+  const clips = (application.clips ?? []).map((clip, i) => applicationClip(clip, `${owner}.clips[${i}]`, setting.clips));
   const anchoredClips = new Set((application.clips ?? []).flatMap((clip, i) => (clip.anchor === 'paper' ? [i] : [])));
   const compiledAction = (draws: readonly number[]): CompiledStampAction => (wet || action.kind !== 'paint' ? compileWashAction(id, action, brush, draws) : compilePaintAction(id, action, brush, draws));
   const compile = (geometry: StampResolvedGeometry, seed: string, within: readonly CompiledStampArea[]) =>

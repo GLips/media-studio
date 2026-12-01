@@ -163,3 +163,33 @@ test("banded for its solve, a stroke run past a tile's corner lays its copies a 
   assert.notEqual(plan.head, program.head);
   assert.equal(plan.painted().head, plan.head);
 });
+
+/** A stroke across the page reserving `reserves`. */
+const reservingStroke = (key: string, reserves: readonly { kind: 'region'; region: { kind: 'polygon'; rings: readonly ReturnType<typeof square>[] } }[]) => ({
+  key, kind: 'stroke', subpaths: [[{ x: 20, y: 20 }, { x: 280, y: 280 }]], reserves, brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 12, seed: key,
+  charge: { kind: 'paint', mix: { parts: [{ pigment: '#335577', amount: 1 }], strength: 0.6 } },
+} as const);
+
+test('strokes reserving the same area share one state of the masking fluid, so a thousand marks stopping at one part make one texture', () => {
+  const reserve = () => [{ kind: 'region', region: { kind: 'polygon', rings: [square(100, 40)] } }] as const;
+  const document: PaintingDocument = {
+    widthPx: 300, heightPx: 300, paper: { color: '#ffffff', absorbency: 0.5 }, medium: 'watercolour',
+    layers: [{ key: 'marks', washes: [{ key: 'strokes', wetHistory: false, applications: [reservingStroke('a', reserve()), reservingStroke('b', reserve()), reservingStroke('c', [])] }] }],
+  };
+  const [a, b, c] = rootProgram(painting({ default: () => document })).entries;
+  assert.ok(a.deposit.mask);
+  assert.equal(a.deposit.mask, b.deposit.mask);
+  assert.equal(c.deposit.mask, null);
+});
+
+test('strokes clipped to one outline share its compiled area, so marks feathered at a part make one region texture', () => {
+  const rings = [square(100, 40)];
+  const clipped = (key: string) => Object.assign({ clips: [{ region: { kind: 'polygon' as const, rings }, edge: { kind: 'feather' as const, widthPx: 3 } }] }, reservingStroke(key, []));
+  const document: PaintingDocument = {
+    widthPx: 300, heightPx: 300, paper: { color: '#ffffff', absorbency: 0.5 }, medium: 'watercolour',
+    layers: [{ key: 'marks', washes: [{ key: 'strokes', wetHistory: false, applications: [clipped('a'), clipped('b')] }] }],
+  };
+  const [a, b] = rootProgram(painting({ default: () => document })).entries;
+  assert.ok(a.deposit.within?.length);
+  assert.equal(a.deposit.within[0], b.deposit.within?.[0]);
+});

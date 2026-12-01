@@ -19,7 +19,7 @@ import { rememberedOnce } from '#lib/paint/painting/models/stamp-remembered.ts';
 import type { StampSheetCompositeStep, StampSheetEntry, StampSheetFilm, StampSheetPrewet, StampSheetProgram, StampSheetWash } from '#lib/paint/painting/models/stamp-sheet-program.ts';
 import { stampCanonicalDigest, stampCanonicalJson } from '#lib/paint/painting/models/stamp-canonical.ts';
 import { compilePaintingArea } from './painting-area-compile.ts';
-import { compilePaintingDeposit, compilePaintingFluid, type PaintingBrushOf } from './painting-deposit-compile.ts';
+import { compilePaintingDeposit, compilePaintingFluid, type PaintingBrushOf, type PaintingClipCache, type PaintingFluid } from './painting-deposit-compile.ts';
 import type { AnyApplication, LayerKey, NodeKey, Prewet, Wash } from './painting-document.ts';
 import { paintingEntryReads, paintingSheetHead } from './painting-entry-reads.ts';
 import { paintingMixPigments } from './painting-mix.ts';
@@ -90,12 +90,13 @@ function compilePaintingSheet(evaluation: PaintingEvaluation, order: PaintingShe
     if (paintingWashLifts(node)) compiled.lifts = true;
     return compiled;
   });
+  const fluids = new Map<string, PaintingFluid>(), clips: PaintingClipCache = new WeakMap();
   const entries = order.entries.map((entry, k): StampSheetEntry => {
     const { node } = tree.layers[order.layers[entry.layer].layer], wash: Wash = node.washes[entry.wash], token = tokenOf(entry.layer);
     const application: AnyApplication = paintingReseeded(wash.applications[entry.application], token);
     const w = washIndex.get(`${entry.layer}/${entry.wash}`)!, owner = paintingApplicationOwner(wash, application, entry.application);
     const address = paintingApplicationDepositId(node.key, wash, application, entry.application), id = token === undefined ? address : redrawSeed(address, token);
-    const { deposit, anchors } = compilePaintingDeposit(application, owner, { id, wet: washes[w].wetHistory, brushOf });
+    const { deposit, anchors } = compilePaintingDeposit(application, owner, { id, wet: washes[w].wetHistory, brushOf, fluids, clips });
     const { medium } = films[entry.layer], { charge } = application, firstOfWash = order.entries.findIndex((other) => other.layer === entry.layer && other.wash === entry.wash) === k;
     const capped = charge.kind === 'paint' && charge.maxSpreadPx !== undefined ? paintingCappedMedium(medium, charge.maxSpreadPx, application.diameterPx) : medium;
     const marks = paintingEntryMarks(deposit, firstOfWash ? washes[w].prewet : null);
