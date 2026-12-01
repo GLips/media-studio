@@ -152,20 +152,40 @@ function simplifiedRun(points: readonly StampPoint[], tolerance: number): StampP
   return points.filter((_, k) => keep[k] === 1);
 }
 
-/** Easing passes over a traced loop: enough to take the stair-steps off a slanted edge, few enough to keep its corners. */
-const EASE_PASSES = 3;
+/** How far, in cells, a binary mask's trace strays from the edge it steps along: the height of one of its stairs. */
+const STAIR_CELLS = 0.6;
+/** The most neighbours either side a traced point's line is fitted through. */
+const FIT_REACH = 12;
 
-/** A traced loop eased by its neighbours, taking the marching squares' stair-steps off a slanted edge. */
-function easedLoop(loop: readonly StampPoint[]): StampPoint[] {
-  let eased = [...loop];
-  for (let pass = 0; pass < EASE_PASSES; pass++) {
-    const from = eased;
-    eased = from.map((p, k) => {
-      const before = from[(k + from.length - 1) % from.length], after = from[(k + 1) % from.length];
-      return { x: (before.x + 2 * p.x + after.x) / 4, y: (before.y + 2 * p.y + after.y) / 4 };
-    });
+/** The line through `points` that fits them best (their principal axis), and the farthest any lies from it. */
+function fittedLine(points: readonly StampPoint[]) {
+  const n = points.length, cx = points.reduce((sum, p) => sum + p.x, 0) / n, cy = points.reduce((sum, p) => sum + p.y, 0) / n;
+  let xx = 0, xy = 0, yy = 0;
+  for (const p of points) {
+    xx += (p.x - cx) ** 2; xy += (p.x - cx) * (p.y - cy); yy += (p.y - cy) ** 2;
   }
-  return eased;
+  const angle = Math.atan2(2 * xy, xx - yy) / 2, ux = Math.cos(angle), uy = Math.sin(angle);
+  const off = (p: StampPoint) => Math.abs((p.x - cx) * uy - (p.y - cy) * ux);
+  return { cx, cy, ux, uy, stray: Math.max(...points.map(off)) };
+}
+
+/**
+ * A traced loop without its stair-steps: each point moved onto the line fitted through as many neighbours either side
+ * as stay within a stair of it. A shallow slope fits a long window and comes out straight; a tight curve or a corner
+ * fits a short one and keeps its shape, which a fixed easing can't do both of.
+ */
+function fittedLoop(loop: readonly StampPoint[], cell: number): StampPoint[] {
+  const n = loop.length, reach = Math.min(FIT_REACH, Math.floor((n - 1) / 2));
+  return loop.map((p, k) => {
+    let line = fittedLine([loop[(k + n - 1) % n], p, loop[(k + 1) % n]]);
+    for (let w = 2; w <= reach; w++) {
+      const wider = fittedLine(Array.from({ length: 2 * w + 1 }, (_, d) => loop[(k + d - w + n) % n]));
+      if (wider.stray > STAIR_CELLS * cell) break;
+      line = wider;
+    }
+    const along = (p.x - line.cx) * line.ux + (p.y - line.cy) * line.uy;
+    return { x: line.cx + along * line.ux, y: line.cy + along * line.uy };
+  });
 }
 
 /** The box of samples where `inside` holds, grown by one sample so traced loops close; undefined when none does. */
@@ -210,7 +230,7 @@ function maskLoops(layout: SubjectSampleLayout, inside: (k: number) => boolean, 
 /** The rings of the area where `inside` holds, read even-odd: none when it holds nowhere. */
 export function traceSubjectMaskRings(layout: SubjectSampleLayout, inside: (k: number) => boolean, within?: SubjectRasterBox): SubjectRing[] {
   return maskLoops(layout, inside, within).map((loop) => {
-    const eased = easedLoop(loop.map(({ at }) => at));
+    const eased = fittedLoop(loop.map(({ at }) => at), layout.cell);
     return simplifiedRun([...eased, eased[0]], SIMPLIFY_SHARE * layout.cell).slice(0, -1);
   }).filter((ring) => ring.length >= 3 && stampRingArea(ring) !== 0);
 }
@@ -224,7 +244,7 @@ export function traceSubjectMaskEdgeRuns(
 ): SubjectPathRun[] {
   const tolerance = SIMPLIFY_SHARE * layout.cell;
   return maskLoops(layout, inside, within).flatMap((loop): SubjectPathRun[] => {
-    const eased = easedLoop(loop.map(({ at }) => at)), marks = loop.map(({ inner, outer }) => drawn(inner, outer));
+    const eased = fittedLoop(loop.map(({ at }) => at), layout.cell), marks = loop.map(({ inner, outer }) => drawn(inner, outer));
     if (marks.every(Boolean)) return [{ points: simplifiedRun([...eased, eased[0]], tolerance).slice(0, -1), closed: true }];
     // Start just after an undrawn point, so no drawn stretch is cut in two at the loop's seam.
     const start = marks.indexOf(false), runs: SubjectPathRun[] = [];
