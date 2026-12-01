@@ -19,12 +19,12 @@ import type { StampSheetPrepare, StampSheetSteps } from './stamp-sheet-steps.ts'
 
 /**
  * An application as its decision reads it: its name, rule, bloom water (null for none), core (null off the stage),
- * the work laying its touch and marking open paint; for a failure's message, the names after it and the lifts landed
- * since its sheet's last drying; how its paper dries; its fixed `at`, scene s (null for none).
+ * the work laying its touch and marking open paint; for a failure's message, the names after it (listed only then)
+ * and the lifts since its sheet's last drying; how its paper dries; its fixed `at`, scene s (null for none).
  */
 export type StampSheetDecideInput = {
   name: string; on: StampSheetWetness | null; bloom: number | null; core: StampSheetCore | null; touch: StampSheetPrepare; open: StampSheetPrepare;
-  unscheduled: readonly string[]; lifts: readonly StampSheetLift[]; regime: StampSheetRegime; fixed: number | null;
+  unscheduled: () => readonly string[]; lifts: readonly StampSheetLift[]; regime: StampSheetRegime; fixed: number | null;
 };
 
 /** When `input` lands, no earlier than `tau0`, and what its author should hear. Throws where it can't land. */
@@ -75,7 +75,7 @@ async function firstHolding(steps: StampSheetSteps, input: StampSheetDecideInput
 async function refuse(steps: StampSheetSteps, input: StampSheetDecideInput, on: StampSheetWetness, core: StampSheetCore, at: StampSheetShortfall): Promise<never> {
   const where = await steps.failureAt(core, at.tau, on), { name, unscheduled, regime, fixed } = input;
   const rule = on === 'wet' ? { on, lifts: input.lifts } : { on };
-  throw new StampSheetRefusal(stampSheetUnreachable({ name, rule, at, where, unscheduled, regime, fixed }));
+  throw new StampSheetRefusal(stampSheetUnreachable({ name, rule, at, where, unscheduled: unscheduled(), regime, fixed }));
 }
 
 /**

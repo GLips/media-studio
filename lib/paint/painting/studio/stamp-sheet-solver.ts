@@ -243,7 +243,7 @@ async function runStampSheet(program: StampSheetProgram, run: StampSheetRun, pla
           if (holds) releases.push(run.hold(k));
         });
       } else if (holds) releases.push(run.hold(k));
-      const ran = await run.entry(k, stampSheetKnownDecision(keys[k + 1]), entries.slice(k + 1, limit).map(({ name }) => name), at ?? null);
+      const ran = await run.entry(k, stampSheetKnownDecision(keys[k + 1]), limit, at ?? null);
       if (!ran.lands) {
         if (!ran.known) rememberStampSheet(keys[k + 1], { past: ran.scene });
         if (ran.started) await run.steps.step('undoing a wash past the prefix', (encoder) => (k ? run.restore(encoder, k) : run.restart(encoder)));

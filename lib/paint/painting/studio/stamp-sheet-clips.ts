@@ -19,6 +19,11 @@ const copyStampSheetClip = (encoder: GPUCommandEncoder, from: GPUTexture, to: GP
 export function createStampSheetClips(program: StampSheetProgram, targets: StampSheetTargets, passes: StampSheetFieldPasses) {
   const { washes } = program, { first: firstOf, last: lastOf } = stampSheetWashSpans(program);
   const clippedTo = new Set(washes.flatMap(({ clipTo }) => (clipTo === null ? [] : [clipTo])));
+  /** Per wash clipped to, the latest first entry of a wash clipping to it: its base is awaited until then. */
+  const lastClipperFirst = new Map<number, number>();
+  washes.forEach(({ clipTo }, v) => {
+    if (clipTo !== null) lastClipperFirst.set(clipTo, Math.max(lastClipperFirst.get(clipTo) ?? -1, firstOf[v]));
+  });
   const keeps = (w: number) => washes[w].clipTo !== null || clippedTo.has(w);
   /** Whether wash `w` has started and not ended once `k` entries have landed. */
   const openAfter = (w: number, k: number) => firstOf[w] >= 0 && firstOf[w] < k && lastOf[w] >= k;
@@ -39,7 +44,7 @@ export function createStampSheetClips(program: StampSheetProgram, targets: Stamp
    */
   const kept = (k: number): StampSheetClipKept[] => washes.flatMap((_, w): StampSheetClipKept[] => {
     if (keeps(w) && openAfter(w, k)) return [{ wash: w, kind: 'coverage' }];
-    const awaited = washes.some(({ clipTo }, v) => clipTo === w && firstOf[v] >= k);
+    const awaited = (lastClipperFirst.get(w) ?? -1) >= k;
     return clippedTo.has(w) && lastOf[w] >= 0 && lastOf[w] < k && awaited ? [{ wash: w, kind: 'base' }] : [];
   });
   return {

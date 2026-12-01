@@ -237,7 +237,7 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
    * When entry `k` lands from `from` (its wash's start, or its predecessor's landing), decided over its core, and
    * whether a drying closes as it does: none for one landing `past` its prefix. Refused where it can't land.
    */
-  const decideLanding = async (k: number, from: StampSheetMoment, unscheduled: readonly string[], past: (scene: number | null) => boolean): Promise<StampSheetLandingDecided> => {
+  const decideLanding = async (k: number, from: StampSheetMoment, unscheduled: () => readonly string[], past: (scene: number | null) => boolean): Promise<StampSheetLandingDecided> => {
     const entry = entries[k], { name, on, bloom, deposit, orderTime } = entry;
     const regime = stampSheetRegimeOf(clock, orderTime);
     // Only `instant` reads when the whole sheet sets: it sets before each clocked entry.
@@ -259,13 +259,13 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
 
   /**
    * Entry `k` decided, or replayed from `known`, its remembered decision, and landed, unless its prefix ends at scene
-   * second `at` (null for no end) before it; `unscheduled`, the names after it for a failure's message.
+   * second `at` (null for no end) before it; `limit`, where its solve ends, naming the entries left for a failure's message.
    */
-  const entry = (k: number, known: StampSheetDecision | null, unscheduled: readonly string[], at: number | null): Promise<StampSheetEntryRun> => (
-    trace.within(`entry ${entries[k].name}`, () => entryRun(k, known, unscheduled, at), { kind: 'sheet-entry', attributes: { decision: known ? 'replayed' : 'made' } })
+  const entry = (k: number, known: StampSheetDecision | null, limit: number, at: number | null): Promise<StampSheetEntryRun> => (
+    trace.within(`entry ${entries[k].name}`, () => entryRun(k, known, limit, at), { kind: 'sheet-entry', attributes: { decision: known ? 'replayed' : 'made' } })
   );
-  const entryRun = async (k: number, known: StampSheetDecision | null, unscheduled: readonly string[], at: number | null): Promise<StampSheetEntryRun> => {
-    const { wash: w, name, orderTime } = entries[k];
+  const entryRun = async (k: number, known: StampSheetDecision | null, limit: number, at: number | null): Promise<StampSheetEntryRun> => {
+    const { wash: w, name, orderTime } = entries[k], unscheduled = () => entries.slice(k + 1, limit).map((after) => after.name);
     /** `scene` when it's past the prefix's end; null when it lands by it, or off the clock. */
     const beyond = (scene: number | null) => (at !== null && scene !== null && scene > at ? scene : null);
     const knownBeyond = known ? beyond(known.scene) : null;
