@@ -7,8 +7,9 @@
 // or reserves. It answers "is this patch roughly the right colour yet", never how the solve will look.
 
 import { paintColorLaid } from '#lib/paint/materials/models/paint-color-laying.ts';
-import type { AnyApplication, Charge, Hex, LayerNode, MediumName, MixPart } from './painting-document.ts';
+import type { AnyApplication, Charge, Hex, LayerNode, MediumName, MixPart, Region } from './painting-document.ts';
 import { paintingFieldMixes } from './painting-mix.ts';
+import { paintingRegionRings } from './painting-region-check.ts';
 import { stampRasterOf, type StampRaster } from '#lib/paint/painting/models/stamp-raster.ts';
 import { stampRingsScan, type StampSampleGrid } from '#lib/paint/painting/models/stamp-region.ts';
 
@@ -34,17 +35,39 @@ export function paintingCanvasEstimate(layers: readonly LayerNode[], grid: Stamp
     for (let c = 0; c < 3; c++) rgb[3 * at + c] += (colour[c] - rgb[3 * at + c]) * alpha;
     cover[at] += (1 - cover[at]) * alpha;
   };
+  const samplesIn = regionSamples(grid);
   for (const application of layers.flatMap(applicationsOf)) {
     const colour = chargeColour(application.charge, paper, medium);
     if (!colour) continue;
-    if (application.kind === 'fill' && 'region' in application.area && application.area.region.kind === 'polygon') {
-      stampRingsScan(application.area.region.rings, grid, (at) => lay(at, colour.rgb, colour.alpha));
+    const within = (application.clips ?? []).map(({ region }) => samplesIn(region));
+    const reserved = (application.reserves ?? []).flatMap((footprint) => (footprint.kind === 'region' ? [samplesIn(footprint.region)] : []));
+    const visit = (at: number) => {
+      if (within.every((inside) => inside[at] === 1) && !reserved.some((inside) => inside[at] === 1)) lay(at, colour.rgb, colour.alpha);
+    };
+    if (application.kind === 'fill') {
+      stampRingsScan(paintingRegionRings(application.area.region), grid, visit);
     } else if (application.kind === 'stroke') {
       const radius = application.diameterPx / 2;
-      for (const path of application.subpaths) sweep(path, radius, grid, (at) => lay(at, colour.rgb, colour.alpha));
+      for (const path of application.subpaths) sweep(path, radius, grid, visit);
     }
   }
   return canvas;
+}
+
+/**
+ * Which samples of `grid` lie in a region, 1 or 0, scanned the first time each region is asked for. A look shares one
+ * clip across hundreds of marks, often as a fresh region object round the same rings, so a polygon is known by its rings.
+ */
+function regionSamples(grid: StampSampleGrid): (region: Region) => Uint8Array {
+  const scanned = new Map<object, Uint8Array>();
+  return (region) => {
+    const key = region.kind === 'polygon' ? region.rings : region, known = scanned.get(key);
+    if (known) return known;
+    const inside = new Uint8Array(grid.columns * grid.rows);
+    stampRingsScan(paintingRegionRings(region), grid, (at) => (inside[at] = 1));
+    scanned.set(key, inside);
+    return inside;
+  };
 }
 
 /** Visit each sample within `radius` of `path` once. */

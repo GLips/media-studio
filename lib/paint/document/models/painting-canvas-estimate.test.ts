@@ -21,3 +21,11 @@ test('strokes lay the colour they dry to along their path in order, a glaze part
   assert.deepEqual(rgbAt(50, 20), [1, 1, 1]);
   assert.equal(canvas.cover[stampRasterIndex(canvas, 50, 20)], 0);
 });
+
+test('a clipped stroke paints only inside its clip, and a region reserve keeps its paint out', () => {
+  const square = { kind: 'polygon' as const, rings: [[{ x: 30, y: 0 }, { x: 60, y: 0 }, { x: 60, y: 100 }, { x: 30, y: 100 }]] };
+  const reserve = { kind: 'region' as const, region: { kind: 'ellipse' as const, center: { x: 40, y: 50 }, radiusX: 3, radiusY: 3 } };
+  const canvas = paintingCanvasEstimate(layer([{ ...stroke('dark', 50, '#261c29'), clips: [{ region: square }], reserves: [reserve] }]), grid, '#ffffff', 'gouache');
+  const coverAt = (x: number) => canvas.cover[stampRasterIndex(canvas, x, 50)];
+  assert.deepEqual([20, 40, 50, 70].map(coverAt), [0, 0, 1, 0]);
+});
