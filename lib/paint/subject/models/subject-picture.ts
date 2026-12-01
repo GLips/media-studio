@@ -16,7 +16,7 @@ export type SubjectPicture = StampRaster & { readonly part: Int16Array };
 /** How lit a sample is with no light reaching it: the room's bounce, so a shadow keeps its colour. */
 const AMBIENT = 0.36;
 
-/** A material's colour (sRGB 0..1) at `light`, 0 in no light to 1 in the full key, at page point `at`. */
+/** A material's colour (sRGB 0..1) at `light` (half-Lambert: 0 facing away from the key, ½ edge-on, 1 facing it), at page point `at`. */
 export type SubjectPictureShade = (material: SubjectMaterial, light: number, at: { readonly x: number; readonly y: number }) => readonly [number, number, number];
 
 const channel = (hex: string, at: number) => Number.parseInt(hex.slice(at, at + 2), 16) / 255;
@@ -28,10 +28,6 @@ export const subjectPictureLocalShade: SubjectPictureShade = ({ localColor }, li
 };
 
 const facing = (normals: Float32Array, at: number, { x, y, z }: SubjectVector3) => normals[3 * at] * x + normals[3 * at + 1] * y + normals[3 * at + 2] * z;
-const smooth = (t: number) => {
-  const u = Math.min(1, Math.max(0, t));
-  return u * u * (3 - 2 * u);
-};
 
 /** How wide an authored line shows, px. */
 const LINE_PX = 1.8;
@@ -48,7 +44,7 @@ const pictures = new WeakMap<Subject, WeakMap<SubjectPictureShade, SubjectPictur
 export function subjectPicture(subject: SubjectWithEvidence<'surface' | 'illumination'>, shade: SubjectPictureShade = subjectPictureLocalShade): SubjectPicture {
   const byShade = pictures.get(subject) ?? pictures.set(subject, new WeakMap()).get(subject)!, known = byShade.get(shade);
   if (known) return known;
-  const { layout, coverage, normals } = subject.surface, { key, fills, terminator } = subject.illumination;
+  const { layout, coverage, normals } = subject.surface, { key, fills } = subject.illumination;
   const count = layout.columns * layout.rows, part = new Int16Array(count).fill(-1), material: SubjectMaterial[] = [];
   const { rgb, cover } = stampRasterOf(layout);
   [...subject.parts.values()].forEach((one: SubjectPart, index) => {
@@ -67,9 +63,9 @@ export function subjectPicture(subject: SubjectWithEvidence<'surface' | 'illumin
   for (let at = 0; at < count; at++) {
     if (!(coverage[at] > 0) || part[at] < 0) continue;
     cover[at] = 1;
-    const lambert = Math.max(0, facing(normals, at, key.direction));
-    // A toon's terminator bands the key softly; with none, the key falls off as a Lambert does.
-    const keyed = terminator === undefined ? lambert : smooth((lambert - terminator) / 0.35 + 0.5);
+    // Half-Lambert, ignoring a toon's terminator: a painter models the whole turn of a form, and a banded key leaves
+    // everything lit at one flat value.
+    const keyed = 0.5 * (1 + facing(normals, at, key.direction));
     const light = key.intensity * keyed + fills.reduce((sum, fill) => sum + 0.5 * fill.intensity * Math.max(0, facing(normals, at, fill.direction)), 0);
     rgb.set(shade(material[at], Math.min(1, light), { x: layout.x0 + (at % layout.columns) * layout.cell, y: layout.y0 + Math.floor(at / layout.columns) * layout.cell }), 3 * at);
   }
