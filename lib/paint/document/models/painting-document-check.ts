@@ -11,6 +11,7 @@ import type { StampBox } from '#lib/paint/painting/models/stamp-region.ts';
 import { stampRevealProblems } from '#lib/paint/painting/models/stamp-reveal.ts';
 import { STAMP_WRAPS, stampStage, stampStageTile, stampTileRoundWrap, stampWrapsAcross, type StampWrap } from '#lib/paint/painting/models/stamp-stage.ts';
 import { checkPaintingApplication, checkPaintingFootprint, type PaintingApplicationSetting } from './painting-application-check.ts';
+import { PAINTING_MAX_SIDE } from './painting-document.ts';
 import type { AnyApplication, DryingScale, Key, LayerNode, MediumName, PaintingDocument, Paper, Reveal, SheetCard, Wash } from './painting-document.ts';
 import { paintingBoxUnion, paintingGeometryBox, paintingNodeBox, paintingWashBox } from './painting-footprint.ts';
 import {
@@ -24,8 +25,6 @@ import { paintingSheetOrders, paintingWashOrderTimes, type PaintingSheetOrder, t
 import { paintingAssetProblem, type PaintingStyleCatalogue } from './painting-styles.ts';
 import { isPaintingGroup, paintingSheetName, paintingTree, type PaintingLayerPlace, type PaintingSheet, type PaintingTree } from './painting-tree.ts';
 
-/** WebGPU's guaranteed `maxTextureDimension2D`: the largest document side every device can hold. */
-const LARGEST_DOCUMENT_SIDE = 8192;
 // A leading `#` is the compiler's: an application without a key is `#i` in its deposit's ID.
 const KEY = /^[^\s/|#][^\s/|]*$/;
 
@@ -39,7 +38,7 @@ function checkPaintingTreeAndKeys(list: PaintingProblemList, paintingDocument: P
   for (const side of ['widthPx', 'heightPx'] as const) {
     const value = paintingDocument[side];
     if (!(Number.isInteger(value) && value >= 1)) list.error('document', side, `${value} isn't a whole number of px from 1`);
-    else if (value > LARGEST_DOCUMENT_SIDE) list.error('document', side, `${side} ${value} is over ${LARGEST_DOCUMENT_SIDE}`);
+    else if (value > PAINTING_MAX_SIDE) list.error('document', side, `${side} ${value} is over ${PAINTING_MAX_SIDE}`);
   }
   const medium: string = paintingDocument.medium;
   if (!isMedium(medium)) list.error('document', 'medium', `'${medium}' isn't a medium: ${Object.keys(PAINT_MEDIA).join(', ')}`);

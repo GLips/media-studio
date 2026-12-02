@@ -40,6 +40,7 @@ test('seams preserve a loaded stroke, a thin occluder clips its middle, and a sa
     const clip = result.application.clips?.[0];
     assert.ok(clip?.region.kind === 'polygon');
     const { rings } = clip.region;
+    assert.ok(stampRingsDistance(rings, 20, height + 0.5) > 0, 'empty paper leaves the outer feather to the look');
     assert.deepEqual([10, 40, 70].map(x => stampRingsDistance(rings, x, 16) > 0), [true, surface !== strip, true]);
     const next = projectSubjectSurfaceStroke({ ...record }, surface);
     assert.ok(next.kind === 'visible' && next.application.clips?.[0] === clip);

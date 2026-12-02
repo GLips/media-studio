@@ -372,3 +372,6 @@ export type PaintingDocument = {
   /** Back to front. */
   readonly layers: readonly LayerNode[];
 };
+
+/** Maximum document side in px supported on every WebGPU adapter. */
+export const PAINTING_MAX_SIDE = 8192;

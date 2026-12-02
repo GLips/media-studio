@@ -1,4 +1,5 @@
 // Each path point follows its own piece. The brush sees one path, including the crossing between pieces.
+import { PAINTING_MAX_SIDE } from '#lib/paint/document/models/painting-document.ts';
 import type { Clip, DirectApplication, StrokeGeometry, StrokePoint } from '#lib/paint/document/models/painting-document.ts';
 import { stampGridContours, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 import type { SubjectSurfaceAddress, SubjectSurfaceProjector, SurfaceEvidence } from '#lib/paint/subject/models/subject-evidence.ts';
@@ -74,32 +75,37 @@ export function bindSubjectSurfaceStroke(application: Stroke, birth: SurfaceEvid
   return { application, birth, centre: address, paths, contacts, owners: [...owners].toSorted() };
 }
 
-type OwnerSamples = { indices: number[]; left: number; right: number; top: number; bottom: number };
-
 function ownerRegions(surface: SurfaceEvidence) {
-  const groups = new Map<string, OwnerSamples>(), clips = new Map<string, Clip | null>();
-  const { layout: { x0, y0, cell, columns }, projector } = surface;
-  if (projector) for (let k = 0; k < surface.part.length; k++) {
-    if (surface.part[k] < 0 || surface.coverage[k] <= 0) continue;
-    const i = k % columns, j = Math.floor(k / columns), address = projector.addressAt({ x: x0 + i * cell, y: y0 + j * cell });
+  const groups = new Map<string, number[]>(), clips = new Map<string, Clip | null>();
+  const { layout: { x0, y0, cell, columns, rows }, projector } = surface;
+  const width = columns + 2, height = rows + 2, covered = new Float32Array(width * height);
+  for (let k = 0; k < surface.coverage.length; k++) {
+    if (surface.coverage[k] <= 0) continue;
+    const i = k % columns, j = Math.floor(k / columns), pixel = (j + 1) * width + i + 1;
+    covered[pixel] = 1;
+    if (!projector || surface.part[k] < 0) continue;
+    const address = projector.addressAt({ x: x0 + i * cell, y: y0 + j * cell });
     if (!address || (projector.project(address)?.facing ?? 0) <= 0) continue;
     const key = subjectSurfaceOwnerKey(address), group = groups.get(key);
-    if (!group) { groups.set(key, { indices: [k], left: i, right: i, top: j, bottom: j }); continue; }
-    group.indices.push(k);
-    group.left = Math.min(i, group.left); group.right = Math.max(i, group.right);
-    group.top = Math.min(j, group.top); group.bottom = Math.max(j, group.bottom);
+    if (group) group.push(pixel);
+    else groups.set(key, [pixel]);
   }
   return { clips, get(owners: readonly string[]) {
     const key = JSON.stringify(owners);
     if (clips.has(key)) return clips.get(key);
-    const seen = owners.flatMap(owner => groups.get(owner) ?? []);
-    if (!seen.length) { clips.set(key, null); return null; }
-    const left = Math.min(...seen.map(g => g.left)) - 1, top = Math.min(...seen.map(g => g.top)) - 1;
-    const w = Math.max(...seen.map(g => g.right)) - left + 2, h = Math.max(...seen.map(g => g.bottom)) - top + 2;
-    const values = new Float32Array(w * h);
-    for (const group of seen) for (const k of group.indices) values[(Math.floor(k / columns) - top) * w + k % columns - left] = 1;
-    const rings = stampGridContours({ x0: x0 + left * cell, y0: y0 + top * cell, cell, columns: w, rows: h, values }, 0.5);
-    const clip: Clip = { region: { kind: 'polygon', rings } };
+    if (!owners.some(owner => groups.has(owner))) { clips.set(key, null); return null; }
+    // Only competing material cuts the tip. Extend the outside ring beyond both the evidence and document.
+    const blocked = covered.slice();
+    for (const owner of owners) for (const k of groups.get(owner) ?? []) blocked[k] = 0;
+    const holes = stampGridContours({ x0: x0 - cell, y0: y0 - cell, cell, columns: width, rows: height, values: blocked }, 0.5);
+    const left = Math.min(0, x0) - cell, top = Math.min(0, y0) - cell;
+    const right = Math.max(PAINTING_MAX_SIDE, x0 + columns * cell) + cell, bottom = Math.max(PAINTING_MAX_SIDE, y0 + rows * cell) + cell;
+    const corners = holes.map(ring => ring.filter((p, i) => {
+      const a = ring[(i + ring.length - 1) % ring.length], b = ring[(i + 1) % ring.length];
+      return (p.x - a.x) * (b.y - p.y) !== (p.y - a.y) * (b.x - p.x);
+    }));
+    const outside = [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }];
+    const clip: Clip = { region: { kind: 'polygon', rings: [outside, ...corners] } };
     clips.set(key, clip);
     return clip;
   } };
