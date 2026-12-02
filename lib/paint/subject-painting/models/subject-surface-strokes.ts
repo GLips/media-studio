@@ -1,7 +1,7 @@
 // Each path point follows its own piece. The brush sees one path, including the crossing between pieces.
 import { PAINTING_MAX_SIDE } from '#lib/paint/document/models/painting-document.ts';
 import type { Clip, DirectApplication, StrokeGeometry, StrokePoint } from '#lib/paint/document/models/painting-document.ts';
-import { stampGridContours, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
+import { stampGridContours, stampPolygonBox, stampSegmentDistanceSquared, stampSegmentsOf, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 import type { SubjectSurfaceAddress, SubjectSurfaceProjector, SurfaceEvidence } from '#lib/paint/subject/models/subject-evidence.ts';
 
 type Stroke = DirectApplication & StrokeGeometry;
@@ -10,6 +10,7 @@ type BoundPoint = { readonly point: StrokePoint; readonly address: SubjectSurfac
 export type SubjectSurfaceStroke = {
   readonly application: Stroke;
   readonly centre: SubjectSurfaceAddress;
+  readonly radiusPx: number;
   readonly paths: readonly (readonly BoundPoint[])[];
   readonly owners: readonly string[];
   readonly contacts: readonly SubjectSurfaceAddress[];
@@ -72,13 +73,13 @@ export function bindSubjectSurfaceStroke(application: Stroke, birth: SurfaceEvid
   const owners = new Set<string>();
   for (const path of paths) for (const p of path) if (p.address) owners.add(subjectSurfaceOwnerKey(p.address));
   if (!owners.size) return undefined;
-  return { application, birth, centre: address, paths, contacts, owners: [...owners].toSorted() };
+  return { application, birth, centre: address, radiusPx: radius, paths, contacts, owners: [...owners].toSorted() };
 }
 
 function ownerRegions(surface: SurfaceEvidence) {
-  const groups = new Map<string, number[]>(), clips = new Map<string, Clip | null>();
+  const groups = new Map<string, { id: number; pixels: number[] }>(), clips = new Map<string, Clip | null>();
   const { layout: { x0, y0, cell, columns, rows }, projector } = surface;
-  const width = columns + 2, height = rows + 2, covered = new Float32Array(width * height);
+  const width = columns + 2, height = rows + 2, covered = new Float32Array(width * height), winners = new Uint32Array(surface.coverage.length);
   for (let k = 0; k < surface.coverage.length; k++) {
     if (surface.coverage[k] <= 0) continue;
     const i = k % columns, j = Math.floor(k / columns), pixel = (j + 1) * width + i + 1;
@@ -87,16 +88,16 @@ function ownerRegions(surface: SurfaceEvidence) {
     const address = projector.addressAt({ x: x0 + i * cell, y: y0 + j * cell });
     if (!address || (projector.project(address)?.facing ?? 0) <= 0) continue;
     const key = subjectSurfaceOwnerKey(address), group = groups.get(key);
-    if (group) group.push(pixel);
-    else groups.set(key, [pixel]);
+    if (group) { group.pixels.push(pixel); winners[k] = group.id; }
+    else { const id = groups.size + 1; groups.set(key, { id, pixels: [pixel] }); winners[k] = id; }
   }
-  return { clips, get(owners: readonly string[]) {
+  return { clips, groups, winners, get(owners: readonly string[]) {
     const key = JSON.stringify(owners);
     if (clips.has(key)) return clips.get(key);
     if (!owners.some(owner => groups.has(owner))) { clips.set(key, null); return null; }
     // Only competing material cuts the tip. Extend the outside ring beyond both the evidence and document.
     const blocked = covered.slice();
-    for (const owner of owners) for (const k of groups.get(owner) ?? []) blocked[k] = 0;
+    for (const owner of owners) for (const k of groups.get(owner)?.pixels ?? []) blocked[k] = 0;
     const holes = stampGridContours({ x0: x0 - cell, y0: y0 - cell, cell, columns: width, rows: height, values: blocked }, 0.5);
     const left = Math.min(0, x0) - cell, top = Math.min(0, y0) - cell;
     const right = Math.max(PAINTING_MAX_SIDE, x0 + columns * cell) + cell, bottom = Math.max(PAINTING_MAX_SIDE, y0 + rows * cell) + cell;
@@ -164,6 +165,28 @@ function posedPath(path: readonly BoundPoint[], projector: SubjectSurfaceProject
   });
 }
 
+/** Check the visible pixels between sampled path contacts, including the interior of a broad tip. */
+function footprintMatches(stroke: SubjectSurfaceStroke, subpaths: readonly (readonly StrokePoint[])[], surface: SurfaceEvidence,
+  masks: ReturnType<typeof ownerRegions>, matches: (p: StampPoint) => boolean) {
+  const { x0, y0, cell, columns, rows } = surface.layout;
+  const owners = new Set(stroke.owners.map(owner => masks.groups.get(owner)?.id));
+  for (const path of subpaths) {
+    const radius = stroke.radiusPx * Math.max(1, ...path.map(p => p.scale ?? 1));
+    const box = stampPolygonBox(path, radius), segments = stampSegmentsOf(path);
+    for (let j = Math.max(0, Math.ceil((box.y0 - y0) / cell)); j < rows && y0 + j * cell <= box.y1; j++) {
+      for (let i = Math.max(0, Math.ceil((box.x0 - x0) / cell)); i < columns && x0 + i * cell <= box.x1; i++) {
+        if (!owners.has(masks.winners[j * columns + i])) continue;
+        const x = x0 + i * cell, y = y0 + j * cell;
+        if (matches({ x, y })) continue;
+        for (let k = 0; k < Math.max(1, path.length - 1); k++) {
+          if (stampSegmentDistanceSquared(segments, k, x, y) <= radius ** 2) return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
 export type SubjectSurfaceStrokeResult = { kind: 'visible'; application: Stroke } | { kind: 'hidden' | 'fold' | 'crossing' | 'appearance' | 'unavailable' };
 
 /** Reproject with the shared owner region, the original application clips and any additional current-pose clips. Supply matches to compare the birth pigment to the current
@@ -185,5 +208,6 @@ export function projectSubjectSurfaceStroke(stroke: SubjectSurfaceStroke, surfac
     if (!posed) return { kind: 'unavailable' };
     subpaths.push(posed);
   }
+  if (!home && matches && !footprintMatches(stroke, subpaths, surface, masks, matches)) return { kind: 'appearance' };
   return { kind: 'visible', application: { ...stroke.application, subpaths, clips: [clip, ...new Set([...(stroke.application.clips ?? []), ...clips])] } };
 }
