@@ -63,7 +63,7 @@ const paintingEntryMarks = (deposit: CompiledStampDeposit, prewet: StampSheetPre
   brushed: stampBrushedMasksUnder([deposit.mask, prewet?.held]).map(({ marks }) => marks.map(({ stamps, dualStamps }) => ({ stamps, dualStamps }))),
 });
 
-// A sealed, unclocked dry layer's inputs are local to it, apart from its film ordinal, medium and brushes.
+// An unclocked dry layer without sheet-wide reserves compiles from its own marks, film ordinal, medium and brushes.
 // Its wash ordinal and node chain belong to the new selection and are rebound on a hit.
 type DryLayerCompile = { brushOf: PaintingBrushOf; medium: PaintMedium; film: number; entries: StampSheetEntry[] };
 const canvasLayers = new WeakMap<Layer, DryLayerCompile>();
@@ -102,7 +102,8 @@ function compilePaintingSheet(evaluation: PaintingEvaluation, order: PaintingShe
     const { node } = tree.layers[layer], known = canvasLayers.get(node);
     if (tokens.has(layer) || (!canvasPrefix && !known)) return null;
     if (known?.film === film && known.medium === PAINT_MEDIA[medium] && known.brushOf === brushOf) return known;
-    if (!canvasPrefix || !node.washes.every(wash => wash.wetHistory === false && !wash.clock)) return null;
+    if (!canvasPrefix || !node.washes.every(wash => wash.wetHistory === false && !wash.clock
+      && wash.applications.every(application => !application.reserves?.length))) return null;
     const made: DryLayerCompile = { brushOf, film, medium: PAINT_MEDIA[medium], entries: [] };
     canvasLayers.set(node, made);
     return made;

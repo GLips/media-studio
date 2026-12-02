@@ -222,12 +222,16 @@ const reservingStroke = (key: string, reserves: readonly { kind: 'region'; regio
   charge: { kind: 'paint', mix: { parts: [{ pigment: '#335577', amount: 1 }], strength: 0.6 } },
 } as const);
 
-test('strokes reserving the same area share one state of the masking fluid, so a thousand marks stopping at one part make one texture', () => {
+test('a prefix stroke and a fresh layer reserving the same area share one state of the masking fluid', () => {
   const reserve = () => [{ kind: 'region', region: { kind: 'polygon', rings: [square(100, 40)] } }] as const;
   const document: PaintingDocument = {
     widthPx: 300, heightPx: 300, paper: { color: '#ffffff', absorbency: 0.5 }, medium: 'watercolour',
-    layers: [{ key: 'marks', washes: [{ key: 'strokes', wetHistory: false, applications: [reservingStroke('a', reserve()), reservingStroke('b', reserve()), reservingStroke('c', [])] }] }],
+    layers: [
+      { key: 'first', washes: [{ key: 'lay', wetHistory: false, applications: [reservingStroke('a', reserve())] }] },
+      { key: 'marks', washes: [{ key: 'strokes', wetHistory: false, applications: [reservingStroke('b', reserve()), reservingStroke('c', [])] }] },
+    ],
   };
+  paintingCanvasPrefix(painting({ default: () => ({ ...document, layers: document.layers.slice(0, 1) }) }), brushOf, { x0: 0, y0: 0, cell: 1, rows: 1, columns: 1 });
   const [a, b, c] = rootProgram(painting({ default: () => document })).entries;
   assert.ok(a.deposit.mask);
   assert.equal(a.deposit.mask, b.deposit.mask);
