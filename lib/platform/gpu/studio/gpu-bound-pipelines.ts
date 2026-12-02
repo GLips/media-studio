@@ -25,7 +25,7 @@ function boundLayout(device: GpuBindingDevice, entries: readonly GPUBindGroupLay
 
 /**
  * `entryPoint` of `code` (compiled as `module`, when one module holds several) as a compute pipeline on `device`, laid
- * out as 'auto' would but with `dynamic`'s bindings at a dynamic offset.
+ * out by the bindings it reaches (gpuWgslEntryBindings), `dynamic`'s at a dynamic offset.
  */
 export function createGpuBoundComputePipeline(
   device: GpuBindingDevice, { code, module = device.createShaderModule({ code }), entryPoint = 'run', dynamic, constants }: {
@@ -39,14 +39,14 @@ export function createGpuBoundComputePipeline(
 
 /** The one `@stage` entry point in `code`, for a descriptor naming none. */
 function soleEntryPoint(code: string, stage: 'vertex' | 'fragment') {
-  const found = [...code.matchAll(new RegExp(String.raw`@${stage}\s+fn\s+(\w+)`, 'g'))].map(([, name]) => name);
+  const found = [...code.replaceAll(/\/\/[^\n]*/g, '').matchAll(new RegExp(String.raw`@${stage}\s+fn\s+(\w+)`, 'g'))].map(([, name]) => name);
   if (found.length !== 1) throw new Error(`gpu bound pipelines: name the ${stage} entry point; the module has ${found.length}`);
   return found[0];
 }
 
 /**
  * `descriptor` as a render pipeline on `device`, its module's `code` read for the bindings its vertex and fragment
- * entry points reach, laid out as 'auto' would but with `dynamic`'s bindings at a dynamic offset.
+ * entry points reach (gpuWgslEntryBindings), `dynamic`'s at a dynamic offset.
  */
 export function createGpuBoundRenderPipeline(
   device: GpuBindingDevice, { code, dynamic, descriptor }: { code: string; dynamic: GpuWgslDynamicBindings; descriptor: Omit<GPURenderPipelineDescriptor, 'layout'> },
@@ -124,6 +124,8 @@ export function createGpuBindGroupCache(device: GpuBindingDevice): GpuBindGroupC
           node = step(node, idOf(resource));
           entries.push({ binding, resource });
         } else if (dynamic) {
+          // Its binding's size is the whole buffer's when not given, which only an offset of 0 leaves room for.
+          if (resource.size === undefined && resource.offset) throw new Error(`gpu bound pipelines: binding ${binding} binds at offset ${resource.offset} at a dynamic offset, so it needs a size`);
           offsets.push(resource.offset ?? 0);
           node = step(node, `${idOf(resource.buffer)}+${resource.size ?? ''}`);
           entries.push({ binding, resource: { buffer: resource.buffer, ...(resource.size !== undefined && { size: resource.size }) } });

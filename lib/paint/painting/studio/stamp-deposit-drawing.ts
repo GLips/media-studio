@@ -341,10 +341,11 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
     const stamp = (layer: StampBoundLayer, active: StampActiveLayer<StampPaintImage>, plan: StampLoadedPlan, first: number, n: number, hull: StampTipHull, stampChannel: 0 | 1) => {
       if (!n) return;
       const { rolling, diameter, offset, textures, center, contact, pressedWords, loadingWords } = stampInputs(placed.grainOffset, layer, active, stampChannel);
-      const tintBinding = stampChannel === 0 && tinted ? { buffer: marks.tintBuffer, at: marks.tint! } : { buffer: noTintBuffer, at: 0 };
+      // A dual's stamps lay no tints, and read the one untinted tint whatever their count.
+      const ownTints = stampChannel === 0 && tinted, tintBinding = ownTints ? { buffer: marks.tintBuffer, at: marks.tint!, count: n } : { buffer: noTintBuffer, at: 0, count: 1 };
       if (plan.kind === 'ordered') {
-        // Only this layer's stamps and tints are bound, so no painting's whole buffer meets the storage binding limit.
-        const stampSlice = storageSlice(marks.stampBuffer, first, n, STAMP_FLOATS), tintSlice = storageSlice(tintBinding.buffer, tintBinding.at, tinted ? n : 1, TINT_FLOATS);
+        // A window of the buffers holding this layer's stamps and tints is bound, so no painting's whole buffer meets the storage binding limit.
+        const stampSlice = storageSlice(marks.stampBuffer, first, n, STAMP_FLOATS), tintSlice = storageSlice(tintBinding.buffer, tintBinding.at, tintBinding.count, TINT_FLOATS);
         bind(pass, orderedPipelines[tinted ? 'tinted' : 'plain'][stampChannel], [
           slot((views) => {
             const put = gpuUniformWriter(STAMP_ORDERED_DRAW, views);
