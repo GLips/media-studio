@@ -236,11 +236,11 @@
     },
     "shot/dissolve": {
       "file": "shot/dissolve.png",
-      "output": "047dc602ef8ff073897f5d4747357e5dfe7181c30861524f328d849933ec8eda",
+      "output": "2be72d0f2be748db4fd2212fc5c95c0ba222320bc257d777dcc8c8f53bdbb3b1",
       "inputs": "cbf5e41c7ad607e6689ef570e8691365818d9fe8b3cda65e56e2805874517895",
-      "reason": "vid-88: entry digests and state keys hash with 128-bit Murmur, not SHA-256; the heron readbacks change; inputs only",
-      "accepted": "2026-12-01",
-      "acceptedOver": "bc6d1b09",
+      "reason": "vid-264: water reaching another layer's paint flows half as far (STAMP_WET_REACHED_FLOW_SPREAD)",
+      "accepted": "2026-12-02",
+      "acceptedOver": "a03f93b1",
       "adapter": "apple metal-3"
     },
     "shot/far-cylinder": {
@@ -344,11 +344,11 @@
     },
     "shot/paper-heron": {
       "file": "shot/paper-heron.png",
-      "output": "4906d4a5746e6a44ecde8b6ad54abbe063131b4cb7bf2c60a6ce5523b401479c",
+      "output": "8891bd565bada90c3f06d42f2c13d05974c910428b0a1fdba69438257d637847",
       "inputs": "f1d8a21d2cd97fd8a270a7ee334ba50da0360d9067dcca29579d1d95e2f6ae1c",
-      "reason": "vid-88: entry digests and state keys hash with 128-bit Murmur, not SHA-256; the heron readbacks change; inputs only",
-      "accepted": "2026-12-01",
-      "acceptedOver": "bc6d1b09",
+      "reason": "vid-264: water reaching another layer's paint flows half as far (STAMP_WET_REACHED_FLOW_SPREAD)",
+      "accepted": "2026-12-02",
+      "acceptedOver": "a03f93b1",
       "adapter": "apple metal-3"
     },
     "shot/pieces": {
@@ -371,20 +371,20 @@
     },
     "shot/rainy-street": {
       "file": "shot/rainy-street.png",
-      "output": "9c91395f605b1c4c63d714e2fb35cba91f9be5142f56c8213b5af1f6a2216f7d",
+      "output": "7a5d58b948893a9d9938867a5a69b0c549871b7d922fbe3027584290a3b9a70e",
       "inputs": "50d76d703a529d1298bb9150772cc9b6ebf232d0d043b0fa03ac45b62880973f",
-      "reason": "vid-88: entry digests and state keys hash with 128-bit Murmur, not SHA-256; the heron readbacks change; inputs only",
-      "accepted": "2026-12-01",
-      "acceptedOver": "bc6d1b09",
+      "reason": "vid-264: water reaching another layer's paint flows half as far (STAMP_WET_REACHED_FLOW_SPREAD)",
+      "accepted": "2026-12-02",
+      "acceptedOver": "a03f93b1",
       "adapter": "apple metal-3"
     },
     "shot/rigged-dissolve": {
       "file": "shot/rigged-dissolve.png",
-      "output": "32d1a91d57d76b9ecdbf2f23b061d6176ddf26238d6259c6cc7201a3475b8e2b",
+      "output": "d01e711ffe958e0df8a95f8d4d69d4cbcd9996330861310a5da67caa9c20f6bd",
       "inputs": "6e36044db37e8027a223113d173dee8bbbfb4abd70637da12ab33f0b78b9988f",
-      "reason": "vid-88: entry digests and state keys hash with 128-bit Murmur, not SHA-256; the heron readbacks change; inputs only",
-      "accepted": "2026-12-01",
-      "acceptedOver": "bc6d1b09",
+      "reason": "vid-264: water reaching another layer's paint flows half as far (STAMP_WET_REACHED_FLOW_SPREAD)",
+      "accepted": "2026-12-02",
+      "acceptedOver": "a03f93b1",
       "adapter": "apple metal-3"
     },
     "shot/shadow": {
@@ -425,11 +425,11 @@
     },
     "shot/wet-contact": {
       "file": "shot/wet-contact.png",
-      "output": "3adee7aa7acd20c02360072eb883bdcc542a8335dca71106173dd57fe44d69d3",
+      "output": "20489584aac95f50fe374cffc31079d81760e841b9e6b00ea591c9df63def07e",
       "inputs": "aa1003f63fc220cb211e8d1e481a42c8e7ffcbd0e63b98ae1ce2624797b19861",
-      "reason": "vid-88: entry digests and state keys hash with 128-bit Murmur, not SHA-256; the heron readbacks change; inputs only",
-      "accepted": "2026-12-01",
-      "acceptedOver": "bc6d1b09",
+      "reason": "vid-264: water reaching another layer's paint flows half as far (STAMP_WET_REACHED_FLOW_SPREAD)",
+      "accepted": "2026-12-02",
+      "acceptedOver": "a03f93b1",
       "adapter": "apple metal-3"
     },
     "solved/forward": {
@@ -452,11 +452,11 @@
     },
     "solved/wet-contact": {
       "file": "solved/wet-contact.png",
-      "output": "aa064579100d50aab268bc0338e670669a7b8f6bc5760d664332492dba7780a3",
+      "output": "c0b3d452745e7731ed0697275413afa5a5a005ef97ef7e00d3dc6f9ec6171f8a",
       "inputs": "6c1e3bd874b6cf542da1946e3b94846ed7aee88ef2b64ce1f0988acd0337f67c",
-      "reason": "vid-88: entry digests and state keys hash with 128-bit Murmur, not SHA-256; the heron readbacks change; inputs only",
-      "accepted": "2026-12-01",
-      "acceptedOver": "bc6d1b09",
+      "reason": "vid-264: water reaching another layer's paint flows half as far (STAMP_WET_REACHED_FLOW_SPREAD)",
+      "accepted": "2026-12-02",
+      "acceptedOver": "a03f93b1",
       "adapter": "apple metal-3"
     },
     "texture/wrapped-cylinder": {
