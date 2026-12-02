@@ -11,19 +11,20 @@ import { loadRenderSnapshot, renderFileStamp } from '#lib/output/render/engine/r
 import { renderSnapshotIsCut } from '#lib/output/render/models/render-snapshot-model.ts';
 import { renderSpliceVerdictOf } from '#lib/output/render/models/render-splice.ts';
 import { layReviewSlices, type ReviewRefusedSlice, type ReviewSplices } from '../models/review-placement.ts';
-import { projectFolderNamed, resolveProjectMedia } from './project-media.ts';
+import type { ReviewId } from '../models/review-threads.ts';
+import { resolveProjectMedia, type ProjectLocation } from './project-media.ts';
 import { readReviewFile } from './review-file.ts';
 
-/** The reply slices of `project` (a folder name under work/projects/) on the cut at `cut.path`, while it's `cut.hash`. */
-export function readReviewSplices(project: string, cut: { path: string; hash: string }): ReviewSplices {
-  const dir = projectFolderNamed(project), file = resolveProjectMedia(project, cut.path);
+/** The project's reply slices on the cut at `cut.path`, while it's `cut.hash`. */
+export function readReviewSplices(at: ProjectLocation, cut: { path: string; hash: string }): ReviewSplices {
+  const { dir } = at, file = resolveProjectMedia(at, cut.path);
   if (renderFileStamp(file).hash !== cut.hash) return { laid: [], refused: [] };
   const loaded = loadRenderSnapshot(file);
   if (loaded.kind !== 'snapshot' || !renderSnapshotIsCut(loaded.snapshot)) return { laid: [], refused: [] };
   const cutSnapshot = loaded.snapshot, archive = new Map(listRenderArchive(dir).map((entry) => [entry.hash, entry]));
 
   // The last reply to name a slice is the thread it shows on.
-  const replied = new Map<string, { thread: number; path: string }>();
+  const replied = new Map<string, { thread: ReviewId; path: string }>();
   for (const thread of readReviewFile(dir).threads) {
     for (const { render } of thread.entries) if (render) replied.set(render.hash, { thread: thread.id, path: render.path });
   }

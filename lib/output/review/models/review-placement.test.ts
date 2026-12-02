@@ -13,7 +13,7 @@ const timingOf = (swatchBeats: number): ReviewTiming => reviewTimingOf({
 const animatic = { path: 'out/wip/animatic.mp4', hash: 'cfbb1d2063' };
 const final = { kind: 'video' as const, path: 'out/video.mp4', hash: 'a1b2c3d4e5', timing: timingOf(6), durationInFrames: 400 };
 const videoNote = (frame: number, withMoment: boolean): ReviewThread => ({
-  id: 1, kind: 'fix', state: 'open', rev: 1, entries: [{ author: 'reviewer', text: 'soft', at: '2026-10-11T12:00:00Z', rev: 1 }],
+  id: '1', kind: 'fix', state: 'open', entries: [{ author: 'reviewer', text: 'soft', at: '2026-10-11T12:00:00Z' }],
   anchor: { on: 'video', writtenOn: animatic, frame, end: frame + 3, ...(withMoment && { moment: reviewMomentAt(frame, timingOf(4)) }) },
 });
 
@@ -31,7 +31,7 @@ test('a note written on a slice laid into the cut is placed on the cut at the sa
   assert.deepEqual(placeReviewThread(note, { ...final, splices: [{ hash: slice.hash, startsAt: 60 }] }), { frame: 72, end: 75, shifted: false });
 });
 
-const slice = (name: string, from: number, end: number, started: string) => ({ thread: 1, path: `out/wip/slices/${name}.mp4`, hash: name, from, end, pictureOnly: false, started });
+const slice = (name: string, from: number, end: number, started: string) => ({ thread: '1', path: `out/wip/slices/${name}.mp4`, hash: name, from, end, pictureOnly: false, started });
 
 test('overlapping slices are laid newest first per frame: an older one shows only outside the newer ones\' spans', () => {
   // A spans 0–100, B (newer) 40–60 inside it, C (newest) 50–120 across B's end and A's.

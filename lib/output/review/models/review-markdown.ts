@@ -10,7 +10,7 @@ import { formatReviewPlanNoteWhere, formatReviewPlanTextKey, formatReviewPlanWor
 import { formatReviewMoment, formatStillAxes, reviewNoteContext, reviewSceneAtFrame, type ReviewContextSources, type ReviewNoteContext } from './review-context.ts';
 import type { PlacedReviewThread, ReviewLaidSlice, ReviewPlacement } from './review-placement.ts';
 import { formatReviewClock } from './review-timeline-geometry.ts';
-import type { ReviewAnchor, ReviewEntry, ReviewMark, ReviewPlanAnchor, ReviewPoint, ReviewRenderSource, ReviewThreadState, ReviewWrittenOn } from './review-threads.ts';
+import { compareReviewThreadsByOpening, type ReviewAnchor, type ReviewEntry, type ReviewId, type ReviewMark, type ReviewPlanAnchor, type ReviewPoint, type ReviewRenderSource, type ReviewThreadState, type ReviewWrittenOn } from './review-threads.ts';
 
 /** How much of a frame the `look:` line crops around a note's point, in render pixels. */
 const LOOK_CROP = { w: 400, h: 300 };
@@ -63,7 +63,7 @@ const ANCHOR_ORDER = ['video', 'still', 'plan', 'decision', 'project'] as const;
 
 /** Placed video notes in time order, then stills, the plan in time order, decisions, the project; the unplaced last. */
 function byPlace(a: PlacedReviewThread, b: PlacedReviewThread): number {
-  return placeRankOf(a) - placeRankOf(b) || placeOrderOf(a) - placeOrderOf(b) || a.id - b.id;
+  return placeRankOf(a) - placeRankOf(b) || placeOrderOf(a) - placeOrderOf(b) || compareReviewThreadsByOpening(a, b);
 }
 
 const placeRankOf = (t: PlacedReviewThread) => ('unplaced' in t.placement ? ANCHOR_ORDER.length : ANCHOR_ORDER.indexOf(t.anchor.on));
@@ -109,7 +109,7 @@ function formatReviewThreadItem(thread: PlacedReviewThread, options: ReviewMarkd
  * A video note's lines. `fix` is the note's id when it's a fix still to make (open or reopened), which gets the render
  * and reply that hand the fix over.
  */
-function formatVideoNoteLines(anchor: Extract<ReviewAnchor, { on: 'video' }>, placement: ReviewPlacement, options: ReviewMarkdownOptions, fix: number | undefined): AnchorLines {
+function formatVideoNoteLines(anchor: Extract<ReviewAnchor, { on: 'video' }>, placement: ReviewPlacement, options: ReviewMarkdownOptions, fix: ReviewId | undefined): AnchorLines {
   const { project, renderPath, renderHash, fps, size, sources } = options;
   const placed = 'frame' in placement ? placement : undefined;
   const context: ReviewNoteContext = placed && sources
@@ -189,7 +189,7 @@ function formatSceneLine(scene: string, span: { from: number; to: number } | und
 }
 
 /** The render that shows a fix to `scene` and the reply that hands it over, for note `id`. */
-function formatFixCommand(project: string, scene: string, id: number, tracked: boolean): string {
+function formatFixCommand(project: string, scene: string, id: ReviewId, tracked: boolean): string {
   return `studio render ${project} --scene ${scene}, ${tracked ? '' : 'then '}${formatSliceReplyCommand(project, id, renderSlicePathOf({ scene }), tracked)}`;
 }
 
@@ -263,7 +263,7 @@ function formatLookCommand(project: string, renderPath: string, placed: { frame:
 /** A reply, quoted under its note: who, what it did to the note, and the commit and render it points at. */
 function formatReviewReply(entry: ReviewEntry): string {
   const about = [
-    `r${entry.rev}`,
+    entry.at.slice(0, 16).replace('T', ' '),
     entry.commit && `commit ${[entry.commit.workspace && `workspace ${entry.commit.workspace.slice(0, 7)}`, `engine ${entry.commit.engine.slice(0, 7)}`].filter(Boolean).join(', ')}`,
     entry.render && `render ${entry.render.path} \`${entry.render.hash}\``,
   ].filter(Boolean).join(', ');

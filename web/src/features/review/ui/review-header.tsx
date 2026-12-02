@@ -2,7 +2,9 @@ import { Box, Group, Menu, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useNavigate } from '@tanstack/react-router';
 import { Download } from 'lucide-react';
+import { parseProjectRef } from '#lib/platform/project/models/project-ref.ts';
 import { projectFileUrl } from '#web/shared/media-urls.ts';
+import { CheckoutTag } from '#web/shared/ui/checkout-tag.tsx';
 import { AgentPresence, formatStudioClock } from '#web/shared/ui/agent-presence.tsx';
 import { FadeScroll } from '#web/shared/ui/fade-scroll.tsx';
 import { HotkeyTooltip } from '#web/shared/ui/hotkey-tooltip.tsx';
@@ -63,6 +65,7 @@ export function ReviewHeader({ onLoadReplacement }: { readonly onLoadReplacement
   // The grid shows the folder, so the crumb names it; the open still is named in the rail.
   const stills = useReviewStillSiblings();
   const folderShown = search.view === 'grid' && stills.length > 1;
+  const crumbProject = parseProjectRef(project);
   const crumbPath = folderShown ? artifact.path.slice(0, artifact.path.lastIndexOf('/')) : artifact.path;
   return (
     <Group justify="space-between" wrap="nowrap" gap="gap" {...stylex.props(styles.header)}>
@@ -70,7 +73,7 @@ export function ReviewHeader({ onLoadReplacement }: { readonly onLoadReplacement
         <Menu position="bottom-start" withinPortal>
           <Menu.Target>
             <UnstyledButton {...stylex.props(styles.crumb)}>
-              <Text component="span" size="sm"><Text component="span" inherit {...stylex.props(styles.project)}>{project} / </Text>{crumbPath} ▾</Text>
+              <Text component="span" size="sm"><Text component="span" inherit {...stylex.props(styles.project)}>{crumbProject.project} </Text>{crumbProject.checkout !== null && <><CheckoutTag label={crumbProject.checkout} /> </>}<Text component="span" inherit {...stylex.props(styles.project)}>/ </Text>{crumbPath} ▾</Text>
             </UnstyledButton>
           </Menu.Target>
           <Menu.Dropdown>

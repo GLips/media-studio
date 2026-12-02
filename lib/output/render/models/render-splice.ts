@@ -38,7 +38,7 @@ export const renderSlicePathOf = (span: RenderSliceSpan) =>
  * committed, naming it, when the project is `tracked` in the workspace's git; else straight after the render, as
  * there's nothing to commit. The render CLI and watch's `fix:` line both print it.
  */
-export const formatSliceReplyCommand = (project: string, id: number | '<id>', path: string, tracked: boolean) =>
+export const formatSliceReplyCommand = (project: string, id: string, path: string, tracked: boolean) =>
   `${tracked ? 'commit, then ' : ''}studio review reply ${project} ${id} "<what changed>" --addressed${tracked ? ' --commit HEAD' : ''} --render ${path}`;
 
 /** What the check reads of a render: when it started, the frames it holds, whether it has captions, its timeline and clock. */

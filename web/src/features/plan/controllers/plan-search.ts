@@ -4,13 +4,11 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Schema } from 'effect';
 import { optionalSearchParam, useRouteSearchWriter, type RouteSearchWriting } from '#web/shared/route-search.ts';
 
-const ThreadId = Schema.Number.pipe(Schema.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)));
-
 export const PlanSearch = Schema.Struct({
   /** The scene in focus, by its storyboard id: where `S` signs off, and `J` `K` step from. */
   scene: optionalSearchParam(Schema.String),
   /** The thread in focus. */
-  note: optionalSearchParam(ThreadId),
+  note: optionalSearchParam(Schema.String),
   /** The thread's filter; absent is `active` (all but resolved). */
   filter: optionalSearchParam(Schema.Literals(['active', 'open', 'all'])),
 });

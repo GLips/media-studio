@@ -14,4 +14,6 @@ export const shadows = stylex.create({
   tileSelectedRing: { boxShadow: `0 0 0 2px ${colors.ground}, 0 0 0 4px ${colors.accent}` },
   /** A control floating over the page, as the plan's Comment button over a selection: lifted with a soft drop. */
   float: { boxShadow: `0 4px 14px ${colors.screen}` },
+  /** The place you're in among siblings (a project's worktree switcher): a cream underline, the studio's mark for current. */
+  currentUnderline: { boxShadow: `inset 0 -2px 0 ${colors.cream}` },
 });

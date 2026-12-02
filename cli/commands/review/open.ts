@@ -14,7 +14,7 @@ async function resolveStudioReviewTarget(target: string, plan: boolean): Promise
   const { existsSync, realpathSync, statSync } = await import('node:fs');
   const { isAbsolute, join, relative, resolve, sep } = await import('node:path');
   const { resolveStudioProject, STUDIO_PROJECTS_DIR } = await import('#lib/platform/project/engine/studio-project.ts');
-  const { listProjectArtifacts } = await import('#lib/output/review/engine/project-artifacts.ts');
+  const { listProjectArtifactsIn } = await import('#lib/output/review/engine/project-artifacts.ts');
   const { projectMediaTypeOf } = await import('#lib/output/review/engine/project-media.ts');
   // A path from here, or one inside a project named as `studio` commands name it: rec-proto/out/video.mp4.
   const [first, ...within] = target.split('/');
@@ -27,18 +27,19 @@ async function resolveStudioReviewTarget(target: string, plan: boolean): Promise
     if (project === '..' || !path.length || !projectMediaTypeOf(file)) {
       throw new Error(`${target} isn't a render or still inside a project under work/projects/: studio review opens a project's files`);
     }
-    return { route: `/projects/${encodeURIComponent(project)}/artifacts/${path.map(encodeURIComponent).join('/')}`, project, artifacts: listProjectArtifacts(project) };
+    return { route: `/projects/${encodeURIComponent(project)}/artifacts/${path.map(encodeURIComponent).join('/')}`, project, artifacts: listProjectArtifactsIn(join(STUDIO_PROJECTS_DIR, project)) };
   }
   if (within.length && !existsSync(file)) throw new Error(`${target}: there's no ${file}`);
   const [project, ...rest] = relative(STUDIO_PROJECTS_DIR, resolveStudioProject(target)).split(sep);
   if (project === '..' || rest.length) throw new Error(`${target} isn't a project under work/projects/`);
   if (plan) {
     const { handOverReviewPlan } = await import('#lib/output/review/engine/review-dashboard.ts');
-    const revision = handOverReviewPlan(join(STUDIO_PROJECTS_DIR, project));
-    process.stderr.write(`handed ${project}'s plan over: its unsigned scenes now wait on the reviewer (revision ${revision})\n`);
-    return { route: `/projects/${encodeURIComponent(project)}/plan`, project, artifacts: listProjectArtifacts(project) };
+    const { homeProjectLocation } = await import('#lib/output/review/engine/project-media.ts');
+    handOverReviewPlan(homeProjectLocation(project));
+    process.stderr.write(`handed ${project}'s plan over: its unsigned scenes now wait on the reviewer\n`);
+    return { route: `/projects/${encodeURIComponent(project)}/plan`, project, artifacts: listProjectArtifactsIn(join(STUDIO_PROJECTS_DIR, project)) };
   }
-  return { route: `/projects/${encodeURIComponent(project)}`, project, artifacts: listProjectArtifacts(project) };
+  return { route: `/projects/${encodeURIComponent(project)}`, project, artifacts: listProjectArtifactsIn(join(STUDIO_PROJECTS_DIR, project)) };
 }
 
 const reviewOpenArgs = {
@@ -52,7 +53,7 @@ export const reviewOpenCommand = defineCommand({
   meta: {
     name: 'open',
     description: "Open the studio app on a project, or on one of its renders or stills, for the reviewer.",
-    about: "A project lands on its page, a file on its review; --plan hands the plan over, which puts it in the reviewer's Awaiting list, and lands on it. The reviewer plays and frame-steps a render (keys as in an NLE; ? lists them), pins a note at a moment, a range or a point, draws on the frame, and sees the agent's replies land live; every change saves to review/review.json at once, with the frame as seen in review/frames/. A newer render loads by itself unless a note is being written; earlier renders are kept in out/.history/ to compare against. Makes no paid calls.",
+    about: "A project lands on its page, a file on its review; --plan hands the plan over, which puts it in the reviewer's Awaiting list, and lands on it. The reviewer plays and frame-steps a render (keys as in an NLE; ? lists them), pins a note at a moment, a range or a point, draws on the frame, and sees the agent's replies land live; every change saves to the project's review/ at once, with the frame as seen in review/frames/. A newer render loads by itself unless a note is being written; earlier renders are kept in out/.history/ to compare against. Makes no paid calls.",
   },
   args: reviewOpenArgs,
   async run({ args, rawArgs }) {

@@ -1,5 +1,5 @@
 // storyboard-sign-off.ts: what a scene's sign-off covers, as a hash. A sign-off (`{ on: 'plan', scene, hash }` in
-// review.json) stays current while this hash does, and goes stale when its row or its own timing changes.
+// the project's review) stays current while this hash does, and goes stale when its row or its own timing changes.
 //
 // It hashes what sets the scene's own timing, not the frames that come out: its row, its lines' reads (length, word
 // times, the pause before each line after the first), and the plan's fps and grid. Frames are rounded on the video's

@@ -1,17 +1,17 @@
-// review-watch-events.ts: what the reviewer did since a watch's cursor, one event per act, as `studio review watch
+// review-watch-events.ts: what the reviewer did that a watch hasn't delivered, one event per act, as `studio review watch
 // --follow` streams them: a line each, naming the thing, its state, where it is and the command that prints it whole.
 // A harness that wakes on each line (Claude Code's Monitor) then wakes the agent once per act, with nothing to re-arm.
 //
-// A reviewer's edit to their note reads as `note`, as a new one does: the file keeps no creation revision to tell them
-// apart, and the agent re-reads either the same way.
+// Each act's key names it and its version, so a watch remembers what it delivered, not a time: a note a merged branch
+// brings in reaches it however old. An edited note is a new version, read as `note`, as a new one is.
 import { formatReviewMomentPlace } from './review-moment.ts';
 import { formatReviewPlanNoteWhere } from './review-plan.ts';
-import type { ReviewAnchor, ReviewDecision, ReviewEntry, ReviewSignoff, ReviewThread, ReviewThreadState } from './review-threads.ts';
+import type { ReviewAnchor, ReviewDecision, ReviewEntry, ReviewId, ReviewSignoff, ReviewThread, ReviewThreadState } from './review-threads.ts';
 
 export type ReviewWatchEvent =
-  | { kind: 'note' | 'reply' | 'reopen' | 'resolve'; rev: number; id: number; state: ReviewThreadState; where: string; text: string }
-  | { kind: 'verdicts' | 'decided'; rev: number; id: number; question: string; picks: string[]; rejects: string[] }
-  | { kind: 'signoff'; rev: number; where: string };
+  | { kind: 'note' | 'reply' | 'reopen' | 'resolve'; at: string; id: ReviewId; state: ReviewThreadState; where: string; text: string }
+  | { kind: 'verdicts' | 'decided'; at: string; id: ReviewId; question: string; picks: string[]; rejects: string[] }
+  | { kind: 'signoff'; at: string; where: string };
 
 /** How much of a note or reply a line quotes: enough to triage by, with the command for the rest. */
 const REVIEW_WATCH_QUOTE_CHARS = 72;
@@ -37,37 +37,53 @@ const quoted = (text: string) => {
   return flat.length > REVIEW_WATCH_QUOTE_CHARS ? `${flat.slice(0, REVIEW_WATCH_QUOTE_CHARS)}…` : flat;
 };
 
-/** Every reviewer act past `cursor` on what a watch woke with, oldest first. */
-export function reviewWatchEventsOf(
-  change: { threads: readonly ReviewThread[]; decisions: readonly ReviewDecision[]; signoffs: readonly ReviewSignoff[] }, cursor: number,
-): ReviewWatchEvent[] {
-  const notes = change.threads.flatMap((thread) => thread.entries.flatMap((entry, i): ReviewWatchEvent[] => {
-    if (entry.author !== 'reviewer' || entry.rev <= cursor) return [];
-    return [{ kind: reviewEntryAct(entry, i), rev: entry.rev, id: thread.id, state: thread.state, where: reviewAnchorWhere(thread.anchor), text: quoted(entry.text) }];
+/** What a watch wakes on: the reviewer's notes and replies, decisions they judged, and their sign-offs. */
+export type ReviewWatchSubjects = { threads: readonly ReviewThread[]; decisions: readonly ReviewDecision[]; signoffs: readonly ReviewSignoff[] };
+
+/** One reviewer act, keyed by what it is and its version: a new key is something the watch hasn't delivered. */
+export type ReviewWatchAct = { key: string; event: ReviewWatchEvent; thread?: ReviewThread; decision?: ReviewDecision; signoff?: ReviewSignoff };
+
+const signoffWhere = (s: ReviewSignoff) => (s.on === 'plan' ? `plan · ${s.scene}` : `render ${s.path}${s.rung ? ` · ${s.rung}` : ''}`);
+
+/**
+ * Every act of the reviewer's in `review`, oldest first. The agent's own writes and `keep` threads are never acts:
+ * nothing for it to do. A decision's act is its verdicts and state, so the agent re-posting a judged one is none.
+ */
+export function reviewWatchActsOf(review: ReviewWatchSubjects): ReviewWatchAct[] {
+  const notes = review.threads.filter((t) => t.kind !== 'keep').flatMap((thread) => thread.entries.flatMap((entry, i): ReviewWatchAct[] => {
+    if (entry.author !== 'reviewer') return [];
+    const at = i === 0 ? entry.edited ?? entry.at : entry.at;
+    const event: ReviewWatchEvent = { kind: reviewEntryAct(entry, i), at, id: thread.id, state: thread.state, where: reviewAnchorWhere(thread.anchor), text: quoted(entry.text) };
+    return [{ key: `thread:${thread.id}:${i}:${at}`, event, thread }];
   }));
-  const decisions = change.decisions.map((d): ReviewWatchEvent => ({
-    kind: d.state === 'decided' ? 'decided' : 'verdicts', rev: d.rev, id: d.id, question: quoted(d.question),
-    picks: d.decided?.picks ?? d.candidates.filter((c) => c.verdict === 'pick').map((c) => c.key),
-    rejects: d.candidates.filter((c) => c.verdict === 'reject').map((c) => c.key),
-  }));
-  const signoffs = change.signoffs.filter((s) => s.rev > cursor).map((s): ReviewWatchEvent => (
-    { kind: 'signoff', rev: s.rev, where: s.on === 'plan' ? `plan · ${s.scene}` : `render ${s.path}${s.rung ? ` · ${s.rung}` : ''}` }
+  const decisions = review.decisions.flatMap((decision): ReviewWatchAct[] => {
+    const verdicts = decision.candidates.flatMap((c) => (c.verdict ? [`${c.key}=${c.verdict}`] : []));
+    if (decision.state === 'open' && !verdicts.length) return [];
+    const event: ReviewWatchEvent = {
+      kind: decision.state === 'decided' ? 'decided' : 'verdicts', at: decision.decided?.at ?? decision.at, id: decision.id, question: quoted(decision.question),
+      picks: decision.decided?.picks ?? decision.candidates.filter((c) => c.verdict === 'pick').map((c) => c.key),
+      rejects: decision.candidates.filter((c) => c.verdict === 'reject').map((c) => c.key),
+    };
+    return [{ key: `decision:${decision.id}:${decision.state}:${verdicts.join(',')}`, event, decision }];
+  });
+  const signoffs = review.signoffs.map((signoff): ReviewWatchAct => (
+    { key: `signoff:${signoffWhere(signoff)}:${signoff.at}`, event: { kind: 'signoff', at: signoff.at, where: signoffWhere(signoff) }, signoff }
   ));
-  return [...notes, ...decisions, ...signoffs].toSorted((a, b) => a.rev - b.rev);
+  return [...notes, ...decisions, ...signoffs].toSorted((a, b) => a.event.at.localeCompare(b.event.at));
 }
 
 /**
- * `r14 #12 reopen · reopened · bar 3 (intro) · beat 2 · "still too soft" → studio review notes fodmap --id 12`: one
- * event as a line, leading with the revision so a burst reads in order.
+ * `#12 reopen · reopened · bar 3 (intro) · beat 2 · "still too soft" → studio review notes fodmap --id 12`: one
+ * event as a line, a burst's in the order the reviewer acted.
  */
 export function formatReviewWatchEvent(project: string, event: ReviewWatchEvent): string {
   switch (event.kind) {
-    case 'signoff': return `r${event.rev} signoff · ${event.where} → studio review notes ${project}`;
+    case 'signoff': return `signoff · ${event.where} → studio review notes ${project}`;
     case 'verdicts':
     case 'decided': {
       const verdicts = [event.picks.length && `picks ${event.picks.join(', ')}`, event.rejects.length && `rejects ${event.rejects.join(', ')}`].filter(Boolean).join(' · ');
-      return `r${event.rev} #${event.id} ${event.kind === 'decided' ? 'decision signed off' : 'decision verdicts'} · ${verdicts || 'none'} · "${event.question}" → studio review decisions ${project}`;
+      return `#${event.id} ${event.kind === 'decided' ? 'decision signed off' : 'decision verdicts'} · ${verdicts || 'none'} · "${event.question}" → studio review decisions ${project}`;
     }
-    default: return `r${event.rev} #${event.id} ${event.kind} · ${event.state} · ${event.where}${event.text ? ` · "${event.text}"` : ''} → studio review notes ${project} --id ${event.id}`;
+    default: return `#${event.id} ${event.kind} · ${event.state} · ${event.where}${event.text ? ` · "${event.text}"` : ''} → studio review notes ${project} --id ${event.id}`;
   }
 }

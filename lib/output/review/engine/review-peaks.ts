@@ -6,7 +6,7 @@ import { replaceFileWhole } from '#lib/platform/files/engine/replace-file-whole.
 import { renderFileStamp } from '#lib/output/render/engine/render-snapshot.ts';
 import { runFfprobe, spawnFfmpeg } from '#lib/platform/ffmpeg/engine/ffmpeg.ts';
 import type { ReviewPeaks } from '../models/review-timeline-geometry.ts';
-import { projectFolderNamed } from './project-media.ts';
+import type { ProjectLocation } from './project-media.ts';
 import { reviewedVersionOf } from './review-artifact.ts';
 import { runInReviewCutQueue } from './review-cut-queue.ts';
 
@@ -20,14 +20,14 @@ const SIGNED_16_FULL_SCALE = 32768;
 const cutting = new Map<string, Promise<string>>();
 
 /**
- * The peaks file of the render at `path` in `project` at the version `render` names (its archived copy once replaced),
+ * The peaks file of the render at `path` in the project at the version `render` names (its archived copy once replaced),
  * or as it is now when unnamed, cut first when that hash has none yet. Throws ProjectMediaNotFound once no copy of
  * those bytes is kept.
  */
-export async function reviewPeaksFileOf(project: string, path: string, render?: string): Promise<string> {
+export async function reviewPeaksFileOf(at: ProjectLocation, path: string, render?: string): Promise<string> {
   // Resolved first: it proves `render` is a hash of this path before the hash names a file.
-  const media = reviewedVersionOf(project, path, render), hash = render ?? renderFileStamp(media).hash;
-  const file = join(projectFolderNamed(project), 'out', '.review', 'peaks', `${hash}.json`);
+  const media = reviewedVersionOf(at, path, render), hash = render ?? renderFileStamp(media).hash;
+  const file = join(at.dir, 'out', '.review', 'peaks', `${hash}.json`);
   if (existsSync(file)) return file;
   const known = cutting.get(file);
   if (known) return known;

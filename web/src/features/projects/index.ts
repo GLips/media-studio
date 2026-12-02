@@ -9,4 +9,6 @@ export { StudioWaitingTitle } from './ui/studio-waiting-title.tsx';
 export { loadProjectSummaries, loadProjectSummary, projectPulseQueryOptions, useProjectPulse } from './controllers/project-queries.ts';
 export type { ProjectPulse } from './controllers/project-pulse.ts';
 export { respondWithProjectMedia, respondWithStudioCheckout } from './controllers/project-media-response.ts';
-export { fetchFrozenReviewOrigin } from './controllers/project-summaries.ts';
+export { fetchElsewhereReviewOrigin } from './controllers/project-summaries.ts';
+export { fetchProjectStanding, type ProjectStanding } from './controllers/project-standing.ts';
+export { ProjectGonePage } from './ui/project-gone-page.tsx';

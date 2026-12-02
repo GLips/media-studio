@@ -31,7 +31,7 @@ const styles = stylex.create({
 
 /** Opening a note (its mark, the questions button, the thread) brings its scene into the panel and its words under the playhead. */
 function usePlanNoteFocus({ search, threads, playback, setSearch }: PlanScreenValue) {
-  const sought = useRef<number | undefined>(undefined);
+  const sought = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (search.note === undefined) sought.current = undefined;
     if (search.note === undefined || search.note === sought.current) return;

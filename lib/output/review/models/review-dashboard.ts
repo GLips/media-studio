@@ -8,7 +8,7 @@
 import { reviewPathIsRender, type ProjectArtifact } from './review-artifact.ts';
 import { reviewDecisionTopics } from './review-decisions.ts';
 import type { ReviewPlanSignoffState } from './review-plan.ts';
-import { reviewThreadTone, type ReviewDecision, type ReviewFile, type ReviewSignoff, type ReviewThread } from './review-threads.ts';
+import { compareReviewThreadsByOpening, reviewThreadTone, type ReviewDecision, type ReviewFile, type ReviewId, type ReviewSignoff, type ReviewThread } from './review-threads.ts';
 
 /**
  * Threads waiting on the agent (`open`: open or reopened), on the reviewer to verify a fix (`addressed`), and agent
@@ -29,7 +29,7 @@ export type ReviewProjectThumbnail =
 export type ReviewProjectPlace =
   | { on: 'file'; artifact: ProjectArtifact; thumbnail: ReviewProjectThumbnail }
   /** `at`: when it was signed off, or when the agent last posted it while it's open. */
-  | { on: 'decision'; id: number; topic: string; question: string; state: ReviewDecision['state']; at: string }
+  | { on: 'decision'; id: ReviewId; topic: string; question: string; state: ReviewDecision['state']; at: string }
   /**
    * The plan's scene sign-offs, the last on each scene; `modified`: when storyboard.ts was last written;
    * `handedOverAt`: when the agent last handed it over, null until it has.
@@ -43,7 +43,7 @@ export type ReviewProjectRow = ReviewProjectPlace & { threads: ReviewThreadCount
 export type ReviewThreadPlace = { on: 'file'; path: string } | { on: 'decision'; topic: string } | { on: 'plan' } | { on: 'project' };
 
 /** A waiting state's first thread (the lowest id) and where it's read, which the project header's count links to. */
-export type ReviewFirstThread = { id: number; place: ReviewThreadPlace };
+export type ReviewFirstThread = { id: ReviewId; place: ReviewThreadPlace };
 
 export type ReviewProjectSummary = {
   project: string;
@@ -53,7 +53,7 @@ export type ReviewProjectSummary = {
   threads: ReviewThreadCounts;
   /** Each waiting state's first thread; a state with none is absent. */
   firstThreads: Partial<Record<keyof ReviewThreadCounts, ReviewFirstThread>>;
-  /** When review/review.json last changed (ISO), or null with no review yet. */
+  /** When the review last changed (ISO), or null with no review yet. */
   reviewedAt: string | null;
   /** The later of its newest file and its last review: the dashboard's order. Null for a project with neither. */
   activeAt: string | null;
@@ -129,7 +129,7 @@ export function summarizeReviewProject({ project, files, review, plan, reviewedA
   };
   const threads = noThreads();
   const firstThreads: ReviewProjectSummary['firstThreads'] = {};
-  for (const thread of review.threads.toSorted((a, b) => a.id - b.id)) {
+  for (const thread of review.threads.toSorted(compareReviewThreadsByOpening)) {
     const tone = waitingToneOf(thread);
     if (tone === null) continue;
     const row = rowOf(thread);

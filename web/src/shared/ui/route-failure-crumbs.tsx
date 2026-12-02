@@ -1,6 +1,8 @@
 import { Text } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useLocation } from '@tanstack/react-router';
+import { parseProjectRef } from '#lib/platform/project/models/project-ref.ts';
+import { CheckoutTag } from './checkout-tag.tsx';
 import { colors } from './theme.stylex.ts';
 
 const styles = stylex.create({
@@ -14,12 +16,13 @@ const styles = stylex.create({
  */
 export function RouteFailureCrumbs() {
   const { pathname } = useLocation();
-  const [root, project, ...rest] = pathname.split('/').filter(Boolean).map(decodeURIComponent);
-  if (root !== 'projects' || project === undefined) return null;
+  const [root, ref, ...rest] = pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  if (root !== 'projects' || ref === undefined) return null;
+  const { checkout, project } = parseProjectRef(ref);
   const place = (rest[0] === 'artifacts' ? rest.slice(1) : rest).join('/');
   return (
     <Text component="span" size="sm" {...stylex.props(styles.crumbs)}>
-      <Text component="span" inherit {...stylex.props(styles.project)}>{project}{place && ' / '}</Text>{place}
+      <Text component="span" inherit {...stylex.props(styles.project)}>{project}{checkout !== null && <> <CheckoutTag label={checkout} /></>}{place && ' / '}</Text>{place}
     </Text>
   );
 }

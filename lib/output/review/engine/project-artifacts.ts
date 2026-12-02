@@ -14,7 +14,7 @@ import { readPaidGenerationProvenance } from '#lib/platform/paid-generation/engi
 import { readMusicManifest } from '#lib/timing/music/engine/music-track.ts';
 import { PROJECT_FRAME_SEQUENCE_MIN, projectFolderIsWorkingMatter, projectFrameSequencePrefixOf } from '../models/project-media-rule.ts';
 import { transparentPairOf, type ProjectArtifact, type ProjectMade } from '../models/review-artifact.ts';
-import { projectFolderNamed, projectMediaTypeOf } from './project-media.ts';
+import { projectMediaTypeOf } from './project-media.ts';
 
 type ListedKind = ProjectArtifact['kind'];
 type FoundFile = { path: string; kind: ListedKind };
@@ -80,9 +80,6 @@ function madeOf(path: string, kind: ListedKind, records: ReadonlyMap<string, Pro
   return records.get(path) ?? (path.startsWith('assets/') && kind === 'still' ? { as: 'asset' } : undefined);
 }
 
-/** The project's reviewable files, newest first. */
-export const listProjectArtifacts = (project: string): ProjectArtifact[] => listProjectArtifactsIn(projectFolderNamed(project));
-
 /** The reviewable files of the project in folder `dir`, newest first. */
 export function listProjectArtifactsIn(dir: string): ProjectArtifact[] {
   const records = new Map([...generatedMadeIn(dir), ...musicMadeIn(dir)]);
@@ -99,9 +96,9 @@ export function listProjectArtifactsIn(dir: string): ProjectArtifact[] {
     .toSorted((a, b) => b.modified.localeCompare(a.modified));
 }
 
-/** What made the file at `path` in the project, when it's one listProjectArtifacts lists as made. */
-export const readProjectMade = (project: string, path: string): ProjectMade | undefined =>
-  listProjectArtifacts(project).find((artifact) => artifact.path === path)?.made;
+/** What made the file at `path` in the project in `dir`, when it's one listProjectArtifactsIn lists as made. */
+export const readProjectMade = (dir: string, path: string): ProjectMade | undefined =>
+  listProjectArtifactsIn(dir).find((artifact) => artifact.path === path)?.made;
 
 /** `blockout-establish-c140caca1f17.mp4` → `blockout`: what compare calls a footage's reference. */
 export const projectReferenceLabelOf = (path: string) => basename(path).split('-')[0];

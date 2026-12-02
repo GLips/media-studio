@@ -1,16 +1,16 @@
 // review-watch.ts: `studio review watch`, the call an agent leaves running in the background to be woken by the
-// reviewer. It blocks until the reviewer changes something past the agent's cursor (a note, a reply, a resolve or
-// reopen, a verdict, a sign-off), waits for the burst to settle, and returns what changed; `--follow` takes every
-// burst. The agent's own writes and `keep` threads never wake it.
+// reviewer. It blocks until the reviewer does something it hasn't delivered (a note, a reply, a resolve or reopen, a
+// verdict, a sign-off), waits for the burst to settle, and returns it; `--follow` takes every burst.
 //
-// One watcher per project. Its state is out/.review/watch.json (git-ignored with out/): the cursor, so a run never
-// repeats or misses what the last showed, and a heartbeat the page reads as the agent's presence. Two agents watching
-// one project would race on its replies, so there's no name to keep a second cursor by.
+// One watcher per project. Its state, out/.review/watch.json (so each checkout of work/ keeps its own), holds the keys
+// of the acts it delivered, so no run repeats or misses one, and a heartbeat the page reads as the agent's presence.
+// Two agents watching one project would race on its replies, so there's no name to keep a second state by.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setInterval as every } from 'node:timers/promises';
 import { replaceFileWhole } from '#lib/platform/files/engine/replace-file-whole.ts';
-import type { ReviewDecision, ReviewFile, ReviewSignoff, ReviewThread } from '../models/review-threads.ts';
+import type { ReviewDecision, ReviewSignoff, ReviewThread } from '../models/review-threads.ts';
+import { reviewWatchActsOf, type ReviewWatchAct } from '../models/review-watch-events.ts';
 import { readReviewFile } from './review-file.ts';
 
 const REVIEW_WATCH_POLL_MS = 300;
@@ -18,8 +18,8 @@ const REVIEW_WATCH_BEAT_MS = 5000;
 /** A heartbeat older than this means the agent stopped watching. */
 const REVIEW_WATCH_FRESH_MS = 15_000;
 
-/** A watcher's saved state: its cursor (a file revision), when it began watching and its last heartbeat (ISO). */
-type ReviewWatchState = { cursor: number; since: string; beat: string };
+/** A watcher's saved state: the acts it has delivered, when it began watching and its last heartbeat (ISO). */
+type ReviewWatchState = { delivered: string[]; since: string; beat: string };
 
 const reviewWatchFileOf = (projectDir: string) => join(projectDir, 'out', '.review', 'watch.json');
 
@@ -36,23 +36,6 @@ export function readReviewWatchPresence(projectDir: string): { since: string } |
   return state && beatIsFresh(state, Date.now()) ? { since: state.since } : undefined;
 }
 
-/** Whether the reviewer touched `thread` after `cursor`: wrote it, edited it, replied, resolved or reopened. */
-const reviewerChangedThread = (thread: ReviewThread, cursor: number) =>
-  thread.kind !== 'keep' && thread.entries.some((entry) => entry.author === 'reviewer' && entry.rev > cursor);
-
-// Verdicts and sign-off are the reviewer's alone; an agent re-posting a judged decision also moves its rev and keeps
-// the verdicts, so that wakes the watch too, harmlessly.
-const reviewerChangedDecision = (decision: ReviewDecision, cursor: number) =>
-  decision.rev > cursor && (decision.state !== 'open' || decision.candidates.some((c) => c.verdict));
-
-function reviewerChangesOf(file: ReviewFile, cursor: number) {
-  return {
-    threads: file.threads.filter((t) => reviewerChangedThread(t, cursor)),
-    decisions: file.decisions.filter((d) => reviewerChangedDecision(d, cursor)),
-    signoffs: file.signoffs.filter((s) => s.rev > cursor),
-  };
-}
-
 export type ReviewWatchOptions = {
   projectDir: string;
   /** Quiet after the first change before returning, so a burst of notes comes back as one. */
@@ -61,50 +44,53 @@ export type ReviewWatchOptions = {
 };
 
 /**
- * What the reviewer changed since `cursor`, the revision the watch waited from: threads as stored, for the caller to
- * place on the render it hands off.
+ * The reviewer's acts the watch hadn't delivered, oldest first, with what they're on: threads as stored, for the caller
+ * to place on the render it hands off, and the decisions and sign-offs.
  */
-export type ReviewWatchChange = { cursor: number; revision: number; changed: ReviewThread[]; decisions: ReviewDecision[]; signoffs: ReviewSignoff[] };
+export type ReviewWatchChange = { acts: ReviewWatchAct[]; changed: ReviewThread[]; decisions: ReviewDecision[]; signoffs: ReviewSignoff[] };
+
+const uniqueDefined = <T,>(items: readonly (T | undefined)[]) => [...new Set(items.filter((item) => item !== undefined))];
+
+function reviewWatchChangeOf(acts: readonly ReviewWatchAct[]): ReviewWatchChange {
+  return { acts: [...acts], changed: uniqueDefined(acts.map((a) => a.thread)), decisions: uniqueDefined(acts.map((a) => a.decision)), signoffs: uniqueDefined(acts.map((a) => a.signoff)) };
+}
 
 /**
- * Each burst of the reviewer's changes past the cursor in turn, for good: waits for a change, then for `settleMs` with
- * none newer, and yields everything they changed since the cursor, saving the cursor past it. On `timeoutMs` with no
- * change since it began, yields the cursor and ends.
+ * Each burst of the reviewer's acts the watch hasn't delivered, in turn, for good: waits for one, then for `settleMs`
+ * with nothing new, and yields them, saving them as delivered. On `timeoutMs` with none since it began, yields
+ * `{ timeout: true }` and ends.
  */
-export async function* watchReviewChanges({ projectDir, settleMs, timeoutMs }: ReviewWatchOptions): AsyncGenerator<ReviewWatchChange | { timeout: number }> {
+export async function* watchReviewChanges({ projectDir, settleMs, timeoutMs }: ReviewWatchOptions): AsyncGenerator<ReviewWatchChange | { timeout: true }> {
   const stateFile = reviewWatchFileOf(projectDir), saved = readReviewWatchState(stateFile);
   const startedAt = Date.now();
   const watchingSince = saved && beatIsFresh(saved, startedAt) ? saved.since : new Date(startedAt).toISOString();
-  let cursor = saved?.cursor ?? 0;
-  const beat = (now: number, at: number) => {
-    const state: ReviewWatchState = { cursor: at, since: watchingSince, beat: new Date(now).toISOString() };
+  let delivered = new Set(saved?.delivered ?? []);
+  const beat = (now: number) => {
+    const state: ReviewWatchState = { delivered: [...delivered], since: watchingSince, beat: new Date(now).toISOString() };
     replaceFileWhole(stateFile, JSON.stringify(state));
     return now;
   };
 
-  // `newest` is the newest reviewer revision seen and `newestAt` when: the burst has settled once nothing newer comes
-  // for settleMs.
-  let newest = 0, newestAt = 0, lastBeat = 0, woke = false;
-  const poll = (): ReviewWatchChange | { timeout: number } | undefined => {
-    const now = Date.now(), file = readReviewFile(projectDir), { threads, decisions, signoffs } = reviewerChangesOf(file, cursor);
-    const latest = Math.max(
-      0, ...threads.flatMap((t) => t.entries.map((e) => (e.author === 'reviewer' ? e.rev : 0))), ...decisions.map((d) => d.rev), ...signoffs.map((s) => s.rev),
-    );
-    if (latest > newest) [newest, newestAt] = [latest, now];
-    const settled = newest > 0 && now - newestAt >= settleMs;
-    if (settled && (threads.length || decisions.length || signoffs.length)) {
-      const change = { cursor, revision: file.revision, changed: threads, decisions, signoffs };
-      [cursor, newest, newestAt, lastBeat, woke] = [file.revision, 0, 0, beat(now, file.revision), true];
-      return change;
-    }
+  // `pending` names the undelivered acts last seen and `pendingAt` when that set last changed: the burst has settled
+  // once it holds still for settleMs.
+  let pending = '', pendingAt = 0, lastBeat = 0, woke = false;
+  const poll = (): ReviewWatchChange | { timeout: true } | undefined => {
+    const now = Date.now(), acts = reviewWatchActsOf(readReviewFile(projectDir));
+    const fresh = acts.filter((a) => !delivered.has(a.key)), keys = fresh.map((a) => a.key).join('\n');
+    if (keys !== pending) [pending, pendingAt] = [keys, now];
     // What woke it can be gone by the time the burst settles (a note resolved, then cleared): with nothing left to
     // hand off, it goes back to waiting rather than waking the agent for nothing.
-    if (settled) [newest, newestAt] = [0, 0];
-    if (!newest && !woke && timeoutMs !== undefined && now - startedAt >= timeoutMs) {
-      beat(now, cursor);
-      return { timeout: cursor };
+    if (fresh.length && now - pendingAt >= settleMs) {
+      // Only acts still in the review are remembered, so the state never outgrows the review.
+      delivered = new Set(acts.map((a) => a.key));
+      [pending, lastBeat, woke] = ['', beat(now), true];
+      return reviewWatchChangeOf(fresh);
     }
-    if (now - lastBeat >= REVIEW_WATCH_BEAT_MS) lastBeat = beat(now, cursor);
+    if (!fresh.length && !woke && timeoutMs !== undefined && now - startedAt >= timeoutMs) {
+      beat(now);
+      return { timeout: true };
+    }
+    if (now - lastBeat >= REVIEW_WATCH_BEAT_MS) lastBeat = beat(now);
     return undefined;
   };
   // A loop over a timer, not a poll that awaits itself: a watch left running for hours holds no growing promise chain.
@@ -117,8 +103,8 @@ export async function* watchReviewChanges({ projectDir, settleMs, timeoutMs }: R
   }
 }
 
-/** The reviewer's next burst of changes, or the cursor on `timeoutMs` with none: `watchReviewChanges`' first. */
-export async function waitForReviewChange(options: ReviewWatchOptions): Promise<ReviewWatchChange | { timeout: number }> {
+/** The reviewer's next burst of acts, or `{ timeout: true }` on `timeoutMs` with none: `watchReviewChanges`' first. */
+export async function waitForReviewChange(options: ReviewWatchOptions): Promise<ReviewWatchChange | { timeout: true }> {
   for await (const change of watchReviewChanges(options)) return change;
   throw new Error('the watch timer ended');
 }

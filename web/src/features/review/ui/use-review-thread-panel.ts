@@ -3,7 +3,7 @@
 // playhead down the list and flashes a row when the agent's reply lands.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { type PlacedReviewThread, reviewThreadFrameOf, reviewVideoAnchorAt } from '#lib/output/review/models/review-placement.ts';
-import type { ReviewThread } from '#lib/output/review/models/review-threads.ts';
+import { reviewNoteVersionOf, type ReviewId, type ReviewThread } from '#lib/output/review/models/review-threads.ts';
 import { projectFileUrl } from '#web/shared/media-urls.ts';
 import type { DecodedReviewOp } from '../controllers/review-op-schema.ts';
 import { composeShownReviewFrame } from './review-mark-paint.ts';
@@ -27,11 +27,11 @@ type ReviewDeletedBatch = { key: number; threads: { thread: ReviewThread; image?
  * One step `Mod+Z` takes back and `Mod+Shift+Z` makes again: a delete (its batch, by key, or once undone the ids to
  * delete again), or the resolves and reopens of one key, taken back thread by thread.
  */
-type ReviewUndoStep = { kind: 'delete'; key: number; ids: readonly number[] } | { kind: 'transition'; ids: readonly number[]; batch: DecodedReviewOp[] };
+type ReviewUndoStep = { kind: 'delete'; key: number; ids: readonly ReviewId[] } | { kind: 'transition'; ids: readonly ReviewId[]; batch: DecodedReviewOp[] };
 type ReviewUndoHistory = { undo: readonly ReviewUndoStep[]; redo: readonly ReviewUndoStep[] };
 
 /** An inline field open on a row: a reply, or an edit with the newer text another tab saved over it. */
-export type ReviewThreadInline = { id: number; mode: 'reply' | 'edit'; conflict?: { text: string; rev: number } };
+export type ReviewThreadInline = { id: ReviewId; mode: 'reply' | 'edit'; conflict?: { text: string; version: string } };
 
 async function frameImageBytes(project: string, image: string | undefined): Promise<Uint8Array | undefined> {
   if (!image) return undefined;
@@ -48,12 +48,12 @@ const bareThreadOf = ({ placement: _placement, ...thread }: PlacedReviewThread):
  */
 export function useReviewThreadActions(scoped: readonly PlacedReviewThread[]) {
   const { project, ops, media, search, setSearch, markdownOf } = useReviewThreadScope();
-  const [selected, setSelected] = useState<ReadonlySet<number>>(new Set());
+  const [selected, setSelected] = useState<ReadonlySet<ReviewId>>(new Set());
   const [inline, setInline] = useState<ReviewThreadInline | null>(null);
   const [deleted, setDeleted] = useState<readonly ReviewDeletedBatch[]>([]);
   const [history, setHistory] = useState<ReviewUndoHistory>({ undo: [], redo: [] });
   const [copied, setCopied] = useState(false);
-  const byId = (ids: readonly number[]) => scoped.filter((t) => ids.includes(t.id));
+  const byId = (ids: readonly ReviewId[]) => scoped.filter((t) => ids.includes(t.id));
   const send = (batch: DecodedReviewOp[]) => (batch.length ? ops.apply(batch) : Promise.resolve(undefined));
 
   const did = (step: ReviewUndoStep) => setHistory(({ undo }) => ({ undo: [...undo, step], redo: [] }));
@@ -80,10 +80,10 @@ export function useReviewThreadActions(scoped: readonly PlacedReviewThread[]) {
     void send(batch.threads.map(({ thread, image }): DecodedReviewOp => (image ? { op: 'thread.restore', thread, image } : { op: 'thread.restore', thread })));
   };
 
-  const reply = (ids: readonly number[], transition?: 'resolved' | 'reopened', text = '') =>
+  const reply = (ids: readonly ReviewId[], transition?: 'resolved' | 'reopened', text = '') =>
     void send(ids.map((id): DecodedReviewOp => (transition ? { op: 'thread.reply', id, text, transition } : { op: 'thread.reply', id, text })));
 
-  const transition = (ids: readonly number[], batch: DecodedReviewOp[]) => {
+  const transition = (ids: readonly ReviewId[], batch: DecodedReviewOp[]) => {
     if (!ids.length) return;
     did({ kind: 'transition', ids, batch });
     void send(batch);
@@ -119,7 +119,7 @@ export function useReviewThreadActions(scoped: readonly PlacedReviewThread[]) {
     },
     /** Lets go of the note in focus: the URL no longer names it and its row closes. */
     close: () => search.note !== undefined && setSearch({ note: undefined }),
-    toggleSelected: (id: number) => {
+    toggleSelected: (id: ReviewId) => {
       setSelected((current) => {
         const next = new Set(current);
         if (!next.delete(id)) next.add(id);
@@ -127,33 +127,33 @@ export function useReviewThreadActions(scoped: readonly PlacedReviewThread[]) {
       });
     },
     clearSelected: () => setSelected(new Set()),
-    startInline: (id: number, mode: ReviewThreadInline['mode']) => setInline({ id, mode }),
+    startInline: (id: ReviewId, mode: ReviewThreadInline['mode']) => setInline({ id, mode }),
     endInline: () => setInline(null),
-    sendReply: (id: number, text: string) => {
+    sendReply: (id: ReviewId, text: string) => {
       setInline(null);
       reply([id], undefined, text);
     },
     /** Saves an edit over the note as loaded, or as the other tab left it once the reviewer has seen both. */
     saveEdit: async (thread: PlacedReviewThread, text: string): Promise<boolean> => {
-      const ifRev = inline?.conflict?.rev ?? thread.entries[0].rev;
-      const answer = await send([{ op: 'thread.edit', id: thread.id, ifRev, text }]);
+      const ifNote = inline?.conflict?.version ?? reviewNoteVersionOf(thread);
+      const answer = await send([{ op: 'thread.edit', id: thread.id, ifNote, text }]);
       if (answer && 'conflict' in answer) {
         const [note] = answer.conflict.entries;
-        setInline({ id: thread.id, mode: 'edit', conflict: { text: note.text, rev: note.rev } });
+        setInline({ id: thread.id, mode: 'edit', conflict: { text: note.text, version: note.edited ?? note.at } });
         return false;
       }
       setInline(null);
       return true;
     },
-    resolve: (ids: readonly number[]) => {
+    resolve: (ids: readonly ReviewId[]) => {
       const moving = byId(ids).filter((t) => t.state !== 'resolved').map((t) => t.id);
       transition(moving, moving.map((id) => ({ op: 'thread.reply', id, text: '', transition: 'resolved' })));
     },
-    reopen: (ids: readonly number[]) => {
+    reopen: (ids: readonly ReviewId[]) => {
       const moving = byId(ids).filter((t) => t.state === 'addressed' || t.state === 'resolved').map((t) => t.id);
       transition(moving, moving.map((id) => ({ op: 'thread.reply', id, text: '', transition: 'reopened' })));
     },
-    remove: (ids: readonly number[]) => void remove(byId(ids)),
+    remove: (ids: readonly ReviewId[]) => void remove(byId(ids)),
     resolveAddressed: () => {
       const ids = scoped.filter((t) => t.state === 'addressed').map((t) => t.id);
       transition(ids, [{ op: 'thread.resolveAddressed', ids }]);
@@ -170,7 +170,7 @@ export function useReviewThreadActions(scoped: readonly PlacedReviewThread[]) {
       const frame = playback.frameNow();
       const image = await composeShownReviewFrame({ point: anchor.point, marks: anchor.marks, transparent: artifact.transparent });
       const end = anchor.end === undefined ? {} : { end: frame + anchor.end - anchor.frame };
-      await send([{ op: 'thread.edit', id: thread.id, ifRev: thread.entries[0].rev, anchor: { ...reviewVideoAnchorAt(artifact, frame), ...end }, ...(image && { image }) }]);
+      await send([{ op: 'thread.edit', id: thread.id, ifNote: reviewNoteVersionOf(thread), anchor: { ...reviewVideoAnchorAt(artifact, frame), ...end }, ...(image && { image }) }]);
     },
     /** The open and reopened notes, and every keep, as the markdown an agent acts on; absent with no notes to copy. */
     copy: markdownOf && scoped.length ? async () => {
@@ -200,8 +200,8 @@ export function useReviewNoteFocusRelease(shown: readonly PlacedReviewThread[] |
 }
 
 /** The last note at or before `frame`, as a lyric sheet follows its song. */
-function reviewThreadAt(placed: readonly PlacedReviewThread[], frame: number): number | null {
-  let at: number | null = null;
+function reviewThreadAt(placed: readonly PlacedReviewThread[], frame: number): ReviewId | null {
+  let at: ReviewId | null = null;
   for (const thread of placed) {
     const from = reviewThreadFrameOf(thread);
     if (from !== undefined && from <= frame) at = thread.id;
@@ -222,7 +222,7 @@ export function useReviewThreadLive(placed: readonly PlacedReviewThread[], playb
   const subscribe = playback?.subscribe ?? NO_PLAYBACK_SUBSCRIPTION;
   const playing = useSyncExternalStore(subscribe, () => playback?.getState().playing ?? false);
   const settled = useSyncExternalStore(subscribe, () => playback?.getState().frame);
-  const [playingAt, setPlayingAt] = useState<number | null>(null);
+  const [playingAt, setPlayingAt] = useState<ReviewId | null>(null);
   const settledAt = settled === undefined ? null : reviewThreadAt(placed, settled);
   const currentId = playing ? playingAt : settledAt;
 
@@ -243,9 +243,9 @@ export function useReviewThreadLive(placed: readonly PlacedReviewThread[], playb
 }
 
 /** Threads whose newest entry is an agent's that arrived since the last look, lit for a second. Not on first load. */
-function useReviewReplyFlash(threads: readonly PlacedReviewThread[]): ReadonlySet<number> {
-  const seen = useRef<Map<number, number> | null>(null);
-  const [flashing, setFlashing] = useState<ReadonlySet<number>>(new Set());
+function useReviewReplyFlash(threads: readonly PlacedReviewThread[]): ReadonlySet<ReviewId> {
+  const seen = useRef<Map<ReviewId, number> | null>(null);
+  const [flashing, setFlashing] = useState<ReadonlySet<ReviewId>>(new Set());
   useEffect(() => {
     const before = seen.current;
     seen.current = new Map(threads.map((t) => [t.id, t.entries.length]));

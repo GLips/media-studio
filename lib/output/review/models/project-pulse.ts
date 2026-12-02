@@ -3,7 +3,7 @@
 
 /** What a project's summary is made from: the review's revision, its files' bytes and its plan's. */
 export type ProjectPulseFacts = {
-  revision: number;
+  revision: string;
   files: readonly { path: string; hash: string }[];
   /**
    * The hashes (first 10 hex of each sha256) of the files the plan is timed from: storyboard.ts, and audio/manifest.ts

@@ -1,6 +1,6 @@
 // review-artifact.ts: the shapes the review screen reads, which lib/output/review/engine/ fills from disk and the app draws:
 // a project's reviewable files, and everything about one of them. Pure: the naming rule for a transparent pair lives
-// here, so the engine and the screen agree on it. A file's threads are read apart, from review/review.json.
+// here, so the engine and the screen agree on it. A file's threads are read apart, from its review (review-file.ts).
 import type { MotionTracks } from '#lib/picture/measurement/models/motion-tracks.ts';
 import type { RenderVoice } from '#lib/timing/voice/models/render-voice.ts';
 import type { ReviewTiming } from './review-moment.ts';
@@ -48,6 +48,7 @@ export function transparentPairOf(path: string): string | undefined {
 export type ReviewArtifact = {
   /** The bytes loaded. The file on disk now is the project pulse's, which never swaps this. */
   render: ReviewRenderStamp;
+  /** The project's folder from the engine; the app's ref (project-ref.ts), naming its worktree too, once served. */
   project: string;
   /** The file's path in the project, e.g. `out/video.mp4`. */
   path: string;

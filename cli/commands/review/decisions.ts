@@ -6,7 +6,7 @@ import { studioProjectArg } from '../../project-arg.ts';
 const reviewDecisionsArgs = {
   project: studioProjectArg,
   open: { type: 'boolean', description: 'Only those still open' },
-  json: { type: 'boolean', description: 'Print { revision, decisions } as JSON instead of markdown' },
+  json: { type: 'boolean', description: 'Print { decisions } as JSON instead of markdown' },
 } as const satisfies ArgsDef;
 
 export const reviewDecisionsCommand = defineCommand({
@@ -25,7 +25,7 @@ export const reviewDecisionsCommand = defineCommand({
     const dir = resolveStudioProject(args.project), project = basename(dir);
     const file = readReviewFile(dir);
     const decisions = file.decisions.filter((d) => !args.open || d.state === 'open');
-    if (args.json) console.log(JSON.stringify({ revision: file.revision, decisions }, null, 2));
+    if (args.json) console.log(JSON.stringify({ decisions }, null, 2));
     else console.log(decisions.length ? formatReviewDecisionsMarkdown(project, decisions) : `(no ${args.open ? 'open ' : ''}decisions in ${project})`);
   },
 });
