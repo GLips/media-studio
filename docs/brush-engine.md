@@ -619,10 +619,10 @@ shadow on a separate clear sheet before the actor's figure card (`subjectFigureS
 order (see `watercolor.test.ts`).
 
 A draw can call `lookCanvasSoFar(before, grid)` to sample straight sRGB and optical coverage at document coordinates.
-Bare samples are transparent black. The renderer solves the prefix at drawing size, measures on black and white and
-reads just the requested grid from the GPU. The factory resumes with those samples to choose its next marks.
-Plans that threshold a GPU readback can vary slightly between runs. Empty prefixes need no solve. Node source checks can request the same measurements. During rendering the browser
-plans device-dependent drawings, and Node workers prepare ordinary drawings.
+The renderer solves at drawing size and measures on black and white. A clear sample is transparent black. Coarse
+cells average nine taps, weighting colour by cover. Completed dry films carry into each correction and delivery.
+Plans that threshold a GPU readback can vary slightly between runs. Node source checks can request the same samples.
+During rendering the browser plans canvas-dependent drawings, and Node workers prepare ordinary drawings.
 
 **shot** is what a scene puts on screen from evaluations: a plane shows a `LayerSelection` (`layersOf`, the
 document's, as a film readback reads one), `dissolve` blends two, `paintedSourceShares` weighs the selections a dissolve blends (linear in

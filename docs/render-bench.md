@@ -77,13 +77,14 @@ The table a render prints at its end sums a pass's chunks into one line.
 
 ## The solved-paint cache
 
-A render keeps its paintings' sheet solves' decisions on disk, in `~/.cache/media-studio/paint-cache/`, and the next
-render of anything painted alike replays them rather than deciding again: a repeat render, or one after an edit, starts
-warm except for the paintings the edit touched. It holds each solve's decisions by state key, and no films: replaying
-known decisions repaints a sheet faster than its films come back from disk. Its namespace is named by the code a
+The disk cache in `~/.cache/media-studio/paint-cache/` keeps decisions by state key across renders and edits.
+Replaying decisions repaints a sheet faster than retrieving its films from disk. Its namespace is named by the code a
 solve runs (from `painting-sheets-solve.ts` and `painting-document-compile.ts`, through every module they import), the
 lockfile and the styles' files. It's pruned to 8 GiB, least recently used
 first. `lib/output/render/engine/render-paint-cache.ts` serves it to the pages; `stamp-sheet-disk.ts` is their side.
+
+Canvas-dependent drawings trace `prepare canvas prefix` and `sample canvas`. On a dry sheet, `entries reused` counts
+deposits in resident films and `entries run` counts fresh deposits across prefixes and delivery. Films evict independently.
 
 Nothing checks what it serves. If a render ever looks stale, delete the folder. To time a render cold, point
 `STUDIO_PAINT_CACHE` at an empty folder: other renders on the machine fill the shared one. A solve's span in the trace

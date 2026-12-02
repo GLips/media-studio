@@ -306,7 +306,7 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
       const htmlBehind = shotHtmlBehind(holder, canvases[0]), compile = () => withAmbientTraceSpan(span, () => compilePaintedShot(props, names, { htmlBehind }));
       drawings = await drawingsListed;
       const compiled = await withPaintingCanvases(run => drawings ? drawings.settled(() => run(compile)) : run(compile),
-        async request => paintingCanvasReader(await device(), paintedShotBrushOf)(request));
+        async request => paintingCanvasReader(await device(), paintedShotBrushOf, costs)(request));
       const laid = compiled.shot ? shotCanvasLayings(compiled.shot) : [];
       const placed = [
         ...shotCanvasFillProblems(holder, canvases, names), ...shotGlazeIsolationProblems(holder, canvases, names, laid),

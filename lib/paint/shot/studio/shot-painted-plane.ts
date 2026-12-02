@@ -334,7 +334,7 @@ export function createShotPaintedPlanes(owner: StampPaintGpuOwner, { shot, effec
       const before = paintingEvaluationCounts();
       const nesting = costs?.trace() ?? UNTRACED_NESTING;
       const readShares = () => withAmbientTraceSpan(nesting.current(), () => shotPlaneSharesAt(shot, plane, frameAt));
-      const blended = await nesting.within('evaluate', () => withPaintingCanvases(run => drawings ? drawings.settled(() => run(readShares)) : run(readShares), paintingCanvasReader(owner, brushOf)), SOLVE_PART);
+      const blended = await nesting.within('evaluate', () => withPaintingCanvases(run => drawings ? drawings.settled(() => run(readShares)) : run(readShares), paintingCanvasReader(owner, brushOf, costs)), SOLVE_PART);
       const after = paintingEvaluationCounts();
       costs?.count('evaluations made', after.made - before.made);
       costs?.count('evaluations adopted', after.adopted - before.adopted);
