@@ -41,9 +41,9 @@ test('in a recipe, a hand stroke thins by its profile', () => {
 });
 
 test('a stroke runs out as its medium says: gouache unloads, crayon, flat colour and a dry brush never do, nor a dab', () => {
-  const spent = (mixing: StampPaintEnvironment['mixing'], media?: 'dry') => {
+  const spent = (mixing: StampPaintEnvironment['mixing'], media?: 'dry', handling?: StampBrush['handling']) => {
     const [stroke, dab] = stampPassDeposits(compileStampPaintRecipe(stampPaintRecipe({ paper: { color: '#ffffff' }, mixing }, (paint) => paint.group('g', { composite: 'opaque' }, (group) => group.passage('p', {}, (pass) => {
-      const tool = { brush: { ...brush, ...(media && { media }) }, well: { paint: { kind: 'color', color: '#000000' } }, size: D } as const;
+      const tool = { brush: { ...brush, handling, ...(media && { media }) }, well: { paint: { kind: 'color', color: '#000000' } }, size: D } as const;
       pass.stroke('pull', { ...tool, path: [{ x: 0, y: 0 }, { x: 600, y: 0 }] });
       pass.stamps('dab', { ...tool, at: [{ x: 10, y: 10 }] });
     })))).groups[0].passes[0]);
@@ -52,5 +52,8 @@ test('a stroke runs out as its medium says: gouache unloads, crayon, flat colour
   assert.deepEqual(spent(pigment('gouache')), [0, 1]);
   assert.deepEqual(spent(pigment('gouache'), 'dry'), [1, 1]);
   assert.deepEqual(spent(pigment('crayon')), [1, 1]);
+  const [longCarry, freshDab] = spent(pigment('gouache'), undefined, { carryPx: 1000, liftDiameters: 0 });
+  assert.ok(longCarry > 0.35 && longCarry < 0.41);
+  assert.equal(freshDab, 1);
   assert.deepEqual(spent({ kind: 'flat' }), [1, 1]);
 });

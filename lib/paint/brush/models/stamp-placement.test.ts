@@ -66,3 +66,15 @@ test('overlapping stamps on a straight pull sample one colour field even when sc
     assert.equal(ribbon[2], marks.ribbon![2]);
   }
 });
+
+test('lifting a hand changes the cap while the same charge is still on the brush', () => {
+  const load: StampBrushUnloading = { reachPx: 100, thins: 0.5, bristles: 12, streaks: 0.8, lean: 0, lift: 0.8, swell: 0, drift: 0 };
+  const firm: StampPlacementBrush = { ...brush('spread'), dynamics: {}, spacing: 0.1, falloff: 0, load, scatter: { radius: 0, lateral: 0, count: 1 } };
+  const pull = (length: number, liftDiameters: number) => stampMarksList(placedStrokeMarks([{ x: 0, y: 0 }, { x: length, y: 0 }], { ...firm, handling: { liftDiameters }, taper: { ...firm.taper, end: 0, start: 0 } }, 20, 'cap'));
+  const held = pull(20, 0), lifted = pull(20, 1);
+  assert.deepEqual(held.map(s => s.load), lifted.map(s => s.load));
+  assert.ok(held.at(-1)!.load > 0.79);
+  assert.equal(held.at(-1)!.opacity, 1);
+  assert.equal(lifted.at(-1)!.opacity, 0);
+  assert.equal(pull(120, 0).at(-1)!.load, 0);
+});

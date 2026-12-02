@@ -445,6 +445,8 @@ export type StampBrush<Image = StampBrushAsset> = StampBrushLayer<Image> & {
   load?: StampBrushUnloading;
   /** Persistent bristle streaks and a loaded light edge, anchored to the stroke. */
   colorVariation?: StampBrushColorVariation;
+  /** Carry distance overrides a pigment medium's charge. End lift eases hand contact over the last diameters (0 holds it to the cap). */
+  handling?: { carryPx?: number; liftDiameters?: number };
   /**
    * A second, whole brush stamped along the same stroke and combined with the first by `blend`, only where the first
    * has paint: a dry, broken texture inside the main shape. It places its stamps by its own settings, pools by its own

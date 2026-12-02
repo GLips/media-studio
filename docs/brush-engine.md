@@ -34,10 +34,10 @@ tip, grain, spacing, scatter, dynamics, accumulation, edges and optional dual. `
 and draws bristle tips at the deposit diameter. `stamp-placement.ts` writes seeded stamp rows (`FrozenStampMarks`)
 for the GPU. Sensors and their response curves live in `stamp-dynamics.ts`, hand pressure and speed in
 `stamp-stroke-hand.ts`, and coverage formulas and their WGSL in `coverage-formulas.ts`.
-Wet strokes spend their medium's load along the path. `loadKept` parts the bristles and `loadFilm` thins the paint.
-A brush or style role can set `colorVariation: { bristles, strength, ridge }`. The count spans the stroke's width.
-The two shares mix light pigment into the lanes and one edge. Both accumulation paths evaluate the field in posed
-stroke coordinates and pass its coverage-weighted mixture to deposition through the second tint target.
+Brushes and style roles can set `colorVariation: { bristles, strength, ridge }` for lanes of light pigment and a
+loaded edge in posed stroke coordinates. Wet strokes spend their medium's charge by distance. Override its reach
+with `handling.carryPx`. `handling.liftDiameters` eases contact over each subpath's end. Zero holds through the cap.
+Omitting lift retains the medium's release.
 
 **painting** is the engine. `stamp-paint-recipe.ts` writes the painting a scene paints against its environment (its
 paper and mixing; a resolved style is one): groups, each of passages, each a tree of applications

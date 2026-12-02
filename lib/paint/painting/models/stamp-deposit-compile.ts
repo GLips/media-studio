@@ -26,11 +26,13 @@ const brushesIn = new WeakMap<StampBrush, WeakMap<PaintMedium, StampBrush>>();
  * water and a lift never do.
  */
 function stampBrushIn(brush: StampBrush, medium: PaintMedium | null, paintingStroke: boolean): StampBrush {
-  const unloading = paintingStroke && medium && brush.media !== 'dry' && medium.unloading.kind === 'runs-out' ? medium.unloading : null;
-  if (!unloading) return brush;
+  if (!paintingStroke || !medium) return brush;
+  const carry = brush.handling?.carryPx ?? (brush.media !== 'dry' && medium.unloading.kind === 'runs-out' ? medium.unloading.reachPx : undefined);
+  if (carry === undefined) return brush;
+  if (!(carry > 0 && Number.isFinite(carry))) throw new Error(`stamp paint: ${brush.name} must carry paint a positive, finite distance`);
   const known = brushesIn.get(brush) ?? brushesIn.set(brush, new WeakMap()).get(brush)!;
-  let loaded = known.get(medium!);
-  if (!loaded) known.set(medium!, (loaded = { ...brush, load: stampBrushUnloading(brush, unloading.reachPx, medium!.lightening.kind === 'water') }));
+  let loaded = known.get(medium);
+  if (!loaded) known.set(medium, (loaded = { ...brush, load: stampBrushUnloading(brush, carry, medium.lightening.kind === 'water') }));
   return loaded;
 }
 

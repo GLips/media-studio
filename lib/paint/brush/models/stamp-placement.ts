@@ -8,7 +8,7 @@
 
 import { lerp } from '#lib/picture/motion/models/motion.ts';
 import { randomSeedFromKey } from '#lib/picture/motion/models/random.ts';
-import type { StampBrushColorVariation, StampBrushColorDynamics, StampBrushUnloading, StampBrushStamping, StampBrushTip } from './stamp-brush.ts';
+import type { StampBrush, StampBrushColorVariation, StampBrushColorDynamics, StampBrushUnloading, StampBrushStamping, StampBrushTip } from './stamp-brush.ts';
 import {
   drawStampSlots, stampDrawsRecord, stampFadeShare, stampOwnShare, stampOwnSize, stampOwnTurn, stampPressureShare, stampResponseCurve, stampStepCount, stampStepShare, stampStepTurn, type StampContext,
 } from './stamp-dynamics.ts';
@@ -32,7 +32,7 @@ export type StampPlacement = { x: number; y: number; diameter?: number; rotation
  * has them.
  */
 // Placement reads no image, so a brush places alike whatever its images are bound to, a bristle tip bound or not.
-export type StampPlacementBrush = Omit<StampBrushStamping<unknown>, 'tip'> & {
+export type StampPlacementBrush = Omit<StampBrushStamping<unknown>, 'tip'> & Pick<StampBrush, 'handling'> & {
   tip: Pick<StampBrushTip<unknown>, 'roundness' | 'sampling' | 'pixels'>; color?: StampBrushColorDynamics; load?: StampBrushUnloading; colorVariation?: StampBrushColorVariation;
 };
 
@@ -214,6 +214,8 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
     travel.push(travel[i - 1] + (span * (1 / (path[i - 1].scale ?? 1) + 1 / (path[i].scale ?? 1))) / 2 / diameter);
   }
   const length = lengths.at(-1)!, travelled = travel.at(-1)!;
+  const lift = brush.handling?.liftDiameters;
+  if (lift !== undefined && !(Number.isFinite(lift) && lift >= 0)) throw new Error('stamp paint: liftDiameters must be nonnegative and finite');
   const headings = segmentHeadings(path), initialHeading = headings[0] ?? 0;
   const { countGrowth, distribution } = brush.scatter;
   const startTurn = depositTurn(brush, deposit), stream = createStampStream();
@@ -280,13 +282,14 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
     const sin = Math.sin(context.heading), cos = Math.cos(context.heading);
     const x = lerp(a.x, b.x, k), y = lerp(a.y, b.y, k), taperOpacity = lerp(taper.opacity, 1, ramp);
     const grainTurn = brush.grain?.kind === 'rolling' ? context.heading * brush.grain.rotation : 0;
+    const point = b.lift === true && k >= 1 ? stepSegment + 1 : stepSegment;
+    const remaining = Math.max(0, subpathEnd[point] - diameters);
+    const contact = lift !== undefined && lift > 0 ? Math.min(1, remaining / lift) : 1;
     if (load && loading) {
-      // The load left here, as its bristles feel it: spent with distance along its subpath, giving unevenly as it's
-      // spent, and lifting off over the subpath's last diameters. How it thins the film and breaks the bristles is the
-      // GPU's (loadKept). A step on a lift's far end starts the next subpath.
-      const point = b.lift === true && k >= 1 ? stepSegment + 1 : stepSegment;
-      const along = stepArc - subpathStart[point], remaining = subpathEnd[point] - diameters;
-      const left = Math.max(0, 1 - along / load.reachPx), lifted = load.lift > 0 ? Math.min(1, Math.max(0, remaining) / load.lift) : 1;
+      // Travel spends the charge. The film thins and the bristles break where that charge runs low (loadKept).
+      const along = stepArc - subpathStart[point], left = Math.max(0, 1 - along / load.reachPx);
+      // A brush without an authored release retains the medium's historical broken-bristle tail.
+      const lifted = lift === undefined && load.lift > 0 ? Math.min(1, remaining / load.lift) : 1;
       place.load = left * lifted * (1 - load.drift * (1 - left) * loadDrift(deposit, diameters, driftStream));
       place.swell = 1 + load.swell * left;
     }
@@ -308,7 +311,7 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
       place.y = y + cos * lateral + Math.sin(scatterTurn) * scatterReach;
       place.size = size;
       place.full = unit;
-      place.taperOpacity = taperOpacity;
+      place.taperOpacity = taperOpacity * contact;
       place.fade = fade;
       place.grainTurn = grainTurn;
       place.acrossPx = (place.x - x) * acrossX + (place.y - y) * acrossY;
