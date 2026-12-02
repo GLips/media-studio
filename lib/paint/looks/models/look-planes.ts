@@ -1,3 +1,4 @@
+import { PaintingCanvasNeeded } from '#lib/paint/document/models/painting-canvas.ts';
 import { tracedSync } from '#lib/platform/trace/models/trace-recorder.ts';
 import type { LayerNode, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
@@ -59,7 +60,7 @@ export function lookSheets(
     const { paper, medium } = place;
     const children: LayerNode[] = [], laid = new Map<string, readonly LayerNode[]>();
     for (const draw of place.sheet) {
-      const layers = layersOfDraw(draw, { layers: [...children], paper, medium });
+      const layers = layersOfDraw(draw, { ...size, layers: [...children], paper, medium });
       laid.set(draw, layers);
       children.push(...layers);
     }
@@ -96,8 +97,13 @@ function lookSheetFigure(look: LookGraph, place: SheetPlace, subject: Subject | 
     return step?.kind === 'draw' && step.params.redraw ? [step.params.redraw] : [];
   }))];
   if (!('poses' in subject) && !schedules.length) {
-    const [{ document }] = lookSheets(sheet, subject, size);
-    return shotFigure(painting({ default: () => document }), place.name);
+    try {
+      const [{ document }] = lookSheets(sheet, subject, size);
+      return shotFigure(painting({ default: () => document }), place.name);
+    } catch (error) {
+      // A canvas-dependent figure is evaluated when the shot has its device.
+      if (!(error instanceof PaintingCanvasNeeded)) throw error;
+    }
   }
   // Nothing is evicted, so a schedule redrawing every frame keeps a sheet (and a projected pose) per frame for the scene.
   const subjectAt = 'poses' in subject ? posedSubjectAt(subject) : () => subject;

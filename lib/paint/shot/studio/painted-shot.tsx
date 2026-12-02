@@ -7,6 +7,8 @@
 // its watch (shot-watch.ts) fails one once progress stops, a lost device at once. A pass drawing no picture only
 // checks the shot.
 
+import { withPaintingCanvases } from '#lib/paint/document/models/painting-canvas.ts';
+import { paintingCanvasReader } from '#lib/paint/document/studio/painting-canvas-reader.ts';
 import { createContext, useContext, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { useDelayRender } from 'remotion';
@@ -299,10 +301,12 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
     placements.catch(() => {});
     const drawingsListed = paintingRenderDrawings(paintedShotBrushOf);
     await phase(load, 'laid out', () => whenLaidOut(holder));
+    const device = async () => owner ??= await phase(load, 'device', () => createStampPaintGpuOwner(stampPaintAssetUrl));
     const { shot, layings } = await phase(load, 'compile', async (span) => {
       const htmlBehind = shotHtmlBehind(holder, canvases[0]), compile = () => withAmbientTraceSpan(span, () => compilePaintedShot(props, names, { htmlBehind }));
       drawings = await drawingsListed;
-      const compiled = drawings ? await drawings.settled(compile) : compile();
+      const compiled = await withPaintingCanvases(run => drawings ? drawings.settled(() => run(compile)) : run(compile),
+        async request => paintingCanvasReader(await device(), paintedShotBrushOf)(request));
       const laid = compiled.shot ? shotCanvasLayings(compiled.shot) : [];
       const placed = [
         ...shotCanvasFillProblems(holder, canvases, names), ...shotGlazeIsolationProblems(holder, canvases, names, laid),
@@ -319,8 +323,7 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
     });
     if (!disposed) page = createShotPageWatch(holder, canvases, names, shot, pinsMoved);
     if (!pictureDrawn) return;
-    const made = await phase(load, 'device', () => createStampPaintGpuOwner(stampPaintAssetUrl));
-    owner = made;
+    const made = await device();
     // One after another: each configures its canvases under the owner's error check.
     await phase(load, 'surfaces', () => gpuEachInTurn(canvases, async (canvas, index) => {
       surfaces.push(await createShotCanvasSurface(made, canvas, layings[index], shot.camera.stage.frame));

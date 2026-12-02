@@ -62,7 +62,7 @@ export type RenderDrawingsPool = {
   /** The modules its first worker loaded. */
   readonly modules: Promise<RenderDrawingsModules>;
   /** The drawing `ask` prepared, kept or queued, behind every frame's ask when `ahead`; a queued one asked now moves up. */
-  readonly prepared: (ask: PaintingDrawingAsk, ahead: boolean) => Promise<ArrayBuffer>;
+  readonly prepared: (ask: PaintingDrawingAsk, ahead: boolean) => Promise<ArrayBuffer | null>;
   /** Moves `ask`, if it's queued, before every other: a frame waits on it now. */
   readonly hurry: (ask: PaintingDrawingAsk) => void;
   /** Whether every worker it started still runs: one that died is never replaced, so a pool short of one is. */
@@ -72,7 +72,7 @@ export type RenderDrawingsPool = {
 };
 
 type DrawingJob = { readonly ask: PaintingDrawingAsk; readonly ahead: boolean; readonly settle: (said: RenderDrawingsSaid) => void };
-type PreparedDrawing = { readonly done: Promise<ArrayBuffer>; bytes: number };
+type PreparedDrawing = { readonly done: Promise<ArrayBuffer | null>; bytes: number };
 
 /** The key a drawing asked with these selections is prepared under: two pages asking alike share it. */
 const drawingJobKey = ({ source, values, selections }: PaintingDrawingAsk) => `${paintingDrawingKey(source, values)}\u0000${JSON.stringify(selections)}`;
@@ -149,7 +149,7 @@ export function startRenderDrawingsPool(work: RenderDrawingsWork, record: (span:
   };
   const kept = new Map<string, PreparedDrawing>();
   let keptBytes = 0;
-  const prepared = (ask: PaintingDrawingAsk, ahead: boolean): Promise<ArrayBuffer> => {
+  const prepared = (ask: PaintingDrawingAsk, ahead: boolean): Promise<ArrayBuffer | null> => {
     if (living === 0) return Promise.reject(new Error('every worker preparing drawings has died'));
     const key = drawingJobKey(ask), known = kept.get(key);
     if (known) {
@@ -160,7 +160,7 @@ export function startRenderDrawingsPool(work: RenderDrawingsWork, record: (span:
     }
     const entry: PreparedDrawing = {
       bytes: 0,
-      done: new Promise<ArrayBuffer>((resolve, reject) => {
+      done: new Promise<ArrayBuffer | null>((resolve, reject) => {
         const settle = (said: RenderDrawingsSaid) => {
           // Evicted while it was prepared, it's answered but no longer kept: its bytes aren't counted, nor is a newer
           // entry under its key dropped for its failure.
@@ -175,6 +175,9 @@ export function startRenderDrawingsPool(work: RenderDrawingsWork, record: (span:
               keptBytes -= old.bytes;
             }
             resolve(said.buffer);
+          } else if ('needsCanvas' in said) {
+            if (current) kept.delete(key);
+            resolve(null);
           } else if ('error' in said) {
             if (current) kept.delete(key);
             reject(new Error(said.error));
@@ -299,6 +302,10 @@ export async function answerRenderDrawingsAsk(pool: RenderDrawingsPool, session:
     }
     session.noteAsk(ask, query.has('ahead'));
     const buffer = await pool.prepared(ask, query.has('ahead'));
+    if (!buffer) {
+      response.writeHead(204, ASK_HEADERS).end();
+      return;
+    }
     response.writeHead(200, { ...ASK_HEADERS, 'content-type': 'application/octet-stream', 'content-length': buffer.byteLength }).end(Buffer.from(buffer));
   } catch (error) {
     response.writeHead(500, { ...ASK_HEADERS, 'content-type': 'text/plain' }).end(error instanceof Error ? error.message : String(error));

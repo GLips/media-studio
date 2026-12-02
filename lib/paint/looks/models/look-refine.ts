@@ -4,11 +4,10 @@
 //
 // Every drawing is painted alone: the canvas so far is what this drawing's earlier draws laid, never the last frame.
 
-import { paintingCanvasEstimate } from '#lib/paint/document/models/painting-canvas-estimate.ts';
+import { paintingCanvas } from '#lib/paint/document/models/painting-canvas.ts';
 import type { BrushRef, Clip, DirectApplication, Hex, LayerNode } from '#lib/paint/document/models/painting-document.ts';
 import { paintColorLaying } from '#lib/paint/materials/models/paint-color-laying.ts';
 import { stampRasterBlur, stampRasterIndex, stampRasterOf, type StampRaster } from '#lib/paint/painting/models/stamp-raster.ts';
-import type { StampSampleGrid } from '#lib/paint/painting/models/stamp-region.ts';
 import { seededRandom } from '#lib/picture/motion/models/random.ts';
 import { redrawSeed, type RedrawToken } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import type { SubjectWithEvidence } from '#lib/paint/subject/models/subject-check.ts';
@@ -17,9 +16,8 @@ import { addToAmbientTraceSpan, tracedSync } from '#lib/platform/trace/models/tr
 import { LOOK_TRACE_KIND, lookDraw, type LookSheetSoFar } from './look-step.ts';
 import type { LookStrokeField } from './look-stroke-field.ts';
 
-/** The sheet so far as a raster on `grid`: an estimate of what its earlier draws laid, never the solve itself. */
-export const lookCanvasSoFar = ({ layers, paper, medium }: LookSheetSoFar, grid: StampSampleGrid): StampRaster =>
-  tracedSync('canvas so far', () => paintingCanvasEstimate(layers, grid, paper.color, medium), { kind: LOOK_TRACE_KIND });
+/** Read the actual paint on the sheet so far at each point of a reference grid. RGB is straight sRGB, cover is optical alpha. */
+export const lookCanvasSoFar = paintingCanvas;
 
 /** One brush size of a refinement: marks `radiusPx` wide laid where canvas and reference differ by `threshold` or more. */
 export type LookRefinePass = {
@@ -55,7 +53,7 @@ export function lookRefineStrokes(reference: StampRaster, canvas: StampRaster, p
         for (let i = ci; i < Math.min(grid.columns, ci + cellSamples); i++) {
           const at = j * grid.columns + i;
           if (!(reference.cover[at] > 0.5) || !where(at)) continue;
-          const d = distance(blurred.rgb, at, canvas.rgb, at);
+          const d = distance(blurred.rgb, at, canvas.rgb, at) + Math.abs(reference.cover[at] - canvas.cover[at]);
           sum += d;
           count++;
           if (d > worst) [worst, worstAt] = [d, at];

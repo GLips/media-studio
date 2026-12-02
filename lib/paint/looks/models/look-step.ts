@@ -1,19 +1,19 @@
 import type { DrawingSchedule, RedrawToken } from '#lib/timing/drawings/models/drawing-schedule.ts';
-import type { LayerNode, MediumName, Paper, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
+import type { LayerNode, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import type { ShotEffectImage } from '#lib/paint/shot/models/shot-effect.ts';
 import { requireSubjectEvidence, type SubjectWithEvidence } from '#lib/paint/subject/models/subject-check.ts';
 import { SubjectDiagnosticError } from '#lib/paint/subject/models/subject-diagnostic.ts';
 import type { SubjectEvidenceKind } from '#lib/paint/subject/models/subject-evidence.ts';
 import type { Subject } from '#lib/paint/subject/models/subject.ts';
 
-/** The kind of a look's spans (a draw, its rounds, its canvas estimates), as `studio trace` finds them. */
+/** The kind of a look's spans (a draw, its rounds, its canvas reads), as `studio trace` finds them. */
 export const LOOK_TRACE_KIND = 'look';
 
 /** The schedule supplying mark tokens to the layers this step draws. */
 export type LookRedraw = DrawingSchedule;
 
 /** A sheet as a draw finds it: the layers the draws ahead of it laid there, on its paper. */
-export type LookSheetSoFar = { readonly layers: readonly LayerNode[]; readonly paper: Paper; readonly medium: MediumName };
+export type LookSheetSoFar = Pick<PaintingDocument, 'widthPx' | 'heightPx' | 'layers' | 'paper' | 'medium'>;
 
 type DrawSettings = { readonly redraw?: LookRedraw };
 type LookDraw<N extends string, P extends object> = {
@@ -24,7 +24,7 @@ type LookDraw<N extends string, P extends object> = {
   readonly changed: readonly string[];
   /**
    * `token`: this drawing's identity on the step's redraw schedule, for choices the draw deals itself (seed them with
-   * redrawSeed). `before`: the sheet so far, for a pass refining what's there (lookCanvasSoFar estimates it).
+   * redrawSeed). `before`: the sheet so far, sampled by lookCanvasSoFar for a refining pass.
    */
   readonly draw: (subject: Subject, token: RedrawToken, before: LookSheetSoFar) => readonly LayerNode[];
   with(fields: Partial<P> & DrawSettings): LookDraw<N, P>;

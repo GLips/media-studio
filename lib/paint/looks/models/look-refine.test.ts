@@ -1,9 +1,10 @@
+import { withPaintingCanvases } from '#lib/paint/document/models/painting-canvas.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defineSubject } from '#lib/paint/subject/models/subject.ts';
 import { subjectVisible } from '#lib/paint/subject/models/subject-geometry.ts';
-import { stampRasterOf } from '#lib/paint/painting/models/stamp-raster.ts';
-import { lookCanvasSoFar, lookRefineDraw, lookRefineStrokes, lookStillReference } from './look-refine.ts';
+import { stampRasterBlur, stampRasterOf } from '#lib/paint/painting/models/stamp-raster.ts';
+import { lookRefineDraw, lookRefineStrokes, lookStillReference } from './look-refine.ts';
 import { lookSheets } from './look-planes.ts';
 import { defineLook } from './paint-look.ts';
 
@@ -28,15 +29,11 @@ function painted(paper: `#${string}`) {
   return document.layers.flatMap((group) => group.children ?? []);
 }
 
-test('a refine draw paints a still toward it, the finer pass only where the coarse one left it wrong', () => {
-  const layers = painted('#203040');
-  const canvas = lookCanvasSoFar({ layers, paper: { color: '#203040', absorbency: 0.3 }, medium: 'gouache' }, reference.grid);
-  const off = (x: number, y: number) => [0, 1, 2].reduce((sum, c) => sum + Math.abs(canvas.rgb[3 * (y * 60 + x) + c] - reference.rgb[3 * (y * 60 + x) + c]), 0);
-  assert.ok(off(10, 20) < 0.15 && off(50, 20) < 0.15, `left ${off(10, 20)}, right ${off(50, 20)}`);
-  // The coarse pass covers the still; the fine one only mends the border between its halves that it smeared.
-  const fine = layers.filter((layer) => layer.key.startsWith('refine.p-1')).flatMap((layer) => layer.washes?.[0].applications ?? []);
-  const starts = fine.flatMap((application) => (application.kind === 'stroke' ? [application.subpaths[0][0].x] : []));
-  assert.ok(starts.length > 0 && starts.every((x) => Math.abs(x - 30) < 18), `fine starts ${starts.join(' ')}`);
+test('a fine pass leaves a solved match alone and corrects an uncovered patch', async () => {
+  const matching = await withPaintingCanvases(run => run(() => painted('#203040')), async () => stampRasterBlur(reference, 3));
+  const missed = await withPaintingCanvases(run => run(() => painted('#203040')), async () => stampRasterOf(reference.grid));
+  assert.ok(matching.every(layer => !layer.key.startsWith('refine.p-1')));
+  assert.ok(missed.some(layer => layer.key.startsWith('refine.p-1')));
 });
 
 test('a broad stroke ends at a hard edge in the reference, though the canvas there is still bare and its field runs across', () => {

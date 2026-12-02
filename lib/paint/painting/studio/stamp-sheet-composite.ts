@@ -14,7 +14,7 @@ import { stampCardReliefSteps, type StampCardReliefStepIn } from '../models/stam
 import type { PaintLight } from '../models/stamp-form.ts';
 import { stampSimilarityPoint, type StampSheetPlace } from '../models/stamp-rest-map.ts';
 import { type StampSheetCompositeShown, type StampSheetCompositeStep, type StampSheetProgram } from '../models/stamp-sheet-program.ts';
-import { STAMP_POLYGON_DISTANCE_WGSL } from '../models/stamp-region.ts';
+import { STAMP_POLYGON_DISTANCE_WGSL, type StampSampleGrid } from '../models/stamp-region.ts';
 import { stampSheetRevealsKey, type StampFilmRevealLinks } from '../models/stamp-reveal.ts';
 import { stampBoxUnion, stampStage, stampStageTexelsOf, stampStageWgsl, stampWrapPeriods, type StampPointBox, type StampStage, type StampWrapPeriods } from '../models/stamp-stage.ts';
 import { createStampCardRelief, stampCardReliefSlots } from './stamp-card-relief-pass.ts';
@@ -351,7 +351,7 @@ export async function drawStampSheetsStill(surface: StampPaintSurface, composite
   }
 }
 
-const STAMP_SHEET_LIGHT = gpuUniformLayout('SheetLight', [['origin', 'vec2u'], ['extent', 'vec2u']]);
+const STAMP_SHEET_LIGHT = gpuUniformLayout('SheetLight', [['origin', 'vec2f'], ['extent', 'vec2u'], ['spacing', 'f32']]);
 // The painting's linear light over a box, as a picture holds it.
 const lightWgsl = (compositor: StampPaintCompositor, stage: StampStage) => /* wgsl */ `
 ${stampStageWgsl(stage)}
@@ -363,7 +363,7 @@ ${STAMP_SHEET_LIGHT.wgsl}
 @group(0) @binding(2) var lit: texture_storage_2d<rgba16float, write>;
 @compute @workgroup_size(${STAMP_WORKGROUP}, ${STAMP_WORKGROUP}) fn light(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= u.extent)) { return; }
-  textureStore(lit, id.xy, vec4f(linearLight(u.origin + id.xy), 1.0));
+  textureStore(lit, id.xy, vec4f(linearLight(vec2u(max(vec2f(0), floor(u.origin + vec2f(id.xy) * u.spacing)))), 1.0));
 }`;
 
 /**
@@ -384,7 +384,7 @@ export type StampSheetsGround = 'paper' | 'clear';
  * rim: a rig's pieces are lit as they're posed. Each readback is counted into `costs`.
  */
 export async function readStampSheetsPicture(
-  owner: StampPaintGpuOwner, composite: StampSheetsComposite, crop: StampPointBox, ground: StampSheetsGround, costs?: StampPaintCostTally,
+  owner: StampPaintGpuOwner, composite: StampSheetsComposite, crop: StampPointBox, ground: StampSheetsGround, costs?: StampPaintCostTally, grid?: StampSampleGrid,
 ): Promise<StampSheetsPicture> {
   const photographs = await stampSheetsPhotographs(owner, composite.sheets);
   const scope = owner.scope();
@@ -398,26 +398,28 @@ export async function readStampSheetsPicture(
       const pipeline =device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: lightWgsl(compositors[0], stage) }) } });
       const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC;
       // Each crop's light is measured into a texture of the scope's, freed with it once read: a crop is any size.
-      const measure = (box: StampPixelBox) => {
+      const measure = (box: StampPixelBox, spacing: number) => {
         const light = device.createTexture({ size: [box.w, box.h], format: 'rgba16float', usage });
         dispatchStampCompute(device, encoder, pipeline, [painting.view, arena.slot((views) => {
           const put = gpuUniformWriter(STAMP_SHEET_LIGHT, views);
           put('origin', [box.x, box.y]);
           put('extent', [box.w, box.h]);
+          put('spacing', spacing);
         }), light.createView()], box.w, box.h);
         return copyStampLayerForReadback(device, encoder, light, { x: 0, y: 0, w: box.w, h: box.h });
       };
       lays.lays[0].drawPaper(encoder, painting.view, backing, stage.width, stage.height);
-      const texels = stampStageTexelsOf(stage, crop), groundCopy = measure({ x: texels.x, y: texels.y, w: 1, h: 1 });
+      const texels = stampStageTexelsOf(stage, crop), groundCopy = measure({ x: texels.x, y: texels.y, w: 1, h: 1 }, 1);
       encodeStampSheetsSteps(owner, device, encoder, arena, composite, lays, { texture: painting.texture, shape: lays.painting, view: painting.view }, backing, null);
-      const lightCopy = measure(texels);
+      const lightCopy = grid ? measure({ x: stage.margin + grid.x0, y: stage.margin + grid.y0, w: grid.columns, h: grid.rows }, grid.cell) : measure(texels, 1);
       arena.flush();
       device.queue.submit([encoder.finish()]);
       return { lightCopy, groundCopy };
     }));
     const [onWhite, onBlack = onWhite]: StampSheetsLight[] = await Promise.all(copies.map(async ({ lightCopy, groundCopy }) => ({ light: await readStampLayerCopy(lightCopy), ground: await readStampLayerCopy(groundCopy) })));
     costs?.count('readbacks', backings.length);
-    const rgba = new Float32Array(crop.w * crop.h * 4), white = onWhite.light.values, black = onBlack.light.values, paper = ground === 'paper';
+    const w = grid?.columns ?? crop.w, h = grid?.rows ?? crop.h;
+    const rgba = new Float32Array(w * h * 4), white = onWhite.light.values, black = onBlack.light.values, paper = ground === 'paper';
     // Hoisted per channel: the loop runs over every texel of a rig's rest cels, half a second of a cold rigged frame.
     const groundBlack = [0, 1, 2].map((c) => onBlack.ground.values[c]), gap = [0, 1, 2].map((c) => onWhite.ground.values[c] - groundBlack[c]);
     for (let at = 0; at < rgba.length; at += 4) {
@@ -429,7 +431,7 @@ export async function readStampSheetsPicture(
       }
       rgba[at + 3] = 1 - through / 3;
     }
-    return { x0: crop.x, y0: crop.y, w: crop.w, h: crop.h, rgba };
+    return { x0: crop.x, y0: crop.y, w, h, rgba };
   } finally {
     scope.destroy();
   }

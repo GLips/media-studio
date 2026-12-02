@@ -95,6 +95,10 @@ async function openPaintingRenderDrawings(from: string, brushOf: PaintingBrushOf
         };
         const response = await fetch(ahead ? `${from}?ahead` : from, { method: 'POST', body: JSON.stringify(ask) }).catch((error: Error) => error);
         if (response instanceof Error) return refused(response.message);
+        if (response.status === 204) {
+          served.delete(asked.source);
+          return null;
+        }
         if (!response.ok) return refused(`${response.status}: ${await response.text()}`);
         askedAhead.delete(key);
         const entry = { selections: ask.selections, prepared: unpackPaintingDrawing(await response.arrayBuffer(), brushOf) };

@@ -6,6 +6,7 @@
 // Each sheet's films are held from its solve until the caller releases them, so a later sheet's solve can't give
 // them up before they're drawn or read.
 
+import type { StampSheetProgram } from '#lib/paint/painting/models/stamp-sheet-program.ts';
 import type { StampPaintCostTally } from '#lib/paint/painting/models/stamp-paint-costs.ts';
 import type { StampPaintGpuOwner } from '#lib/paint/painting/studio/stamp-paint-gpu-owner.ts';
 import type { StampSheetsComposite } from '#lib/paint/painting/studio/stamp-sheet-composite.ts';
@@ -34,9 +35,14 @@ export type PaintingSheetsSolveOptions = { readonly poses?: PaintingPoses; reado
 export async function solvePaintingSheetFilms(
   owner: StampPaintGpuOwner, compiled: PaintingSelectionCompiled, { poses = new Map(), at, costs, entryReports }: PaintingSheetsSolveOptions = {},
 ): Promise<{ readonly solved: readonly StampSheetSolved[]; readonly release: () => void }> {
+  return solvePaintingPrograms(owner, compiled.sheets.map(({ program }) => paintingSheetPosed(compiled.tree, program, poses, costs)), { at, costs, entryReports });
+}
+
+/** Solve each program and hold its films through composition. A failed sheet releases the other sheets' holds. */
+export async function solvePaintingPrograms(owner: StampPaintGpuOwner, programs: readonly StampSheetProgram[], { at, costs, entryReports }: PaintingSheetsSolveOptions = {}) {
   const holds: (() => void)[] = [], release = () => holds.splice(0).forEach((letGo) => letGo());
   // The device's lease runs the solves in turn, and each hold runs as its solve settles, before the next one starts.
-  const settled = await Promise.allSettled(compiled.sheets.map(({ program }) => solveStampSheet(owner, paintingSheetPosed(compiled.tree, program, poses, costs), { costs, entryReports, ...(at !== undefined && { at }) }).then((done) => {
+  const settled = await Promise.allSettled(programs.map(program => solveStampSheet(owner, program, { costs, entryReports, ...(at !== undefined && { at }) }).then((done) => {
     holds.push(holdStampSheetFilms(owner, done.films));
     return done;
   })));

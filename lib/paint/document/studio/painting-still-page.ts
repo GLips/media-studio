@@ -4,6 +4,8 @@
 // the root's paper, each own sheet's card under its films; then, when asked, each film's picture on its sheet's paper
 // and edge (paintingFilmPicture). Images are served at /files/ (stamp-paint-pack-urls.ts).
 
+import { withPaintingCanvases } from '../models/painting-canvas.ts';
+import { paintingCanvasReader } from './painting-canvas-reader.ts';
 import * as paintingSource from '@painting-source';
 import type { StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
 import { stampPaintPackAssetUrl } from '#lib/paint/brush-packs/models/stamp-paint-pack-urls.ts';
@@ -43,18 +45,18 @@ function paintingPicturePng(picture: StampSheetsPicture, width: number, height: 
 
 /** The source's still, as `request` asks for it. Throws what a solve refuses: an application it can't land. */
 async function paintingStillOf({ texts, brushes, packUrls, films, at, entryReports }: PaintingStillRequest): Promise<PaintingStill> {
-  const evaluation = painting(paintingSource, paintingValuesFromText(paintingSource.properties ?? {}, texts));
   const brushOf = ({ style, brush }: BrushRef): StampBrush => {
     const key = `${style}/${brush}`;
     if (!Object.hasOwn(brushes, key)) throw new Error(`painting still: ${key} wasn't resolved for the page`);
     return brushes[key];
   };
-  const compiled = compilePaintingSelection(evaluation, brushOf);
-  const { width, height } = compiled.sheets[0].program;
-  const canvas = Object.assign(document.createElement('canvas'), { width, height });
-  const copy = Object.assign(document.createElement('canvas'), { width, height });
   const owner = await createStampPaintGpuOwner((asset) => stampPaintPackAssetUrl(packUrls, asset));
   try {
+    const evaluation = await withPaintingCanvases(run => run(() => painting(paintingSource, paintingValuesFromText(paintingSource.properties ?? {}, texts))), paintingCanvasReader(owner, brushOf));
+    const compiled = compilePaintingSelection(evaluation, brushOf);
+    const { width, height } = compiled.sheets[0].program;
+    const canvas = Object.assign(document.createElement('canvas'), { width, height });
+    const copy = Object.assign(document.createElement('canvas'), { width, height });
     const surface = await createStampPaintSurface(owner, { canvas, width, height });
     try {
       const prefix = at === null ? {} : { at };

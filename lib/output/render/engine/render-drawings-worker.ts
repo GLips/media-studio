@@ -2,6 +2,7 @@
 // noting each painting source it imports, then prepares each drawing it's asked for, posting it packed, the buffer
 // moved, not copied. Node only.
 
+import { PaintingCanvasNeeded } from '#lib/paint/document/models/painting-canvas.ts';
 import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { parentPort, workerData } from 'node:worker_threads';
@@ -24,7 +25,8 @@ export type RenderDrawingsModules = { readonly imports: readonly (readonly [stri
 export type RenderDrawingsSaid =
   | { readonly sources: readonly string[]; readonly modules: RenderDrawingsModules }
   | { readonly id: number; readonly buffer: ArrayBuffer; readonly evaluateMs: number; readonly compileMs: number; readonly packMs: number }
-  | { readonly id: number; readonly error: string };
+  | { readonly id: number; readonly error: string }
+  | { readonly id: number; readonly needsCanvas: true };
 
 const sourceUrls = new Set<string>(), imports: (readonly [string, string])[] = [];
 // Registered before the video loads, after the tsx hooks, so it sees every module those load.
@@ -56,7 +58,7 @@ const sources = new Map([...named].flatMap(([name, all]) => (all.size === 1 ? [[
 const preparer = createPaintingDrawingPreparer(sources), port = parentPort!;
 const say = (said: RenderDrawingsSaid, transfer: ArrayBuffer[] = []) => port.postMessage(said, transfer);
 port.on('message', ({ id, ask }: RenderDrawingsAsk) => {
-  preparer.prepare(ask).then((packed) => say({ id, ...packed }, [packed.buffer]), (error: Error) => say({ id, error: error.message }));
+  preparer.prepare(ask).then((packed) => say({ id, ...packed }, [packed.buffer]), (error: Error) => say(error instanceof PaintingCanvasNeeded ? { id, needsCanvas: true } : { id, error: error.message }));
 });
 // Loaded before the hooks saw anything: this worker and the hooks' own module.
 const preloaded = [import.meta.url, new URL('tsx-test-hooks.ts', import.meta.url).href];

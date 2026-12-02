@@ -64,8 +64,7 @@ const planes = lookPlanes(slateLook, { poses: drawingSchedule({ fps: 12 }), at: 
   (place) => ({ id: place, depth: 1 }))
 ```
 
-- **Refining toward a reference**: each draw gets `before`, the sheet's layers so far;
-  `lookCanvasSoFar(before, grid)` estimates what lands. `lookRefineDraw` paints any `StampRaster`: a
+- **Refining toward a reference**: `lookCanvasSoFar(before, grid)` samples deposited colour and coverage. `lookRefineDraw` paints any `StampRaster`: a
   subject's lit picture (`subjectPicture`) or a still (`lookStillReference`).
 - **Anchored paint** (`subjectFrameMarks`, `subjectFrameFill` for a region) is drawn in a frame's local square
   [-1,1]², returned ready to lay. Its `address` keys it to the part; `random` is

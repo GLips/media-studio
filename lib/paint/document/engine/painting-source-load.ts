@@ -48,7 +48,9 @@ export async function checkPaintingSourceFile(file: string, texts: Readonly<Reco
   const values = paintingValuesFromText(source.properties ?? {}, texts);
   const { default: styles } = await import('#lib/paint/style/engine/node-stamp-paint-styles.ts');
   const project = studioProjectOfFile(file);
-  return evaluatePaintingSource(source, values, paintingStyleCatalogue(styles, project === null ? null : projectStyleNames(project)));
+  const catalogue = paintingStyleCatalogue(styles, project === null ? null : projectStyleNames(project));
+  const { checkWithPaintingCanvases } = await import('./painting-canvas-check.ts');
+  return checkWithPaintingCanvases(() => evaluatePaintingSource(source, values, catalogue));
 }
 
 /** One side of a comparison: a source file at the values `texts` give by name. */

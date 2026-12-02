@@ -4,6 +4,7 @@
 // may override a painting's values over every scene's (`studio look --set`), installed before any scene loads.
 
 import { tracedSync } from '#lib/platform/trace/models/trace-recorder.ts';
+import { onPaintingCanvasDrawing } from './painting-canvas.ts';
 import type { PaintingDocument } from './painting-document.ts';
 import { checkPaintingDocument } from './painting-document-check.ts';
 import { paintingFirstDifference } from './painting-document-difference.ts';
@@ -141,7 +142,7 @@ function sourceValues<S extends PropertySchema>(source: PaintingSourceModule<S>,
 /** The factory at `values`, which passed its schema: the one place a record of values becomes the factory's own type. */
 function runFactory<S extends PropertySchema>(source: PaintingSourceModule<S>, values: PaintingPropertyRecord): PaintingDocument {
   // SAFETY: `values` holds every property of S, each checked against its spec (paintingValueProblems), defaults filled.
-  return source.default(values as PropertyValues<S>);
+  return onPaintingCanvasDrawing(source, paintingValuesKey(values), () => source.default(values as PropertyValues<S>));
 }
 
 /** What evaluating a source at values found: every problem, and the evaluation when none is an error. */

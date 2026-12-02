@@ -8,6 +8,8 @@
 // for what its masks read (an effect plane's, its reads' images), and is kept under what it read and through what
 // map (shotImageKeys).
 
+import { withPaintingCanvases } from '#lib/paint/document/models/painting-canvas.ts';
+import { paintingCanvasReader } from '#lib/paint/document/studio/painting-canvas-reader.ts';
 import { paintSimilarityAfter, type PaintSimilarity } from '#lib/paint/animation/models/paint-similarity.ts';
 import { compilePaintingSelection, type PaintingSelectionCompiled } from '#lib/paint/document/models/painting-document-compile.ts';
 import type { PaintingPoses } from '#lib/paint/document/models/painting-pose.ts';
@@ -332,7 +334,7 @@ export function createShotPaintedPlanes(owner: StampPaintGpuOwner, { shot, effec
       const before = paintingEvaluationCounts();
       const nesting = costs?.trace() ?? UNTRACED_NESTING;
       const readShares = () => withAmbientTraceSpan(nesting.current(), () => shotPlaneSharesAt(shot, plane, frameAt));
-      const blended = await nesting.within('evaluate', async () => (drawings ? drawings.settled(readShares) : readShares()), SOLVE_PART);
+      const blended = await nesting.within('evaluate', () => withPaintingCanvases(run => drawings ? drawings.settled(() => run(readShares)) : run(readShares), paintingCanvasReader(owner, brushOf)), SOLVE_PART);
       const after = paintingEvaluationCounts();
       costs?.count('evaluations made', after.made - before.made);
       costs?.count('evaluations adopted', after.adopted - before.adopted);
