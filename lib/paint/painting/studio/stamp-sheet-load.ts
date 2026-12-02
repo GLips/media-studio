@@ -12,7 +12,7 @@ import type { StampPixelBox } from '../models/stamp-blur-region.ts';
 import type { CompiledStampBrushedMask } from '../models/stamp-brushed-mask.ts';
 import type { CompiledStampDeposit } from '../models/stamp-paint-recipe-compile.ts';
 import type { StampSheetProgram } from '../models/stamp-sheet-program.ts';
-import { stampBoxUnion, stampStageTexelsOf, type StampStage } from '../models/stamp-stage.ts';
+import { stampBoxUnion, stampPointBox, stampStageTexelsOf, type StampStage } from '../models/stamp-stage.ts';
 import { stampSheetWetReach } from '../models/stamp-wet-reach.ts';
 import { stampDepositWashLaw } from '../models/stamp-wet-landing.ts';
 import { stampDepositWalled, type StampPaintMedia } from '../models/stamp-wetness.ts';
@@ -117,7 +117,13 @@ export function loadStampSheetSolve(owner: StampPaintGpuOwner, scope: StampPaint
   const barriers = coverageOf(posed.flatMap((deposit) => (deposit.kind === 'flood' ? [[deposit, { area: deposit.flood.barrier, clips: deposit.within ?? [] }] as const] : [])));
   const withins = coverageOf(posed.flatMap((deposit) => {
     const [area, ...clips] = deposit.within ?? [];
-    return area ? [[deposit, { area, clips }] as const] : [];
+    if (!area) return [];
+    const loaded = bank.get(deposit);
+    // Only a dry stamp reads its clip exclusively over the bank's measured contact box.
+    const box = loaded?.box;
+    const support = clips.length && loaded && !loaded.wash && deposit.kind !== 'flood' && !stage.wrapPeriods.x && !stage.wrapPeriods.y
+      ? box && stampPointBox({ x: box.x - stage.margin, y: box.y - stage.margin, w: box.w, h: box.h }) : undefined;
+    return [[deposit, { area, clips, support }] as const];
   }));
   const prewetAreas = coverageOf(prewets.flatMap((prewet, w) => (prewet ? [[w, { area: prewet.area, clips: [] }] as const] : [])));
   const fluids = [...posed.flatMap(({ mask }) => (mask ? [mask] : [])), ...prewets.flatMap((prewet) => (prewet?.held ? [prewet.held] : []))];

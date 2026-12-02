@@ -93,7 +93,7 @@ fn regionAt(region: texture_2d<f32>, box: vec4f, pixel: vec2u) -> f32 {
 }`;
 
 /** An area's coverage on no fluid, clipped to each of `clips`: a flood's barrier, a `within`, a wash's preparation. */
-export type StampRegionCoverage = { area: CompiledStampArea; clips: readonly CompiledStampArea[] };
+export type StampRegionCoverage = { area: CompiledStampArea; clips: readonly CompiledStampArea[]; support?: StampPointBox | null };
 
 /**
  * The regions a set of deposits needs: `coverages`, and each state of the fluid in `fluids` (those a deposit or a
@@ -189,8 +189,18 @@ export function encodeStampRegionTextures(
     if (!ids.has(area)) ids.set(area, ids.size);
     return ids.get(area)!;
   };
-  const coverages = request.coverages.map(({ area, clips }) => {
+  // Pool all consumers before allocating a compound mask. A later deposit can reach beyond the first one's box.
+  const supports = new Map<string, StampPointBox | null | undefined>();
+  const keys = request.coverages.map(({ area, clips, support }) => {
     const key = [area, ...clips].map(idOf).join(' ');
+    const earlier = supports.get(key);
+    if (!supports.has(key)) supports.set(key, support);
+    else if (support === undefined || earlier === undefined) supports.set(key, undefined);
+    else supports.set(key, stampBoxUnion(earlier, support));
+    return key;
+  });
+  const coverages = request.coverages.map(({ area, clips }, i) => {
+    const key = keys[i];
     if (!byAreas.has(key)) {
       const shared = !clips.length && repeated.has(area), known = shared && request.shared?.find(area);
       if (known) {
@@ -198,7 +208,9 @@ export function encodeStampRegionTextures(
         byAreas.set(key, known);
         return known;
       }
-      const box = inPainting(stampAreaBox(area)), step = box && maskStep(box, null, 1 + clips.length);
+      const support = supports.get(key);
+      const box = support === undefined ? inPainting(stampAreaBox(area)) : support;
+      const step = box && maskStep(box, null, 1 + clips.length);
       if (step) {
         if (shared) sharedSteps.set(step, area);
         opOf('mask', 1, area);
