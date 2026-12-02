@@ -1,7 +1,8 @@
 // painting-drawing-transfer.ts: a drawing (a painting source at one set of values) evaluated and its selections
 // compiled in one process and adopted by another: a render's Node side prepares the drawings its pages are about to
 // paint, so a page's frame neither evaluates nor compiles. Brushes cross by name, each side resolving its own, since a
-// page binds paint to its brush objects by identity.
+// page binds paint to its brush objects by identity. Warning: a brush as a medium unloads it (stampBrushIn) crosses as
+// a copy, so a page binds it once a drawing, not once a render: ~0.05 s each for the oil card.
 
 import type { StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
 import type { RedrawToken } from '#lib/timing/drawings/models/drawing-schedule.ts';

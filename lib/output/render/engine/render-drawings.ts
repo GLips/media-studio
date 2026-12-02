@@ -76,12 +76,13 @@ const drawingJobKey = ({ source, values, selections }: PaintingDrawingAsk) => `$
 export async function serveRenderDrawings(project: string, { paintingValues, trace }: { paintingValues?: PaintingValuesProp; trace: TraceCollector }): Promise<RenderDrawings> {
   const remembered = renderDrawingsFirstAsksFile(project, paintingValues), firstAsks = readRenderDrawingsFirstAsks(remembered);
   const work: RenderDrawingsWork = { project, ...(paintingValues && { paintingValues }) }, queue: DrawingJob[] = [], idle: Worker[] = [];
-  const asked = new Map<number, { readonly job: DrawingJob; readonly start: number }>();
+  const asked = new Map<number, { readonly job: DrawingJob; readonly start: number; readonly worker: Worker }>();
+  let living = RENDER_DRAWING_WORKERS;
   let nextId = 0;
   const dispatch = () => {
     while (idle.length && queue.length) {
       const job = queue.shift()!, id = nextId++, worker = idle.pop()!;
-      asked.set(id, { job, start: traceClock() });
+      asked.set(id, { job, start: traceClock(), worker });
       const message: RenderDrawingsAsk = { id, ask: job.ask };
       // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker thread's port, not a window
       worker.postMessage(message);
@@ -111,8 +112,21 @@ export async function serveRenderDrawings(project: string, { paintingValues, tra
       idle.push(worker);
       dispatch();
     });
-    worker.once('error', failed);
-    worker.once('exit', (code) => failed(new Error(`a worker preparing drawings exited ${code}`)));
+    // A worker dying after it loaded (out of memory on a drawing, say) fails what it held and leaves the pool: each
+    // page asking is told, and evaluates its own, rather than wait on an answer that never comes.
+    const died = (error: Error) => {
+      failed(error);
+      if (idle.includes(worker)) idle.splice(idle.indexOf(worker), 1);
+      living--;
+      for (const [id, held] of asked) {
+        if (held.worker !== worker) continue;
+        asked.delete(id);
+        held.job.settle({ id, error: error.message });
+      }
+      if (living === 0) for (const job of queue.splice(0)) job.settle({ id: -1, error: error.message });
+    };
+    worker.once('error', died);
+    worker.once('exit', (code) => died(new Error(`a worker preparing drawings exited ${code}`)));
     // Unref'd, it lasts as long as the render's process does and never holds it open. Warning: after its listeners,
     // since a 'message' listener refs the worker again.
     worker.unref();
@@ -129,6 +143,7 @@ export async function serveRenderDrawings(project: string, { paintingValues, tra
   let keptBytes = 0;
   /** The drawing `ask` prepared, kept or queued, behind every frame's ask when `ahead`; a queued one asked now moves up. */
   const prepared = (ask: PaintingDrawingAsk, ahead: boolean): Promise<ArrayBuffer> => {
+    if (living === 0) return Promise.reject(new Error('every worker preparing drawings has died'));
     const key = drawingJobKey(ask), known = kept.get(key);
     if (known) {
       kept.delete(key);
@@ -140,7 +155,11 @@ export async function serveRenderDrawings(project: string, { paintingValues, tra
       bytes: 0,
       done: new Promise<ArrayBuffer>((resolve, reject) => {
         const settle = (said: RenderDrawingsSaid) => {
-          if ('buffer' in said) {
+          // Evicted while it was prepared, it's answered but no longer kept: its bytes aren't counted, nor is a newer
+          // entry under its key dropped for its failure.
+          const current = kept.get(key) === entry;
+          if ('buffer' in said && !current) resolve(said.buffer);
+          else if ('buffer' in said) {
             entry.bytes = said.buffer.byteLength;
             keptBytes += entry.bytes;
             for (const [oldKey, old] of kept) {
@@ -150,7 +169,7 @@ export async function serveRenderDrawings(project: string, { paintingValues, tra
             }
             resolve(said.buffer);
           } else if ('error' in said) {
-            kept.delete(key);
+            if (current) kept.delete(key);
             reject(new Error(said.error));
           }
         };
@@ -168,7 +187,7 @@ export async function serveRenderDrawings(project: string, { paintingValues, tra
   /** The frame this render starts at, its pages' first asks so far, and the selections each source's asks last carried. */
   let starting: { readonly frame: number; readonly asks: PaintingDrawingAsk[] } | null = null;
   const selectionsOf = new Map<string, readonly PaintingSelectionAsk[]>();
-  /** Notes `ask`: its selections as its source's, and, among this render's first, its drawing; rewrites the file on news. */
+  /** Notes `ask`: its selections as its source's, and, among this render's first, its drawing, to be remembered. */
   const noteAsk = (ask: PaintingDrawingAsk, ahead: boolean) => {
     let news = false;
     if (ask.selections.length && JSON.stringify(selectionsOf.get(ask.source)) !== JSON.stringify(ask.selections)) {
@@ -180,11 +199,18 @@ export async function serveRenderDrawings(project: string, { paintingValues, tra
       starting.asks.push(ask);
       news = true;
     }
-    if (!news || !starting) return;
-    firstAsks[starting.frame] = starting.asks.map((first) => ({ ...first, selections: selectionsOf.get(first.source) ?? first.selections }));
-    mkdirSync(dirname(remembered), { recursive: true });
-    writeFileSync(remembered, JSON.stringify(firstAsks));
+    if (news && starting) firstAsks[starting.frame] = starting.asks.map((first) => ({ ...first, selections: selectionsOf.get(first.source) ?? first.selections }));
+    if (news && starting && !remembering) {
+      remembering = true;
+      // Written once, as the render's process exits: two planes compiling a source differently would otherwise
+      // rewrite it every frame. A render that crashes remembers nothing, costing only the next one's head start.
+      process.once('exit', () => {
+        mkdirSync(dirname(remembered), { recursive: true });
+        writeFileSync(remembered, JSON.stringify(firstAsks));
+      });
+    }
   };
+  let remembering = false;
   /** What a page starts with: the sources served, and the selections to ask of each, as this render first asks. */
   const listed = (served: ReadonlySet<string>): PaintingDrawingsListed => ({
     sources: [...served], selections: Object.fromEntries((starting ? firstAsks[starting.frame] ?? [] : []).map(({ source, selections }) => [source, selections])),

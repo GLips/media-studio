@@ -268,8 +268,9 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   async function drawFrames(browser: HeadlessBrowser, watch: RenderWatch, frames: readonly number[], draw: FrameDraw): Promise<{ concurrency: number; heard: boolean }> {
     const { width, onFrame, onArtifact, onPageLine, take } = draw;
     const compose = 'compose' in draw ? draw.compose : (b: HeadlessBrowser) => selectVideo(draw.inputProps, b);
-    const route = take ? frameSink.open(take) : null, drawn = { ...draw.inputProps, drawUntil: Math.max(...frames) };
-    if (!('picture' in draw.inputProps) || draw.inputProps.picture !== false) drawings?.expect(frames[0]);
+    // Reduced, not spread: a whole long video's frames are too many arguments for Math.max.
+    const route = take ? frameSink.open(take) : null, drawn = { ...draw.inputProps, drawUntil: frames.reduce((a, b) => Math.max(a, b), 0) };
+    if (frames.length && (!('picture' in draw.inputProps) || draw.inputProps.picture !== false)) drawings?.expect(frames[0]);
     const inputProps = route ? { ...drawn, frameSink: route.url } : drawn;
     try {
       const composition = await (watch.trace ? trace.run('composition select', () => compose(browser), { parent: watch.trace.parent }) : compose(browser)), concurrency = Math.min('compose' in draw ? draw.tabs : (draw.tabs ?? workersFor(composition, draw.inputProps)), frames.length);
