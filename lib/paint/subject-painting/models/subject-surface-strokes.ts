@@ -166,7 +166,7 @@ function posedPath(path: readonly BoundPoint[], projector: SubjectSurfaceProject
 
 export type SubjectSurfaceStrokeResult = { kind: 'visible'; application: Stroke } | { kind: 'hidden' | 'fold' | 'crossing' | 'appearance' | 'unavailable' };
 
-/** Reproject through the shared owner region. Supply matches to compare the birth pigment to the current
+/** Reproject with the shared owner region, the original application clips and any additional current-pose clips. Supply matches to compare the birth pigment to the current
  * page reference at the look's tolerance. Changed visible contacts, folds and bound-owner crossings request local repair.
  */
 export function projectSubjectSurfaceStroke(stroke: SubjectSurfaceStroke, surface: SurfaceEvidence, clips: readonly Clip[] = [], matches?: (point: StampPoint) => boolean): SubjectSurfaceStrokeResult {
@@ -185,5 +185,5 @@ export function projectSubjectSurfaceStroke(stroke: SubjectSurfaceStroke, surfac
     if (!posed) return { kind: 'unavailable' };
     subpaths.push(posed);
   }
-  return { kind: 'visible', application: { ...stroke.application, subpaths, clips: [clip, ...clips] } };
+  return { kind: 'visible', application: { ...stroke.application, subpaths, clips: [clip, ...new Set([...(stroke.application.clips ?? []), ...clips])] } };
 }

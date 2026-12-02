@@ -45,6 +45,12 @@ test('seams preserve a loaded stroke, a thin occluder clips its middle, and a sa
     const next = projectSubjectSurfaceStroke({ ...record }, surface);
     assert.ok(next.kind === 'visible' && next.application.clips?.[0] === clip);
   }
+  const keep = { region: { kind: 'polygon' as const, rings: [[{ x: 0, y: 0 }, { x: 60, y: 0 }, { x: 25, y: 32 }]] } };
+  const clipped = bindSubjectSurfaceStroke({ ...line, clips: [keep] }, clear, { x: 15, y: 16 });
+  assert.ok(clipped);
+  const extra = { ...keep }, replay = projectSubjectSurfaceStroke(clipped, strip, [keep, extra]);
+  assert.ok(replay.kind === 'visible');
+  assert.deepEqual(replay.application.clips?.slice(1), [keep, extra]);
   assert.equal(projectSubjectSurfaceStroke(record, card('fold')).kind, 'fold');
   assert.equal(projectSubjectSurfaceStroke(record, card('crossing')).kind, 'crossing');
   assert.equal(projectSubjectSurfaceStroke(record, card('clear'), [], p => p.x < 40).kind, 'appearance');
