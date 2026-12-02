@@ -53,11 +53,11 @@ export function lookSheets(
   const current = 'poses' in subject ? subject.at(subject.poses.at(time)) : subject;
   // A draw on two sheets is drawn once for each canvas it lands on: the same paper under the same layers draws once.
   const draws = new Map<string, PaintingDocument['layers']>();
-  function layersOfDraw(name: string, before: LookSheetSoFar, on: Subject, frame: number | undefined, poseToken: RedrawToken | undefined, drawings?: LookDrawingAccess) {
+  function layersOfDraw(name: string, before: LookSheetSoFar, on: Subject, frame: number | undefined, drawings?: LookDrawingAccess) {
     const step = named.get(name);
     if (step?.kind !== 'draw') throw new Error(`expected a draw at ${name}`);
     const { redraw } = step.params, token = redraw && frame !== undefined ? redraw.at(frame).token : LOOK_HELD_TOKEN;
-    const key = JSON.stringify([name, before.paper, before.medium, before.layers.map((layer) => layer.key), poseToken, token, drawings?.scope]);
+    const key = JSON.stringify([name, before.paper, before.medium, before.layers.map((layer) => layer.key), drawings?.current.token, drawings?.current.time, token, drawings?.scope]);
     const layers = draws.get(key) ?? tracedSync(`look ${name}`, (span) => {
       const drawn = step.draw(on, token, before, drawings);
       span?.add('layers', drawn.length, 'layers');
@@ -71,20 +71,27 @@ export function lookSheets(
     if (!isSheetPlace(place)) throw new Error(`'${name}' places an image, which a shot draws: place the look with lookPlanes`);
     const { paper, medium } = place;
     const children: LayerNode[] = [], laid = new Map<string, readonly LayerNode[]>();
-    for (const [position, draw] of place.sheet.entries()) {
-      const scope = JSON.stringify([name, draw, size.widthPx, size.heightPx]);
-      const access: LookDrawingAccess | undefined = posed && {
-        current: posed.poses.at(time), indexed: index => posed.poses.indexed(time, index), source: sourceOf(look, posed), scope,
+    const accessFor = (position: number, moment?: ScheduledDrawing): LookDrawingAccess | undefined => {
+      if (!posed || !moment) return undefined;
+      const scope = JSON.stringify([name, place.sheet[position], size.widthPx, size.heightPx]);
+      const indexed = (index: number) => posed.poses.indexed(moment.time, index);
+      return { current: moment, indexed, source: sourceOf(look, posed), scope,
         at(index, use) {
-          const moment = posed.poses.indexed(time, index), on = posed.at(moment);
-          return onPaintingCanvasDrawing(posed.at, JSON.stringify([scope, moment.token]), () => {
+          const birth = indexed(index), on = posed.at(birth);
+          return onPaintingCanvasDrawing(posed.at, JSON.stringify([scope, birth.token]), () => {
             const upstream: LayerNode[] = [];
-            for (const id of place.sheet.slice(0, position)) upstream.push(...layersOfDraw(id, { ...size, layers: [...upstream], paper, medium }, on, moment.time, moment.token));
-            return use(on, { ...size, layers: upstream, paper, medium }, moment);
+            for (let i = 0; i < position; i++) {
+              const before = { ...size, layers: [...upstream], paper, medium };
+              upstream.push(...layersOfDraw(place.sheet[i], before, on, birth.time, accessFor(i, birth)));
+            }
+            return use(on, { ...size, layers: upstream, paper, medium }, birth);
           });
         },
       };
-      const layers = layersOfDraw(draw, { ...size, layers: [...children], paper, medium }, current, at, access?.current.token, access);
+    };
+    const moment = posed?.poses.at(time);
+    for (const [position, draw] of place.sheet.entries()) {
+      const layers = layersOfDraw(draw, { ...size, layers: [...children], paper, medium }, current, at, accessFor(position, moment));
       laid.set(draw, layers);
       children.push(...layers);
     }

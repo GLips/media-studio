@@ -125,7 +125,16 @@ test('independent clipped-stroke births seek across empty caches and retry a los
   const run = async (renewal: number, order: readonly number[], interrupt = false) => {
     const banks = lookSurfaceBanks<string>(), counts: number[] = [], outputs: string[][] = [];
     let completed = 0, targets = 0, reads = 0;
-    const prefix = lookDraw('under', 'record the source pose', { redraw: poses }, (_subject, _params, token) => [{ key: token.replace('/', '.'), washes: [] }]);
+    const underBanks = lookSurfaceBanks<string>();
+    const prefix = lookDraw('under', 'hold ink from the first drawing', { redraw: poses }, (_subject, _params, token, _before, access) => {
+      assert.ok(access);
+      assert.equal(access.current.token, token);
+      const inks = underBanks(access, [0], (_key, before, index) => {
+        assert.equal(before.layers.length, 0);
+        return access.indexed(index).token;
+      });
+      return [{ key: (inks.get(0) + '.' + token).replaceAll('/', '.'), washes: [] }];
+    });
     const stroke = lookDraw('marks', 'read independent birth canvases', {}, (_subject, _settings, _token, _before, access) => {
       assert.ok(access);
       const selected = lookSurfaceBirths(access.current.index, renewal);
