@@ -7,7 +7,7 @@
 
 import { stampAccumulationPlan, type StampAccumulationPlan } from './stamp-deposit-stages.ts';
 import type { StampAccumulation } from '#lib/paint/brush/models/stamp-brush.ts';
-import { STAMP_MARK, STAMP_MARK_FIELDS, type FrozenStampMarks } from '#lib/paint/brush/models/stamp-mark-rows.ts';
+import { STAMP_MARK, STAMP_MARK_FIELDS, STAMP_RIBBON_FIELDS, type FrozenStampMarks } from '#lib/paint/brush/models/stamp-mark-rows.ts';
 import { stampGrainDepthIn, type StampGrainDepthSource } from './stamp-paper-contact.ts';
 import { stampMarksTipHull, stampPlacedSupportInto, type StampTipFootprint } from './stamp-tip-support.ts';
 import { rememberedFor, rememberedOnce } from './stamp-remembered.ts';
@@ -35,8 +35,7 @@ export function stampInstanceFloatsInto(marks: StampMarks, source: StampGrainDep
     into[f + 10] = stampGrainDepthIn(r[o + M.grainDepth], r[o + M.grainDepthByPressure], source);
     into[f + 11] = r[o + M.pressure]; into[f + 12] = r[o + M.restX]; into[f + 13] = r[o + M.restY];
     into[f + 14] = r[o + M.load]; into[f + 15] = r[o + M.acrossTurn]; into[f + 16] = r[o + M.bristle];
-    into[f + 17] = r[o + M.along]; into[f + 18] = r[o + M.across];
-    into[f + 19] = r[o + M.colorSeed]; into[f + 20] = r[o + M.colorDiameter];
+    for (let j = 0; j < STAMP_RIBBON_FIELDS; j++) into[f + 17 + j] = marks.ribbon?.[i * STAMP_RIBBON_FIELDS + j] ?? 0;
   }
 }
 

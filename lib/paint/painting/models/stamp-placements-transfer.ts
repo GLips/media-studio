@@ -18,7 +18,7 @@ type StampTransferDatum = string | number | boolean | null | undefined | TypedAr
 /** A datum in the header: a typed array as `{ '§t': index }`, a number JSON can't hold as `{ '§n': its name }`. */
 type StampTransferJson = string | number | boolean | null | readonly StampTransferJson[] | { readonly [field: string]: StampTransferJson };
 
-type PackedMarks = { readonly length: number; readonly rows: number; readonly tints: number | null };
+type PackedMarks = { readonly length: number; readonly rows: number; readonly tints: number | null; readonly ribbon?: number };
 type PackedPlacement = { readonly key: string; readonly kind: StampDepositPlacement['kind']; readonly stamps: PackedMarks; readonly dualStamps: PackedMarks; readonly flood: StampTransferJson };
 type PackedHeader = { readonly placements: readonly PackedPlacement[]; readonly arrays: readonly (readonly [TypedArrayName, number, number])[] };
 
@@ -56,7 +56,7 @@ function decoded(value: StampTransferJson, views: readonly TypedArray[]): StampT
 /** `placements` as one buffer (stampPlacementsUnpacked reads it). */
 export function stampPlacementsPacked(placements: Iterable<StampKeyedPlacement>): ArrayBuffer {
   const arrays: TypedArray[] = [], put = (array: TypedArray) => arrays.push(array) - 1;
-  const marks = ({ length, rows, tints }: FrozenStampMarks): PackedMarks => ({ length, rows: put(rows), tints: tints ? put(tints) : null });
+  const marks = ({ length, rows, tints, ribbon }: FrozenStampMarks): PackedMarks => ({ length, rows: put(rows), tints: tints ? put(tints) : null, ...(ribbon && { ribbon: put(ribbon) }) });
   const packed = [...placements].map(([key, placement]): PackedPlacement => ({
     key, kind: placement.kind, stamps: marks(placement.stamps), dualStamps: marks(placement.dualStamps), flood: placement.kind === 'flood' ? encoded(placement.flood, put) : null,
   }));
@@ -85,7 +85,7 @@ export function stampPlacementsUnpacked(buffer: ArrayBuffer, offset = 0): StampK
     if (!(view instanceof Float32Array)) throw new Error(`stamp placements transfer: marks' array ${index} is a ${view.constructor.name}`);
     return view;
   };
-  const marks = ({ length: stamps, rows, tints }: PackedMarks) => stampMarksReceived(stamps, float32(rows), tints === null ? null : float32(tints));
+  const marks = ({ length: stamps, rows, tints, ribbon }: PackedMarks) => stampMarksReceived(stamps, float32(rows), tints === null ? null : float32(tints), ribbon === undefined ? undefined : float32(ribbon));
   return header.placements.map(({ key, kind, stamps, dualStamps, flood }): StampKeyedPlacement => {
     const common = { stamps: marks(stamps), dualStamps: marks(dualStamps) };
     if (kind !== 'flood') return [key, Object.freeze({ kind, ...common })];

@@ -9,7 +9,7 @@
 
 import { stampBristleTipSpan } from '#lib/paint/brush/models/stamp-bristle-tip.ts';
 import type { StampBrush, StampBrushLayer } from '#lib/paint/brush/models/stamp-brush.ts';
-import { createStampMarksWriter, STAMP_MARK, STAMP_MARK_FIELDS, STAMP_TINT_FIELDS, type FrozenStampMarks } from '#lib/paint/brush/models/stamp-mark-rows.ts';
+import { createStampMarksWriter, STAMP_RIBBON_FIELDS, STAMP_MARK, STAMP_MARK_FIELDS, STAMP_TINT_FIELDS, type FrozenStampMarks } from '#lib/paint/brush/models/stamp-mark-rows.ts';
 import { stampAreaBox } from './stamp-area.ts';
 import type { StampBox } from './stamp-region.ts';
 import { stampBrushedMasksUnder } from './stamp-brushed-mask.ts';
@@ -74,12 +74,13 @@ export function stampSheetWrapHalo(program: StampSheetProgram): number {
  * paint from. A copy keeps its stamp's rest, where tip noise and rolling grain are read.
  */
 function stampMarksWrapped(marks: FrozenStampMarks, periods: StampWrapPeriods, reach: number): FrozenStampMarks {
-  const into = createStampMarksWriter(marks.tints !== null, marks.length), from = marks.rows;
+  const into = createStampMarksWriter(marks.tints !== null, marks.length, !!marks.ribbon), from = marks.rows;
   const copy = (i: number, dx: number, dy: number) => {
     const o = into.next(), f = i * STAMP_MARK_FIELDS;
     into.rows.set(from.subarray(f, f + STAMP_MARK_FIELDS), o);
     into.rows[o] += dx;
     into.rows[o + 1] += dy;
+    if (marks.ribbon) into.ribbon!.set(marks.ribbon.subarray(i * STAMP_RIBBON_FIELDS, (i + 1) * STAMP_RIBBON_FIELDS), (o / STAMP_MARK_FIELDS) * STAMP_RIBBON_FIELDS);
     if (marks.tints) into.tints!.set(marks.tints.subarray(i * STAMP_TINT_FIELDS, (i + 1) * STAMP_TINT_FIELDS), (o / STAMP_MARK_FIELDS) * STAMP_TINT_FIELDS);
   };
   for (let i = 0; i < marks.length; i++) {

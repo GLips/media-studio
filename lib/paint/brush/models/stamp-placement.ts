@@ -12,7 +12,7 @@ import type { StampBrushColorVariation, StampBrushColorDynamics, StampBrushUnloa
 import {
   drawStampSlots, stampDrawsRecord, stampFadeShare, stampOwnShare, stampOwnSize, stampOwnTurn, stampPressureShare, stampResponseCurve, stampStepCount, stampStepShare, stampStepTurn, type StampContext,
 } from './stamp-dynamics.ts';
-import { createStampMarksWriter, STAMP_MARK, STAMP_MARK_FIELDS, STAMP_TINT_FIELDS, type FrozenStampMarks, type StampMarksWriter } from './stamp-mark-rows.ts';
+import { createStampMarksWriter, STAMP_RIBBON_FIELDS, STAMP_MARK_FIELDS, STAMP_TINT_FIELDS, type FrozenStampMarks, type StampMarksWriter } from './stamp-mark-rows.ts';
 
 /**
  * A stroke's point in painting pixels. `pressure` 0..1 defaults to 1. `lift`: no stamp lands since the point
@@ -163,11 +163,12 @@ function writeStamp(into: StampMarksWriter, place: StampPlace, stamp: StampConte
   r[o + 16] = place.acrossTurn;
   // Counted in this stamp's own diameter, as the GPU counts its texels across it.
   r[o + 17] = brush.load && r[o + 2] > 0 ? place.bristles + (place.acrossPx / r[o + 2]) * brush.load.bristles : 0;
-  if (brush.colorVariation) {
-    r[o + STAMP_MARK.along] = place.along;
-    r[o + STAMP_MARK.across] = place.acrossPx / place.full;
-    r[o + STAMP_MARK.colorSeed] = place.colorSeed;
-    r[o + STAMP_MARK.colorDiameter] = place.colorDiameter;
+  if (into.ribbon) {
+    const f = (into.length - 1) * STAMP_RIBBON_FIELDS;
+    into.ribbon[f] = place.along;
+    into.ribbon[f + 1] = place.acrossPx / place.full;
+    into.ribbon[f + 2] = place.colorSeed;
+    into.ribbon[f + 3] = place.colorDiameter;
   }
   const { color } = brush, tints = into.tints;
   if (color && tints) {
@@ -181,7 +182,7 @@ function writeStamp(into: StampMarksWriter, place: StampPlace, stamp: StampConte
 }
 
 /** A writer for `brush`'s stamps: tinted when it has colour dynamics. */
-export const stampMarksWriterFor = (brush: StampPlacementBrush): StampMarksWriter => createStampMarksWriter(brush.color !== undefined);
+export const stampMarksWriterFor = (brush: StampPlacementBrush): StampMarksWriter => createStampMarksWriter(brush.color !== undefined, undefined, !!brush.colorVariation);
 
 /**
  * Each segment's direction, unwrapped along the path so a partial follow never jumps at ±π. A segment of no length (a

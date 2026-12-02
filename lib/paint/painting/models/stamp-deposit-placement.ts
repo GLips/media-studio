@@ -47,6 +47,7 @@ export const STAMP_KEPT_BYTES = STAMP_MARK_FIELDS * Float32Array.BYTES_PER_ELEME
 /** What a placement holds, in bytes, roughly: its stamps, a flood's outline, and its key. */
 const POINT_BYTES = 64, ENTRY_BYTES = 1024;
 const bytesOf = ({ stamps, dualStamps, ...placement }: StampDepositPlacement, key: string) => ENTRY_BYTES + 2 * key.length + STAMP_KEPT_BYTES * (stamps.length + dualStamps.length)
+  + (stamps.ribbon?.byteLength ?? 0) + (dualStamps.ribbon?.byteLength ?? 0)
   + (placement.kind === 'flood' ? POINT_BYTES * placement.flood.barrier.polygon.length : 0);
 
 const kept = createKeptByBytes<string, StampDepositPlacement>(STAMP_PLACEMENTS_KEPT_BYTES);
