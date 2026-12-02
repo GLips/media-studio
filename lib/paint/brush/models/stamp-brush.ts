@@ -330,8 +330,8 @@ export type StampBrushColorDynamics = {
  */
 export type StampBrushUnloading = {
   /**
-   * Square px of paint a full load lays before it's spent, each step its length × its stamps' size × its taper's
-   * opacity; past that a stroke lays nothing.
+   * Square px of paint a full load lays before it's spent, each step its length × its stamps' size × the opacity
+   * its taper, pressure and falloff leave it; past that a stroke lays nothing.
    */
   areaPx: number;
   /**

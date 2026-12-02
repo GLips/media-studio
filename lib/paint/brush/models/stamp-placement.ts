@@ -284,7 +284,7 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
         spentFrom = spentTo = subpathStart[point];
         spent = 0;
       }
-      spent += Math.max(0, stepArc - spentTo) * size * taperOpacity;
+      spent += Math.max(0, stepArc - spentTo) * size * taperOpacity * stampStepShare(dynamics, 'opacity', context) * fade;
       spentTo = stepArc;
       const remaining = subpathEnd[point] - diameters;
       const left = Math.max(0, 1 - spent / load.areaPx), lifted = load.lift > 0 ? Math.min(1, Math.max(0, remaining) / load.lift) : 1;
