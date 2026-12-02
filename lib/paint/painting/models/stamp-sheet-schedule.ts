@@ -405,6 +405,28 @@ export const stampSheetMaySetBy = (state: StampSheetSolveState, at: number) => s
 export const stampSheetSetKnown = (state: StampSheetSolveState, at: number | null): StampSheetSolveState => ({ ...state, knownSetAt: at ?? -Infinity });
 
 /**
+ * Which set reads a solve defers rather than waits on: `sure`, those that can only answer not set
+ * (stampSheetSetsAfter); `every`, all of them, so the gate can show a missed one replayed; `none`.
+ */
+export type StampSheetSetDeferral = 'sure' | 'every' | 'none';
+
+/**
+ * Whether a read at `at` of when all landed since the last drying sets can only answer not set: water landed since at
+ * `at` or later, and a texel it wets sets after it lands. Still read, deferred: water that met no paper wets nothing,
+ * and the read then answers set.
+ */
+export const stampSheetSetsAfter = (state: StampSheetSolveState, at: number) => state.water.since.some(({ landing }) => landing.water > 0 && landing.tau >= at);
+
+/** A set read deferred: asked at τ `at`, its word in slot `slot`, a time after the field's base then, `base`. */
+export type StampSheetDeferredSet = { at: number; base: number; slot: number };
+
+/** Whether a deferred read's `word` says all had set by its τ, as an answered read would (nothing wetted has set): a deferral missed. */
+export function stampSheetDeferredSetMissed({ at, base }: StampSheetDeferredSet, word: number): boolean {
+  const value = stampSheetOrderedValue(word);
+  return value === null || at >= base + value;
+}
+
+/**
  * A drying as a solve closes it: the entries landed in it with their landings, when and why it closed, and the wettest
  * its paper stood.
  */

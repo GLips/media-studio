@@ -53,6 +53,24 @@ async function checkInstant(owner: StampPaintGpuOwner): Promise<StampGateWashChe
   };
 }
 
+/**
+ * The pool at `instant`, a drying closing before each clocked application and more water landing after, solved
+ * deferring every set read: the first that should have closed is found missed and the sheet solved again, to the
+ * decisions and film of a solve reading each. Under another head, so neither replays the other's decisions.
+ */
+async function checkDeferredSets(owner: StampPaintGpuOwner): Promise<StampGateWashCheck> {
+  const program = stampGateSheetProgram(STAMP_GATE_CLOCKED, { drying: 'instant', rules: false }), costs = createStampPaintCostTally();
+  const read = await stampGateSolvedFilms(owner, program, { deferSets: 'none' });
+  const deferred = await stampGateSolvedFilms(owner, { ...program, head: `${program.head}|deferring every set read` }, { deferSets: 'every', costs });
+  const counts = costs.take().counts, missed = counts.get('set deferrals missed') ?? 0, asked = counts.get('set reads deferred') ?? 0;
+  const closes = read.solved.decisions.filter(({ closes: { landing } }) => landing).length;
+  const same = stampGateFilmsEqual(read.films[0], deferred.films[0]) && JSON.stringify(read.solved.decisions) === JSON.stringify(deferred.solved.decisions);
+  return {
+    id: `${ID}: deferred set reads`, passed: closes > 0 && missed === 1 && asked > 0 && same,
+    detail: `${asked} set reads deferred, ${missed} missed, over ${closes} dryings closed; ${same ? 'the same decisions and film' : 'changed'} as reading each`,
+  };
+}
+
 /** The pool at `never`: a bloom `on: 'damp'` over the flood refused at τ0; the prefix before it all at model 0 s. */
 async function checkNever(owner: StampPaintGpuOwner): Promise<StampGateWashCheck> {
   const program = stampGateSheetProgram(STAMP_GATE_CLOCKED, { drying: 'never' });
@@ -158,7 +176,7 @@ async function checkPlayback(name: string, program: StampSheetProgram, plan: rea
 /** schedule/clocks' checks. */
 export async function checkStampGateClocks(): Promise<StampGateWashCheck[]> {
   const solved = await withStampGateSheetOwner(async (owner) => [
-    await checkScale(owner), await checkInstant(owner), await checkNever(owner), await checkSetOrigin(owner), await checkInterleave(owner),
+    await checkScale(owner), await checkInstant(owner), await checkDeferredSets(owner), await checkNever(owner), await checkSetOrigin(owner), await checkInterleave(owner),
     ...await checkFixedAt(owner), await checkDrawing(owner), await checkUnclockedScale(owner),
   ]);
   return [

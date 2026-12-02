@@ -11,7 +11,8 @@ import { holdRenderPageOpen } from '#lib/platform/browser/studio/render-page-set
 import { UNTRACED_NESTING, type TraceNesting } from '#lib/platform/trace/models/trace-recorder.ts';
 import { stampBrushedMasksUnder } from '../models/stamp-brushed-mask.ts';
 import type { StampPaintCostTally } from '../models/stamp-paint-costs.ts';
-import type { StampSheetDecision } from '../models/stamp-sheet-schedule.ts';
+import { StampSheetRefusal } from '../models/stamp-sheet-refusal.ts';
+import type { StampSheetDecision, StampSheetSetDeferral } from '../models/stamp-sheet-schedule.ts';
 import { stampSheetWashSpans, type StampSheetProgram } from '../models/stamp-sheet-program.ts';
 import { stampSheetEntryKey, stampSheetHeadKey } from '../models/stamp-sheet-state-key.ts';
 import { stampSheetSolvePlan } from '../models/stamp-sheet-wrap.ts';
@@ -37,7 +38,12 @@ export type StampSheetSolveOptions = {
   costs?: StampPaintCostTally;
   /** Whether each decision carries its report (StampSheetEntryReport): when washes set and are damp, and blooms rewet. */
   entryReports?: boolean;
+  /** Which set reads it defers, `sure` unless said: a missed one has it solved again from its last checkpoint, deferring none. */
+  deferSets?: StampSheetSetDeferral;
 };
+
+/** A deferred set read found the paper had set: the run since its last confirmation is unsound. */
+class StampSheetSetMissed extends Error {}
 
 /** A solve: its last key (Kₖ after the entries solved), how many it solved and whether the painting ended there, the films it kept, each entry's decision. */
 export type StampSheetSolved = { key: string; through: number; finished: boolean; films: readonly StampSheetFilmKept[]; decisions: readonly StampSheetDecision[] };
@@ -86,7 +92,16 @@ export function solveStampSheet(owner: StampPaintGpuOwner, program: StampSheetPr
   return withStampSolveLease(owner, () => {
     // Asked for once the lease is held: a solve's spans nest as it runs, and only one runs on a device at a time.
     const trace = options.costs?.trace() ?? UNTRACED_NESTING;
-    return trace.within(`sheet ${program.name}`, () => solveLeased(owner, program, options, trace), { kind: 'sheet' });
+    return trace.within(`sheet ${program.name}`, async () => {
+      try {
+        return await solveLeased(owner, program, options, trace);
+      } catch (error) {
+        if (!(error instanceof StampSheetSetMissed)) throw error;
+        // Resumes from the last checkpoint confirmed, the decisions before it remembered.
+        options.costs?.count('set deferrals missed');
+        return solveLeased(owner, program, { ...options, deferSets: 'none' }, trace);
+      }
+    }, { kind: 'sheet' });
   });
 }
 
@@ -119,7 +134,7 @@ function stampSheetRemembered(keys: readonly string[], limit: number, at: number
   return { decisions, stop: limit };
 }
 
-async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram, { through, at, finish, costs, entryReports = false }: StampSheetSolveOptions, trace: TraceNesting): Promise<StampSheetSolved> {
+async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram, { through, at, finish, costs, entryReports = false, deferSets = 'sure' }: StampSheetSolveOptions, trace: TraceNesting): Promise<StampSheetSolved> {
   const { entries } = planned, all = entries.length;
   if (through !== undefined && !(Number.isInteger(through) && through >= 0 && through <= all)) throw new Error(`stamp sheet: a solve goes through 0 to ${all} entries, not ${through}`);
   if (at !== undefined && !Number.isFinite(at)) throw new Error(`stamp sheet: a prefix ends at a finite scene second, not ${at}`);
@@ -168,7 +183,7 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
     }
     // `never` dries nothing on the sheet, its unclocked run included.
     const drying = { ...stampDrying(program.water.wetting, program.paper), ...(program.clock.kind === 'never' && { rate: 0 }) };
-    const run = stampSheetRun(owner, scope.device, { program, keys, gpu, drying, brushes, waterOf: choice.media.waterOf, costs: costs ?? null, trace: costs?.detailed() ? trace : UNTRACED_NESTING, entryReports });
+    const run = stampSheetRun(owner, scope.device, { program, keys, gpu, drying, brushes, waterOf: choice.media.waterOf, costs: costs ?? null, trace: costs?.detailed() ? trace : UNTRACED_NESTING, entryReports, deferSets });
     const checkpointBytes = stampCheckpointBytesMade(owner), resumed = await resumeStampSheet(run, known.decisions);
     span?.add('resumed from', resumed.from, 'entries');
     if (known.decisions.length) costs?.count(resumed.from ? 'checkpoint hits' : 'checkpoint misses');
@@ -245,6 +260,12 @@ async function runStampSheet(program: StampSheetProgram, run: StampSheetRun, pla
   keys: readonly string[]; limit: number; at: number | undefined; from: number; decisions: readonly StampSheetDecision[];
 }): Promise<{ stop: number; decisions: StampSheetDecision[] }> {
   const { entries } = program, { keys, limit, at } = plan, decisions = [...plan.decisions], { first } = stampSheetWashSpans(program);
+  /** Memos learned since the run's deferred set reads were last confirmed: remembered only once they are. */
+  const held: [string, StampSheetMemo][] = [];
+  const confirmed = async () => {
+    if (!await run.setReadsHeld()) throw new StampSheetSetMissed();
+    for (const [key, memo] of held.splice(0)) rememberStampSheet(key, memo);
+  };
   // A pose moved this entry's marks: a deposit carries its map back to rest only once posed (painting-pose.ts).
   const firstPosed = entries.findIndex(({ deposit }) => deposit.rest !== undefined);
   /** From entry `k`, the last checkpoint kept before `last`. */
@@ -263,6 +284,7 @@ async function runStampSheet(program: StampSheetProgram, run: StampSheetRun, pla
       if (could && run.kept(k)) kept = k;
       else if (could && stampSheetKeepsCheckpoint(k, last, { starts, undoable, posed })) {
         await run.steps.settle();
+        await confirmed();
         await run.steps.step('keeping a checkpoint', (encoder) => {
           run.keep(encoder, k);
           if (undoable) releases.push(run.hold(k));
@@ -272,16 +294,24 @@ async function runStampSheet(program: StampSheetProgram, run: StampSheetRun, pla
       if (undoable && !releases.length) releases.push(run.hold(k));
       const ran = await run.entry(k, stampSheetKnownDecision(keys[k + 1]), limit, at ?? null);
       if (!ran.lands) {
-        if (!ran.known) rememberStampSheet(keys[k + 1], { past: ran.scene });
+        if (!ran.known) held.push([keys[k + 1], { past: ran.scene }]);
         if (ran.started) await run.steps.step('undoing a wash past the prefix', (encoder) => (k ? run.restore(encoder, k) : run.restart(encoder)));
         return k;
       }
-      if (!ran.known) rememberStampSheet(keys[k + 1], { decision: ran.decision });
+      if (!ran.known) held.push([keys[k + 1], { decision: ran.decision }]);
       decisions.push(ran.decision);
     } finally {
       for (const release of releases) release();
     }
     return from(k + 1, kept);
   };
-  return { stop: await from(plan.from, plan.from), decisions };
+  try {
+    const stop = await from(plan.from, plan.from);
+    await confirmed();
+    return { stop, decisions };
+  } catch (error) {
+    // A refusal decided on paper a missed deferral left wet is no refusal: confirmed throws the miss instead.
+    if (error instanceof StampSheetRefusal) await confirmed();
+    throw error;
+  }
 }

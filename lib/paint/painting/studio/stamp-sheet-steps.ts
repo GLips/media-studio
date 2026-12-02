@@ -21,6 +21,9 @@ import type { StampPaintGpuOwner } from './stamp-paint-gpu-owner.ts';
 import type { StampSheetSolveGpu } from './stamp-sheet-load.ts';
 import { stampSheetFailureGrid, type StampSheetCore } from './stamp-sheet-reductions.ts';
 
+/** Set reads a solve defers at most before it must read them: heron's main sheet asks 41. */
+const STAMP_SHEET_DEFERRED_SETS = 256;
+
 /** Step checks a solve lets run behind it before waiting for the oldest: enough to keep the GPU fed, few enough to yield to the page. */
 const STAMP_SHEET_CHECKS_IN_FLIGHT = 32;
 
@@ -54,7 +57,11 @@ export function createStampSheetSteps(owner: StampPaintGpuOwner, device: StampPa
     read: device.createBuffer({ size: count * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }),
   });
   const whole = stampSheetFailureGrid({ x: 0, y: 0, w: gpu.stage.width, h: gpu.stage.height });
-  const buffers = { totals: words(STAMP_SHEET_TOTALS.words), histogram: words(STAMP_DAMP_HISTOGRAM_WORDS), cells: words(whole.columns * whole.rows) };
+  const buffers = {
+    totals: words(STAMP_SHEET_TOTALS.words), histogram: words(STAMP_DAMP_HISTOGRAM_WORDS), cells: words(whole.columns * whole.rows), deferred: words(STAMP_SHEET_DEFERRED_SETS),
+  };
+  /** Slots of `buffers.deferred` written since it was last read. */
+  let deferredSlots = 0;
 
   /** Checks of steps closed, oldest first, not yet waited for. */
   const checking: Promise<void>[] = [];
@@ -163,10 +170,10 @@ export function createStampSheetSteps(owner: StampPaintGpuOwner, device: StampPa
     }
   };
 
-  /** `buffer`'s words once `work` has written them from clear. */
-  const readback = (what: string, buffer: StampSheetWords, work: (encoder: GPUCommandEncoder) => void): Promise<Uint32Array> => trace.within(what, async () => {
+  /** `buffer`'s words once `work` has written them, from clear unless `cleared` is false. */
+  const readback = (what: string, buffer: StampSheetWords, work: (encoder: GPUCommandEncoder) => void, cleared = true): Promise<Uint32Array> => trace.within(what, async () => {
     await step(what, (encoder) => {
-      encoder.clearBuffer(buffer.storage);
+      if (cleared) encoder.clearBuffer(buffer.storage);
       work(encoder);
       encoder.copyBufferToBuffer(buffer.storage, 0, buffer.read, 0, buffer.count * 4);
     }, 'reduction');
@@ -217,6 +224,26 @@ export function createStampSheetSteps(owner: StampPaintGpuOwner, device: StampPa
         for (const box of boxes) gpu.reductions.boxLatest(encoder, buffers.totals.storage, box, drying);
       });
       return stampSheetTotals(read, timeBase.base()).boxLatestSet;
+    },
+    /** Whether a set read can be deferred: a slot is free. */
+    deferring: () => deferredSlots < STAMP_SHEET_DEFERRED_SETS,
+    /** latestSetOver's word for `boxes`, left in a slot of its own to read with the others (`readDeferred`): the slot. */
+    deferLatestSetOver(boxes: readonly StampPixelBox[]): Promise<number> {
+      const slot = deferredSlots++;
+      return step('deferring when boxes set', (encoder) => {
+        encoder.clearBuffer(buffers.totals.storage);
+        for (const box of boxes) gpu.reductions.boxLatest(encoder, buffers.totals.storage, box, drying);
+        encoder.copyBufferToBuffer(buffers.totals.storage, STAMP_SHEET_TOTALS.boxLatestSet * 4, buffers.deferred.storage, slot * 4, 4);
+        return slot;
+      }, 'reduction');
+    },
+    /** The words of every set read deferred since the last call, by slot; one readback for all. */
+    async readDeferred(): Promise<Uint32Array> {
+      const count = deferredSlots;
+      deferredSlots = 0;
+      if (!count) return new Uint32Array(0);
+      const read = await readback(`reading ${count} deferred set reads`, buffers.deferred, () => {}, false);
+      return read.subarray(0, count);
     },
   };
 }

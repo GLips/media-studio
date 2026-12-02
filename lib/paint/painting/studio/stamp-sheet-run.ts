@@ -14,7 +14,7 @@ import type { StampPaintCostTally } from '../models/stamp-paint-costs.ts';
 import { stampPaintFieldEnds } from '../models/stamp-paint-field.ts';
 import type { CompiledStampDeposit } from '../models/stamp-paint-recipe-compile.ts';
 import {
-  stampSheetBegunOf, stampSheetClockStarted, stampSheetClosed, stampSheetDecided, stampSheetDecisionOf, stampSheetDrawn, stampSheetEntryFrom, stampSheetLanded,
+  stampSheetBegunOf, stampSheetClockStarted, stampSheetDeferredSetMissed, stampSheetSetsAfter, type StampSheetDeferredSet, type StampSheetSetDeferral, stampSheetClosed, stampSheetDecided, stampSheetDecisionOf, stampSheetDrawn, stampSheetEntryFrom, stampSheetLanded,
   stampSheetLandingAt, stampSheetLandingOf, stampSheetMaySetBy, stampSheetMomentAfter, stampSheetNeverSets, stampSheetPainted, stampSheetPrewetted, stampSheetRebased,
   stampSheetRegimeOf, stampSheetSceneOf, stampSheetSetKnown, stampSheetSolveStart, stampSheetStartsWet, stampSheetStateResized, stampSheetWashStart,
   type StampSheetBegun, type StampSheetDecision, type StampSheetLandingDecided, type StampSheetMoment, type StampSheetSolveState,
@@ -47,6 +47,7 @@ import { STAMP_WET_REACHED_FLOW_SPREAD } from './stamp-wet-flow.ts';
 export type StampSheetRunInput = {
   program: StampSheetProgram; keys: readonly string[]; gpu: StampSheetSolveGpu; drying: StampDrying; brushes: StampPaintBrushes;
   waterOf: (deposit: CompiledStampDeposit) => number; costs: StampPaintCostTally | null; trace: TraceNesting; entryReports: boolean;
+  deferSets: StampSheetSetDeferral;
 };
 
 /**
@@ -62,7 +63,7 @@ const PHASE = { kind: 'sheet-phase' } as const;
 const pixelBoxMeets = (a: StampPixelBox | null, b: StampPixelBox) => !!a && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** A solve's run over its loaded GPU work, each entry a span over its parts and steps when `trace` traces. */
-export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevice, { program, keys, gpu, drying, brushes, waterOf, costs, trace, entryReports }: StampSheetRunInput) {
+export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevice, { program, keys, gpu, drying, brushes, waterOf, costs, trace, entryReports, deferSets }: StampSheetRunInput) {
   let state: StampSheetSolveState = stampSheetSolveStart(program.films.length, program.washes.length);
   const timeBase: StampSheetTimeBase = {
     base: () => state.base,
@@ -94,9 +95,20 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
   const settleUnder = (encoder: GPUCommandEncoder, box: StampPixelBox, at: number, except: number | null) => {
     for (const f of openFilms) if (f !== except && pixelBoxMeets(state.painted[f], box)) passes.settle(encoder, targets.film(f).view, gpu.layouts[f], box, at, drying);
   };
-  /** Whether everything landed since the last drying has set by `at`: read back only once it could have. */
+  /** Set reads answered not set unread, until `setReadsHeld` reads them. */
+  let deferred: StampSheetDeferredSet[] = [];
+  /**
+   * Whether everything landed since the last drying has set by `at`: read back only once it could have, and taken as
+   * not set without waiting where `deferSets` says, the run going on unless `setReadsHeld` finds it had.
+   */
   const setBy = async (at: number) => {
     if (!stampSheetMaySetBy(state, at)) return false;
+    if (state.since && steps.deferring() && (deferSets === 'every' || (deferSets === 'sure' && stampSheetSetsAfter(state, at)))) {
+      const base = state.base;
+      deferred.push({ at, base, slot: await steps.deferLatestSetOver([state.since]) });
+      costs?.count('set reads deferred');
+      return false;
+    }
     const latest = await steps.latestSetOver(state.since ? [state.since] : []);
     state = stampSheetSetKnown(state, latest);
     return at >= state.knownSetAt;
@@ -304,6 +316,15 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
   return {
     steps,
     entry,
+    /**
+     * Whether every set read deferred since the last call answered not set, as the run took it: one readback. Where
+     * one had set, all since is unsound (a drying never closed), and nothing after it may be kept or remembered.
+     */
+    async setReadsHeld(): Promise<boolean> {
+      const asked = deferred, words = await steps.readDeferred();
+      deferred = [];
+      return asked.every((read) => !stampSheetDeferredSetMissed(read, words[read.slot]));
+    },
     /** The solve's state now. */
     state: () => state,
     /** Ends the painting at the last τ: its last drying closed, then every film's open share settled. */
