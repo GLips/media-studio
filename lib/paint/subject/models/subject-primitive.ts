@@ -162,7 +162,12 @@ export function definePrimitiveSubject<
         if (point) return { ...point, subject: binding.id, part: ownerOf.get(point.part) ?? point.part, side: 1, coordinates: [] };
         return undefined;
       },
-      project: address => address.subject === binding.id && address.side === 1 ? projection.surface.project(address) : undefined,
+      project: address => {
+        if (address.subject !== binding.id || address.side !== 1) return undefined;
+        const hit = projection.surface.project(address);
+        if (hit && (ownerOf.get(hit.part) ?? hit.part) === address.part) return { x: hit.x, y: hit.y, depth: hit.depth, facing: hit.facing };
+        return undefined;
+      },
     };
     const surface: SurfaceEvidence = { projector, convention: 'view-x-right-y-down-z-toward-viewer', layout: sampling, coverage, normals, depth, part, restPosition };
     return defineSubject({

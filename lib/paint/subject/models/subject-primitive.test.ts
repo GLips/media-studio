@@ -81,6 +81,9 @@ test('a subpixel skull address projects through a turn, including onto its hidde
   assert.ok(address);
   const x = (page.x - 200) / 100, y = (200 - page.y) / 100, z = Math.sqrt(1 - x * x - y * y);
   assert.equal(address.part, 'skull');
+  assert.equal(birth?.project({ ...address, part: 'pebble' }), undefined);
+  const eye = birth?.addressAt({ x: 230, y: 170 });
+  assert.ok(eye?.part === 'skull' && eye.piece !== address.piece && birth?.project(eye));
   [x, y, z].forEach((expected, axis) => near(address.rest[axis], expected));
   const behind = headSubject({ view, pose: { turns: { root: { y: 180 } } } }).surface?.projector;
   const posed = behind?.project(address);

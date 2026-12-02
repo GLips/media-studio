@@ -231,7 +231,7 @@ type FigureSurfacePoint = { readonly piece: string; readonly rest: PaintFigureVe
  */
 export type PaintFigureSurface = {
   readonly addressAt: (page: StampPoint) => (FigureSurfacePoint & { part: string; extent: number }) | undefined;
-  readonly project: (point: FigureSurfacePoint) => (StampPoint & { depth: number; facing: number }) | undefined;
+  readonly project: (point: FigureSurfacePoint) => (StampPoint & { depth: number; facing: number; part: string }) | undefined;
   readonly sampling: PaintFigureSampling;
   readonly coverage: Float32Array;
   readonly normals: Float32Array;
@@ -365,7 +365,7 @@ function samplePosedFigure<J extends string, P extends string, A extends string>
     }
   };
   const pieces = parts.flatMap(({ name, primitives }) => primitives.map((primitive, i) => ({ part: name, piece: name + '/' + i, primitive })));
-  const byPiece = new Map(pieces.map(({ piece, primitive }) => [piece, primitive]));
+  const byPiece = new Map(pieces.map(item => [item.piece, item]));
   const addressAt = ({ x, y }: StampPoint) => {
     aimRay(x, y);
     let nearestDepth = Infinity, winner: (typeof pieces)[number] | undefined;
@@ -380,15 +380,16 @@ function samplePosedFigure<J extends string, P extends string, A extends string>
     return { part: winner.part, piece: winner.piece, extent: winner.primitive.extent, rest };
   };
   const project = ({ piece, rest }: FigureSurfacePoint) => {
-    const primitive = byPiece.get(piece);
-    if (!primitive) return undefined;
+    const item = byPiece.get(piece);
+    if (!item) return undefined;
+    const { primitive, part } = item;
     const hit = place(primitive.fromRest, rest), axialDepth = ((distance ?? ORTHOGRAPHIC_EYE) - hit[2]) * scale;
     if (axialDepth <= 0) return undefined;
     const page = toScreen(hit);
     aimRay(page.x, page.y);
     primitiveNormalAt(primitive, hit[0], hit[1], hit[2], normal);
     const facing = -(normal[0] * ray.direction[0] + normal[1] * ray.direction[1] + normal[2] * ray.direction[2]);
-    return { ...page, depth: axialDepth, facing };
+    return { ...page, depth: axialDepth, facing, part };
   };
   parts.forEach((part, k) => {
     const { i0, i1, j0, j1 } = spans[k];
