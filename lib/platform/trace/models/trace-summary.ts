@@ -176,11 +176,14 @@ export function traceEvaluations(spans: readonly TraceSpan[]): TraceEvaluationRo
 export type TraceSolveRow = {
   readonly name: string; readonly seconds: number;
   readonly counts: ReadonlyMap<string, { readonly value: number; readonly unit: string }>;
-  readonly ms: ReadonlyMap<string, number>; readonly timedSteps: number; readonly untimedSteps: number;
+  readonly ms: ReadonlyMap<string, number>; readonly busyByPass: ReadonlyMap<string, number>; readonly timedSteps: number; readonly untimedSteps: number;
 };
 
 /** The ms quantities a solve's spans carry that its row sums: GPU busy, encoding, submitting and the waits. */
 export const TRACE_SOLVE_MS = ['gpu busy', 'encode', 'submit', 'readback wait', 'check wait'] as const;
+
+/** What a step's GPU busy ms of the passes of one label is named, before the label: what a solve's row splits by. */
+export const TRACE_GPU_BUSY_BY_PASS = 'gpu busy: ';
 
 /** Each solve (spans of kind `solve`), in order: what it counted, and its steps' GPU, CPU and wait ms. */
 export function traceSolves(spans: readonly TraceSpan[]): TraceSolveRow[] {
@@ -190,6 +193,7 @@ export function traceSolves(spans: readonly TraceSpan[]): TraceSolveRow[] {
     return {
       name: solve.name, seconds: solve.end - solve.start, counts: traceQuantitiesSummed([solve]),
       ms: new Map(TRACE_SOLVE_MS.map((q) => [q, summed.get(q)?.value ?? 0])),
+      busyByPass: new Map([...summed].flatMap(([q, { value }]) => (q.startsWith(TRACE_GPU_BUSY_BY_PASS) ? [[q.slice(TRACE_GPU_BUSY_BY_PASS.length), value] as const] : [])).toSorted((a, b) => b[1] - a[1])),
       timedSteps: under.filter((s) => traceQuantity(s, 'gpu') !== undefined).length, untimedSteps: under.filter((s) => traceLabel(s, 'gpu') === 'untimed').length,
     };
   });

@@ -7,7 +7,8 @@ import { STAMP_DRYING_RIM_LEAST_BAND, STAMP_DRYING_RIM_MOST_BAND, STAMP_DRYING_R
 import { gpuUniformLayout } from '#lib/platform/gpu/models/gpu-uniform-layout.ts';
 import { stampStageWgsl, type StampStage } from '../models/stamp-stage.ts';
 
-const WORKGROUP = 8;
+/** The rim's passes' workgroups, this many invocations square. */
+export const STAMP_DRYING_RIM_WORKGROUP = 8;
 
 /** Coverage below which a pixel is paper, not paint, and above which it's wholly paint: a wash's faintest film still counts. */
 const DOMAIN_COVERAGE = [0.01, 0.06] as const;
@@ -94,7 +95,7 @@ fn gatedPixelOf(id: vec3u) -> vec2i { return select(vec2i(-1), pixelOf(id), gate
 const SEEN_ROWS_WGSL = /* wgsl */ `${PRELUDE}
 @group(0) @binding(1) var seen: texture_2d<f32>;
 @group(0) @binding(2) var seenRows: texture_storage_2d<rg32float, write>;
-@compute @workgroup_size(${WORKGROUP}, ${WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(${STAMP_DRYING_RIM_WORKGROUP}, ${STAMP_DRYING_RIM_WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
   let p = pixelOf(id);
   if (p.x < 0) { return; }
   let last = vec2i(textureDimensions(seen)) - 1;
@@ -107,7 +108,7 @@ ${STAMP_DRYING_RIM_WGSL}
 @group(0) @binding(1) var seenRows: texture_2d<f32>;
 @group(0) @binding(2) var seen: texture_storage_2d<rg32float, write>;
 @group(0) @binding(3) var<storage, read_write> sizing: RimSizing;
-@compute @workgroup_size(${WORKGROUP}, ${WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(${STAMP_DRYING_RIM_WORKGROUP}, ${STAMP_DRYING_RIM_WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
   let p = pixelOf(id);
   if (p.x < 0) { return; }
   var most = vec2f(0.0);
@@ -138,7 +139,7 @@ const DOMAIN_WGSL = /* wgsl */ `${PRELUDE}${GATE_WGSL}
 @group(0) @binding(1) var seen: texture_2d<f32>;
 @group(0) @binding(2) var layer: texture_2d_array<f32>;
 @group(0) @binding(3) var domain: texture_storage_2d<r32float, write>;
-@compute @workgroup_size(${WORKGROUP}, ${WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(${STAMP_DRYING_RIM_WORKGROUP}, ${STAMP_DRYING_RIM_WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
   let p = gatedPixelOf(id);
   if (p.x < 0) { return; }
   let wettest = textureLoad(seen, local(p), 0).x;
@@ -150,7 +151,7 @@ const DOMAIN_WGSL = /* wgsl */ `${PRELUDE}${GATE_WGSL}
 const CONTOUR_ROWS_WGSL = /* wgsl */ `${PRELUDE}${GATE_WGSL}
 @group(0) @binding(1) var layer: texture_2d_array<f32>;
 @group(0) @binding(2) var contourRows: texture_storage_2d<r32float, write>;
-@compute @workgroup_size(${WORKGROUP}, ${WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(${STAMP_DRYING_RIM_WORKGROUP}, ${STAMP_DRYING_RIM_WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
   let p = gatedPixelOf(id);
   if (p.x < 0) { return; }
   var sum = 0.0;
@@ -164,7 +165,7 @@ const CONTOUR_ROWS_WGSL = /* wgsl */ `${PRELUDE}${GATE_WGSL}
 const CONTOUR_WGSL = /* wgsl */ `${PRELUDE}${GATE_WGSL}
 @group(0) @binding(1) var contourRows: texture_2d<f32>;
 @group(0) @binding(2) var contour: texture_storage_2d<r32float, write>;
-@compute @workgroup_size(${WORKGROUP}, ${WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(${STAMP_DRYING_RIM_WORKGROUP}, ${STAMP_DRYING_RIM_WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
   let p = gatedPixelOf(id);
   if (p.x < 0) { return; }
   var sum = 0.0;
@@ -181,7 +182,7 @@ const CONTOUR_WGSL = /* wgsl */ `${PRELUDE}${GATE_WGSL}
 const LEVEL_ROWS_WGSL = /* wgsl */ `${PRELUDE}${GATE_WGSL}
 @group(0) @binding(1) var contour: texture_2d<f32>;
 @group(0) @binding(2) var levelRows: texture_storage_2d<rg32float, write>;
-@compute @workgroup_size(${WORKGROUP}, ${WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(${STAMP_DRYING_RIM_WORKGROUP}, ${STAMP_DRYING_RIM_WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
   let p = gatedPixelOf(id);
   if (p.x < 0) { return; }
   var most = vec2f(0.0);
@@ -198,7 +199,7 @@ const LEVEL_ROWS_WGSL = /* wgsl */ `${PRELUDE}${GATE_WGSL}
 const GRAIN_ROWS_WGSL = /* wgsl */ `${PRELUDE}${GATE_WGSL}
 @group(0) @binding(1) var domain: texture_2d<f32>;
 @group(0) @binding(2) var grainRows: texture_storage_2d<r32float, write>;
-@compute @workgroup_size(${WORKGROUP}, ${WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(${STAMP_DRYING_RIM_WORKGROUP}, ${STAMP_DRYING_RIM_WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
   let p = gatedPixelOf(id);
   if (p.x < 0) { return; }
   var sum = 0.0;
@@ -222,7 +223,7 @@ const SEEDS_WGSL = /* wgsl */ `${PRELUDE}${GATE_WGSL}
 @group(0) @binding(5) var layer: texture_2d_array<f32>;
 @group(0) @binding(6) var closed: texture_storage_2d<r32float, write>;
 @group(0) @binding(7) var<storage, read> sizing: RimSized;
-@compute @workgroup_size(${WORKGROUP}, ${WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(${STAMP_DRYING_RIM_WORKGROUP}, ${STAMP_DRYING_RIM_WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
   let p = gatedPixelOf(id);
   if (p.x < 0) { return; }
   var sum = 0.0;
@@ -248,7 +249,7 @@ struct Wall { box: vec4f, first: u32 }
 @group(0) @binding(1) var<uniform> wall: Wall;
 @group(0) @binding(2) var region: texture_2d<f32>;
 @group(0) @binding(3) var barrier: texture_storage_2d<r32float, read_write>;
-@compute @workgroup_size(${WORKGROUP}, ${WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(${STAMP_DRYING_RIM_WORKGROUP}, ${STAMP_DRYING_RIM_WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
   let p = gatedPixelOf(id);
   if (p.x < 0) { return; }
   let q = vec2f(p) - wall.box.xy;
@@ -263,7 +264,7 @@ const FLOOD_WGSL = /* wgsl */ `${PRELUDE}${GATE_WGSL}
 @group(0) @binding(1) var<uniform> jump: u32;
 @group(0) @binding(2) var seedsIn: texture_2d<f32>;
 @group(0) @binding(3) var seedsOut: texture_storage_2d<rg32float, write>;
-@compute @workgroup_size(${WORKGROUP}, ${WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(${STAMP_DRYING_RIM_WORKGROUP}, ${STAMP_DRYING_RIM_WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
   let p = gatedPixelOf(id);
   if (p.x < 0) { return; }
   var best = vec2f(-1.0);
@@ -334,7 +335,7 @@ fn reaches(field: texture_2d<f32>, origin: vec2f, toward: vec2f, level: f32, mos
   }
   return f32(most);
 }
-@compute @workgroup_size(${WORKGROUP}, ${WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(${STAMP_DRYING_RIM_WORKGROUP}, ${STAMP_DRYING_RIM_WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
   let p = gatedPixelOf(id);
   if (p.x < 0) { return; }
   let paint = textureLoad(domain, local(p), 0).r;
@@ -418,7 +419,7 @@ const SEND_WGSL = /* wgsl */ `${PRELUDE}${GATE_WGSL}
 @group(0) @binding(1) var weights: texture_2d<f32>;
 @group(0) @binding(2) var reached: texture_2d_array<f32>;
 @group(0) @binding(3) var send: texture_storage_2d<rg32float, write>;
-@compute @workgroup_size(${WORKGROUP}, ${WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(${STAMP_DRYING_RIM_WORKGROUP}, ${STAMP_DRYING_RIM_WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
   let p = gatedPixelOf(id);
   if (p.x < 0) { return; }
   let n = textureLoad(reached, local(p), 0, 0).r;
@@ -432,7 +433,7 @@ ${movedWgsl}
 @group(0) @binding(1) var layer: texture_2d_array<f32>;
 @group(0) @binding(2) var send: texture_2d<f32>;
 @group(0) @binding(3) var sent: texture_storage_2d_array<rgba32float, write>;
-@compute @workgroup_size(${WORKGROUP}, ${WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(${STAMP_DRYING_RIM_WORKGROUP}, ${STAMP_DRYING_RIM_WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
   let p = gatedPixelOf(id);
   if (p.x < 0) { return; }
   let share = textureLoad(send, local(p), 0).x;
@@ -447,7 +448,7 @@ ${movedWgsl}
 @group(0) @binding(2) var weights: texture_2d<f32>;
 @group(0) @binding(3) var send: texture_2d<f32>;
 @group(0) @binding(4) var pulled: texture_2d_array<f32>;
-@compute @workgroup_size(${WORKGROUP}, ${WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(${STAMP_DRYING_RIM_WORKGROUP}, ${STAMP_DRYING_RIM_WORKGROUP}) fn run(@builtin(global_invocation_id) id: vec3u) {
   let p = gatedPixelOf(id);
   if (p.x < 0) { return; }
   let line = textureLoad(weights, local(p), 0).x;

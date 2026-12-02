@@ -3,7 +3,14 @@ import { test } from 'node:test';
 import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 import { paintRigCelLayer } from './paint-rig-cel-layer.ts';
 import { paintRigCutParts, type PaintRigCutLayer, type PaintRigTexelBox } from './paint-rig-cuts.ts';
-import { paintRigBandStretch, paintRigSkinGroups, paintRigSkinMesh, paintRigSkinTriangles } from './paint-rig-skin.ts';
+import { paintRigBandStretch, paintRigSkinned, paintRigSkinTriangles } from './paint-rig-skin.ts';
+
+/** `layer`'s one group's mesh, skinned. */
+function onlyMesh(layer: PaintRigCutLayer) {
+  const skinned = paintRigSkinned(layer);
+  if (skinned.kind === 'refused') throw new Error(`refused: ${JSON.stringify(skinned.problems)}`);
+  return skinned.groups[0].mesh;
+}
 
 /** A limb 24 px wide and 84 tall: `upper` owns rows 0..42, `lower` (skin, `blend` px) the rest, its pivot at (12, 42). */
 function limb(blend: number): PaintRigCutLayer {
@@ -22,7 +29,7 @@ const turn = (degrees: number, pivot: StampPoint) => {
 
 /** `limb(blend)` with its lower part turned `degrees` about the pivot: its mesh, posed triangles and the lower's map. */
 function bent(blend: number, degrees: number) {
-  const layer = limb(blend), [group] = paintRigSkinGroups(layer), mesh = paintRigSkinMesh(layer, group), lower = turn(degrees, { x: 12, y: 42 });
+  const mesh = onlyMesh(limb(blend)), lower = turn(degrees, { x: 12, y: 42 });
   const triangles = paintRigSkinTriangles(mesh, (k) => (k === 1 ? lower : (p) => p));
   return { mesh, triangles, lower, stretch: paintRigBandStretch(triangles, mesh.bands.get(1)!) };
 }
@@ -56,7 +63,7 @@ test('a blend under a cell still bends the seam\'s own triangles, and measures t
 test('a part\'s paint away from its seam goes rigidly by its own map, wherever its pivot lies', () => {
   // The pivot well inside the lower part, as a head's sits with its throat and beak painted either side of it.
   const layer = limb(24), parts = paintRigCutParts([{ id: 'upper', parent: null, z: 0 }, { id: 'lower', parent: 'upper', z: 0, joint: 'skin', blend: 24, pivot: { x: 12, y: 66 } }]);
-  const [group] = paintRigSkinGroups({ ...layer, parts }), mesh = paintRigSkinMesh({ ...layer, parts }, group), lower = turn(-40, { x: 12, y: 66 });
+  const mesh = onlyMesh({ ...layer, parts }), lower = turn(-40, { x: 12, y: 66 });
   const triangles = paintRigSkinTriangles(mesh, (k) => (k === 1 ? lower : (p) => p));
   for (let v = 0; v < triangles.length; v += 4) {
     if (triangles[v + 3] < 42 + 12) continue;
@@ -72,7 +79,7 @@ test('a parent painted wide past its joint line keeps its paint far from the chi
     { declaration: { id: 'body', parent: null, z: 1 }, picture: cel(body) },
     { declaration: { id: 'neck', parent: 'body', z: 0, joint: 'skin', blend: 20, pivot: { x: 60, y: 50 } }, picture: cel(neck) },
   ]);
-  const [group] = paintRigSkinGroups(cuts), mesh = paintRigSkinMesh(cuts, group), neckTurn = turn(-90, { x: 60, y: 50 });
+  const mesh = onlyMesh(cuts), neckTurn = turn(-90, { x: 60, y: 50 });
   const triangles = paintRigSkinTriangles(mesh, (k) => (k === 1 ? neckTurn : (p) => p));
   let farthest = 0;
   for (let v = 0; v < triangles.length; v += 4) {

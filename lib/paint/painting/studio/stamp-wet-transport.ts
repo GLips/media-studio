@@ -8,12 +8,14 @@
 // transport").
 
 import { STAMP_WET_TRANSPORT_WGSL, stampWetTransportStrides } from '../models/stamp-wet-transport.ts';
-import { gpuUniformLayout, gpuUniformWriter } from '#lib/platform/gpu/models/gpu-uniform-layout.ts';
+import { gpuUniformLayout, gpuUniformWriter, type GpuUniformViews } from '#lib/platform/gpu/models/gpu-uniform-layout.ts';
+import { createGpuBindGroupCache, createGpuBoundComputePipeline, type GpuBoundComputePipeline } from '#lib/platform/gpu/studio/gpu-bound-pipelines.ts';
 import type { StampPaintDevice } from './stamp-paint-gpu.ts';
+import { STAMP_UNIFORM_SLOT, type StampUniformArena } from './stamp-uniform-arena.ts';
 
-const WORKGROUP = 8;
-/** A uniform slot's bytes: WebGPU's minimum uniform offset alignment. */
-export const STAMP_WET_TRANSPORT_SLOT = 256;
+/** The square workgroup every wet stage's WGSL declares, which their shared dispatch sizes its dispatches by. */
+export const STAMP_WET_WORKGROUP = 8;
+const WORKGROUP = STAMP_WET_WORKGROUP;
 
 /** One pass over a box `extent`: its stride; for ways, the last level's (0: built from the paper); for a spread, the variance below it, the axis (0 x, 1 y) and its sigma. */
 const TRANSPORT_PASS = gpuUniformLayout('TransportPass', [
@@ -44,12 +46,9 @@ export function stampWetSpreadPasses(sigma: number, order: 'forward' | 'transpos
   ]);
 }
 
-/** Writes `pass`, over a box `extent` and as part of a spread `sigma` wide, into the slot at byte `offset` of `data`. */
-export function putStampWetTransportSlot(data: ArrayBuffer, offset: number, extent: { w: number; h: number }, sigma: number, pass: StampWetTransportPass) {
-  const words = STAMP_WET_TRANSPORT_SLOT / 4;
-  const put = gpuUniformWriter(TRANSPORT_PASS, {
-    floats: new Float32Array(data, offset, words), ints: new Int32Array(data, offset, words), words: new Uint32Array(data, offset, words),
-  });
+/** Writes `pass`, over a box `extent` and as part of a spread `sigma` wide, into a slot's `views`. */
+export function putStampWetTransportSlot(views: GpuUniformViews, extent: { w: number; h: number }, sigma: number, pass: StampWetTransportPass) {
+  const put = gpuUniformWriter(TRANSPORT_PASS, views);
   put('extent', [extent.w, extent.h]);
   put('stride', pass.stride);
   put('lastStride', pass.kind === 'ways' ? pass.lastStride : 0);
@@ -57,9 +56,6 @@ export function putStampWetTransportSlot(data: ArrayBuffer, offset: number, exte
   put('axis', pass.kind === 'spread' ? pass.axis : 0);
   put('sigma', sigma);
 }
-
-/** A slot's binding in `buffer`. */
-export const stampWetTransportSlotBinding = (buffer: GPUBuffer, slot: number): GPUBufferBinding => ({ buffer, offset: slot * STAMP_WET_TRANSPORT_SLOT, size: TRANSPORT_PASS.words * 4 });
 
 const PRELUDE = /* wgsl */ `
 ${TRANSPORT_PASS.wgsl}
@@ -130,16 +126,53 @@ fn pathAt(q: vec2i) -> vec4f { return select(vec4f(0.0), textureLoad(path, q, 0)
   }
 }`;
 
+/**
+ * How a wet stage runs its passes: each with a uniform slot of the arena its drawing's work takes them from, bound at
+ * binding 0 at a dynamic offset, so a pass's bind group is made once for the resources it binds, not every dispatch.
+ */
+export type StampWetDispatch = {
+  /** `entryPoint` of `code` (of `module`, when one holds several), its uniform at binding 0 bound dynamically. */
+  pipeline: (code: string, entryPoint?: string, module?: GPUShaderModule) => GpuBoundComputePipeline;
+  /** A zeroed uniform slot filled by `fill`, valid until the work that binds it is submitted. */
+  slot: StampUniformArena['slot'];
+  /**
+   * `pipeline` dispatched in `pass` over `w` × `h` invocations, `uniform` at binding 0 and each of `resources` at its
+   * binding. A stage's encode runs all its dispatches in one pass: a pass each cost Metal more between them than
+   * the dispatches took.
+   */
+  run: (pass: GPUComputePassEncoder, pipeline: GpuBoundComputePipeline, uniform: GPUBufferBinding, resources: Readonly<Record<number, GPUBindingResource>>, size: { w: number; h: number }) => void;
+  /** Lets the bind groups made go: once the textures they bind are replaced. */
+  forget: () => void;
+  /** The transport's pipelines, on the stage's device. */
+  transport: StampWetTransportPipelines;
+};
+
+/** A dispatch for a wet stage on `device`, its uniforms from `arena`, workgroups STAMP_WET_WORKGROUP square. */
+export function createStampWetDispatch(device: StampPaintDevice, arena: StampUniformArena): StampWetDispatch {
+  const groups = createGpuBindGroupCache(device);
+  return {
+    pipeline: (code, entryPoint = 'run', module) => createGpuBoundComputePipeline(device, { code, module, entryPoint, dynamic: [0] }),
+    slot: arena.slot,
+    run: (pass, { pipeline, layout }, uniform, resources, { w, h }) => {
+      pass.setPipeline(pipeline);
+      pass.setBindGroup(0, groups.of(layout, { ...resources, 0: { buffer: uniform.buffer, size: STAMP_UNIFORM_SLOT } }), [uniform.offset ?? 0]);
+      pass.dispatchWorkgroups(Math.ceil(w / WORKGROUP), Math.ceil(h / WORKGROUP));
+    },
+    forget: groups.clear,
+    transport: stampWetTransportPipelines(device),
+  };
+}
+
 /** The transport's pipelines on a device: ways, and a spread per layer count. */
-export type StampWetTransportPipelines = { ways: GPUComputePipeline; spread: (layers: number) => GPUComputePipeline };
+export type StampWetTransportPipelines = { ways: GpuBoundComputePipeline; spread: (layers: number) => GpuBoundComputePipeline };
 
 const compiled = new WeakMap<StampPaintDevice, StampWetTransportPipelines>();
 /** The transport's pipelines on `device`, compiled once for every stage that runs it. */
 export function stampWetTransportPipelines(device: StampPaintDevice): StampWetTransportPipelines {
   const found = compiled.get(device);
   if (found) return found;
-  const compile = (code: string) => device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'run' } });
-  const spreads = new Map<number, GPUComputePipeline>();
+  const compile = (code: string) => createGpuBoundComputePipeline(device, { code, dynamic: [0] });
+  const spreads = new Map<number, GpuBoundComputePipeline>();
   const made: StampWetTransportPipelines = {
     ways: compile(WAYS_WGSL),
     spread: (layers) => {
@@ -164,9 +197,6 @@ export type StampWetSpreadTextures = { paper: GPUTextureView; paths: readonly [G
 /** A spread a stage runs: how wide, which way, how many layers of `values` it carries, and which holds them (in and out). */
 export type StampWetSpread = { sigma: number; order: 'forward' | 'transposed'; layers: number; from: 0 | 1 };
 
-/** A pipeline and what it's bound to, as one dispatch runs it. */
-export type StampWetTransportStep = { pipeline: GPUComputePipeline; bindGroup: GPUBindGroup };
-
 /**
  * A gate: one u32 in a storage buffer, which a stage's sizing pass writes on the GPU. Every pass bound to it returns
  * at once while it's 0, so a bloom or rim the paper doesn't call for costs near nothing.
@@ -190,56 +220,28 @@ export function stampWetTransportOpenGate(device: StampPaintDevice): StampWetTra
 }
 
 /**
- * A stage's spreads, their uniform slots one after another in one buffer of their own (a buffer per plan, as two
- * plans encoded in one frame each write theirs before it's submitted), each pass behind `gate`.
+ * Runs `spread` in `pass` over a box `box` big, bound to `textures`, each dispatch behind `gate`: it ends where it
+ * starts, in values[from]. Gated dispatches run whole rather than indirectly: indirect dispatches whose counts the
+ * GPU wrote cost a first bloom several hundred ms on Metal.
  */
-export function stampWetSpreads(device: StampPaintDevice, spreads: readonly StampWetSpread[], gate: StampWetTransportGate) {
-  const pipelines = stampWetTransportPipelines(device);
-  const passes = spreads.map((spread) => stampWetSpreadPasses(spread.sigma, spread.order));
-  const firsts = passes.map((_, s) => passes.slice(0, s).reduce((sum, list) => sum + list.length, 0));
-  const slots = passes.reduce((sum, list) => sum + list.length, 0);
-  const uniforms = device.createBuffer({ size: Math.max(1, slots) * STAMP_WET_TRANSPORT_SLOT, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  return {
-    /** Writes every slot for a box `extent` big. */
-    write: (extent: { w: number; h: number }) => {
-      const data = new ArrayBuffer(slots * STAMP_WET_TRANSPORT_SLOT);
-      spreads.forEach(({ sigma }, s) => passes[s].forEach((pass, k) => putStampWetTransportSlot(data, (firsts[s] + k) * STAMP_WET_TRANSPORT_SLOT, extent, sigma, pass)));
-      device.queue.writeBuffer(uniforms, 0, data);
-    },
-    /** Spread `s`'s dispatches, in order, bound to `textures`; it ends where it starts, in values[from]. */
-    steps: (s: number, { paper, paths, values }: StampWetSpreadTextures): StampWetTransportStep[] => {
-      const { layers, from } = spreads[s];
-      let level = 0, path = paths[0];
-      return passes[s].map((pass, k) => {
-        const uniform = stampWetTransportSlotBinding(uniforms, firsts[s] + k);
-        const step = (pipeline: GPUComputePipeline, resources: GPUBindingResource[]): StampWetTransportStep => ({
-          pipeline, bindGroup: device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [uniform, ...resources, { buffer: gate }].map((resource, binding) => ({ binding, resource })) }),
-        });
-        if (pass.kind === 'ways') {
-          // Built from the last level's, the two path textures taking turns; straight from the paper, either serves.
-          const [last, next] = level++ % 2 ? [paths[0], paths[1]] : [paths[1], paths[0]];
-          path = next;
-          return step(pipelines.ways, [paper, last, next]);
-        }
-        // The level's first axis moves the values out of values[from], its second back.
-        const first = (pass.axis === 0) === (spreads[s].order === 'forward');
-        const [source, target] = first ? [values[from], values[1 - from]] : [values[1 - from], values[from]];
-        return step(pipelines.spread(layers), [path, source, target]);
-      });
-    },
-  };
-}
-
-/**
- * Runs `steps` over a box `w` × `h`, a compute pass each. Gated passes are dispatched whole rather than indirectly:
- * indirect dispatches whose counts the GPU wrote cost a first bloom several hundred ms on Metal.
- */
-export function encodeStampWetTransportSteps(encoder: GPUCommandEncoder, steps: readonly StampWetTransportStep[], { w, h }: { w: number; h: number }) {
-  for (const { pipeline, bindGroup } of steps) {
-    const compute = encoder.beginComputePass();
-    compute.setPipeline(pipeline);
-    compute.setBindGroup(0, bindGroup);
-    compute.dispatchWorkgroups(Math.ceil(w / WORKGROUP), Math.ceil(h / WORKGROUP));
-    compute.end();
+export function encodeStampWetSpread(
+  pass: GPUComputePassEncoder, dispatch: StampWetDispatch, { sigma, order, layers, from }: StampWetSpread,
+  { paper, paths, values }: StampWetSpreadTextures, gate: StampWetTransportGate, box: { w: number; h: number },
+) {
+  const open = { buffer: gate };
+  let level = 0, path = paths[0];
+  for (const step of stampWetSpreadPasses(sigma, order)) {
+    const uniform = dispatch.slot((views) => putStampWetTransportSlot(views, box, sigma, step));
+    if (step.kind === 'ways') {
+      // Built from the last level's, the two path textures taking turns; straight from the paper, either serves.
+      const [last, next] = level++ % 2 ? [paths[0], paths[1]] : [paths[1], paths[0]];
+      path = next;
+      dispatch.run(pass, dispatch.transport.ways, uniform, { 1: paper, 2: last, 3: next, 4: open }, box);
+      continue;
+    }
+    // The level's first axis moves the values out of values[from], its second back.
+    const first = (step.axis === 0) === (order === 'forward');
+    const [source, target] = first ? [values[from], values[1 - from]] : [values[1 - from], values[from]];
+    dispatch.run(pass, dispatch.transport.spread(layers), uniform, { 1: path, 2: source, 3: target, 4: open }, box);
   }
 }

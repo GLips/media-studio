@@ -670,7 +670,7 @@ selection's paint makes them unposed, whatever a timed prefix has painted yet: o
 end holding the group cut alike (`shotPlaneRigEndProblems`, at load and as a callback source is read). A frame reads
 each rig's pose once a moment (`shotRigReader`) and poses every end by it. `shotRigSkin` lays its cels as one and
 skins them, refusing at the rig's path what the rig engine would refuse naming no rig, by its own rules: cels none of
-which is painted (`paintRigPicturePainted`), and a skin joint with no bone (`paintRigSkinProblems`: its child owns no
+which is painted (`paintRigPicturePainted`), and a skin joint with no bone (`paintRigSkinned`: its child owns no
 texel, or its paint centres on its pivot). One whose group owns its sheet is
 drawn as pieces: a cel layer of its shown cels (`paint-rig-cel-layer.ts`), cut by ownership and posed through
 three.js meshes into colour and motion (`studio/shot-rig-pieces.ts`); any other rig poses its cels' marks before the

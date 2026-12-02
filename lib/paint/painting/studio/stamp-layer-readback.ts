@@ -2,7 +2,6 @@
 // group layer and a sheet solve a kept film: a box of every layer copied into a mappable buffer as work is encoded,
 // then mapped and decoded once that work is done.
 
-import { gpuHalfValue } from '#lib/platform/gpu/models/gpu-half-float.ts';
 import type { StampPixelBox } from '../models/stamp-blur-region.ts';
 import type { StampPaintDevice } from './stamp-paint-gpu.ts';
 
@@ -30,13 +29,10 @@ export async function readStampLayerCopy(copy: StampLayerCopy): Promise<StampLay
   const { buffer, box, layers } = copy, rowBytes = rowBytesOf(box.w);
   try {
     await buffer.mapAsync(GPUMapMode.READ);
-    const halves = new Uint16Array(buffer.getMappedRange()), values = new Float32Array(box.w * box.h * 4 * layers);
-    for (let l = 0; l < layers; l++) {
-      for (let y = 0; y < box.h; y++) {
-        const from = (l * box.h + y) * (rowBytes / 2), to = (l * box.h + y) * box.w * 4;
-        for (let i = 0; i < box.w * 4; i++) values[to + i] = gpuHalfValue(halves[from + i]);
-      }
-    }
+    // Set from a Float16Array widens each row natively: a film decoded a value at a time in JS took over a second of
+    // a rigged shot's cold frame.
+    const halves = new Float16Array(buffer.getMappedRange()), values = new Float32Array(box.w * box.h * 4 * layers), row = box.w * 4;
+    for (let r = 0; r < layers * box.h; r++) values.set(halves.subarray(r * (rowBytes / 2), r * (rowBytes / 2) + row), r * row);
     buffer.unmap();
     return { width: box.w, height: box.h, layers, values };
   } finally {

@@ -16,9 +16,10 @@ import { STAMP_WRAP_FROM_NONE, stampAxisWords, stampStageWgsl, type StampStage }
 import { stampWetStageExtentOf, type StampLoadedWetStage, type StampWetDepositMoment, type StampWetStage, type StampWetStageContext, type StampWetStageExtent } from './stamp-wet-stages.ts';
 import { gpuUniformLayout, gpuUniformWriter } from '#lib/platform/gpu/models/gpu-uniform-layout.ts';
 import { destroyStampTexturesOnceSubmitted } from './stamp-paint-gpu.ts';
-import { encodeStampWetTransportSteps, stampWetSpreads, stampWetTransportGate, type StampWetTransportStep } from './stamp-wet-transport.ts';
+import { createStampWetDispatch, encodeStampWetSpread, STAMP_WET_WORKGROUP, stampWetTransportGate, type StampWetSpread } from './stamp-wet-transport.ts';
+import type { GpuBoundComputePipeline } from '#lib/platform/gpu/studio/gpu-bound-pipelines.ts';
 
-const WORKGROUP = 8;
+const WORKGROUP = STAMP_WET_WORKGROUP;
 
 /**
  * A pixel gives its paint up fully only as near a front as `STAMP_BLOOM_SEND_FLOOR` of a straight front's reach
@@ -341,26 +342,20 @@ ${movedWgsl}
   for (var l = 0; l < ${layers}; l++) { textureStore(layer, p, l, moved[l]); }
 }`;
 
-type BloomPipelines = Record<'rows' | 'rounds' | 'size' | 'finalize' | 'surplus' | 'front' | 'send' | 'sent' | 'land', GPUComputePipeline>;
-/** The transport's three spreads a bloom runs: its water, the band spread back (N), what's sent. */
-const WATER = 0, REACHED = 1, SENT = 2;
-/** A landing's bloom, bounded as its bank loads. */
-type BloomPlan = { bound: number; pipelines: BloomPipelines; uniform: GPUBuffer; spreads: ReturnType<typeof stampWetSpreads> };
-/** A pipeline and what it's bound to, as one dispatch of a bloom runs it. */
-type BloomStep = StampWetTransportStep;
-/**
- * The scratch textures, as big as the largest box planned, and each plan's steps bound to them: a new set of textures
- * binds afresh, and a plan given up with its bank lets its steps go.
- */
+type BloomPipelines = Record<'rows' | 'rounds' | 'size' | 'finalize' | 'surplus' | 'front' | 'send' | 'sent' | 'land', GpuBoundComputePipeline>;
+/** A landing's bloom, bounded as its bank loads: the transport's three spreads it runs, its water, the band spread back (N), what's sent. */
+type BloomPlan = { bound: number; pipelines: BloomPipelines; spreads: readonly [water: StampWetSpread, reached: StampWetSpread, sent: StampWetSpread] };
+/** The scratch textures, as big as the largest box planned. */
 type BloomScratch = {
-  w: number; h: number; textures: GPUTexture[]; steps: WeakMap<BloomPlan, { rows: BloomStep[]; sizing: BloomStep[]; bloom: BloomStep[] }>;
+  w: number; h: number; textures: GPUTexture[];
   rows: GPUTextureView; rounds: GPUTextureView; paper: GPUTextureView; paths: [GPUTextureView, GPUTextureView]; values: [GPUTextureView, GPUTextureView]; front: GPUTextureView; send: GPUTextureView;
 };
 
-function loadBloom({ device, layer, footprint, field, wash, stage }: StampWetStageContext): StampLoadedWetStage<StampWetDepositMoment> {
+function loadBloom({ device, layer, footprint, field, wash, stage, arena }: StampWetStageContext): StampLoadedWetStage<StampWetDepositMoment> {
+  const dispatch = createStampWetDispatch(device, arena);
   // Compiled per group's wash layer WGSL (its layer count and medium): groups alike share one.
   const pipelinesFor = new Map<string, BloomPipelines>();
-  const pipeline = (code: string) => device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'run' } });
+  const pipeline = (code: string) => dispatch.pipeline(code);
   const pipelinesOf = (deposit: CompiledStampDeposit) => {
     const layers = wash.layersOf(deposit), moved = wash.movedWgsl(deposit);
     let found = pipelinesFor.get(moved);
@@ -385,6 +380,7 @@ function loadBloom({ device, layer, footprint, field, wash, stage }: StampWetSta
     layers = Math.max(layers, atLeast);
     // Work already encoded with the old set keeps it until its submit.
     destroyStampTexturesOnceSubmitted(scratch?.textures ?? []);
+    dispatch.forget();
     const textures: GPUTexture[] = [];
     const view = (format: GPUTextureFormat, depth?: number, taller = 0) => {
       const texture = device.createTexture({ size: [size.w, size.h + taller, depth ?? 1], format, usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING });
@@ -392,7 +388,7 @@ function loadBloom({ device, layer, footprint, field, wash, stage }: StampWetSta
       return texture.createView({ dimension: depth === undefined ? '2d' : '2d-array' });
     };
     scratch = {
-      ...size, textures, steps: new WeakMap(), rows: view('rgba32float', undefined, 2 * ROUND.wettest), rounds: view('rgba32float'), paper: view('rgba16float'),
+      ...size, textures, rows: view('rgba32float', undefined, 2 * ROUND.wettest), rounds: view('rgba32float'), paper: view('rgba16float'),
       paths: [view('rgba16float'), view('rgba16float')], values: [view('rgba32float', layers), view('rgba32float', layers)], front: view('rg32float'), send: view('rg32float'),
     };
   };
@@ -400,80 +396,55 @@ function loadBloom({ device, layer, footprint, field, wash, stage }: StampWetSta
   const encode = (encoder: GPUCommandEncoder, plan: BloomPlan, { deposit, landing, box, seed }: StampWetDepositMoment): StampPixelBox => {
     const { wetting } = landing.medium;
     if (!scratch || box.w > scratch.w || box.h > scratch.h) throw new Error(`stamp paint: the bloom stage was given ${deposit.id}'s box, past the scratch reserved for it`);
-    const words = new ArrayBuffer(BLOOM.words * 4);
-    const put = gpuUniformWriter(BLOOM, { floats: new Float32Array(words), ints: new Int32Array(words), words: new Uint32Array(words) });
-    put('origin', [box.x, box.y]);
-    put('extent', [box.w, box.h]);
-    put('seed', seed);
-    put('damp', wetting.sheen.damp);
-    put('shine', wetting.sheen.shiny);
-    put('spread', wetting.spread);
-    put('diameter', deposit.diameter);
-    put('bound', plan.bound);
-    put('wrapFrom', stampAxisWords(deposit.wrapFrom ?? STAMP_WRAP_FROM_NONE));
-    device.queue.writeBuffer(plan.uniform, 0, words);
-    plan.spreads.write(box);
-
-    let steps = scratch.steps.get(plan);
-    if (!steps) {
-      steps = bloomSteps(plan, scratch);
-      scratch.steps.set(plan, steps);
-    }
-    encoder.clearBuffer(sizing);
-    encodeStampWetTransportSteps(encoder, steps.rows, { w: box.w, h: box.h + 2 * ROUND.wettest });
-    encodeStampWetTransportSteps(encoder, steps.sizing, box);
-    const finalize = encoder.beginComputePass();
-    finalize.setPipeline(plan.pipelines.finalize);
-    finalize.setBindGroup(0, device.createBindGroup({
-      layout: plan.pipelines.finalize.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: plan.uniform } }, { binding: 10, resource: { buffer: sizing } }, { binding: 11, resource: { buffer: gate } }],
-    }));
-    finalize.dispatchWorkgroups(1);
-    finalize.end();
-    encodeStampWetTransportSteps(encoder, steps.bloom, box);
-    return box;
-  };
-  // A plan's dispatches, in order, bound to one generation of scratch textures.
-  const bloomSteps = (plan: BloomPlan, textures: BloomScratch) => {
-    const { rows, rounds, paper, values, front, send } = textures;
-    const { pipelines, spreads } = plan, u = { buffer: plan.uniform }, s = { buffer: sizing }, open = { buffer: gate };
-    // By binding, only those its shader reads: an 'auto' layout holds no others.
-    const step = (run: GPUComputePipeline, resources: Record<number, GPUBindingResource>): BloomStep => ({
-      pipeline: run, bindGroup: device.createBindGroup({ layout: run.getBindGroupLayout(0), entries: Object.entries(resources).map(([binding, resource]) => ({ binding: Number(binding), resource })) }),
+    const uniform = dispatch.slot((views) => {
+      const put = gpuUniformWriter(BLOOM, views);
+      put('origin', [box.x, box.y]);
+      put('extent', [box.w, box.h]);
+      put('seed', seed);
+      put('damp', wetting.sheen.damp);
+      put('shine', wetting.sheen.shiny);
+      put('spread', wetting.spread);
+      put('diameter', deposit.diameter);
+      put('bound', plan.bound);
+      put('wrapFrom', stampAxisWords(deposit.wrapFrom ?? STAMP_WRAP_FROM_NONE));
     });
-    return {
-      rows: [step(pipelines.rows, { 0: u, 2: field.landing, 13: rows })],
-      sizing: [
-        step(pipelines.rounds, { 0: u, 12: rounds, 13: rows }),
-        step(pipelines.size, { 0: u, 2: field.landing, 10: s, 12: rounds }),
-      ],
-      bloom: [
-        step(pipelines.surplus, { 0: u, 2: field.landing, 3: footprint.view, 4: values[0], 5: paper, 6: layer.view, 10: s, 11: open, 12: rounds }),
-        ...spreads.steps(WATER, textures),
-        step(pipelines.front, { 0: u, 2: field.landing, 3: footprint.view, 4: values[0], 5: front, 6: layer.view, 7: values[1], 8: paper, 10: s, 11: open, 12: rounds, 14: field.scale }),
-        ...spreads.steps(REACHED, textures),
-        step(pipelines.send, { 0: u, 1: front, 2: values[1], 3: send, 10: s, 11: open }),
-        step(pipelines.sent, { 0: u, 1: layer.view, 2: send, 3: values[0], 11: open }),
-        ...spreads.steps(SENT, textures),
-        step(pipelines.land, { 0: u, 1: layer.view, 2: front, 3: send, 4: values[0], 11: open }),
-      ],
-    };
+    const { rows, rounds, paper, values, front, send } = scratch, { pipelines } = plan, [water, reached, sent] = plan.spreads, s = { buffer: sizing }, open = { buffer: gate };
+    // By binding, only those its shader reads: its layout holds no others.
+    encoder.clearBuffer(sizing);
+    const pass = encoder.beginComputePass({ label: 'wet bloom' });
+    const run = (bound: GpuBoundComputePipeline, resources: Readonly<Record<number, GPUBindingResource>>, size: { w: number; h: number } = box) =>
+      dispatch.run(pass, bound, uniform, resources, size);
+    const spread = (which: StampWetSpread) => encodeStampWetSpread(pass, dispatch, which, scratch!, gate, box);
+    run(pipelines.rows, { 2: field.landing, 13: rows }, { w: box.w, h: box.h + 2 * ROUND.wettest });
+    run(pipelines.rounds, { 12: rounds, 13: rows });
+    run(pipelines.size, { 2: field.landing, 10: s, 12: rounds });
+    run(pipelines.finalize, { 10: s, 11: open }, { w: 1, h: 1 });
+    run(pipelines.surplus, { 2: field.landing, 3: footprint.view, 4: values[0], 5: paper, 6: layer.view, 10: s, 11: open, 12: rounds });
+    spread(water);
+    run(pipelines.front, { 2: field.landing, 3: footprint.view, 4: values[0], 5: front, 6: layer.view, 7: values[1], 8: paper, 10: s, 11: open, 12: rounds, 14: field.scale });
+    spread(reached);
+    run(pipelines.send, { 1: front, 2: values[1], 3: send, 10: s, 11: open });
+    run(pipelines.sent, { 1: layer.view, 2: send, 3: values[0], 11: open });
+    spread(sent);
+    run(pipelines.land, { 1: layer.view, 2: front, 3: send, 4: values[0], 11: open });
+    pass.end();
+    return box;
   };
   return {
     reserve,
-    plan: ({ device: on, landings, boxOf }) => {
+    plan: ({ landings, boxOf }) => {
       const extents: StampWetStageExtent[] = [];
       const plans = new Map([...landings].flatMap(([deposit, landing]): [CompiledStampDeposit, BloomPlan][] => {
         const { sigma } = stampBloomBound(deposit, landing), box = boxOf(deposit);
         if (sigma === null || !box) return [];
         const layered = wash.layersOf(deposit), carry = STAMP_BLOOM_CARRY_SPREAD * sigma;
         extents.push({ w: box.w, h: box.h, layers: layered });
-        const uniform = on.createBuffer({ size: BLOOM.words * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
         // Sized for the widest its water could spread: its paper is narrowed to its own (BloomSizing's ratio).
         // The water spreads from values[0]; the band, laid in values[1], spreads back there; what's sent spreads in values[0].
-        const spreads = stampWetSpreads(on, [
+        const spreads = [
           { sigma, order: 'forward', layers: 1, from: 0 }, { sigma: carry, order: 'transposed', layers: 1, from: 1 }, { sigma: carry, order: 'forward', layers: layered, from: 0 },
-        ], gate);
-        return [[deposit, { bound: sigma, pipelines: pipelinesOf(deposit), uniform, spreads }]];
+        ] as const;
+        return [[deposit, { bound: sigma, pipelines: pipelinesOf(deposit), spreads }]];
       }));
       return {
         extent: stampWetStageExtentOf(extents),
