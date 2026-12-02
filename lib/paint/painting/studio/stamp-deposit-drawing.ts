@@ -275,6 +275,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
         // A hull has as many corners as stayed convex, up to the array's; the fan draws only those, and the rest are zeros.
         const hullWords = new Float32Array(STAMP_TIP_HULL_SIDES * 2);
         hullWords.set(hull);
+        if (hull.length === 6) hullWords.set(hull.subarray(4), 6);
         put('hull', hullWords);
         put('span', layer.tip.span ?? 1);
         put('towardFull', towardFull ? 1 : 0);
@@ -301,11 +302,10 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
       pass.setIndexBuffer(fanBuffer, 'uint16');
       pass.setPipeline(pipeline);
       const resources = fixedStampResources(deposit.grainOffset, loaded.brush, loaded.active.main, loaded.mainHull, 0, true);
-      // Touch reads no grain: its grain and tiling (bindings 2 and 4) aren't in its layout.
-      pass.setBindGroup(0, bindGroup(pipeline, pipeline === touchPipeline ? resources.map((resource, binding) => (binding === 2 || binding === 4 ? null : resource)) : resources));
+      pass.setBindGroup(0, bindGroup(pipeline, resources));
       pass.setVertexBuffer(0, loaded.stampBuffer, loaded.main * STAMP_FLOATS * 4);
       pass.setVertexBuffer(1, noTintBuffer);
-      pass.drawIndexed((loaded.mainHull.length / 2 - 2) * 3, count);
+      pass.drawIndexed((Math.max(4, loaded.mainHull.length / 2) - 2) * 3, count);
     }
     pass.end();
   }
@@ -362,7 +362,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
       pass.setBindGroup(0, bindGroup(pipeline, fixedStampResources(placed.grainOffset, layer, active, hull, stampChannel, plan.toward === 'full')));
       pass.setVertexBuffer(0, marks.stampBuffer, first * STAMP_FLOATS * 4);
       pass.setVertexBuffer(1, tintBinding.buffer, tintBinding.at * TINT_FLOATS * 4);
-      pass.drawIndexed((hull.length / 2 - 2) * 3, n);
+      pass.drawIndexed((Math.max(4, hull.length / 2) - 2) * 3, n);
     };
     stamp(marks.brush, marks.active.main, marks.mainPlan, marks.main, placed.stamps.length, marks.mainHull, 0);
     if (marks.brush.dual && marks.active.dual && marks.dualPlan) stamp(marks.brush.dual, marks.active.dual, marks.dualPlan, marks.dual, placed.dualStamps.length, marks.dualHull!, 1);

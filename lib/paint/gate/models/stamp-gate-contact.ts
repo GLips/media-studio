@@ -11,7 +11,7 @@ import { stampTipFullContact, stampTipTouch } from '#lib/paint/painting/models/s
 import { STAMP_GATE_WHITE, stampGateAsset, stampGateBrush, type StampGateImage, type StampGatePainting } from './stamp-gate-paintings.ts';
 import type { StampGateWashCheck } from './stamp-gate-layer.ts';
 
-export const STAMP_GATE_CONTACT_IDS = ['contact/checker', 'contact/checker-pair'] as const;
+export const STAMP_GATE_CONTACT_IDS = ['contact/checker', 'contact/checker-pair', 'contact/small-stamp-area'] as const;
 export type StampGateContactId = (typeof STAMP_GATE_CONTACT_IDS)[number];
 
 const SIZE = 64;
@@ -24,6 +24,7 @@ const STAMP_GATE_CONTACT_TOLERANCE = 0.02;
 
 /** Case `id`'s stamps, their pixel centres on the checker's texel centres: the pair's second a pixel right of the first. */
 export function stampGateContactPainting(id: StampGateContactId): StampGatePainting {
+  if (id === 'contact/small-stamp-area') return smallStampPainting();
   const at = id === 'contact/checker' ? [{ x: SIZE / 2 + 8, y: SIZE / 2 + 8 }] : [{ x: SIZE / 2 + 8, y: SIZE / 2 + 8 }, { x: SIZE / 2 + 9, y: SIZE / 2 + 8 }];
   const brush = stampGateBrush('Checker', { flow: 1, tip: { image: stampGateAsset('checker.png'), roundness: 1, sampling: 'isotropic' } });
   const painting = compileStampPaintRecipe(stampPaintRecipe({ paper: STAMP_GATE_WHITE, mixing: { kind: 'flat' } }, (p) => p.group('g', { composite: 'glaze', opacity: 1 }, (g) => g.passage('p', {}, (pass) => {
@@ -37,6 +38,7 @@ export function stampGateContactPainting(id: StampGateContactId): StampGatePaint
  * under the single stamp, whole in every cell under both of the pair's.
  */
 export function checkStampGateContact(id: StampGateContactId, coverage: Float32Array): StampGateWashCheck {
+  if (id === 'contact/small-stamp-area') return checkSmallStamps(coverage);
   const gate = stampGateContactPainting(id), { width } = gate;
   const full = stampTipFullContact(stampTipLevels({ width: SIZE, height: SIZE, pixels: CHECKER.pixels }));
   // The stamp lays x and y 8 to 72; the pair's second, x 9 to 73.
@@ -50,4 +52,31 @@ export function checkStampGateContact(id: StampGateContactId, coverage: Float32A
     if (difference > worst) [worst, at] = [difference, `(${x0}, ${y0}): ${mean.toFixed(3)}, not ${expected}`];
   }
   return { id, passed: worst <= STAMP_GATE_CONTACT_TOLERANCE, detail: `${cells} cells, worst ${worst.toFixed(3)}${at && ` at ${at}`}` };
+}
+
+
+/** One 1.25 px checker stamp per cell: 16 subpixel phases at four different angles. Half its tip is paint. */
+function smallStampPainting(): StampGatePainting {
+  const at = Array.from({ length: SIZE }, (_, i) => ({
+    x: (i % CELL) * CELL + 3 + (i % 4) / 4, y: Math.floor(i / CELL) * CELL + 3 + (Math.floor(i / 4) % 4) / 4,
+    rotation: Math.floor(i / 16) * Math.PI / 12,
+  }));
+  const brush = stampGateBrush('Fine checker', { flow: 1, tip: { image: stampGateAsset('checker.png'), roundness: 1, sampling: 'isotropic' } });
+  const painting = compileStampPaintRecipe(stampPaintRecipe({ paper: STAMP_GATE_WHITE, mixing: { kind: 'flat' } }, p => p.group('g', { composite: 'opaque' }, g => g.passage('p', {}, pass => {
+    pass.stamps('phases', { brush, size: 1.25, at, well: { paint: { kind: 'color', color: '#000000' } } });
+  }))));
+  return { painting, width: SIZE, height: SIZE, t: 0, images: { 'checker.png': CHECKER } };
+}
+
+/** Integrated area per cell should equal the projected tip area times its painted fraction at every phase. */
+function checkSmallStamps(coverage: Float32Array): StampGateWashCheck {
+  const areas = Array.from({ length: SIZE }, (_, i) => {
+    const cell = (i % CELL) * CELL + Math.floor(i / CELL) * CELL * SIZE;
+    let area = 0;
+    for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) area += coverage[cell + y * SIZE + x];
+    return area;
+  });
+  const lo = Math.min(...areas), hi = Math.max(...areas), expected = 1.25 ** 2 * 0.5;
+  return { id: 'contact/small-stamp-area', passed: lo > expected - 0.012 && hi < expected + 0.012,
+    detail: `64 integrated areas ${lo.toFixed(4)}–${hi.toFixed(4)} px², expected ${expected.toFixed(4)}` };
 }
