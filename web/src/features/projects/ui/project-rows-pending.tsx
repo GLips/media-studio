@@ -37,7 +37,7 @@ export function ProjectRowsPending() {
     <StudioShell>
       {project === undefined
         ? <StudioPageTitle>Awaiting you</StudioPageTitle>
-        : <StudioPageTitle end={<StudioCollectionViewToggle />}><ProjectName project={project} /></StudioPageTitle>}
+        : <StudioPageTitle end={<StudioCollectionViewToggle bindsKey={false} />}><ProjectName project={project} /></StudioPageTitle>}
       {project !== undefined && view === 'grid' ? (
         <Box aria-busy {...stylex.props(projectListStyles.list)}>
           <Box {...stylex.props(projectTileGridStyles.grid(PROJECT_TILE_GUESSED_ASPECT))}>

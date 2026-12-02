@@ -17,12 +17,14 @@ const STUDIO_COLLECTION_VIEW_ACTION = 'List or grid';
 /**
  * List or grid for every page that shows either: the one global choice (useStudioCollectionView), lit on the view
  * showing. `V` flips it while the toggle is on screen, so the key only exists where it does something.
+ *
+ * A pending skeleton passes `bindsKey={false}`: the page it stands in for stays mounted, hidden, and keeps its `V`.
  */
-export function StudioCollectionViewToggle() {
+export function StudioCollectionViewToggle({ bindsKey = true }: { readonly bindsKey?: boolean }) {
   const { view, setView } = useStudioCollectionView();
-  useHotkeys([
+  useHotkeys(bindsKey ? [
     { hotkey: 'V', callback: () => setView(view === 'grid' ? 'list' : 'grid'), options: { meta: { group: 'global', name: STUDIO_COLLECTION_VIEW_ACTION } } },
-  ]);
+  ] : []);
   return (
     <Group gap={0} wrap="nowrap" role="group" aria-label="View" {...stylex.props(styles.segments)}>
       <IconButton name="List" hotkey={STUDIO_COLLECTION_VIEW_ACTION} active={view === 'list'} onClick={() => setView('list')}><List size={14} /></IconButton>
