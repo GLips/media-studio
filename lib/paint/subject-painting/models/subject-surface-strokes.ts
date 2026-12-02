@@ -224,6 +224,6 @@ export function projectSubjectSurfaceStroke(stroke: SubjectSurfaceStroke, surfac
     if (!posed) return { kind: 'unavailable' };
     subpaths.push(posed);
   }
-  if (!home && matches && !footprintMatches(stroke, subpaths, surface, masks, matches)) return { kind: 'appearance' };
+  if (matches && !footprintMatches(stroke, subpaths, surface, masks, matches)) return { kind: 'appearance' };
   return { kind: 'visible', application: { ...stroke.application, subpaths, clips: [clip, ...new Set([...(stroke.application.clips ?? []), ...clips])] } };
 }
