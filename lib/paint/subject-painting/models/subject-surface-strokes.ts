@@ -1,7 +1,7 @@
 // Each path point follows its own piece. The brush sees one path, including the crossing between pieces.
 import { PAINTING_MAX_SIDE } from '#lib/paint/document/models/painting-document.ts';
 import type { Clip, DirectApplication, StrokeGeometry, StrokePoint } from '#lib/paint/document/models/painting-document.ts';
-import { stampGridContours, stampPolygonBox, stampSegmentDistanceSquared, stampSegmentsOf, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
+import { stampGridContours, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 import type { SubjectSurfaceAddress, SubjectSurfaceProjector, SurfaceEvidence } from '#lib/paint/subject/models/subject-evidence.ts';
 
 type Stroke = DirectApplication & StrokeGeometry;
@@ -100,7 +100,7 @@ function ownerRegions(surface: SurfaceEvidence) {
     if (uniform[tile] === -3) uniform[tile] = label;
     else if (uniform[tile] !== label) uniform[tile] = -2;
   }
-  return { clips, groups, winners, get(owners: readonly string[]) {
+  return { clips, get(owners: readonly string[]) {
     const key = JSON.stringify(owners);
     if (clips.has(key)) return clips.get(key);
     if (!owners.some(owner => groups.has(owner))) { clips.set(key, null); return null; }
@@ -139,8 +139,11 @@ export function subjectSurfaceShows(surface: SurfaceEvidence, address: SubjectSu
   return !!winner && sameOwner(winner, address) && Math.hypot(...address.rest.map((v, i) => v - winner.rest[i])) <= Math.max(1e-6, address.extent) * 2e-5;
 }
 
-function coveredStroke(stroke: SubjectSurfaceStroke, projector: SubjectSurfaceProjector, matches?: (point: StampPoint) => boolean) {
-  let folded = false, changed = false;
+type SurfaceReferenceMatches = (birth: StampPoint, current: StampPoint) => boolean;
+
+function coveredStroke(stroke: SubjectSurfaceStroke, projector: SubjectSurfaceProjector, source: SubjectSurfaceProjector, matches?: SurfaceReferenceMatches) {
+  const home = projector === source;
+  let folded = false, seen = 0, changed = 0;
   for (const address of stroke.contacts) {
     const page = projector.project(address);
     if (!page) continue;
@@ -151,15 +154,22 @@ function coveredStroke(stroke: SubjectSurfaceStroke, projector: SubjectSurfacePr
     const front = projector.project(winner);
     if (!front) continue;
     if (page.facing > 0 && page.depth - front.depth <= Math.max(1e-4, Math.abs(front.depth) * 1e-6)) {
-      if (same && matches && !changed && !matches(page)) changed = true;
+      if (same && matches) {
+        const birth = home ? page : source.project(address);
+        if (birth) {
+          seen++;
+          if (!matches(birth, page)) changed++;
+        }
+      }
       continue;
     }
+    if (home) continue;
     if (!same) return 'crossing';
     folded = true;
     if (stroke.owners.length === 1) break;
   }
   if (folded) return 'fold';
-  return changed ? 'appearance' : undefined;
+  return seen && changed * 4 >= seen ? 'appearance' : undefined;
 }
 
 function posedPath(path: readonly BoundPoint[], projector: SubjectSurfaceProjector, fallback: SubjectSurfaceAddress, source: SubjectSurfaceProjector) {
@@ -181,34 +191,12 @@ function posedPath(path: readonly BoundPoint[], projector: SubjectSurfaceProject
   });
 }
 
-/** Check the visible pixels between sampled path contacts, including the interior of a broad tip. */
-function footprintMatches(stroke: SubjectSurfaceStroke, subpaths: readonly (readonly StrokePoint[])[], surface: SurfaceEvidence,
-  masks: ReturnType<typeof ownerRegions>, matches: (p: StampPoint) => boolean) {
-  const { x0, y0, cell, columns, rows } = surface.layout;
-  const owners = new Set(stroke.owners.map(owner => masks.groups.get(owner)?.id));
-  for (const path of subpaths) {
-    const radius = stroke.radiusPx * Math.max(1, ...path.map(p => p.scale ?? 1));
-    const box = stampPolygonBox(path, radius), segments = stampSegmentsOf(path);
-    for (let j = Math.max(0, Math.ceil((box.y0 - y0) / cell)); j < rows && y0 + j * cell <= box.y1; j++) {
-      for (let i = Math.max(0, Math.ceil((box.x0 - x0) / cell)); i < columns && x0 + i * cell <= box.x1; i++) {
-        if (!owners.has(masks.winners[j * columns + i])) continue;
-        const x = x0 + i * cell, y = y0 + j * cell;
-        if (matches({ x, y })) continue;
-        for (let k = 0; k < Math.max(1, path.length - 1); k++) {
-          if (stampSegmentDistanceSquared(segments, k, x, y) <= radius ** 2) return false;
-        }
-      }
-    }
-  }
-  return true;
-}
-
 export type SubjectSurfaceStrokeResult = { kind: 'visible'; application: Stroke } | { kind: 'hidden' | 'fold' | 'crossing' | 'appearance' | 'unavailable' };
 
-/** Reproject with the shared owner region, the original application clips and any additional current-pose clips. Supply matches to compare the birth pigment to the current
- * page reference at the look's tolerance. Changed visible contacts, folds and bound-owner crossings request local repair.
+/** Reproject one stroke with its birth, owner and caller clips. matches compares the birth and current references at the
+ * same visible material contact. A quarter of contacts outside the look's tolerance requests repair. Births can share one reference raster.
  */
-export function projectSubjectSurfaceStroke(stroke: SubjectSurfaceStroke, surface: SurfaceEvidence, clips: readonly Clip[] = [], matches?: (point: StampPoint) => boolean): SubjectSurfaceStrokeResult {
+export function projectSubjectSurfaceStroke(stroke: SubjectSurfaceStroke, surface: SurfaceEvidence, clips: readonly Clip[] = [], matches?: SurfaceReferenceMatches): SubjectSurfaceStrokeResult {
   const projector = surface.projector, source = stroke.birth.projector;
   if (!projector || !source) return { kind: 'unavailable' };
   let masks = regions.get(surface);
@@ -216,14 +204,14 @@ export function projectSubjectSurfaceStroke(stroke: SubjectSurfaceStroke, surfac
   const clip = masks.get(stroke.owners);
   if (!clip) return { kind: 'hidden' };
   const home = surface === stroke.birth;
-  const cover = home ? undefined : coveredStroke(stroke, projector, matches);
-  if (cover) return { kind: cover };
+  const cover = home && !matches ? undefined : coveredStroke(stroke, projector, source, matches);
+  if (cover && cover !== 'appearance') return { kind: cover };
   const subpaths = [];
   for (const path of stroke.paths) {
     const posed = home ? path.map(p => p.point) : posedPath(path, projector, stroke.centre, source);
     if (!posed) return { kind: 'unavailable' };
     subpaths.push(posed);
   }
-  if (matches && !footprintMatches(stroke, subpaths, surface, masks, matches)) return { kind: 'appearance' };
+  if (cover) return { kind: cover };
   return { kind: 'visible', application: { ...stroke.application, subpaths, clips: [clip, ...new Set([...(stroke.application.clips ?? []), ...clips])] } };
 }

@@ -53,9 +53,15 @@ test('seams preserve a loaded stroke, a thin occluder clips its middle, and a sa
   assert.deepEqual(replay.application.clips?.slice(1), [keep, extra]);
   assert.equal(projectSubjectSurfaceStroke(record, card('fold')).kind, 'fold');
   assert.equal(projectSubjectSurfaceStroke(record, card('crossing')).kind, 'crossing');
-  assert.equal(projectSubjectSurfaceStroke(record, card('clear'), [], p => p.x < 40).kind, 'appearance');
-  assert.equal(projectSubjectSurfaceStroke(record, card('clear'), [], p => p.x !== 33 || p.y !== 18).kind, 'appearance');
-  assert.equal(projectSubjectSurfaceStroke(record, clear, [], p => p.x !== 33 || p.y !== 18).kind, 'appearance', 'a changed texture on the same geometry');
-  assert.equal(projectSubjectSurfaceStroke(record, strip, [], p => Math.abs(p.x - 40) > 1).kind, 'visible');
-  assert.equal(projectSubjectSurfaceStroke(record, clear).kind, 'visible');
+  const shifted = card('clear'), neutral = clear.projector!;
+  const translated = { ...shifted, projector: {
+    addressAt: ({ x, y }: { x: number; y: number }) => neutral.addressAt({ x: x - 2, y }),
+    project: (address: SubjectSurfaceAddress) => { const p = neutral.project(address)!; return { ...p, x: p.x + 2 }; },
+  } };
+  assert.equal(projectSubjectSurfaceStroke(record, translated, [], (birth, now) => birth.x + 2 === now.x).kind, 'visible');
+  assert.equal(projectSubjectSurfaceStroke(record, clear, [], (birth, now) => birth.x === now.x && birth.y === now.y).kind, 'visible');
+  assert.equal(projectSubjectSurfaceStroke(record, clear, [], (_, p) => p.x < 40).kind, 'appearance', 'a changed decal on the same geometry');
+  assert.equal(projectSubjectSurfaceStroke(record, clear, [], () => false).kind, 'appearance', 'a change across the entire footprint');
+  assert.equal(projectSubjectSurfaceStroke(record, clear, [], (_, p) => Math.abs(p.x - 33) > 1).kind, 'visible', 'a displaced rim');
+  assert.equal(projectSubjectSurfaceStroke(record, strip, [], (_, p) => Math.abs(p.x - 40) > 1).kind, 'visible');
 });
