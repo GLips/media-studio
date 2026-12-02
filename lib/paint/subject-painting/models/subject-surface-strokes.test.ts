@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { DirectApplication, StrokeGeometry } from '#lib/paint/document/models/painting-document.ts';
+import { compilePaintingSelection } from '#lib/paint/document/models/painting-document-compile.ts';
+import { painting } from '#lib/paint/document/models/painting-source.ts';
+import { paintingTestBrushOf } from '#lib/paint/document/models/painting-test-brush.ts';
+import { stampRingsDistance } from '#lib/paint/painting/models/stamp-region.ts';
+import type { SubjectSurfaceAddress, SurfaceEvidence } from '#lib/paint/subject/models/subject-evidence.ts';
+import { bindSubjectSurfaceStroke, projectSubjectSurfaceStroke } from './subject-surface-strokes.ts';
+
+const width = 80, height = 32;
+function card(cover: 'clear' | 'strip' | 'fold'): SurfaceEvidence {
+  return { convention: 'view-x-right-y-down-z-toward-viewer', layout: { x0: 0, y0: 0, cell: 1, columns: width, rows: height },
+    coverage: new Float32Array(width * height).fill(1), part: new Int16Array(width * height), normals: new Float32Array(3 * width * height),
+    depth: new Float32Array(width * height).fill(10), restPosition: new Float32Array(3 * width * height), projector: {
+      addressAt({ x, y }): SubjectSurfaceAddress {
+        const front = cover !== 'clear' && Math.abs(x - 40) <= 1;
+        return { subject: 'card', part: 'card', piece: front && cover === 'strip' ? 'strip' : x < 25 ? 'left' : 'right',
+          side: 1, rest: [x, y, front ? 1 : 0], extent: width, coordinates: [] };
+      },
+      project: ({ rest: [x, y, z], side }) => ({ x, y, facing: side, depth: 10 - z }),
+    } };
+}
+const line: DirectApplication & StrokeGeometry = { kind: 'stroke', brush: { style: 'ink', brush: 'round' }, diameterPx: 7, seed: 'held',
+  charge: { kind: 'paint', mix: { parts: [{ pigment: '#446688', amount: 1 }], strength: 1 } }, subpaths: [[{ x: 5, y: 16 }, { x: 74, y: 16 }]] };
+const placed = (app: typeof line) => compilePaintingSelection(painting({ default: () => ({ widthPx: width, heightPx: height, medium: 'gouache', paper: { color: '#ffffff', absorbency: 0.5 },
+  layers: [{ key: 'ink', washes: [{ key: 'dry', wetHistory: false, applications: [app] }] }] }) }), paintingTestBrushOf).sheets[0].program.entries[0].deposit.stamps.rows;
+
+test('seams preserve a loaded stroke, a thin occluder clips its middle, and a same-sheet fold requests fresh paint', () => {
+  const clear = card('clear'), strip = card('strip'), record = bindSubjectSurfaceStroke(line, clear, { x: 15, y: 16 });
+  assert.ok(record);
+  assert.equal(record.owners.length, 2);
+  for (const surface of [clear, strip, card('clear')]) {
+    const result = projectSubjectSurfaceStroke(record, surface);
+    assert.ok(result.kind === 'visible');
+    assert.equal(result.application.subpaths.length, 1);
+    assert.deepEqual(placed(result.application), placed(line));
+    assert.equal(result.application.charge, line.charge);
+    const clip = result.application.clips?.[0];
+    assert.ok(clip?.region.kind === 'polygon');
+    const { rings } = clip.region;
+    assert.deepEqual([10, 40, 70].map(x => stampRingsDistance(rings, x, 16) > 0), [true, surface !== strip, true]);
+    const next = projectSubjectSurfaceStroke({ ...record }, surface);
+    assert.ok(next.kind === 'visible' && next.application.clips?.[0] === clip);
+  }
+  assert.equal(projectSubjectSurfaceStroke(record, card('fold')).kind, 'fold');
+});
