@@ -56,6 +56,11 @@ test('the surface lattice parcels revealed page area at the pass density and cli
   const intermediate = lookSurfaceSites(picture, surface, { ...finer, held: [stroke] });
   assert.equal(intermediate.repairPixels, 0);
   assert.equal(lookSurfaceSites(picture, surface, { ...finer, earlierFills: intermediate.fillRegions, held: [] }).repairPixels, fill.repairPixels);
+  const residual = lookSurfaceSites(picture, surface, { ...selection, step: 1, repairs: new Map(), held: [stroke],
+    needsPaint: p => p.x >= 20 && p.x < 24 && p.y === 13 });
+  assert.equal(residual.repairPixels, 4, 'only measured errors survive, even under held strokes on previously seen material');
+  assert.equal(residual.revealedPixels, 0);
+  assert.equal(residual.sites.length, 4);
   const covered = lookSurfaceSites(picture, surface, { ...selection, held: [stroke] });
   assert.equal(covered.repairPixels, 0);
   assert.equal(covered.sites.filter(s => s.fill.kind === 'repair').length, 0);
