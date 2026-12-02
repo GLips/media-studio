@@ -215,6 +215,8 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
   // Pixels along the path to where each point's subpath starts, and diameters to where it ends: a lifted brush dips
   // again, so each subpath unloads on its own.
   const subpathStart = path.map(() => 0), subpathEnd = path.map(() => travelled);
+  // Paint laid since the subpath being laid (`spentFrom`, its start) dipped, square px, to the last step laid (`spentTo`).
+  let spentFrom = -1, spentTo = 0, spent = 0;
   for (let i = 1; i < path.length; i++) subpathStart[i] = path[i].lift === true ? lengths[i] : subpathStart[i - 1];
   for (let i = path.length - 2; i >= 0; i--) subpathEnd[i] = path[i + 1].lift === true ? travel[i] : subpathEnd[i + 1];
   // The step's and its stamp's context, and the stamp's place: one record each, filled again for every stamp.
@@ -274,12 +276,18 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
     const x = lerp(a.x, b.x, k), y = lerp(a.y, b.y, k), taperOpacity = lerp(taper.opacity, 1, ramp);
     const grainTurn = brush.grain?.kind === 'rolling' ? context.heading * brush.grain.rotation : 0;
     if (load && loading) {
-      // The load left here, as its bristles feel it: spent with distance along its subpath, giving unevenly as it's
-      // spent, and lifting off over the subpath's last diameters. How it thins the film and breaks the bristles is the
-      // GPU's (loadKept). A step on a lift's far end starts the next subpath.
+      // The load left here, as its bristles feel it: spent with the paint laid along its subpath, giving unevenly as
+      // it's spent, and lifting off over the subpath's last diameters. How it thins the film and breaks the bristles is
+      // the GPU's (loadKept). A step on a lift's far end starts the next subpath.
       const point = b.lift === true && k >= 1 ? stepSegment + 1 : stepSegment;
-      const along = stepArc - subpathStart[point], remaining = subpathEnd[point] - diameters;
-      const left = Math.max(0, 1 - along / load.reachPx), lifted = load.lift > 0 ? Math.min(1, Math.max(0, remaining) / load.lift) : 1;
+      if (subpathStart[point] !== spentFrom) {
+        spentFrom = spentTo = subpathStart[point];
+        spent = 0;
+      }
+      spent += Math.max(0, stepArc - spentTo) * size * taperOpacity;
+      spentTo = stepArc;
+      const remaining = subpathEnd[point] - diameters;
+      const left = Math.max(0, 1 - spent / load.areaPx), lifted = load.lift > 0 ? Math.min(1, Math.max(0, remaining) / load.lift) : 1;
       place.load = left * lifted * (1 - load.drift * (1 - left) * loadDrift(deposit, diameters, driftStream));
       place.swell = 1 + load.swell * left;
       place.acrossTurn = context.heading + Math.PI / 2 + loading.side;
