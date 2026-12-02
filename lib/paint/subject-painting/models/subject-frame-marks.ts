@@ -1,6 +1,5 @@
-// subject-frame-marks.ts: paint anchored to a part: a stroke or a fill drawn in a frame's local square, projected
-// through the frame's pose and returned ready to lay, its key, clips and occluding reserves made here. Strokes and
-// fills attach the same way, so a draw names the frame, the paint and the edges and adds nothing else.
+// Authored paths and fills in a frame's local square, projected and clipped for the current drawing.
+// A look can use one as a birth proposal for bindSubjectSurfaceStroke.
 
 import type { BrushRef, Clip, DirectApplication, DryPaintCharge, Edge, Footprint, Roughness, Subpath } from '#lib/paint/document/models/painting-document.ts';
 import { stampPolygonInside, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
@@ -39,7 +38,7 @@ export type SubjectHiddenMark = 'drop' | 'fade' | 'over';
 export type SubjectFrameMarkOptions = { readonly square?: SubjectMarkEdge; readonly outline?: SubjectMarkEdge; readonly hidden?: SubjectHiddenMark };
 
 /**
- * What anchored paint lays: its `address` on the frame's owner (its key is the subject's and the owner's, then this,
+ * Paint for an authored frame mark: its `address` on the frame's owner (its key is the subject's and the owner's, then this,
  * so it stays on the part as it turns), the drawing's `token` its random choices are dealt from, and its tip and charge.
  */
 export type SubjectFramePaint = { readonly address: readonly SubjectKeySegment[]; readonly token: RedrawToken; readonly brush: BrushRef; readonly diameterPx: number; readonly charge: DryPaintCharge };
@@ -151,9 +150,8 @@ function projected<P extends Point>(basis: SubjectFrameBasis, local: readonly P[
 }
 
 /**
- * A stroke on frame `frameId`: `localStroke` draws its pen-down path in the frame's local square from the token's
- * random stream, and it comes back projected, clipped and ready to lay; nothing where the frame isn't seen or the
- * mark drops.
+ * Draw a fresh path in the frame's local square using the token's random stream. The result carries this pose's
+ * page coordinates and clips. To keep the stroke on 3D material, bind its birth application with bindSubjectSurfaceStroke.
  */
 export function subjectFrameMarks(subject: Subject, frameId: string, paint: SubjectFramePaint, localStroke: (random: () => number) => Subpath,
   options: SubjectFrameMarkOptions = {}): DirectApplication[] {

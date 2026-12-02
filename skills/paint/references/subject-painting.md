@@ -35,8 +35,7 @@ const masses = lookRefineDraw('masses', 'the lit picture, large to small', {
   passes: [{ radiusPx: 8, threshold: 0, reach: 6 }, { radiusPx: 3, threshold: 0.3, reach: 4 }],
   brush, breadth: 1, opacity: 0.9,
 }, (subject) => subjectPicture(subject), ['surface', 'illumination'])
-// Slate hatching: turns with the part, runs off its edge, presses harder in shadow. A shade returning `lit`
-// pictures how lit each point is, 0 to 1.
+// Slate hatching presses harder in shadow and overruns the edge.
 const hatch = lookDraw('hatch', 'slate hatching, heavier in shadow', {}, (subject, _params, token) => {
   const light = subjectPicture(subject, (_material, lit) => [lit, lit, lit]), front = findSubjectFrame(subject, 'slate-front')!.status
   const pressureAt = (local: { x: number; y: number }) => {
@@ -66,9 +65,10 @@ const planes = lookPlanes(slateLook, { poses: drawingSchedule({ fps: 12 }), at: 
 
 - **Refining toward a reference**: `lookCanvasSoFar(before, grid)` samples deposited colour and coverage. `lookRefineDraw` paints any `StampRaster`: a
   subject's lit picture (`subjectPicture`) or a still (`lookStillReference`).
-- **Anchored paint** (`subjectFrameMarks`, `subjectFrameFill` for a region) is drawn in a frame's local square
-  [-1,1]², returned ready to lay. Its `address` keys it to the part; `random` is
-  seeded by it and the token, so each drawing deals new strokes.
+- **Surface strokes.** Bind with `bindSubjectSurfaceStroke`, replay with `projectSubjectSurfaceStroke`, then apply
+  current reserves. `lookSurfaceBirths` and `lookSurfaceBanks` schedule renewal.
+- **Authored frame geometry.** `subjectFrameMarks` and `subjectFrameFill` project local-square paths and regions
+  into the current drawing. Use them for birth proposals or off-rim gestures.
 - A frame from landmarks (a face) is unavailable while one is hidden; one the projection gives (a flat side) holds.
 - **Change over time** (charcoal reaching a glove) belongs in the subject `at({ time })` returns: a growing feature.
 - **Edges** (`square`, `outline`, `hidden`; their kinds in `studio api`): an `overhang` outline leaves the model's
