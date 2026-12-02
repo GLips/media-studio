@@ -124,8 +124,10 @@ function yieldRenderPriority() {
   try {
     setPriority(RENDER_NICENESS);
   } catch (error) {
-    const code = error instanceof Error && 'code' in error ? error.code : undefined;
-    if (code !== 'EPERM' && code !== 'EACCES') throw error;
+    // Node reports a denied setPriority as ERR_SYSTEM_ERROR, with the errno's name only under `info.code`.
+    const info: unknown = error instanceof Error && 'info' in error ? error.info : undefined;
+    const errno = info instanceof Object && 'code' in info ? info.code : undefined;
+    if (errno !== 'EPERM' && errno !== 'EACCES') throw error;
   }
 }
 

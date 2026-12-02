@@ -89,6 +89,12 @@ export function holdStampSheetFilms(owner: StampPaintGpuOwner, films: readonly S
   return release;
 }
 
+/** Gives up each of `films` nobody holds, now: once every encoder that made or read them is submitted. */
+export function forgetStampSheetFilms(owner: StampPaintGpuOwner, films: readonly StampSheetFilmKept[]) {
+  const store = stampSheetFilmStore(owner);
+  for (const { key } of films) store.forget(key);
+}
+
 /** `film`'s texture as kept, used by `encoder`; null for a film painted nowhere. Throws once the cache gave it up. */
 export function keptStampSheetFilm(owner: StampPaintGpuOwner, film: StampSheetFilmKept, encoder: GPUCommandEncoder): GPUTexture | null {
   const kept = stampSheetFilmStore(owner).find(film.key, encoder);
