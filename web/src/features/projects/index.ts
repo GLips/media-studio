@@ -10,3 +10,5 @@ export { loadProjectSummaries, loadProjectSummary, projectPulseQueryOptions, use
 export type { ProjectPulse } from './controllers/project-pulse.ts';
 export { respondWithProjectMedia, respondWithStudioCheckout } from './controllers/project-media-response.ts';
 export { fetchElsewhereReviewOrigin } from './controllers/project-summaries.ts';
+export { fetchProjectStanding, type ProjectStanding } from './controllers/project-standing.ts';
+export { ProjectGonePage } from './ui/project-gone-page.tsx';

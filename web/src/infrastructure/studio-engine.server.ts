@@ -22,7 +22,7 @@ export {
 } from '#lib/output/review/engine/project-media.ts';
 export { readReviewArtifact, reviewedVersionOf } from '#lib/output/review/engine/review-artifact.ts';
 export {
-  homeWorkspaceCheckout, listWorkspaceCheckouts, WorkspaceCheckoutGone, type WorkspaceCheckout,
+  homeWorkspaceCheckout, listWorkspaceCheckouts, workspaceCheckoutNamed, WorkspaceCheckoutGone, type WorkspaceCheckout,
 } from '#lib/platform/project/engine/workspace-checkouts.ts';
 export { applyReviewOps, readReviewFile } from '#lib/output/review/engine/review-file.ts';
 export { readReviewCandidateFileStates } from '#lib/output/review/engine/review-candidate-files.ts';
@@ -32,6 +32,7 @@ export { runInReviewCutQueue } from '#lib/output/review/engine/review-cut-queue.
 export { reviewPeaksFileOf } from '#lib/output/review/engine/review-peaks.ts';
 export { listReviewRenderVersions, type ReviewRenderVersion } from '#lib/output/review/engine/review-history.ts';
 export { summarizeReviewProjects, type ReviewProjectSummary } from '#lib/output/review/engine/review-dashboard.ts';
+export { listKeptCopiesFrom, type KeptCopy } from '#lib/output/review/engine/checkout-keep.ts';
 export { readWorkspaceActivity, type CheckoutActivityFile, type CheckoutProjectActivity, type WorkspaceActivity } from '#lib/output/review/engine/checkout-activity.ts';
 export { editProjectStoryboardText, type StoryboardTextEdit } from '#lib/timing/storyboard/engine/storyboard-source-edit.ts';
 export { editProjectStoryboardLines } from '#lib/timing/storyboard/engine/storyboard-lines-edit.ts';

@@ -81,3 +81,22 @@ export function findKeptCopy(projectDir: string, ref: ReviewFileRef): string | u
   return readdirSync(out).map((folder) => `out/${folder}/${ref.hash}/${ref.path}`)
     .find((path) => existsSync(keptSidecarOf(join(projectDir, ...path.split('/')))));
 }
+
+/** A kept copy in main's project: its path there, and where it came from. */
+export type KeptCopy = { path: string; from: CheckoutKeptFrom };
+
+const KEPT_SIDECAR_END = '.kept.json';
+
+/** Every copy main's project at `projectDir` kept from the worktree labelled `label`, the latest kept first. */
+export function listKeptCopiesFrom(projectDir: string, label: string): KeptCopy[] {
+  const folder = `out/${label.replaceAll('/', '--')}`;
+  if (!existsSync(join(projectDir, folder))) return [];
+  return readdirSync(join(projectDir, folder), { recursive: true, encoding: 'utf8' })
+    .filter((entry) => entry.endsWith(KEPT_SIDECAR_END))
+    .map((entry) => `${folder}/${entry.slice(0, -KEPT_SIDECAR_END.length).split(sep).join('/')}`)
+    .flatMap((path) => {
+      const from = readCheckoutKeptFrom(join(projectDir, ...path.split('/')));
+      return from ? [{ path, from }] : [];
+    })
+    .toSorted((a, b) => b.from.keptAt.localeCompare(a.from.keptAt));
+}
