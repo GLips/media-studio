@@ -42,6 +42,18 @@ const FLAT: StampPaintEnvironment = { paper: { color: '#ffffff' }, mixing: { kin
 const WET: StampPaintEnvironment = { paper: { color: '#ffffff' }, mixing: { kind: 'pigment', medium: PAINT_MEDIA.watercolour, pigments: WATERCOLOUR_PIGMENTS } };
 const horizon: StampRegion = { kind: 'polygon', points: [{ x: 0, y: 300 }, { x: 800, y: 300 }, { x: 800, y: 320 }] };
 
+test('invalid bristle colour is refused at the brush before a dab is placed', () => {
+  const dab = (variation: NonNullable<StampBrush['colorVariation']>) => compileStampPaintRecipe(stampPaintRecipe(FLAT, p => p.group('paint', { composite: 'opaque' }, g => g.passage('dabs', {}, pass => {
+    pass.stamps('dab', { brush: { ...brush, colorVariation: variation }, size: 8, at: [{ x: 4, y: 4 }], well: { paint: ochre } });
+  }))));
+  const valid = { bristles: 1, strength: 0, ridge: 1 };
+  assert.doesNotThrow(() => dab(valid));
+  for (const bristles of [0, -1, 1.5, Infinity]) assert.throws(() => dab({ ...valid, bristles }), /Wet Wash colorVariation.bristles must be a positive integer/);
+  for (const field of ['strength', 'ridge']) for (const value of [-0.01, 1.01, NaN, Infinity]) {
+    assert.throws(() => dab({ ...valid, [field]: value }), { message: `stamp paint: Wet Wash colorVariation.${field} must be finite and in 0..1` });
+  }
+});
+
 test('a clipped pass clips to an unclipped pass before it; a deposit lands under the fluid declared before it, until its scope ends', () => {
   const painting = compileStampPaintRecipe(stampPaintRecipe(FLAT, (paint) => {
     paint.mask('frame', { region: horizon });

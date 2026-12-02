@@ -39,14 +39,15 @@ export type StampDepositPlacement = { stamps: FrozenStampMarks; dualStamps: Froz
 export const STAMP_PLACEMENTS_KEPT_BYTES = 2048 * 2 ** 20;
 
 /**
- * What a kept stamp holds, in bytes, roughly: its row and tint (76), and its share of an ordered layer's bins, kept as
+ * What a kept stamp holds, in bytes, roughly: its row and occasional tint, and its share of an ordered layer's bins, kept as
  * long as it is (stamp-mark-load.ts).
  */
-export const STAMP_KEPT_BYTES = 84;
+export const STAMP_KEPT_BYTES = STAMP_MARK_FIELDS * Float32Array.BYTES_PER_ELEMENT + 12;
 
 /** What a placement holds, in bytes, roughly: its stamps, a flood's outline, and its key. */
 const POINT_BYTES = 64, ENTRY_BYTES = 1024;
 const bytesOf = ({ stamps, dualStamps, ...placement }: StampDepositPlacement, key: string) => ENTRY_BYTES + 2 * key.length + STAMP_KEPT_BYTES * (stamps.length + dualStamps.length)
+  + (stamps.ribbon?.byteLength ?? 0) + (dualStamps.ribbon?.byteLength ?? 0)
   + (placement.kind === 'flood' ? POINT_BYTES * placement.flood.barrier.polygon.length : 0);
 
 const kept = createKeptByBytes<string, StampDepositPlacement>(STAMP_PLACEMENTS_KEPT_BYTES);
@@ -61,6 +62,14 @@ export const stampPlacementsKept = (): StampKeptHeld => kept.held();
 
 /** `geometry` placed by `brush` at `diameter`, seeded by `seed`: remembered by their content, or placed now. */
 export function placeStampDeposit(geometry: StampPlacingGeometry, brush: StampBrush, diameter: number, seed: string): StampDepositPlacement {
+  const variation = brush.colorVariation;
+  if (variation) {
+    if (!Number.isInteger(variation.bristles) || variation.bristles <= 0) throw new Error(`stamp paint: ${brush.name} colorVariation.bristles must be a positive integer`);
+    for (const key of ['strength', 'ridge'] as const) {
+      const value = variation[key];
+      if (!(Number.isFinite(value) && value >= 0 && value <= 1)) throw new Error(`stamp paint: ${brush.name} colorVariation.${key} must be finite and in 0..1`);
+    }
+  }
   // A measured profile is its key's: its samples, thousands of numbers, would be the key's bulk.
   const keyed = brush.profile.kind === 'measured' ? { ...brush, profile: brush.profile.key } : brush;
   const brushKey = stampContentKey(keyed), geometryKey = stampContentKey(geometry);

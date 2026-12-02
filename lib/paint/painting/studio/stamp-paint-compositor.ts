@@ -27,8 +27,8 @@ export function stampPaintTargetWgsl(name: string, binding: number, target: Stam
  * Whether `brush`'s stamps lay tints under `compositor`: its colour dynamics, for a compositor that reads them, or the
  * film a loaded brush lays (StampBrushUnloading), which every compositor reads.
  */
-export const stampBrushLaysTints = (compositor: Pick<StampPaintCompositor, 'readsStampTints'>, brush: Pick<StampBrush, 'color' | 'load'>) =>
-  !!brush.load || (compositor.readsStampTints && !!brush.color);
+export const stampBrushLaysTints = (compositor: Pick<StampPaintCompositor, 'readsStampTints'>, brush: Pick<StampBrush, 'color' | 'load' | 'colorVariation'>) =>
+  !!brush.colorVariation || !!brush.load || (compositor.readsStampTints && !!brush.color);
 
 /**
  * A way of mixing paint: WGSL for four passes, each binding its own resources. The renderer declares `layer` and `painting` from `targets`; in the deposit pass `paint` (a
@@ -152,7 +152,7 @@ const BLENDS: readonly StampBlend[] = ['normal', 'multiply', 'screen', 'overlay'
 const blendIndex = (blend: StampBlend) => BLENDS.indexOf(blend);
 
 const FLAT_PAINT_DEPOSIT = gpuUniformLayout('PaintDeposit', [
-  ['color', 'vec3f'], ['blend', 'i32'], ['secondary', 'vec3f'], ['tinted', 'u32'], ['burntBlend', 'i32'], ['dualBurntBlend', 'i32'], ['filmed', 'u32'],
+  ['color', 'vec3f'], ['blend', 'i32'], ['secondary', 'vec3f'], ['tinted', 'u32'], ['burntBlend', 'i32'], ['dualBurntBlend', 'i32'], ['filmed', 'u32'], ['bristled', 'u32'],
 ]);
 
 const FLAT_WGSL = /* wgsl */ `
@@ -257,6 +257,7 @@ export function flatStampPaintCompositor(painting: StampMixedPainting): StampPai
       put('secondary', easedGammaColor(secondaries, secondaryColors, t));
       put('tinted', brush.color ? 1 : 0);
       put('filmed', brush.load ? 1 : 0);
+      put('bristled', brush.colorVariation ? 1 : 0);
       put('burntBlend', blendIndex(burntBlend));
       put('dualBurntBlend', blendIndex(dualBurntBlend));
     });
@@ -279,6 +280,10 @@ fn depositPaint(under: vec4f, color: vec3f, blend: i32, coverage: f32) -> vec4f 
 fn layDeposit(pixel: vec2u, coverage: f32, rims: vec2f, tooth: vec2f, at: vec2f, press: f32, wrap: vec2f) {
   var color = paint.color;
   if (paint.tinted == 1u) { color = tinted(color, pixel); }
+  if (paint.bristled == 1u) {
+    let tint = textureLoad(tintB, pixel, 0);
+    color = mix(color, vec3f(1.0, 0.965, 0.92), tint.z / max(tint.w, 0.00001));
+  }
   var over = depositPaint(textureLoad(layer, pixel), color, paint.blend, coverage * filmed(pixel));
   // A burnt rim burns into paint already there, the group's or the deposit's own (its stamps laid over one another).
   // Rims burning by one blend are one rim, joined by max; each burns by its own blend when they differ.

@@ -51,7 +51,7 @@ import { STAMP_REST_LOOK, stampPictureDefocus, stampSinglePlane, type StampLaidP
 import { stampBoxUnion, stampStage, stampStageTexelsGrown, stampStageTexelsOf, stampStageTexelsWithin, type StampStage } from '../models/stamp-stage.ts';
 import { bindStampPaintBrushes, loadStampDepositBank, type StampDepositToLoad, type StampLoadedDeposit, type StampPaintBrushes } from './stamp-deposit-bank.ts';
 import { createStampDepositDrawing, stampDepositUniformSlots, stampPaperTooth, type StampDepositDraw, type StampDepositTargets, type StampWashStart } from './stamp-deposit-drawing.ts';
-import { STAMP_TRACE_ACCUMULATOR, STAMP_TRACE_SLOTS } from './stamp-deposit-resolve-wgsl.ts';
+import { STAMP_TRACE_ACCUMULATOR, STAMP_TRACE_SLOTS, STAMP_TRACE_TOUCH } from './stamp-deposit-resolve-wgsl.ts';
 import { createStampPaintLay, stampPaintOutputWgsl, type StampPaintBacking } from './stamp-paint-lay-pass.ts';
 import { encodeStampRegionTextures, type StampRegionCoverage, type StampRegionTexture } from './stamp-region-textures.ts';
 import { encodeStampBrushedMasks } from './stamp-brushed-mask-textures.ts';
@@ -119,6 +119,8 @@ export type StampDepositTraceRequest = { deposit: CompiledStampDeposit; crop: St
  */
 export type StampDepositTrace = {
   crop: StampPixelBox; built: Float32Array; stages: { stage: StampResolveStage; coverage: Float32Array }[]; coverage: Float32Array;
+  /** Water contact from the wash's touch target, before wet landing. */
+  touch: Float32Array | null;
   /** The main layer's accumulator before it resolves: its build (the mask) and densest stamp (the cap's). */
   accumulator: { built: Float32Array; densest: Float32Array };
 };
@@ -907,6 +909,7 @@ function rendererOnSurface({
           const at = (index: number) => all.slice(offset + index * plane, offset + (index + 1) * plane);
           return {
             crop, built: at(0), stages: STAMP_RESOLVE_ORDERS[order].map((resolveStage, k) => ({ stage: resolveStage, coverage: at(k + 1) })), coverage: at(STAMP_TRACE_SLOTS - 1),
+            touch: writtenBank.deposits.get(deposit)!.wash ? at(STAMP_TRACE_TOUCH) : null,
             accumulator: { built: at(STAMP_TRACE_ACCUMULATOR), densest: at(STAMP_TRACE_ACCUMULATOR + 1) },
           };
         });

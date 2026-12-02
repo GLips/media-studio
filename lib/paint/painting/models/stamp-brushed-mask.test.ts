@@ -7,7 +7,7 @@ import { stampMarkStamps, type StampMark } from './stamp-marks.ts';
 import { compileStampPaintRecipe, stampPassDeposits, type CompiledStampDeposit, type CompiledStampMask } from './stamp-paint-recipe-compile.ts';
 import { stampPaintRecipe } from './stamp-paint-recipe.ts';
 import type { StampPaintEnvironment } from './stamp-paint-recipe-types.ts';
-import { stampPaintingBrushedMasks } from './stamp-brushed-mask.ts';
+import { compileStampBrushedMask, stampPaintingBrushedMasks } from './stamp-brushed-mask.ts';
 
 const WET: StampPaintEnvironment = { paper: { color: '#ffffff' }, mixing: { kind: 'pigment', medium: PAINT_MEDIA.watercolour, pigments: WATERCOLOUR_PIGMENTS } };
 const brush: StampBrush = {
@@ -28,6 +28,11 @@ const brushedOver = (deposit: CompiledStampDeposit) => {
   for (let op: CompiledStampMask | null = deposit.mask; op; op = op.under) if (op.kind === 'brushed') found.push(op.brushed);
   return found;
 };
+
+test('a mask checks its brush colour before placing its marks', () => {
+  const fluid = { ...mark('fluid', 20), brush: { ...brush, colorVariation: { bristles: 8, strength: 0.1, ridge: NaN } } };
+  assert.throws(() => compileStampBrushedMask('fluid', [fluid], null), /Round colorVariation.ridge must be finite and in 0..1/);
+});
 
 test('brushed fluid is placed from its mark, as paint built from the same mark is', () => {
   const fluid = mark('fluid', 20);

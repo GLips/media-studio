@@ -34,7 +34,7 @@ const COMPONENT_WORDS = 4;
  */
 const PIGMENT_PAINT_DEPOSIT = gpuUniformLayout('PaintDeposit', [
   ['first', 'u32'], ['count', 'u32'], ['group', 'u32'], ['gradeKind', 'i32'], ['grade', 'vec4f'], ['open', 'u32'], ['knockoutLayer', 'u32'], ['knockout', 'u32'], ['dryBrush', 'u32'],
-  ['filmed', 'u32'],
+  ['filmed', 'u32'], ['bristleLight', 'u32'],
   ['amounts', { vec4fArray: STAMP_PIGMENT_GROUP_SLOTS / 2 }],
 ]);
 
@@ -134,6 +134,7 @@ ${media.map((_, m) => `    case ${m === 0 ? '0u, default' : `${m}u`}: { ${name}$
       put('knockout', knockout ? 1 : 0);
       put('dryBrush', dryBrush ? 1 : 0);
       put('filmed', deposit.brush.load ? 1 : 0);
+      put('bristleLight', deposit.brush.colorVariation ? paint.groups[group].bristleLight ?? 0 : 0);
       components.forEach((component, i) => amounts.set(stampPigmentAmountsAt(component, t), i * 2));
       put('amounts', amounts);
     });
@@ -147,7 +148,8 @@ ${media.map((_, m) => `    case ${m === 0 ? '0u, default' : `${m}u`}: { ${name}$
   });
 
   // Each group's palette, STAMP_PIGMENT_GROUP_SLOTS slots of K then S, V vec4s each; an empty slot absorbs and scatters nothing.
-  const paletteStride = STAMP_PIGMENT_GROUP_SLOTS * 2 * V * 4;
+  const paletteSlots = Math.max(1, ...paint.groups.map(group => group.palette.length));
+  const paletteStride = paletteSlots * 2 * V * 4;
   const paletteData = new Float32Array(Math.max(1, paint.groups.length) * paletteStride);
   paint.groups.forEach(({ palette }, g) => palette.forEach(({ K, S }, slot) => {
     paletteData.set(K, g * paletteStride + slot * 2 * V * 4);
@@ -192,7 +194,7 @@ fn paperReflectance(i: u32, color: vec3f) -> vec4f {
     const count = Math.max(1, pigments.length), bandsOf = (key: 'K' | 'S') => pigments.length
       ? pigments.flatMap((pigment) => Array.from({ length: V }, (_, i) => `vec4f(${[0, 1, 2, 3].map((j) => f32(pigment[key][i * 4 + j] ?? 0)).join(', ')})`)).join(', ')
       : Array.from({ length: V }, () => 'vec4f(0.0)').join(', ');
-    const slotWords = groupsOrNone.flatMap((_, g) => Array.from({ length: STAMP_PIGMENT_GROUP_SLOTS }, (__, s) => `${slots[g]?.[s] ?? 0}u`));
+    const slotWords = groupsOrNone.flatMap((_, g) => Array.from({ length: paletteSlots }, (__, s) => `${slots[g]?.[s] ?? 0}u`));
     return /* wgsl */ `
 const UNDERPAINT = ${pigments.length}u;
 const UNDER_LAYERS = ${underLayers}u;
@@ -314,6 +316,11 @@ fn incomingAt${s}(pixel: vec2u, tooth: vec2f, at: vec2f, press: f32, filled: f32
   let valley = paintValley(h, meanHeight);
   let graded = paintFieldShare(at, paint.gradeKind, paint.grade);
   let film = stampFilmAt(pixel);
+  var light = 0.0;
+  if (paint.bristleLight > 0u) {
+    let tint = textureLoad(tintB, pixel, 0);
+    light = tint.z / max(tint.w, 0.00001);
+  }
   var incoming: array<vec4f, LAYERS>;
   for (var i = 0u; i < paint.count; i++) {
     let c = components[paint.first + i];
@@ -322,7 +329,9 @@ fn incomingAt${s}(pixel: vec2u, tooth: vec2f, at: vec2f, press: f32, filled: f32
     let amount = ends.x + (ends.y - ends.x) * graded;
     let share = max(0.0, ${layContactOf(medium)} * paintClumpsWrapped(c.flocculation, at.x, at.y, c.seed, wrap));
     let channel = c.slot + 1u;
-    incoming[channel / 4u][channel % 4u] += amount * share * film;
+    let mass = amount * share * film;
+    incoming[channel / 4u][channel % 4u] += mass * (1.0 - light);
+    if (paint.bristleLight > 0u) { incoming[paint.bristleLight / 4u][paint.bristleLight % 4u] += mass * light; }
   }
   return incoming;
 }
@@ -432,7 +441,7 @@ ${bandWgsl}
 @group(0) @binding(3) var photograph: texture_2d<f32>;
 @group(0) @binding(4) var photographSampler: sampler;
 @group(0) @binding(5) var<storage, read> palettes: array<vec4f>;
-const PALETTE = ${STAMP_PIGMENT_GROUP_SLOTS * 2 * V}u;
+const PALETTE = ${paletteSlots * 2 * V}u;
 // Each group's knockout layer, 0 for a group without a knockout, and how many palette slots it fills.
 const KNOCKOUT_LAYERS = array<u32, ${groupCount}>(${groupsOrNone.map(({ knockoutLayer }) => `${knockoutLayer ?? 0}u`).join(', ')});
 const PALETTE_SIZES = array<u32, ${groupCount}>(${groupsOrNone.map(({ palette }) => `${palette.length}u`).join(', ')});
@@ -488,7 +497,7 @@ ${underpaint ? `  if (UNDER_WRITES[u.group] != 0u) {
     // What's behind after the knockout, under this group's film: glazed over it, or covering it as far as it's opaque.
     var own: array<vec4f, UNDER_LAYERS>;
     for (var s = 0u; s < PALETTE_SIZES[u.group]; s++) {
-      let p = UNDER_SLOTS[u.group * ${STAMP_PIGMENT_GROUP_SLOTS}u + s];
+      let p = UNDER_SLOTS[u.group * ${paletteSlots}u + s];
       let channel = s + 1u;
       own[p / 4u][p % 4u] += amounts[channel / 4u][channel % 4u] * thickness;
     }

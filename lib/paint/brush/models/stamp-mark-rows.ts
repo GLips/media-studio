@@ -23,6 +23,9 @@ export const STAMP_MARK = {
 /** Numbers in a stamp's row. */
 export const STAMP_MARK_FIELDS = 18;
 
+/** Optional ribbon row: distance along and across at the stamp centre (diameters), seed, signed diameter. */
+export const STAMP_RIBBON_FIELDS = 4;
+
 /** Where each of a tint's numbers lies in its row (StampTint). */
 export const STAMP_TINT = { hue: 0, saturation: 1, lightness: 2, secondary: 3 } as const;
 
@@ -39,6 +42,7 @@ export type FrozenStampMarks = {
   readonly length: number;
   readonly rows: Float32Array;
   readonly tints: Float32Array | null;
+  readonly ribbon?: Float32Array;
   readonly [frozenStampMarks]: true;
 };
 
@@ -83,6 +87,8 @@ export type PlacedStamp = {
   /** Where the stamp's place falls among its bristles, in bristles: the stroke's own offset and the stamp's from its line. */
   bristle: number;
   tint: StampTint;
+  /** Position along and across the colour field, seed and signed diameter, for a bristled deposit. */
+  ribbon?: readonly [number, number, number, number];
 };
 
 /** Rows a writer starts with room for. */
@@ -97,26 +103,29 @@ export type StampMarksWriter = {
   readonly tinted: boolean;
   rows: Float32Array;
   tints: Float32Array | null;
+  ribbon?: Float32Array;
   length: number;
   next(): number;
   finish(): FrozenStampMarks;
 };
 
 /** A writer of marks, `tinted` when its brush has colour dynamics, with room for `room` stamps before it grows. */
-export function createStampMarksWriter(tinted: boolean, room = FIRST_ROWS): StampMarksWriter {
+export function createStampMarksWriter(tinted: boolean, room = FIRST_ROWS, ribbon = false): StampMarksWriter {
   const writer: StampMarksWriter = {
     tinted,
     rows: new Float32Array(Math.max(1, room) * STAMP_MARK_FIELDS),
     tints: tinted ? new Float32Array(Math.max(1, room) * STAMP_TINT_FIELDS) : null,
+    ...(ribbon && { ribbon: new Float32Array(Math.max(1, room) * STAMP_RIBBON_FIELDS) }),
     length: 0,
     next() {
       if ((writer.length + 1) * STAMP_MARK_FIELDS > writer.rows.length) {
         writer.rows = grown(writer.rows);
         if (writer.tints) writer.tints = grown(writer.tints);
+        if (writer.ribbon) writer.ribbon = grown(writer.ribbon);
       }
       return writer.length++ * STAMP_MARK_FIELDS;
     },
-    finish: () => stampMarksMade(writer.length, writer.rows.slice(0, writer.length * STAMP_MARK_FIELDS), writer.tints?.slice(0, writer.length * STAMP_TINT_FIELDS) ?? null),
+    finish: () => stampMarksMade(writer.length, writer.rows.slice(0, writer.length * STAMP_MARK_FIELDS), writer.tints?.slice(0, writer.length * STAMP_TINT_FIELDS) ?? null, writer.ribbon?.slice(0, writer.length * STAMP_RIBBON_FIELDS)),
   };
   return writer;
 }
@@ -128,15 +137,16 @@ function grown(floats: Float32Array): Float32Array {
   return more;
 }
 
-function stampMarksMade(length: number, rows: Float32Array, tints: Float32Array | null): FrozenStampMarks {
+function stampMarksMade(length: number, rows: Float32Array, tints: Float32Array | null, ribbon?: Float32Array): FrozenStampMarks {
   // SAFETY: the brand's makers: rows no one else holds, never written after.
-  return Object.freeze({ length, rows, tints }) as FrozenStampMarks;
+  return Object.freeze({ length, rows, tints, ...(ribbon && { ribbon }) }) as FrozenStampMarks;
 }
 
 /** Marks another process placed, their rows and tints views no one else writes: as a render hands them to its pages. */
-export function stampMarksReceived(length: number, rows: Float32Array, tints: Float32Array | null): FrozenStampMarks {
+export function stampMarksReceived(length: number, rows: Float32Array, tints: Float32Array | null, ribbon?: Float32Array): FrozenStampMarks {
+  if (ribbon && ribbon.length !== length * STAMP_RIBBON_FIELDS) throw new Error(`stamp marks: ${length} stamps received with ${ribbon.length} ribbon numbers`);
   if (rows.length !== length * STAMP_MARK_FIELDS || (tints && tints.length !== length * STAMP_TINT_FIELDS)) throw new Error(`stamp marks: ${length} stamps received with ${rows.length} row and ${tints?.length ?? 0} tint numbers`);
-  return stampMarksMade(length, rows, tints);
+  return stampMarksMade(length, rows, tints, ribbon);
 }
 
 /** No stamps. */
@@ -146,19 +156,23 @@ export const NO_STAMP_MARKS = stampMarksMade(0, new Float32Array(0), null);
 export function stampMarksJoined(parts: readonly FrozenStampMarks[]): FrozenStampMarks {
   const length = parts.reduce((sum, part) => sum + part.length, 0);
   const rows = new Float32Array(length * STAMP_MARK_FIELDS), tints = parts.some((part) => part.tints) ? new Float32Array(length * STAMP_TINT_FIELDS) : null;
+  const ribbon = parts.some(part => part.ribbon) ? new Float32Array(length * STAMP_RIBBON_FIELDS) : undefined;
   let at = 0;
   for (const part of parts) {
     rows.set(part.rows, at * STAMP_MARK_FIELDS);
     if (tints && part.tints) tints.set(part.tints, at * STAMP_TINT_FIELDS);
+    if (part.ribbon) ribbon!.set(part.ribbon, at * STAMP_RIBBON_FIELDS);
     at += part.length;
   }
-  return stampMarksMade(length, rows, tints);
+  return stampMarksMade(length, rows, tints, ribbon);
 }
 
 /** Stamp `i` of `marks`, read out of its rows. */
 export function stampMarkAt(marks: FrozenStampMarks, i: number): PlacedStamp {
   const r = marks.rows, o = i * STAMP_MARK_FIELDS, t = marks.tints, u = i * STAMP_TINT_FIELDS, flips = r[o + STAMP_MARK.flips];
+  const f = i * STAMP_RIBBON_FIELDS, field = marks.ribbon;
   return {
+    ...(field && { ribbon: [field[f], field[f + 1], field[f + 2], field[f + 3]] as const }),
     x: r[o], y: r[o + 1], diameter: r[o + 2], rotation: r[o + 3], roundness: r[o + 4], alpha: r[o + 5], opacity: r[o + 6],
     flipX: (flips & 1) !== 0, flipY: (flips & 2) !== 0, blur: r[o + 8], grainTurn: r[o + 9], grainDepth: r[o + 10],
     grainDepthByPressure: r[o + 11], pressure: r[o + 12], rest: { x: r[o + 13], y: r[o + 14] },
@@ -172,13 +186,14 @@ export const stampMarksList = (marks: FrozenStampMarks): PlacedStamp[] => Array.
 
 /** `stamps` written as marks, each placed where it lies unless its rest says otherwise: for a test or a probe. */
 export function stampMarksOf(stamps: readonly (Omit<PlacedStamp, 'rest' | 'tint' | 'load' | 'acrossTurn' | 'bristle'> & Partial<Pick<PlacedStamp, 'rest' | 'tint' | 'load' | 'acrossTurn' | 'bristle'>>)[]): FrozenStampMarks {
-  const writer = createStampMarksWriter(stamps.some(({ tint }) => tint));
+  const writer = createStampMarksWriter(stamps.some(({ tint }) => tint), stamps.length, stamps.some(s => s.ribbon));
   for (const s of stamps) {
     const o = writer.next(), r = writer.rows;
     r[o] = s.x; r[o + 1] = s.y; r[o + 2] = s.diameter; r[o + 3] = s.rotation; r[o + 4] = s.roundness; r[o + 5] = s.alpha; r[o + 6] = s.opacity;
     r[o + 7] = (s.flipX ? 1 : 0) + (s.flipY ? 2 : 0); r[o + 8] = s.blur; r[o + 9] = s.grainTurn; r[o + 10] = s.grainDepth;
     r[o + 11] = s.grainDepthByPressure; r[o + 12] = s.pressure; r[o + 13] = s.rest?.x ?? s.x; r[o + 14] = s.rest?.y ?? s.y;
     r[o + STAMP_MARK.load] = s.load ?? 1; r[o + STAMP_MARK.acrossTurn] = s.acrossTurn ?? 0; r[o + STAMP_MARK.bristle] = s.bristle ?? 0;
+    if (s.ribbon) writer.ribbon!.set(s.ribbon, (writer.length - 1) * STAMP_RIBBON_FIELDS);
     if (writer.tints && s.tint) writer.tints.set([s.tint.hue, s.tint.saturation, s.tint.lightness, s.tint.secondary], (o / STAMP_MARK_FIELDS) * STAMP_TINT_FIELDS);
   }
   return writer.finish();

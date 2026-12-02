@@ -99,6 +99,14 @@ function stampTipHullReach({ span, roundness, center: [cx, cy] }: StampTipFootpr
   return span * most;
 }
 
+/** Below this projected span (px) the stamp integrates its tip cells over each pixel square. */
+export const STAMP_FILTER_SPAN = 3;
+
+/** Pixel centres within half a screen pixel of the turned tip's bounding box can overlap a filtered cell. */
+export const STAMP_FILTER_MARGIN = 0.5;
+
+const UNIT_SQUARE = [0, 0, 1, 0, 1, 1, 0, 1];
+
 /**
  * Grows `into` (x0, y0, x1, y1) by the box of `hull` placed at stamp `i` of `marks`, as the stamp shader puts its tip's
  * square: scaled, squashed (never thinner than a pixel, as the shader keeps a flat tip), mirrored and turned. The
@@ -109,13 +117,15 @@ export function stampPlacedSupportInto(shape: StampTipFootprint, hull: StampTipH
   const width = r[o + STAMP_MARK.diameter] * shape.span, height = width * Math.max(shape.roundness * r[o + STAMP_MARK.roundness], 1 / width);
   const rotation = r[o + STAMP_MARK.rotation], cos = Math.cos(rotation), sin = Math.sin(rotation);
   const sx = (flips & 1 ? -1 : 1) * width, sy = (flips & 2 ? -1 : 1) * height, [cx, cy] = shape.center;
-  for (let k = 0; k < hull.length; k += 2) {
-    const lx = (hull[k] - cx) * sx, ly = (hull[k + 1] - cy) * sy;
+  const filtered = Math.max(width, height) < STAMP_FILTER_SPAN;
+  const corners = filtered ? UNIT_SQUARE : hull, halfPixel = filtered ? STAMP_FILTER_MARGIN : 0;
+  for (let k = 0; k < corners.length; k += 2) {
+    const lx = (corners[k] - cx) * sx, ly = (corners[k + 1] - cy) * sy;
     const px = x + cos * lx - sin * ly, py = y + sin * lx + cos * ly;
-    if (px < into[0]) into[0] = px;
-    if (py < into[1]) into[1] = py;
-    if (px > into[2]) into[2] = px;
-    if (py > into[3]) into[3] = py;
+    if (px - halfPixel < into[0]) into[0] = px - halfPixel;
+    if (py - halfPixel < into[1]) into[1] = py - halfPixel;
+    if (px + halfPixel > into[2]) into[2] = px + halfPixel;
+    if (py + halfPixel > into[3]) into[3] = py + halfPixel;
   }
 }
 

@@ -22,15 +22,17 @@ const brushesIn = new WeakMap<StampBrush, WeakMap<PaintMedium, StampBrush>>();
 
 /**
  * `brush` as a deposit in `medium` (null for flat colour) carries it: a painting stroke runs out as the medium's
- * `unloading` says, evenly where water thins it, in streaks where white does. Flat colour, a dry brush, a fill, a dab,
- * water and a lift never do.
+ * `unloading` says, evenly where water thins it, in streaks where white does. A dry brush unloads only at its stated
+ * charge area. Flat colour, fills, dabs, water and lifts never unload.
  */
 function stampBrushIn(brush: StampBrush, medium: PaintMedium | null, paintingStroke: boolean): StampBrush {
-  const unloading = paintingStroke && medium && brush.media !== 'dry' && medium.unloading.kind === 'runs-out' ? medium.unloading : null;
-  if (!unloading) return brush;
+  if (!paintingStroke || !medium) return brush;
+  const area = brush.handling?.chargeAreaPx ?? (brush.media !== 'dry' && medium.unloading.kind === 'runs-out' ? medium.unloading.areaPx : undefined);
+  if (area === undefined) return brush;
+  if (!(area > 0 && Number.isFinite(area))) throw new Error(`stamp paint: ${brush.name} needs a positive, finite charge area in square pixels`);
   const known = brushesIn.get(brush) ?? brushesIn.set(brush, new WeakMap()).get(brush)!;
-  let loaded = known.get(medium!);
-  if (!loaded) known.set(medium!, (loaded = { ...brush, load: stampBrushUnloading(brush, unloading.areaPx, medium!.lightening.kind === 'water') }));
+  let loaded = known.get(medium);
+  if (!loaded) known.set(medium, (loaded = { ...brush, load: stampBrushUnloading(brush, area, medium.lightening.kind === 'water') }));
   return loaded;
 }
 
