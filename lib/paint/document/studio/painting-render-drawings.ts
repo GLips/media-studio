@@ -146,7 +146,7 @@ async function openPaintingRenderDrawings(from: string, brushOf: PaintingBrushOf
     ahead(read) {
       let tried: ReturnType<typeof paintingEvaluationsAwaited>;
       try {
-        tried = paintingEvaluationsAwaited(read);
+        tried = paintingEvaluationsAwaited(read, 'ahead');
       } catch {
         // A source failing at a frame to come fails that frame, which reports it; asking ahead only guesses.
         return;

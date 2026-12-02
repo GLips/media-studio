@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { PaintingDocument } from './painting-document.ts';
 import type { PropertySchema, PropertyValues } from './painting-properties.ts';
-import { PAINTING_EVALUATIONS_KEPT, painting, paintingEvaluationCounts, type PaintingSourceModule } from './painting-source.ts';
+import { PAINTING_EVALUATIONS_KEPT, painting, paintingEvaluationCounts, paintingEvaluationsAwaited, setPaintingEvaluationsPrepared, type PaintingSourceModule } from './painting-source.ts';
 
 const properties = { frame: { type: 'number', min: 0, max: 1000, step: 1, default: 0 } } as const satisfies PropertySchema;
 
@@ -35,4 +35,14 @@ test('a long run of new frames keeps no more than the bound', () => {
   // The last PAINTING_EVALUATIONS_KEPT frames are met again without evaluating; the one before them is made anew.
   assert.equal(madeBy(() => { for (let frame = 1001 - PAINTING_EVALUATIONS_KEPT; frame <= 1000; frame++) painting(source, { frame }); }), 0);
   assert.equal(madeBy(() => painting(source, { frame: 1000 - PAINTING_EVALUATIONS_KEPT })), 1);
+});
+
+test('lookahead discovers a served drawing without executing an unserved local factory', () => {
+  const source = posedSource(), read = () => painting(source);
+  assert.equal(madeBy(() => paintingEvaluationsAwaited(read, 'ahead')), 0);
+  setPaintingEvaluationsPrepared({ serves: () => true, adopt: () => undefined });
+  try {
+    assert.ok('asked' in paintingEvaluationsAwaited(read, 'ahead'));
+  } finally { setPaintingEvaluationsPrepared(null); }
+  assert.equal(madeBy(() => paintingEvaluationsAwaited(read)), 1);
 });

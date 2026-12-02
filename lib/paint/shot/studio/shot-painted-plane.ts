@@ -364,7 +364,7 @@ export function createShotPaintedPlanes(owner: StampPaintGpuOwner, { shot, effec
         for (const evaluation of new Set(blended.map(({ selection }) => selection.painting))) {
           drawings.compiling(evaluation, blended.flatMap(({ selection }) => (selection.painting === evaluation ? [selection] : [])));
         }
-        askAhead(drawings, plane, frameAt, ahead);
+        await nesting.within('ask for future drawings', async () => askAhead(drawings, plane, frameAt, ahead), SOLVE_PART);
       }
       const releases: (() => void)[] = [];
       const release = () => {

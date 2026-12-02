@@ -88,18 +88,22 @@ class PaintingEvaluationAwaited extends Error {
     this.asked = asked;
   }
 }
-let awaitingEvaluations = false;
+let awaitingEvaluations: 'now' | 'ahead' | undefined;
+const localDrawingAhead = Symbol('local painting needed by a future frame');
 
 /**
  * `work`'s result, or the first evaluation it asked painting() for that's to be prepared elsewhere, unmade here: the
  * caller awaits it and runs `work` again. `work` must be synchronous and repeatable, as reading a source is.
  */
-export function paintingEvaluationsAwaited<T>(work: () => T): { readonly result: T } | { readonly asked: PaintingEvaluationAsked } {
+export function paintingEvaluationsAwaited<T>(work: () => T): { result: T } | { asked: PaintingEvaluationAsked };
+export function paintingEvaluationsAwaited(work: () => void, when: 'ahead'): { result: void } | { asked: PaintingEvaluationAsked };
+export function paintingEvaluationsAwaited<T>(work: () => T, when: 'now' | 'ahead' = 'now'): { result: T | void } | { asked: PaintingEvaluationAsked } {
   const outer = awaitingEvaluations;
-  awaitingEvaluations = true;
+  awaitingEvaluations = when;
   try {
     return { result: work() };
   } catch (error) {
+    if (error === localDrawingAhead) return { result: undefined };
     if (error instanceof PaintingEvaluationAwaited) return { asked: error.asked };
     throw error;
   } finally {
@@ -186,6 +190,11 @@ export function painting<S extends PropertySchema>(source: PaintingSourceModule<
     evaluations.entries.delete(key);
     evaluations.entries.set(key, kept);
     return kept.value;
+  }
+  // A lookahead discovers work for the preparing process. Executing a local painter here discards its first canvas read.
+  if (awaitingEvaluations === 'ahead') {
+    if (evaluationsPrepared?.serves(name, key)) throw new PaintingEvaluationAwaited({ source: name, values: valuesChecked });
+    throw localDrawingAhead;
   }
   const adopted = evaluationsPrepared?.adopt(name, valuesChecked, key);
   if (adopted) {
