@@ -226,7 +226,8 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
   const depositPipeline = (trace: boolean, wet: boolean) => {
     const key = `${trace}|${wet}`;
     if (!depositPipelines.has(key)) {
-      const module = wet ? depositModules.wet! : depositModules.dry;
+      let module = wet ? depositModules.wet! : depositModules.dry;
+      if (wet && trace) module = device.createShaderModule({ code: stampDepositResolveWgsl(compositor, true, stage, true) });
       depositPipelines.set(key, device.createComputePipeline({ layout: 'auto', compute: { module, constants: { TRACE: trace ? 1 : 0 } } }));
     }
     return depositPipelines.get(key)!;
@@ -485,7 +486,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
         put('strength', action.kind === 'lift' ? action.strength : 0);
         put('action', STAMP_WET_ACTIONS[action.kind]);
       }),
-      wet && targets.wet!.footprint.view, wet && targets.wet!.fresh.view, !wet ? targets.press : null, !wet ? targets.before?.view ?? null : null,
+      wet && targets.wet!.footprint.view, wet && targets.wet!.fresh.view, wet ? (trace && targets.wet!.touch) : targets.press, !wet ? targets.before?.view ?? null : null,
       ...compositor.deposit.resources({ tints: { a: tinted ? targets.tints!.a : targets.blank.view, b: tinted ? targets.tints!.b : targets.blank.view }, wet: !!wet }),
     ], box.w, box.h, after);
   }

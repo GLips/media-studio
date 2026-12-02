@@ -114,11 +114,13 @@ fn texturized(g: texture_2d<f32>, at: vec2f, a: f32, p: Grain) -> f32 {
 
 /**
  * Values a traced resolve records per pixel: the build as its accumulation resolves it, after each stage, the
- * accumulator as its stamps left it (build, then densest stamp), and the coverage laid.
+ * accumulator as its stamps left it (build, then densest stamp), the water's contact, and the coverage laid.
  */
-export const STAMP_TRACE_SLOTS = STAMP_RESOLVE_PLANS.grainFirst.length + 4;
+export const STAMP_TRACE_SLOTS = STAMP_RESOLVE_PLANS.grainFirst.length + 5;
 /** Where the accumulator's build and densest stamp sit among a pixel's trace slots. */
-export const STAMP_TRACE_ACCUMULATOR = STAMP_TRACE_SLOTS - 3;
+export const STAMP_TRACE_ACCUMULATOR = STAMP_TRACE_SLOTS - 4;
+/** The touch target as a wash laid it, before its water lands. */
+export const STAMP_TRACE_TOUCH = STAMP_TRACE_SLOTS - 2;
 
 /** A traced deposit's crop (its origin and size in the painting's pixels) and where in the trace buffer its slots start, in floats. */
 export const STAMP_TRACE_CROP = gpuUniformLayout('TraceCrop', [['origin', 'vec2u'], ['extent', 'vec2u'], ['offset', 'u32']]);
@@ -126,7 +128,7 @@ export const STAMP_TRACE_CROP = gpuUniformLayout('TraceCrop', [['origin', 'vec2u
 // A compute pass has no derivatives, so each grain's mip level is worked out on the CPU. A wash's resolve (`wet`) is
 // a module of its own: WGSL counts a binding read under a false override as used, and a dry resolve mustn't hold
 // the wet bindings.
-export const stampDepositResolveWgsl = (compositor: StampPaintCompositor, wet: boolean, stage: StampStage) => /* wgsl */ `
+export const stampDepositResolveWgsl = (compositor: StampPaintCompositor, wet: boolean, stage: StampStage, traceTouch = false) => /* wgsl */ `
 ${stampStageWgsl(stage)}
 ${STAMP_DEPOSIT.wgsl}
 ${compositor.deposit.layout.wgsl}
@@ -142,7 +144,8 @@ ${STAMP_PAINT_FIELD_SHARE.wgsl}
 ${STAMP_REST_POINT_WGSL}
 ${STAMP_WET_LAND_WGSL}
 ${wet ? `${WET_WGSL}\n${stampPaintTargetWgsl('fresh', 21, compositor.targets.layer, 'write')}\n${compositor.deposit.wet}` : ''}
-${compositor.reads.press ? PRESS_AT_WGSL : ''}
+${traceTouch ? '@group(0) @binding(22) var touch: texture_2d<f32>;' : ''}
+${!wet && compositor.reads.press ? PRESS_AT_WGSL : ''}
 ${compositor.reads.before ? beforeWgsl(compositor.targets.layer) : ''}
 // The diagnostic variant (StampPaintRenderer's trace): the same resolve, recording each stage's coverage as it goes.
 override TRACE: bool = false;
@@ -201,6 +204,7 @@ fn strokeBodyAt(pixel: vec2u, here: f32, reach: f32) -> f32 {
   let at = stagePoint(vec2i(pixel));
   let rest = restPoint(k.rest, stageUnwrapped(at, k.wrapFrom));
   tracedPixel = pixel;
+  ${traceTouch ? `traced(${STAMP_TRACE_TOUCH}u, textureLoad(touch, pixel, 0).r);` : ''}
   // Each layer's stroke as its accumulation resolves it: a glaze's from its densest stamp (the cap's blue or alpha)
   // toward the build held under its cap (red or green).
   let built = textureLoad(mask, pixel, 0).rg;

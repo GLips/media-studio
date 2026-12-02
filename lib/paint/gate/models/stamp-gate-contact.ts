@@ -4,8 +4,11 @@
 // in every cell wholly under the stamp. A pair a pixel apart, each touching where the other doesn't, must join to
 // whole where both reach: averaged before joining, each would leave its cells half.
 
+import { stampLinearDynamics } from '#lib/paint/brush/models/stamp-brush.ts';
+import { PAINT_MEDIA } from '#lib/paint/materials/models/paint-medium.ts';
+import { stampMarksPlan } from '#lib/paint/painting/models/stamp-mark-load.ts';
 import { stampTipLevels } from '#lib/paint/brush/models/stamp-tip-levels.ts';
-import { compileStampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe-compile.ts';
+import { compileStampPaintRecipe, stampPassDeposits } from '#lib/paint/painting/models/stamp-paint-recipe-compile.ts';
 import { stampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe.ts';
 import { stampTipFullContact, stampTipTouch } from '#lib/paint/painting/models/stamp-wet-contact.ts';
 import { STAMP_GATE_WHITE, stampGateAsset, stampGateBrush, type StampGateImage, type StampGatePainting } from './stamp-gate-paintings.ts';
@@ -37,8 +40,9 @@ export function stampGateContactPainting(id: StampGateContactId): StampGatePaint
  * The GPU's traced coverage of case `id`'s painting through the touch law, each cell's mean: half in every cell wholly
  * under the single stamp, whole in every cell under both of the pair's.
  */
-export function checkStampGateContact(id: StampGateContactId, coverage: Float32Array): StampGateWashCheck {
-  if (id === 'contact/small-stamp-area') return checkSmallStamps(coverage);
+export function checkStampGateContact(id: StampGateContactId, traces: readonly { coverage: Float32Array; touch: Float32Array | null }[]): StampGateWashCheck {
+  if (id === 'contact/small-stamp-area') return checkSmallStamps(traces[0].coverage, traces[1].coverage, traces[2].touch!);
+  const coverage = traces[0].coverage;
   const gate = stampGateContactPainting(id), { width } = gate;
   const full = stampTipFullContact(stampTipLevels({ width: SIZE, height: SIZE, pixels: CHECKER.pixels }));
   // The stamp lays x and y 8 to 72; the pair's second, x 9 to 73.
@@ -55,28 +59,44 @@ export function checkStampGateContact(id: StampGateContactId, coverage: Float32A
 }
 
 
-/** One 1.25 px checker stamp per cell: 16 subpixel phases at four different angles. Half its tip is paint. */
+/** Each tip size at four rotations and sixteen subpixel phases. Each cell contains just its own stamp. */
 function smallStampPainting(): StampGatePainting {
-  const at = Array.from({ length: SIZE }, (_, i) => ({
+  const at = Array.from({ length: SIZE * 2 }, (_, i) => ({
     x: (i % CELL) * CELL + 3 + (i % 4) / 4, y: Math.floor(i / CELL) * CELL + 3 + (Math.floor(i / 4) % 4) / 4,
-    rotation: Math.floor(i / 16) * Math.PI / 12,
+    rotation: (Math.floor(i / 16) % 4) * Math.PI / 12, diameter: i < SIZE ? 1.25 : 2,
   }));
-  const brush = stampGateBrush('Fine checker', { flow: 1, tip: { image: stampGateAsset('checker.png'), roundness: 1, sampling: 'isotropic' } });
-  const painting = compileStampPaintRecipe(stampPaintRecipe({ paper: STAMP_GATE_WHITE, mixing: { kind: 'flat' } }, p => p.group('g', { composite: 'opaque' }, g => g.passage('p', {}, pass => {
-    pass.stamps('phases', { brush, size: 1.25, at, well: { paint: { kind: 'color', color: '#000000' } } });
-  }))));
-  return { painting, width: SIZE, height: SIZE, t: 0, images: { 'checker.png': CHECKER } };
+  const brush = stampGateBrush('Fine checker', { flow: 1, accumulation: { kind: 'buildToOpacity' }, dynamics: stampLinearDynamics({ opacity: { pressure: 1 } }),
+    tip: { image: stampGateAsset('checker.png'), roundness: 1, sampling: 'isotropic' } });
+  const tool = { brush, size: 2, well: { paint: { kind: 'color', color: '#000000' } } } as const;
+  const painting = compileStampPaintRecipe(stampPaintRecipe({ paper: STAMP_GATE_WHITE, mixing: { kind: 'pigment', medium: PAINT_MEDIA.watercolour, pigments: {} } }, p => p.group('g', { composite: 'opaque' }, g => {
+    g.passage('paint', { wetHistory: false }, pass => {
+      pass.stamps('fixed', { ...tool, at });
+      // A falling opacity selects ordered accumulation, with the measured stamps at the same full opacity.
+      pass.stamps('ordered', { ...tool, at: [...at, { x: -8, y: -8, pressure: 0.5 }] });
+    });
+    g.passage('water', {}, pass => pass.water('touch', { kind: 'stamps', brush, size: 2, at }));
+  })));
+  const plans = stampPassDeposits(painting.groups[0].passes[0]).map(d => stampMarksPlan(d.stamps, d.brush.accumulation).kind);
+  if (plans.join() !== 'fixedBlend,ordered') throw new Error(`stamp gate: small checker paths are ${plans.join()}`);
+  return { painting, width: SIZE, height: SIZE * 2, t: 0, images: { 'checker.png': CHECKER } };
 }
 
-/** Integrated area per cell should equal the projected tip area times its painted fraction at every phase. */
-function checkSmallStamps(coverage: Float32Array): StampGateWashCheck {
-  const areas = Array.from({ length: SIZE }, (_, i) => {
-    const cell = (i % CELL) * CELL + Math.floor(i / CELL) * CELL * SIZE;
-    let area = 0;
-    for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) area += coverage[cell + y * SIZE + x];
-    return area;
-  });
-  const lo = Math.min(...areas), hi = Math.max(...areas), expected = 1.25 ** 2 * 0.5;
-  return { id: 'contact/small-stamp-area', passed: lo > expected - 0.012 && hi < expected + 0.012,
-    detail: `64 integrated areas ${lo.toFixed(4)}–${hi.toFixed(4)} px², expected ${expected.toFixed(4)}` };
+/** Integrate the actual GPU planes. The checker paints half its footprint and touches all of it at this mip. */
+function checkSmallStamps(fixed: Float32Array, ordered: Float32Array, touch: Float32Array): StampGateWashCheck {
+  const readings = [];
+  for (const [name, plane, fraction] of [['fixed', fixed, 0.5], ['ordered', ordered, 0.5], ['touch', touch, 1]] as const) {
+    for (const [row, size] of [1.25, 2].entries()) {
+      const areas = Array.from({ length: SIZE }, (_, i) => {
+        const cell = (i % CELL) * CELL + (row * SIZE + Math.floor(i / CELL) * CELL) * SIZE;
+        let area = 0;
+        for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) area += plane[cell + y * SIZE + x];
+        return area;
+      });
+      const lo = Math.min(...areas), hi = Math.max(...areas), expected = size ** 2 * fraction;
+      // The mip's 8-bit rounding affects its mean. Phase and rotation must conserve that mass to half-float precision.
+      readings.push({ passed: lo >= 0.99 * expected && hi <= 1.01 * expected && hi - lo <= 0.002 * expected,
+        detail: `${name} ${size}px: ${lo.toFixed(4)}–${hi.toFixed(4)} px²` });
+    }
+  }
+  return { id: 'contact/small-stamp-area', passed: readings.every(r => r.passed), detail: readings.map(r => r.detail).join(', ') };
 }

@@ -141,7 +141,7 @@ ${STAMP_DRAW.wgsl}
 @group(0) @binding(5) var contact: texture_2d<f32>;
 // u.loading: a loaded brush's bristles across its width, how unevenly they run dry, how far one side leads and how far
 // its film thins (StampBrushUnloading), all 0 for a brush that never unloads.
-struct Corner { @builtin(position) position: vec4f, @location(0) tipUv: vec2f, @location(1) alpha: f32, @location(2) @interpolate(flat) tipGrad: vec4f, @location(3) grainUv: vec2f, @location(4) tint: vec4f, @location(5) toward: f32, @location(6) grainDepth: f32, @location(7) noiseAt: vec2f, @location(8) @interpolate(flat) seed: u32, @location(9) @interpolate(flat) pressure: f32, @location(10) @interpolate(flat) grow: f32, @location(11) @interpolate(flat) grainGrad: vec4f, @location(12) across: vec2f, @location(13) @interpolate(flat) load: f32, @location(14) ribbon: vec3f, @location(15) @interpolate(flat) shape: vec4f }
+struct Corner { @builtin(position) position: vec4f, @location(0) tipUv: vec2f, @location(1) alpha: f32, @location(2) @interpolate(flat) tipGrad: vec4f, @location(3) grainUv: vec2f, @location(4) tint: vec4f, @location(5) toward: f32, @location(6) grainDepth: f32, @location(7) noiseAt: vec2f, @location(8) @interpolate(flat) seed: u32, @location(9) @interpolate(flat) pressure: f32, @location(10) @interpolate(flat) grow: f32, @location(11) @interpolate(flat) grainGrad: vec4f, @location(12) across: vec2f, @location(13) @interpolate(flat) centerLoad: vec3f, @location(14) ribbon: vec3f, @location(15) @interpolate(flat) shape: vec4f }
 struct Covered { @location(0) mask: vec4f, @location(1) cap: vec4f }
 struct Stamp { @location(0) mask: vec4f, @location(1) cap: vec4f, @location(2) tintA: vec4f, @location(3) tintB: vec4f }
 ${STAMP_GRAIN_WGSL}
@@ -190,12 +190,17 @@ ${SMALL_STAMP_WGSL}
   let grow = select(1.0, stamp.z / u.pressed.w, u.pressed.w > 0.0);
   // Affine in the corner, as \`local\` is, so it interpolates exactly: diameters across the stroke, and bristles.
   let across = dot(local, vec2f(cos(placed.w), sin(placed.w))) / stamp.z;
-  return Corner(vec4f(at.x, -at.y, 0.0, 1.0), uv, select(more.x, more.x * opacity, full), tipGrad, grainUv, tint, select(opacity, 1.0, full), last.z, uv * stamp.z * u.span, stampNoiseSeed(rest), last.w, grow, grainGrad, vec2f(across, across * u.loading.x + bristle), placed.z, ribbon(local, vec2f(cos(placed.w), sin(placed.w)), field), vec4f(scale, stamp.w, exp2(more.y * ${STAMP_BLUR_LEVELS.toFixed(1)})));
+  return Corner(vec4f(at.x, -at.y, 0.0, 1.0), uv, select(more.x, more.x * opacity, full), tipGrad, grainUv, tint, select(opacity, 1.0, full), last.z, uv * stamp.z * u.span, stampNoiseSeed(rest), last.w, grow, grainGrad, vec2f(across, across * u.loading.x + bristle), vec3f(stamp.xy, placed.z), ribbon(local, vec2f(cos(placed.w), sin(placed.w)), field), vec4f(scale, stamp.w, exp2(more.y * ${STAMP_BLUR_LEVELS.toFixed(1)})));
 }
 // The share of its paint a loaded brush's stamp keeps here (loadKept), 1 for any other.
-fn kept(corner: Corner) -> f32 { return loadKept(corner.load, corner.across.x, corner.across.y, u.loading.y, u.loading.z); }
+fn kept(corner: Corner) -> f32 { return loadKept(corner.centerLoad.z, corner.across.x, corner.across.y, u.loading.y, u.loading.z); }
 // The share of its pigment the film it lays here carries (loadFilm), given what it keeps.
-fn film(corner: Corner, keep: f32) -> f32 { return loadFilm(corner.load, keep, u.loading.w); }
+fn film(corner: Corner, keep: f32) -> f32 { return loadFilm(corner.centerLoad.z, keep, u.loading.w); }
+// Cell overlap is measured at the pixel centre. UVs interpolated across raster-snapped corners shift a tiny tip.
+fn filteredTipUv(corner: Corner) -> vec2f {
+  let local = corner.position.xy - vec2f(STAGE_MARGIN) - corner.centerLoad.xy;
+  return u.center + turned(local, -corner.shape.z) / corner.shape.xy;
+}
 // A stamp's paint (x) and its cap (y): the paint without its tip, how far a glaze's stroke may build there. A rolling
 // grain, carried by the stamp, cuts each one.
 fn covered(corner: Corner) -> vec2f {
@@ -211,9 +216,10 @@ fn covered(corner: Corner) -> vec2f {
   }
   let share = filteredShare(corner.shape.xy);
   if (share > 0.0) {
-    let inside = all(corner.tipUv >= vec2f(0.0)) && all(corner.tipUv <= vec2f(1.0));
+    let uv = filteredTipUv(corner);
+    let inside = all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0));
     let mean = select(0.0, grainMean(grain, tile), u.rolling == 1u);
-    let area = smallStamp(corner.tipUv, corner.shape, corner.pressure, corner.grow, corner.seed, corner.grainUv, corner.grainGrad, corner.grainDepth, mean, 0.0);
+    let area = smallStamp(uv, corner.shape, corner.pressure, corner.grow, corner.seed, corner.grainUv, corner.grainGrad, corner.grainDepth, mean, 0.0);
     coverage = mix(select(vec2f(0.0), coverage, inside), area.xy, share);
   }
   return coverage * corner.alpha * kept(corner);
@@ -245,8 +251,9 @@ fn covered(corner: Corner) -> vec2f {
   var touched = tipTouch(paint, pressed, u.fullContact);
   let share = filteredShare(corner.shape.xy);
   if (share > 0.0) {
-    let area = smallStamp(corner.tipUv, corner.shape, corner.pressure, corner.grow, corner.seed, corner.grainUv, corner.grainGrad, corner.grainDepth, 0.0, max(u.fullContact, 1e-4));
-    let inside = all(corner.tipUv >= vec2f(0.0)) && all(corner.tipUv <= vec2f(1.0));
+    let uv = filteredTipUv(corner);
+    let area = smallStamp(uv, corner.shape, corner.pressure, corner.grow, corner.seed, corner.grainUv, corner.grainGrad, corner.grainDepth, 0.0, max(u.fullContact, 1e-4));
+    let inside = all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0));
     touched = mix(select(0.0, touched, inside), area.z, share);
   }
   return vec4f(touched);

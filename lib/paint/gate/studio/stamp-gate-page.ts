@@ -464,9 +464,9 @@ async function checkStampGateContactCase(id: string): Promise<StampGateWashCheck
   if (!known) throw new Error(`stamp gate: no contact case ${JSON.stringify(id)}; the gate has ${STAMP_GATE_CONTACT_IDS.join(', ')}`);
   const gate = stampGateContactPainting(known), { width, height } = gate;
   return withGateRenderer(gate, drawnImages(gate), async (renderer) => {
-    const [deposit] = stampPassDeposits(gate.painting.groups[0].passes[0]);
-    const [trace] = await renderer.trace({ kind: 'once', t: gate.t }, [{ deposit, crop: { x: 0, y: 0, w: width, h: height } }]);
-    return checkStampGateContact(known, trace.coverage);
+    const deposits = gate.painting.groups[0].passes.flatMap(pass => stampPassDeposits(pass));
+    const traces = await renderer.trace({ kind: 'once', t: gate.t }, deposits.map(deposit => ({ deposit, crop: { x: 0, y: 0, w: width, h: height } })));
+    return checkStampGateContact(known, traces);
   });
 }
 
