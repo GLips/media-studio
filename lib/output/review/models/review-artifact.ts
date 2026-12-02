@@ -48,6 +48,7 @@ export function transparentPairOf(path: string): string | undefined {
 export type ReviewArtifact = {
   /** The bytes loaded. The file on disk now is the project pulse's, which never swaps this. */
   render: ReviewRenderStamp;
+  /** The project's folder from the engine; the app's ref (project-ref.ts), naming its worktree too, once served. */
   project: string;
   /** The file's path in the project, e.g. `out/video.mp4`. */
   path: string;
