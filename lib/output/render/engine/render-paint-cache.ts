@@ -8,7 +8,7 @@
 // the oil look's 828 films were 2.7 GB a drawing.
 
 import { createHash } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, opendir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { dirname, join, relative } from 'node:path';
 import { studioUserCacheDir } from '#lib/platform/temp/engine/studio-user-cache.ts';
@@ -110,19 +110,47 @@ async function writeWhole(file: string, bytes: Uint8Array): Promise<void> {
   await rename(temporary, file);
 }
 
-/** Deletes the least recently used files under `dir` until it holds at most `cap` bytes. */
+/** Files stat'd at once while walking the cache. */
+const STAT_BATCH = 256;
+
+/** Each file under `dir` with its size and time last used, one directory open and STAT_BATCH stats at a time. */
+async function eachCachedFile(dir: string, visit: (file: string, size: number, mtimeMs: number) => Promise<void> | void): Promise<void> {
+  let batch: string[] = [];
+  const flush = async () => {
+    const stats = await Promise.all(batch.map((file) => stat(file).catch(() => null)));
+    for (const [i, found] of stats.entries()) if (found) await visit(batch[i], found.size, found.mtimeMs);
+    batch = [];
+  };
+  const walk = async (folder: string): Promise<void> => {
+    const handle = await opendir(folder).catch(() => null);
+    if (!handle) return;
+    for await (const entry of handle) {
+      const path = join(folder, entry.name);
+      if (entry.isDirectory()) await walk(path);
+      else if (entry.isFile() && batch.push(path) >= STAT_BATCH) await flush();
+    }
+  };
+  await walk(dir);
+  await flush();
+}
+
+/**
+ * Deletes the least recently used files under `dir` until it holds at most `cap` bytes. It never holds the file list:
+ * the cache holds millions of memo files, and a list of them filled a 4 GB heap. One walk finds the newest time that
+ * must go; a second deletes every file no newer.
+ */
 export async function prunePaintCache(dir: string, cap: number): Promise<void> {
-  const files = await Promise.all((await filesUnder(dir)).map(async (file) => {
-    const { size, mtimeMs } = await stat(file).catch(() => ({ size: 0, mtimeMs: 0 }));
-    return { file, size, mtimeMs };
-  }));
-  let held = files.reduce((sum, { size }) => sum + size, 0);
-  const pruned = files.toSorted((a, b) => a.mtimeMs - b.mtimeMs).filter(({ size }) => {
-    if (held <= cap) return false;
-    held -= size;
-    return true;
-  });
-  await Promise.all(pruned.map(({ file }) => rm(file, { force: true })));
+  const sizes: number[] = [], times: number[] = [];
+  await eachCachedFile(dir, (_file, size, mtimeMs) => void (sizes.push(size), times.push(mtimeMs)));
+  let held = sizes.reduce((sum, size) => sum + size, 0), cutoff = -Infinity;
+  for (const i of Uint32Array.from(times.keys()).toSorted((a, b) => times[a] - times[b])) {
+    if (held <= cap) break;
+    held -= sizes[i];
+    cutoff = times[i];
+  }
+  if (cutoff === -Infinity) return;
+  // A file used since the first walk has a newer time, so it stays.
+  await eachCachedFile(dir, (file, _size, mtimeMs) => (mtimeMs <= cutoff ? rm(file, { force: true }) : undefined));
 }
 
 /**
