@@ -1,23 +1,23 @@
 // gpu-wgsl-bindings.ts: the group-0 bindings a WGSL entry point reads, as WebGPU's 'auto' layout would find them, so
-// a pipeline can be made with an explicit layout instead: one whose uniform binds at a dynamic offset, so one bind
-// group serves every pass that differs only in its uniform slot.
+// a pipeline can be made with an explicit layout whose uniforms bind at a dynamic offset: one bind group then serves
+// every pass that differs only in its uniform slots.
 //
-// Only what an 'auto' layout finds: the globals the entry point reaches through the functions it calls. A local
-// hides a global of its name through its whole function, not just its block: a pass reading that global elsewhere in
-// it fails to compile, loudly. A sampled f32 texture is unfilterable, a sampler non-filtering.
+// Only the globals the entry point reaches through the functions it calls. A local hides a global of its name through
+// its whole function, not just its block: reading that global elsewhere in it fails to compile, loudly. Every f32
+// texture is filterable, every sampler filtering: studio devices enable float32-filterable (gpu-device-owner.ts).
 
 /** One binding's place in a bind group layout, as GPUBindGroupLayoutEntry has it but for its visibility. */
 export type GpuWgslBinding =
   | { readonly binding: number; readonly buffer: { readonly type: 'uniform' | 'storage' | 'read-only-storage'; readonly hasDynamicOffset: boolean } }
-  | { readonly binding: number; readonly texture: { readonly sampleType: 'unfilterable-float' | 'uint' | 'sint' | 'depth'; readonly viewDimension: GPUTextureViewDimension; readonly multisampled: boolean } }
+  | { readonly binding: number; readonly texture: { readonly sampleType: 'float' | 'uint' | 'sint' | 'depth'; readonly viewDimension: GPUTextureViewDimension; readonly multisampled: boolean } }
   | { readonly binding: number; readonly storageTexture: { readonly access: GPUStorageTextureAccess; readonly format: GPUTextureFormat; readonly viewDimension: GPUTextureViewDimension } }
-  | { readonly binding: number; readonly sampler: { readonly type: 'non-filtering' | 'comparison' } };
+  | { readonly binding: number; readonly sampler: { readonly type: 'filtering' | 'comparison' } };
 
 const DIMENSIONS: Readonly<Record<string, GPUTextureViewDimension>> = {
   '1d': '1d', '2d': '2d', '2d_array': '2d-array', '3d': '3d', 'cube': 'cube', 'cube_array': 'cube-array', 'multisampled_2d': '2d',
 };
 const ACCESS: Readonly<Record<string, GPUStorageTextureAccess>> = { read: 'read-only', write: 'write-only', read_write: 'read-write' };
-const SAMPLE_TYPES: Readonly<Record<string, 'unfilterable-float' | 'uint' | 'sint'>> = { f32: 'unfilterable-float', u32: 'uint', i32: 'sint' };
+const SAMPLE_TYPES: Readonly<Record<string, 'float' | 'uint' | 'sint'>> = { f32: 'float', u32: 'uint', i32: 'sint' };
 
 /** `code`'s global `name: type` declarations at group 0, by binding, with their address space. */
 function groupZeroGlobals(code: string) {
@@ -52,7 +52,8 @@ function functionsOf(code: string) {
 function bindingOf(binding: number, space: string, type: string, dynamic: boolean): GpuWgslBinding {
   if (space === 'uniform') return { binding, buffer: { type: 'uniform', hasDynamicOffset: dynamic } };
   if (space.startsWith('storage')) return { binding, buffer: { type: space === 'storage,read_write' ? 'storage' : 'read-only-storage', hasDynamicOffset: dynamic } };
-  if (type === 'sampler' || type === 'sampler_comparison') return { binding, sampler: { type: type === 'sampler' ? 'non-filtering' : 'comparison' } };
+  if (type === 'sampler_comparison') return { binding, sampler: { type: 'comparison' } };
+  if (type === 'sampler') return { binding, sampler: { type: 'filtering' } };
   const storage = /^texture_storage_(\w+?)\s*<\s*(\w+)\s*,\s*(\w+)\s*>$/.exec(type);
   // SAFETY: WGSL names a storage texel format as WebGPU does, and a module that compiled names a valid one.
   if (storage) return { binding, storageTexture: { format: storage[2] as GPUTextureFormat, access: ACCESS[storage[3]], viewDimension: DIMENSIONS[storage[1]] } };
@@ -65,11 +66,14 @@ function bindingOf(binding: number, space: string, type: string, dynamic: boolea
   throw new Error(`gpu wgsl bindings: no layout entry for binding ${binding}'s type ${type}`);
 }
 
+/** Bindings at a dynamic offset: by number, or `'uniforms'` for every uniform. */
+export type GpuWgslDynamicBindings = readonly (number | 'uniforms')[];
+
 /**
- * The group-0 bindings `entryPoint` in `code` reads, in binding order, the bindings in `dynamic` at a dynamic offset:
- * every global its body reaches, through the functions it calls in turn.
+ * The group-0 bindings `entryPoint` in `code` reads, in binding order, those `dynamic` names at a dynamic offset: every
+ * global its body reaches, through the functions it calls in turn.
  */
-export function gpuWgslEntryBindings(code: string, entryPoint: string, dynamic: readonly number[] = []): GpuWgslBinding[] {
+export function gpuWgslEntryBindings(code: string, entryPoint: string, dynamic: GpuWgslDynamicBindings = []): GpuWgslBinding[] {
   const source = code.replaceAll(/\/\/[^\n]*/g, ''), globals = groupZeroGlobals(source), functions = functionsOf(source);
   if (!functions.has(entryPoint)) throw new Error(`gpu wgsl bindings: no function ${entryPoint}`);
   const reached = new Set<string>(), used = new Set<string>();
@@ -86,6 +90,6 @@ export function gpuWgslEntryBindings(code: string, entryPoint: string, dynamic: 
   }
   return [...used].map((name) => {
     const { binding, space, type } = globals.get(name)!;
-    return bindingOf(binding, space, type, dynamic.includes(binding));
+    return bindingOf(binding, space, type, dynamic.includes(binding) || (space === 'uniform' && dynamic.includes('uniforms')));
   }).toSorted((a, b) => a.binding - b.binding);
 }

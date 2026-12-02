@@ -1,35 +1,84 @@
-// gpu-bound-pipelines.ts: compute pipelines whose uniform binds at a dynamic offset, and the bind groups they're
-// bound by, made once per set of resources. A pass many times over with a fresh uniform each (a wet stage's ladder of
-// strides, its films in turn) then makes no bind group but its first: a bind group made a dispatch cost a wet frame
-// more CPU than its dispatches did.
+// gpu-bound-pipelines.ts: pipelines whose uniforms bind at a dynamic offset, and the bind groups they're bound by,
+// made once per set of resources. A pass many times over with a fresh uniform each (a wet stage's ladder of strides, a
+// sheet's every deposit) then makes no bind group but its first: a bind group made a pass cost more CPU than the pass.
 
-import { gpuWgslEntryBindings } from '../models/gpu-wgsl-bindings.ts';
+import { gpuWgslEntryBindings, type GpuWgslBinding, type GpuWgslDynamicBindings } from '../models/gpu-wgsl-bindings.ts';
 
 /** What these make pipelines and bind groups on: a device, or any narrower view of one that makes them. */
-type GpuBindingDevice = Pick<GPUDevice, 'createShaderModule' | 'createBindGroupLayout' | 'createPipelineLayout' | 'createComputePipeline' | 'createBindGroup'>;
+type GpuBindingDevice = Pick<GPUDevice, 'createShaderModule' | 'createBindGroupLayout' | 'createPipelineLayout' | 'createComputePipeline' | 'createRenderPipeline' | 'createBindGroup'>;
 
-/** A compute pipeline and its group-0 layout, explicit so its uniform may bind at a dynamic offset. */
-export type GpuBoundComputePipeline = { readonly pipeline: GPUComputePipeline; readonly layout: GPUBindGroupLayout };
+
+/** A pipeline, its group-0 layout, and the bindings that layout holds, each dynamic or not, in binding order. */
+export type GpuBoundPipeline<P extends GPUComputePipeline | GPURenderPipeline> = {
+  readonly pipeline: P; readonly layout: GPUBindGroupLayout; readonly bindings: readonly { readonly binding: number; readonly dynamic: boolean }[];
+};
+export type GpuBoundComputePipeline = GpuBoundPipeline<GPUComputePipeline>;
+export type GpuBoundRenderPipeline = GpuBoundPipeline<GPURenderPipeline>;
+
+const dynamicOf = (entry: GpuWgslBinding) => 'buffer' in entry && entry.buffer.hasDynamicOffset;
+
+function boundLayout(device: GpuBindingDevice, entries: readonly GPUBindGroupLayoutEntry[]) {
+  const layout = device.createBindGroupLayout({ entries: [...entries] });
+  // SAFETY: each entry came from gpuWgslEntryBindings, whose entries are GpuWgslBindings with a visibility.
+  return { layout, bindings: entries.map((entry) => ({ binding: entry.binding, dynamic: dynamicOf(entry as GpuWgslBinding) })) };
+}
 
 /**
  * `entryPoint` of `code` (compiled as `module`, when one module holds several) as a compute pipeline on `device`, laid
- * out as 'auto' would but with `dynamic`'s bindings at a dynamic offset.
+ * out by the bindings it reaches (gpuWgslEntryBindings), `dynamic`'s at a dynamic offset.
  */
 export function createGpuBoundComputePipeline(
-  device: GpuBindingDevice, { code, module = device.createShaderModule({ code }), entryPoint = 'run', dynamic }: { code: string; module?: GPUShaderModule; entryPoint?: string; dynamic: readonly number[] },
+  device: GpuBindingDevice, { code, module = device.createShaderModule({ code }), entryPoint = 'run', dynamic, constants }: {
+    code: string; module?: GPUShaderModule; entryPoint?: string; dynamic: GpuWgslDynamicBindings; constants?: Record<string, number>;
+  },
 ): GpuBoundComputePipeline {
-  const entries: GPUBindGroupLayoutEntry[] = gpuWgslEntryBindings(code, entryPoint, dynamic).map((entry) => Object.assign({ visibility: GPUShaderStage.COMPUTE }, entry));
-  const layout = device.createBindGroupLayout({ entries });
-  return { pipeline: device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module, entryPoint } }), layout };
+  const { layout, bindings } = boundLayout(device, gpuWgslEntryBindings(code, entryPoint, dynamic).map((entry) => Object.assign({ visibility: GPUShaderStage.COMPUTE }, entry)));
+  const pipeline = device.createComputePipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }), compute: { module, entryPoint, ...(constants && { constants }) } });
+  return { pipeline, layout, bindings };
 }
+
+/** The one `@stage` entry point in `code`, for a descriptor naming none. */
+function soleEntryPoint(code: string, stage: 'vertex' | 'fragment') {
+  const found = [...code.replaceAll(/\/\/[^\n]*/g, '').matchAll(new RegExp(String.raw`@${stage}\s+fn\s+(\w+)`, 'g'))].map(([, name]) => name);
+  if (found.length !== 1) throw new Error(`gpu bound pipelines: name the ${stage} entry point; the module has ${found.length}`);
+  return found[0];
+}
+
+/**
+ * `descriptor` as a render pipeline on `device`, its module's `code` read for the bindings its vertex and fragment
+ * entry points reach (gpuWgslEntryBindings), `dynamic`'s at a dynamic offset.
+ */
+export function createGpuBoundRenderPipeline(
+  device: GpuBindingDevice, { code, dynamic, descriptor }: { code: string; dynamic: GpuWgslDynamicBindings; descriptor: Omit<GPURenderPipelineDescriptor, 'layout'> },
+): GpuBoundRenderPipeline {
+  const stages = [
+    [GPUShaderStage.VERTEX, descriptor.vertex.entryPoint ?? soleEntryPoint(code, 'vertex')],
+    ...(descriptor.fragment ? [[GPUShaderStage.FRAGMENT, descriptor.fragment.entryPoint ?? soleEntryPoint(code, 'fragment')] as const] : []),
+  ] as const;
+  const merged = new Map<number, GPUBindGroupLayoutEntry>();
+  for (const [visibility, entryPoint] of stages) {
+    for (const entry of gpuWgslEntryBindings(code, entryPoint, dynamic)) {
+      const had = merged.get(entry.binding);
+      merged.set(entry.binding, { ...entry, visibility: (had?.visibility ?? 0) | visibility });
+    }
+  }
+  const { layout, bindings } = boundLayout(device, [...merged.values()].toSorted((a, b) => a.binding - b.binding));
+  return { pipeline: device.createRenderPipeline({ ...descriptor, layout: device.createPipelineLayout({ bindGroupLayouts: [layout] }) }), layout, bindings };
+}
+
+/** A resource to bind at a binding; none (null, false or undefined) for a binding the pipeline's layout doesn't hold. */
+export type GpuBoundResource = GPUBindingResource | null | false | undefined;
 
 /**
  * Bind groups made once per layout and set of resources. Its keys hold what they bind: `clear` lets them go, as the
  * textures they bind are replaced.
  */
 export type GpuBindGroupCache = {
-  /** A bind group of `layout` binding each of `resources` at its binding: a buffer binding keyed by its buffer, offset and size. */
-  of: (layout: GPUBindGroupLayout, resources: Readonly<Record<number, GPUBindingResource>>) => GPUBindGroup;
+  /**
+   * Binds group 0 for `bound` (its pipeline set already) on `pass` from `resources`, by binding: each binding its layout holds must have one, and the
+   * rest are left out. A dynamic binding's buffer binds at the offset it names, which the bind group leaves out.
+   */
+  bind: (pass: GPUBindingCommandsMixin, bound: GpuBoundPipeline<GPUComputePipeline | GPURenderPipeline>, resources: Readonly<Record<number, GpuBoundResource>>) => void;
   clear: () => void;
 };
 
@@ -45,23 +94,58 @@ function idOf(keyed: GpuBindKeyed) {
   return id;
 }
 
+/** A node of the cache's tree: its layout's, then each binding's resource's key leads on, the last binding's to its group. */
+type GpuBindNode = { readonly next: Map<number | string, GpuBindNode>; group?: GPUBindGroup };
+const gpuBindNode = (): GpuBindNode => ({ next: new Map() });
+
+/**
+ * Bind groups kept at most: past it a cache starts over. A long-lived cache (a painting's renderer) meets textures that
+ * come and go, and would otherwise keep a group for every one.
+ */
+const GPU_BIND_GROUPS_KEPT = 8192;
+
 /** A bind group cache on `device`. */
 export function createGpuBindGroupCache(device: GpuBindingDevice): GpuBindGroupCache {
-  const made = new Map<string, GPUBindGroup>();
+  // A tree, not a joined string: a sheet binds tens of thousands of times, and a tree walk makes no string per binding.
+  let made = gpuBindNode(), kept = 0;
+  const step = (node: GpuBindNode, key: number | string) => {
+    let next = node.next.get(key);
+    if (!next) node.next.set(key, (next = gpuBindNode()));
+    return next;
+  };
   return {
-    of: (layout, resources) => {
-      const entries = Object.entries(resources);
-      const key = `${idOf(layout)}|${entries.map(([binding, resource]) => {
-        if ('buffer' in resource) return `${binding}:${idOf(resource.buffer)}@${resource.offset ?? 0}+${resource.size ?? ''}`;
-        return `${binding}:${idOf(resource)}`;
-      }).join('|')}`;
-      let group = made.get(key);
-      if (!group) {
-        group = device.createBindGroup({ layout, entries: entries.map(([binding, resource]) => ({ binding: Number(binding), resource })) });
-        made.set(key, group);
+    bind: (pass, { layout, bindings }, resources) => {
+      const offsets: number[] = [], entries: GPUBindGroupEntry[] = [];
+      let node = step(made, idOf(layout));
+      for (const { binding, dynamic } of bindings) {
+        const resource = resources[binding];
+        if (!resource) throw new Error(`gpu bound pipelines: binding ${binding} has no resource; its layout reads it`);
+        if (!('buffer' in resource)) {
+          node = step(node, idOf(resource));
+          entries.push({ binding, resource });
+        } else if (dynamic) {
+          // Its binding's size is the whole buffer's when not given, which only an offset of 0 leaves room for.
+          if (resource.size === undefined && resource.offset) throw new Error(`gpu bound pipelines: binding ${binding} binds at offset ${resource.offset} at a dynamic offset, so it needs a size`);
+          offsets.push(resource.offset ?? 0);
+          node = step(node, `${idOf(resource.buffer)}+${resource.size ?? ''}`);
+          entries.push({ binding, resource: { buffer: resource.buffer, ...(resource.size !== undefined && { size: resource.size }) } });
+        } else {
+          node = step(node, `${idOf(resource.buffer)}@${resource.offset ?? 0}+${resource.size ?? ''}`);
+          entries.push({ binding, resource });
+        }
       }
-      return group;
+      if (!node.group) {
+        node.group = device.createBindGroup({ layout, entries });
+        if (++kept > GPU_BIND_GROUPS_KEPT) {
+          made = gpuBindNode();
+          kept = 0;
+        }
+      }
+      pass.setBindGroup(0, node.group, offsets);
     },
-    clear: () => made.clear(),
+    clear: () => {
+      made = gpuBindNode();
+      kept = 0;
+    },
   };
 }

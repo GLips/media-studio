@@ -27,10 +27,12 @@ export const RENDER_SUITE_ROWS: readonly RenderSuiteRow[] = [
   { name: 'oil frame 0', project: '2026-12-oil-card-compare', frames: '0:0' },
   { name: 'oil frame 15', project: '2026-12-oil-card-compare', frames: '15:15' },
   { name: 'oil frames 0-3, two drawings', project: '2026-12-oil-card-compare', frames: '0:3' },
+  { name: 'oil frames 0-23, a second of eleven drawings', project: '2026-12-oil-card-compare', frames: '0:23' },
   { name: 'oil frame 0, bundled cold', project: '2026-12-oil-card-compare', frames: '0:0', bundle: 'cold' },
   { name: 'oil frame 0, paint warm', project: '2026-12-oil-card-compare', frames: '0:0', paint: 'warm' },
   { name: 'two actors, frame 0', project: '2026-11-looks-proof', frames: '0:0' },
   { name: 'landscape frame 0', project: '2026-09-fresh-landscape', frames: '0:0' },
+  { name: 'gouache title, seeked to 60', project: '2026-10-gouache-title-live-ui', frames: '60:60' },
   { name: 'wet heron, seeked to 150', project: '2026-10-heron-at-dusk', frames: '150:150' },
 ];
 
