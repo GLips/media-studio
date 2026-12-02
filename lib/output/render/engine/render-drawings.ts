@@ -32,7 +32,10 @@ const RENDER_DRAWING_WORKERS = 3;
  */
 const RENDER_DRAWINGS_KEPT_BYTES = 1 << 30;
 
-/** Drawings remembered as a render's first: its pages' first frames, two lanes' worth with room to spare. */
+/**
+ * Drawings remembered as a render's first, of each kind: its pages' first frames (two lanes' worth with room to spare),
+ * and those they first asked ahead, which a page can ask only once its first drawing has come and compiled its shot.
+ */
 const RENDER_DRAWINGS_FIRST_ASKS = 4;
 
 /**
@@ -223,8 +226,11 @@ export function readRenderDrawingsFirstAsks(file: string): RenderDrawingsFirstAs
 export type RenderDrawingsSession = {
   /** What a page starts with: the sources served, and the selections to ask of each, as this render first asks. */
   readonly listed: (served: ReadonlySet<string>) => PaintingDrawingsListed;
-  /** Notes `ask`: its selections as its source's, and, among this render's first, its drawing, to be remembered. */
-  readonly noteAsk: (ask: PaintingDrawingAsk, ahead: boolean) => void;
+  /**
+   * Notes `ask`: its selections as its source's, and, among this render's first asked `now` or `ahead`, its drawing, to
+   * be remembered; one a page only `compiled` notes its selections.
+   */
+  readonly noteAsk: (ask: PaintingDrawingAsk, how: 'now' | 'ahead' | 'compiled') => void;
   /** Told the render's first frame (only the first telling counts), prepares what a render from there first asked for. */
   readonly expect: (frame: number) => void;
   /** Writes its store's first asks, if anything is new, to their file. */
@@ -234,29 +240,31 @@ export type RenderDrawingsSession = {
 /** A session of `pool`'s, noting its first asks in `store`. */
 export function openRenderDrawingsSession(pool: RenderDrawingsPool, store: RenderDrawingsFirstAsksStore): RenderDrawingsSession {
   const firstAsks = store.asks, selectionsOf = new Map<string, readonly PaintingSelectionAsk[]>();
-  let starting: { readonly frame: number; readonly asks: PaintingDrawingAsk[] } | null = null;
+  let starting: { readonly frame: number; readonly now: PaintingDrawingAsk[]; readonly ahead: PaintingDrawingAsk[] } | null = null;
   return {
     listed: (served) => ({
       sources: [...served], selections: Object.fromEntries((starting ? firstAsks[starting.frame] ?? [] : []).map(({ source, selections }) => [source, selections])),
     }),
-    noteAsk(ask, ahead) {
+    noteAsk(ask, how) {
       let noted = false;
       if (ask.selections.length && JSON.stringify(selectionsOf.get(ask.source)) !== JSON.stringify(ask.selections)) {
         selectionsOf.set(ask.source, ask.selections);
         noted = true;
       }
       const key = paintingDrawingKey(ask.source, ask.values);
-      if (starting && !ahead && starting.asks.length < RENDER_DRAWINGS_FIRST_ASKS && !starting.asks.some((first) => paintingDrawingKey(first.source, first.values) === key)) {
-        starting.asks.push(ask);
+      const firsts = starting && how !== 'compiled' ? starting[how] : null;
+      if (firsts && firsts.length < RENDER_DRAWINGS_FIRST_ASKS && ![...starting!.now, ...starting!.ahead].some((first) => paintingDrawingKey(first.source, first.values) === key)) {
+        firsts.push(ask);
         noted = true;
       }
       if (!noted || !starting) return;
-      firstAsks[starting.frame] = starting.asks.map((first) => ({ ...first, selections: selectionsOf.get(first.source) ?? first.selections }));
+      // A frame's own first: each is prepared in this order, ahead of what's asked ahead.
+      firstAsks[starting.frame] = [...starting.now, ...starting.ahead].map((first): PaintingDrawingAsk => ({ source: first.source, values: first.values, selections: selectionsOf.get(first.source) ?? first.selections }));
       store.news = true;
     },
     expect(frame) {
       if (starting) return;
-      starting = { frame, asks: [] };
+      starting = { frame, now: [], ahead: [] };
       const known = firstAsks[frame] ?? [];
       for (const ask of known) selectionsOf.set(ask.source, ask.selections);
       void pool.sources.then((served) => known.filter(({ source }) => served.has(source)).map((ask) => pool.prepared(ask, true).catch(() => {})), () => {});
@@ -292,12 +300,12 @@ export async function answerRenderDrawingsAsk(pool: RenderDrawingsPool, session:
     }
     const query = new URL(request.url ?? '/', 'http://loopback').searchParams;
     if (query.has('compiled') || query.has('hurry')) {
-      if (query.has('compiled')) session.noteAsk(ask, true);
+      if (query.has('compiled')) session.noteAsk(ask, 'compiled');
       else pool.hurry(ask);
       response.writeHead(204, ASK_HEADERS).end();
       return;
     }
-    session.noteAsk(ask, query.has('ahead'));
+    session.noteAsk(ask, query.has('ahead') ? 'ahead' : 'now');
     const buffer = await pool.prepared(ask, query.has('ahead'));
     response.writeHead(200, { ...ASK_HEADERS, 'content-type': 'application/octet-stream', 'content-length': buffer.byteLength }).end(Buffer.from(buffer));
   } catch (error) {
