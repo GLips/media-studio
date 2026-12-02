@@ -139,8 +139,8 @@ export function lookSurfaceSites(picture: StampRaster, surface: SurfaceEvidence,
   let revealedPixels = 0, repairPixels = 0;
   for (const [k, sample] of samples.entries()) {
     if (!sample || (needsPaint && !needsPaint(sample))) continue;
-    const { address, owner } = sample, birth = soleBirth ?? births.get(birthFor(address))!;
-    if (birth.mask?.[k]) {
+    const { address, owner } = sample, birth = soleBirth ?? births.get(birthFor(address));
+    if (birth?.mask?.[k]) {
       const page = birth.contains && birth.home?.projector?.project(address);
       const record = page && birth.contains?.(page, owner);
       const earlier = prior?.[k] ?? -1;
@@ -154,7 +154,7 @@ export function lookSurfaceSites(picture: StampRaster, surface: SurfaceEvidence,
     }
     // Quantise the fallback pitch for a piece absent from the birth. A single isolated sample has no measurable derivative.
     const measured = scales.get(owner) ?? address.extent / grid.cell;
-    const units = birth.scales?.get(owner) ?? 2 ** (Math.round(2 * Math.log2(measured)) / 2);
+    const units = birth?.scales?.get(owner) ?? 2 ** (Math.round(2 * Math.log2(measured)) / 2);
     const pitch = step * units;
     const slot = JSON.stringify([owner, step, units, Number(regions[k] > 0), ...address.rest.map(v => Math.floor(v / pitch))]);
     const group = cells.get(slot);

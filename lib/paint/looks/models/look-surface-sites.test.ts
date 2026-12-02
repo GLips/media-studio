@@ -4,6 +4,7 @@ import type { SurfaceEvidence, SubjectSurfaceAddress } from '#lib/paint/subject/
 import { bindSubjectSurfaceStroke } from '#lib/paint/subject-painting/models/subject-surface-strokes.ts';
 import { stampRasterOf } from '#lib/paint/painting/models/stamp-raster.ts';
 import { stampRingsDistance } from '#lib/paint/painting/models/stamp-region.ts';
+import { lookSurfaceBirths } from './look-surface-strokes.ts';
 import { lookSurfaceSites } from './look-surface-sites.ts';
 
 const width = 104, grid = { x0: 0, y0: 0, columns: width, rows: 78, cell: 1 };
@@ -64,4 +65,15 @@ test('the surface lattice parcels revealed page area at the pass density and cli
   const covered = lookSurfaceSites(picture, surface, { ...selection, held: [stroke] });
   assert.equal(covered.repairPixels, 0);
   assert.equal(covered.sites.filter(s => s.fill.kind === 'repair').length, 0);
+});
+
+test('full renewal reveals every covered material sample while flat art keeps its page sites', () => {
+  const surface = sheets(26), births = lookSurfaceBirths(9, 1);
+  const banks = new Map(births.indices.map(i => [i, { picture, surface }]));
+  const fill = lookSurfaceSites(picture, surface, { step: 13, banks, birthFor: address => births.forSlot(address.piece), repairs: new Map(), held: [] });
+  assert.equal(fill.revealedPixels, width * 26);
+  assert.equal(fill.repairPixels, 0);
+  assert.ok(fill.sites.length && fill.sites.every(site => site.fill.kind === 'revealed'));
+  assert.equal(fill.isFlat({ x: 0, y: 25 }), false);
+  assert.equal(fill.isFlat({ x: 0, y: 26 }), true);
 });

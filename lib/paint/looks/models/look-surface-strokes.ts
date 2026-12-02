@@ -3,7 +3,9 @@ import type { Subject } from '#lib/paint/subject/models/subject.ts';
 import { hashRandom } from '#lib/picture/motion/models/random.ts';
 import type { SubjectSurfaceAddress } from '#lib/paint/subject/models/subject-evidence.ts';
 
-/** Independent birth drawings for a phase-local index. Each material slot selects one of at most two births. */
+/** Independent birth drawings for a phase-local index. Renewal 0 holds the phase key. Between 0 and 1 each slot selects one of at most two births.
+ * At renewal 1 the look replans every drawing and needs no birth bank.
+ */
 export function lookSurfaceBirths(index: number, renewal: number) {
   if (!Number.isSafeInteger(index) || index < 0 || !Number.isFinite(renewal) || renewal < 0 || renewal > 1) throw new Error('surface strokes need a nonnegative drawing index and renewal in [0, 1]');
   if (renewal === 1) return { indices: [], forSlot: () => index };
