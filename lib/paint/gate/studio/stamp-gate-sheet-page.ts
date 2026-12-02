@@ -29,6 +29,7 @@ import {
   stampGateSheetProgram, stampGateSolvedStill, stampGateWetContactTimes, type StampGateSheetId, type StampGateSolvedId,
 } from '../models/stamp-gate-sheets.ts';
 import { checkStampGateClocks } from './stamp-gate-clocks-page.ts';
+import { checkStampGateDryResume } from './stamp-gate-dry-resume.ts';
 import { stampGateRgbBase64, withGateSurface } from './stamp-gate-page-surface.ts';
 import { checkStampGateReductions } from './stamp-gate-reductions-page.ts';
 import { checkStampGateRiggedHeron, checkStampGateRiggedWetContact } from './stamp-gate-shot-page.ts';
@@ -230,6 +231,7 @@ async function checkRebase(): Promise<StampGateWashCheck> {
 /** Sheet case `id`'s checks. */
 export async function checkStampGateSheetCase(id: StampGateSheetId): Promise<StampGateWashCheck[]> {
   if (id === 'schedule/forward') return checkForward();
+  if (id === 'sheet/dry-resume') return checkStampGateDryResume();
   if (id === 'sheet/wet-contact') return [...await checkWetContact(), ...await checkStampGateRiggedWetContact()];
   if (id === 'schedule/reductions') return [...await checkStampGateReductions(), await checkRebase()];
   if (id === 'paper/heron') return [...await checkPaperHeron(), ...await checkStampGateRiggedHeron()];

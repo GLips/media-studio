@@ -23,7 +23,7 @@ import { stampGateSlotAmounts, type StampGateLayer, type StampGateWashCheck } fr
 import { STAMP_GATE_IMAGES, stampGateBrush, type StampGateImage } from './stamp-gate-paintings.ts';
 import { STAMP_GATE_HERON_TURNED, STAMP_GATE_PAPER_HERON, stampGatePaperHeronPoses } from './stamp-gate-paper-heron.ts';
 
-export const STAMP_GATE_SHEET_IDS = ['schedule/forward', 'schedule/clocks', 'schedule/reductions', 'sheet/wet-contact', 'paper/heron'] as const;
+export const STAMP_GATE_SHEET_IDS = ['schedule/forward', 'schedule/clocks', 'schedule/reductions', 'sheet/wet-contact', 'sheet/dry-resume', 'paper/heron'] as const;
 export type StampGateSheetId = (typeof STAMP_GATE_SHEET_IDS)[number];
 
 /** The sheet solves accepted by eye: each a baseline subject, its document's still. */
