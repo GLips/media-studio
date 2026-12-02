@@ -137,38 +137,38 @@
     },
     "painting/pigment-crayon": {
       "file": "painting/pigment-crayon.png",
-      "output": "95369fbd8599b2a83b06baf394eb5898c4f9904666f581f88b6b14bc689a5c53",
+      "output": "81aaf3758deb72dcde701de6cb1f8162106ac3a635894fcb03ef42692b8bcd5e",
       "inputs": "1c36b1105c03197989f050f21a2323a54d3750bef2ccf4897ac2d304686cfbcb",
-      "reason": "vid-257: every wet brush unloads as its medium says (PaintMedium.unloading): gouache streaks out over 180 px, watercolour fades evenly over 900; a dry brush, flat colour, fills, dabs, water and lifts never",
-      "accepted": "2026-12-01",
-      "acceptedOver": "1c3f9265",
+      "reason": "vid-262: integrate subpixel brush tips and keep their fractional coverage at edges; review at the baseline frame size.",
+      "accepted": "2026-12-02",
+      "acceptedOver": "51835d43",
       "adapter": "apple metal-3"
     },
     "painting/pigment-gouache": {
       "file": "painting/pigment-gouache.png",
-      "output": "d07c1086ac65a50b3d53945b6ea5336986a70ff97119a0dae8f2eee827bad167",
+      "output": "be53d830f7fa550df987e818fa16f5c164a693c7a2146a8389a6df906ec6a4a6",
       "inputs": "6e00e2ad01f2f765e47938b7674000fa575936a3c8ae8c2a3e1dcb72d898da43",
-      "reason": "vid-257: every wet brush unloads as its medium says (PaintMedium.unloading): gouache streaks out over 180 px, watercolour fades evenly over 900; a dry brush, flat colour, fills, dabs, water and lifts never",
-      "accepted": "2026-12-01",
-      "acceptedOver": "1c3f9265",
+      "reason": "vid-262: integrate subpixel brush tips and keep their fractional coverage at edges; review at the baseline frame size.",
+      "accepted": "2026-12-02",
+      "acceptedOver": "51835d43",
       "adapter": "apple metal-3"
     },
     "painting/pigment-watercolour": {
       "file": "painting/pigment-watercolour.png",
-      "output": "41168c3601fea26f094984b01513e387c4c0a2126f813a01b633456a3cf96d42",
+      "output": "3f54abef492758b759e9e0b4f77fb2511d1f92aa3e763f5e18ea12728ef0a2a0",
       "inputs": "1996b06d9f2e0128c03ff55095419a7288c6eff34a0545967fb3c5d5f240dfe4",
-      "reason": "vid-257: every wet brush unloads as its medium says (PaintMedium.unloading): gouache streaks out over 180 px, watercolour fades evenly over 900; a dry brush, flat colour, fills, dabs, water and lifts never",
-      "accepted": "2026-12-01",
-      "acceptedOver": "1c3f9265",
+      "reason": "vid-262: integrate subpixel brush tips and keep their fractional coverage at edges; review at the baseline frame size.",
+      "accepted": "2026-12-02",
+      "acceptedOver": "51835d43",
       "adapter": "apple metal-3"
     },
     "painting/regions": {
       "file": "painting/regions.png",
-      "output": "dca10526aaea960f9a5ab54510d2f0d8c91bc04f56b0d643e071704f5c309779",
+      "output": "b27247787fea6ca88ac7a65ab5547ca15c7867760dbc032cb9dcf822b442271b",
       "inputs": "98332cb5b7e1f75ac007fa32e51d5def7fe8171c4b34cad1402b4972c9290b76",
-      "reason": "vid-257 loaded pull: stamp rows and instance floats carry a loaded brush's load, bristle turn and offset; the deposit pass reads them (1 for every unloaded brush), the tint targets carry a loaded brush's film",
-      "accepted": "2026-12-01",
-      "acceptedOver": "8b12b53c",
+      "reason": "vid-262: integrate subpixel brush tips and keep their fractional coverage at edges; review at the baseline frame size.",
+      "accepted": "2026-12-02",
+      "acceptedOver": "51835d43",
       "adapter": "apple metal-3"
     },
     "painting/strokes-accumulations": {
@@ -443,11 +443,11 @@
     },
     "solved/paper-heron": {
       "file": "solved/paper-heron.png",
-      "output": "501359927190b3165c49183472bfb486eadcc9a73030ecaca5c037faaf172442",
+      "output": "4f6789f112631209de80b227a12e18f26b7a32cbb9ae02ccfc389f2a93e3910b",
       "inputs": "6c367d4336ffe0a3cac894170a934b1898fde03a4f7e571e3f7cbc866f0375e1",
-      "reason": "vid-88: entry digests and state keys hash with 128-bit Murmur, not SHA-256; the heron readbacks change; inputs only",
-      "accepted": "2026-12-01",
-      "acceptedOver": "bc6d1b09",
+      "reason": "vid-262: integrate subpixel brush tips and keep their fractional coverage at edges; review at the baseline frame size.",
+      "accepted": "2026-12-02",
+      "acceptedOver": "51835d43",
       "adapter": "apple metal-3"
     },
     "solved/wet-contact": {
