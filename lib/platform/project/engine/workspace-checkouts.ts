@@ -1,7 +1,7 @@
 // workspace-checkouts.ts: the checkouts of work/ on this machine, as models/workspace-checkouts.ts picks them, read
 // from git and held for a few seconds, so a dashboard poll doesn't run git each time.
 import { execFileSync } from 'node:child_process';
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { isolatedGitEnv } from '#lib/platform/git/engine/fixture-git.ts';
 import { parseGitWorktreeList, workspaceCheckoutsOf, type WorkspaceCheckout } from '../models/workspace-checkouts.ts';
 import { STUDIO_WORKSPACE_DIR } from './studio-project.ts';
@@ -44,6 +44,24 @@ export function homeWorkspaceCheckout(): WorkspaceCheckout {
   const checkout = listWorkspaceCheckouts().find((c) => realOrSelf(c.root) === home);
   if (!checkout) throw new WorkspaceCheckoutGone(`${STUDIO_WORKSPACE_DIR} isn't a work/ checkout: run studio workspace init`);
   return checkout;
+}
+
+/** The project folders' names in the checkout `id`, sorted. */
+export function listCheckoutProjects(id: string): string[] {
+  return readdirSync(workspaceCheckoutNamed(id).projectsDir, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.')).map((d) => d.name).toSorted();
+}
+
+const nulSeparatedPaths = (output: string) => new Set(output.split('\0').filter(Boolean));
+
+/**
+ * What the checkout's own branch changed under projects/, against where it left main's branch, its working tree
+ * included: `tracked` is every path git tracks there, `changed` those the branch or its working tree changed. Paths are
+ * from the checkout's root. A tracked file main changed since the fork isn't the branch's work, so it isn't `changed`.
+ */
+export function readCheckoutBranchChanges(checkout: WorkspaceCheckout, main: WorkspaceCheckout): { tracked: Set<string>; changed: Set<string> } {
+  const git = (args: readonly string[]) => execFileSync('git', args, { cwd: checkout.root, env: isolatedGitEnv(), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const base = git(['merge-base', 'HEAD', main.branch ?? 'HEAD']).trim();
+  return { tracked: nulSeparatedPaths(git(['ls-files', '-z', '--', 'projects'])), changed: nulSeparatedPaths(git(['diff', '--name-only', '-z', base, '--', 'projects'])) };
 }
 
 /** Main's checkout, where saved copies of a worktree's files go. */

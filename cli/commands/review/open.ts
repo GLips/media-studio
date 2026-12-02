@@ -14,7 +14,7 @@ async function resolveStudioReviewTarget(target: string, plan: boolean): Promise
   const { existsSync, realpathSync, statSync } = await import('node:fs');
   const { isAbsolute, join, relative, resolve, sep } = await import('node:path');
   const { resolveStudioProject, STUDIO_PROJECTS_DIR } = await import('#lib/platform/project/engine/studio-project.ts');
-  const { listProjectArtifacts } = await import('#lib/output/review/engine/project-artifacts.ts');
+  const { listProjectArtifactsIn } = await import('#lib/output/review/engine/project-artifacts.ts');
   const { projectMediaTypeOf } = await import('#lib/output/review/engine/project-media.ts');
   // A path from here, or one inside a project named as `studio` commands name it: rec-proto/out/video.mp4.
   const [first, ...within] = target.split('/');
@@ -27,7 +27,7 @@ async function resolveStudioReviewTarget(target: string, plan: boolean): Promise
     if (project === '..' || !path.length || !projectMediaTypeOf(file)) {
       throw new Error(`${target} isn't a render or still inside a project under work/projects/: studio review opens a project's files`);
     }
-    return { route: `/projects/${encodeURIComponent(project)}/artifacts/${path.map(encodeURIComponent).join('/')}`, project, artifacts: listProjectArtifacts(project) };
+    return { route: `/projects/${encodeURIComponent(project)}/artifacts/${path.map(encodeURIComponent).join('/')}`, project, artifacts: listProjectArtifactsIn(join(STUDIO_PROJECTS_DIR, project)) };
   }
   if (within.length && !existsSync(file)) throw new Error(`${target}: there's no ${file}`);
   const [project, ...rest] = relative(STUDIO_PROJECTS_DIR, resolveStudioProject(target)).split(sep);
@@ -36,9 +36,9 @@ async function resolveStudioReviewTarget(target: string, plan: boolean): Promise
     const { handOverReviewPlan } = await import('#lib/output/review/engine/review-dashboard.ts');
     const revision = handOverReviewPlan(join(STUDIO_PROJECTS_DIR, project));
     process.stderr.write(`handed ${project}'s plan over: its unsigned scenes now wait on the reviewer (revision ${revision})\n`);
-    return { route: `/projects/${encodeURIComponent(project)}/plan`, project, artifacts: listProjectArtifacts(project) };
+    return { route: `/projects/${encodeURIComponent(project)}/plan`, project, artifacts: listProjectArtifactsIn(join(STUDIO_PROJECTS_DIR, project)) };
   }
-  return { route: `/projects/${encodeURIComponent(project)}`, project, artifacts: listProjectArtifacts(project) };
+  return { route: `/projects/${encodeURIComponent(project)}`, project, artifacts: listProjectArtifactsIn(join(STUDIO_PROJECTS_DIR, project)) };
 }
 
 const reviewOpenArgs = {

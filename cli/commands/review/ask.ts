@@ -67,17 +67,18 @@ export const reviewAskCommand = defineCommand({
     const { resolveStudioProject } = await import('#lib/platform/project/engine/studio-project.ts');
     const { applyReviewOps } = await import('#lib/output/review/engine/review-file.ts');
     const handoffs = await import('#lib/output/review/engine/review-handoff.ts');
-    const dir = resolveStudioProject(args.project), project = basename(dir);
+    const { homeProjectLocation } = await import('#lib/output/review/engine/project-media.ts');
+    const dir = resolveStudioProject(args.project), project = basename(dir), at = homeProjectLocation(project);
     const placeOfFlags = (): Parameters<typeof handoffs.reviewAskAnchorOf>[1] => {
       if (args.at !== undefined) {
-        const render = handoffs.reviewHandoffRenderOf(project, args.render);
+        const render = handoffs.reviewHandoffRenderOf(at, args.render);
         if (render === undefined) throw new Error(`${project} has no full render for --at to count on: render one, or name a file with --render`);
         return { on: 'video', render, ...framesFlagOf(args.at) };
       }
       if (plan) return plan;
       return args.still === undefined ? { on: 'project' } : { on: 'still', still: args.still };
     };
-    const anchor = await handoffs.reviewAskAnchorOf(project, placeOfFlags());
+    const anchor = await handoffs.reviewAskAnchorOf(at, placeOfFlags());
     const applied = applyReviewOps(dir, [{ op: 'thread.add', kind: 'question', anchor, text: args.text }], 'agent');
     if ('conflict' in applied) throw new Error('a new question never conflicts');
     console.log(`asked #${applied.changed[0]} (revision ${applied.file.revision})`);

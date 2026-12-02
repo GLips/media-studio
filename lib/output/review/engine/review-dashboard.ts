@@ -4,11 +4,11 @@
 import { existsSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { loadRenderSnapshot, renderFileStamp } from '#lib/output/render/engine/render-snapshot.ts';
-import { listStudioProjects } from '#lib/platform/project/engine/studio-project.ts';
+import { listCheckoutProjects } from '#lib/platform/project/engine/workspace-checkouts.ts';
 import type { ProjectArtifact } from '../models/review-artifact.ts';
 import { summarizeReviewProject, type ReviewProjectFacts, type ReviewProjectSummary, type ReviewProjectThumbnail } from '../models/review-dashboard.ts';
-import { listProjectArtifacts } from './project-artifacts.ts';
-import { projectFolderNamed, resolveProjectMedia } from './project-media.ts';
+import { listProjectArtifactsIn } from './project-artifacts.ts';
+import { resolveProjectLocation, resolveProjectMedia, type ProjectLocation } from './project-media.ts';
 import { applyReviewOps, readReviewFile, reviewFilePathOf } from './review-file.ts';
 
 export type { ReviewProjectSummary } from '../models/review-dashboard.ts';
@@ -20,7 +20,7 @@ export type { ReviewProjectSummary } from '../models/review-dashboard.ts';
 const THUMBNAIL_FALLBACK = { frame: 30, fps: 30 };
 
 /** A video's middle frame, by its snapshot. Its hash pins the cut to these bytes; it's hashed once per mtime. */
-function thumbnailOf(project: string, artifact: ProjectArtifact): ReviewProjectThumbnail {
+function thumbnailOf(project: ProjectLocation, artifact: ProjectArtifact): ReviewProjectThumbnail {
   if (artifact.kind === 'still' || artifact.kind === 'audio') return { kind: artifact.kind, path: artifact.path };
   const media = resolveProjectMedia(project, artifact.path);
   const loaded = loadRenderSnapshot(media);
@@ -35,9 +35,9 @@ function planFactsOf(dir: string): ReviewProjectFacts['plan'] {
   return existsSync(file) ? { modified: statSync(file).mtime.toISOString() } : null;
 }
 
-function summarizeOnDisk(project: string): ReviewProjectSummary {
-  const dir = projectFolderNamed(project), reviewFile = reviewFilePathOf(dir);
-  const files = listProjectArtifacts(project).map((artifact) => ({ artifact, thumbnail: thumbnailOf(project, artifact) }));
+function summarizeOnDisk(at: ProjectLocation): ReviewProjectSummary {
+  const { dir, project } = at, reviewFile = reviewFilePathOf(dir);
+  const files = listProjectArtifactsIn(dir).map((artifact) => ({ artifact, thumbnail: thumbnailOf(at, artifact) }));
   return summarizeReviewProject({
     project, files, review: readReviewFile(dir),
     plan: planFactsOf(dir),
@@ -46,11 +46,11 @@ function summarizeOnDisk(project: string): ReviewProjectSummary {
 }
 
 /**
- * The named projects' summaries (every project under work/projects/ by default), the most recently active first. The
- * first call hashes each video once; later calls cost a stat per file until one changes.
+ * The summaries of the named projects in the checkout `checkout` (every project it holds by default), the most
+ * recently active first. The first call hashes each video once; later calls cost a stat per file until one changes.
  */
-export function summarizeReviewProjects(projects: readonly string[] = listStudioProjects()): ReviewProjectSummary[] {
-  return projects.map((project) => summarizeOnDisk(project))
+export function summarizeReviewProjects(checkout: string, projects: readonly string[] = listCheckoutProjects(checkout)): ReviewProjectSummary[] {
+  return projects.map((project) => summarizeOnDisk(resolveProjectLocation(checkout, project)))
     .toSorted((a, b) => (b.activeAt ?? '').localeCompare(a.activeAt ?? '') || a.project.localeCompare(b.project));
 }
 

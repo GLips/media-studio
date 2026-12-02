@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { setResponseStatus } from '@tanstack/react-start/server';
 import { Schema } from 'effect';
-import { editProjectStoryboardLines, editProjectStoryboardSpeech, editProjectStoryboardText, projectFolderNamed } from '#web/infrastructure/studio-engine.server.ts';
+import { editProjectStoryboardLines, editProjectStoryboardSpeech, editProjectStoryboardText, homeProjectLocation } from '#web/infrastructure/studio-engine.server.ts';
 
 const Index = Schema.Number.pipe(Schema.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)));
 const Texts = { was: Schema.String, text: Schema.String };
@@ -23,7 +23,7 @@ const StoryboardTextEditSchema = Schema.Union([
 export const editStoryboardTextFn = createServerFn({ method: 'POST' })
   .validator(Schema.toStandardSchemaV1(Schema.Struct({ project: Schema.String, edit: StoryboardTextEditSchema })))
   .handler(({ data }) => {
-    const result = editProjectStoryboardText(projectFolderNamed(data.project), data.edit);
+    const result = editProjectStoryboardText(homeProjectLocation(data.project).dir, data.edit);
     if ('edited' in result) return { ok: true as const };
     setResponseStatus('conflict' in result ? 409 : 422);
     return result;
@@ -42,7 +42,7 @@ const StoryboardLinesEditSchema = Schema.Union([
 export const editStoryboardLinesFn = createServerFn({ method: 'POST' })
   .validator(Schema.toStandardSchemaV1(Schema.Struct({ project: Schema.String, edit: StoryboardLinesEditSchema })))
   .handler(({ data }) => {
-    const result = editProjectStoryboardLines(projectFolderNamed(data.project), data.edit);
+    const result = editProjectStoryboardLines(homeProjectLocation(data.project).dir, data.edit);
     if ('edited' in result) return { ok: true as const, line: result.line };
     setResponseStatus('conflict' in result ? 409 : 422);
     return result;
@@ -65,7 +65,7 @@ export type StoryboardSpeechEdit = typeof StoryboardSpeechEditSchema.Type;
 export const editStoryboardSpeechFn = createServerFn({ method: 'POST' })
   .validator(Schema.toStandardSchemaV1(Schema.Struct({ project: Schema.String, edit: StoryboardSpeechEditSchema })))
   .handler(({ data }) => {
-    const result = editProjectStoryboardSpeech(projectFolderNamed(data.project), data.edit);
+    const result = editProjectStoryboardSpeech(homeProjectLocation(data.project).dir, data.edit);
     if ('edited' in result) return { ok: true as const };
     setResponseStatus(422);
     return result;

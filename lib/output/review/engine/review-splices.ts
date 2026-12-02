@@ -11,12 +11,12 @@ import { loadRenderSnapshot, renderFileStamp } from '#lib/output/render/engine/r
 import { renderSnapshotIsCut } from '#lib/output/render/models/render-snapshot-model.ts';
 import { renderSpliceVerdictOf } from '#lib/output/render/models/render-splice.ts';
 import { layReviewSlices, type ReviewRefusedSlice, type ReviewSplices } from '../models/review-placement.ts';
-import { projectFolderNamed, resolveProjectMedia } from './project-media.ts';
+import { resolveProjectMedia, type ProjectLocation } from './project-media.ts';
 import { readReviewFile } from './review-file.ts';
 
-/** The reply slices of `project` (a folder name under work/projects/) on the cut at `cut.path`, while it's `cut.hash`. */
-export function readReviewSplices(project: string, cut: { path: string; hash: string }): ReviewSplices {
-  const dir = projectFolderNamed(project), file = resolveProjectMedia(project, cut.path);
+/** The project's reply slices on the cut at `cut.path`, while it's `cut.hash`. */
+export function readReviewSplices(at: ProjectLocation, cut: { path: string; hash: string }): ReviewSplices {
+  const { dir } = at, file = resolveProjectMedia(at, cut.path);
   if (renderFileStamp(file).hash !== cut.hash) return { laid: [], refused: [] };
   const loaded = loadRenderSnapshot(file);
   if (loaded.kind !== 'snapshot' || !renderSnapshotIsCut(loaded.snapshot)) return { laid: [], refused: [] };

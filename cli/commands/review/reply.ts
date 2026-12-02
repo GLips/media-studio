@@ -33,13 +33,13 @@ export const reviewReplyCommand = defineCommand({
     const { archiveRender } = await import('#lib/output/render/engine/render-archive.ts');
     const { formatRenderSpliceVerdict } = await import('#lib/output/render/engine/render-cuts.ts');
     const { loadRenderSnapshot, renderFileStamp } = await import('#lib/output/render/engine/render-snapshot.ts');
-    const { projectPathOf, resolveProjectMedia } = await import('#lib/output/review/engine/project-media.ts');
+    const { homeProjectLocation, projectPathOf, resolveProjectMedia } = await import('#lib/output/review/engine/project-media.ts');
     const { applyReviewOps } = await import('#lib/output/review/engine/review-file.ts');
     const { resolveReviewCommit } = await import('#lib/output/review/engine/review-handoff.ts');
     const dir = resolveStudioProject(args.project), project = basename(dir);
     const commit = args.commit === undefined ? undefined : resolveReviewCommit(args.commit);
     // Recorded in normal form (`./out/…` as `out/…`), the path a snapshot's archived versions are listed by.
-    const file = args.render === undefined ? undefined : resolveProjectMedia(project, args.render);
+    const file = args.render === undefined ? undefined : resolveProjectMedia(homeProjectLocation(project), args.render);
     const rendered = file === undefined ? undefined : { path: projectPathOf(realpathSync(dir), file), file };
     const render = rendered && { path: rendered.path, hash: renderFileStamp(rendered.file).hash };
     const loaded = rendered && loadRenderSnapshot(rendered.file), snapshot = loaded?.kind === 'snapshot' ? loaded.snapshot : undefined;

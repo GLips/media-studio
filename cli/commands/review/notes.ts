@@ -51,12 +51,13 @@ export const reviewNotesCommand = defineCommand({
     const { resolveStudioProject } = await import('#lib/platform/project/engine/studio-project.ts');
     const { readReviewFile } = await import('#lib/output/review/engine/review-file.ts');
     const handoffs = await import('#lib/output/review/engine/review-handoff.ts');
-    const dir = resolveStudioProject(args.project), project = basename(dir);
+    const { homeProjectLocation } = await import('#lib/output/review/engine/project-media.ts');
+    const dir = resolveStudioProject(args.project), at = homeProjectLocation(basename(dir));
     const file = readReviewFile(dir);
-    const handoff = handoffs.openReviewHandoff(project, handoffs.reviewHandoffRenderOf(project, args.render));
+    const handoff = handoffs.openReviewHandoff(at, handoffs.reviewHandoffRenderOf(at, args.render));
     const threads = await handoffs.placeReviewHandoff(handoff, file.threads.filter((t) => t.rev > since && (!on || on.includes(t.anchor.on)) && (!ids || ids.includes(t.id))));
     const decisions = ids ? [] : file.decisions.filter((d) => d.rev > since && (since > 0 || d.state === 'open'));
-    const stale = !ids && (!on || on.includes('plan')) ? await handoffs.reviewHandoffStalePlan(project, file.signoffs) : [];
+    const stale = !ids && (!on || on.includes('plan')) ? await handoffs.reviewHandoffStalePlan(at, file.signoffs) : [];
     if (args.json) {
       console.log(JSON.stringify({ revision: file.revision, threads: threads.filter((t) => t.kind === 'keep' || states.includes(t.state)), decisions, stale }, null, 2));
       return;

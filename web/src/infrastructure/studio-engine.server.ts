@@ -14,8 +14,13 @@ import { studioTempRoot } from '#lib/platform/temp/engine/studio-temp.ts';
 
 export { listStudioProjects, STUDIO_ROOT } from '#lib/platform/project/engine/studio-project.ts';
 export { renderFileStamp } from '#lib/output/render/engine/render-snapshot.ts';
-export { projectFolderNamed, projectMediaTypeOf, ProjectMediaNotFound, resolveProjectMedia } from '#lib/output/review/engine/project-media.ts';
-export { readReviewArtifact } from '#lib/output/review/engine/review-artifact.ts';
+export {
+  homeProjectLocation, ProjectMediaGone, projectMediaTypeOf, ProjectMediaNotFound, resolveProjectLocation, resolveProjectMedia, type ProjectLocation,
+} from '#lib/output/review/engine/project-media.ts';
+export { readReviewArtifact, reviewedVersionOf } from '#lib/output/review/engine/review-artifact.ts';
+export {
+  homeWorkspaceCheckout, listWorkspaceCheckouts, WorkspaceCheckoutGone, type WorkspaceCheckout,
+} from '#lib/platform/project/engine/workspace-checkouts.ts';
 export { applyReviewOps, readReviewFile } from '#lib/output/review/engine/review-file.ts';
 export { readReviewCandidateFileStates } from '#lib/output/review/engine/review-candidate-files.ts';
 export { readProjectPulse, readStudioPulseBeat, type ProjectPulse } from '#lib/output/review/engine/project-pulse.ts';

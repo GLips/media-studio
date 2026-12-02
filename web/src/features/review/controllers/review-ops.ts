@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { setResponseStatus } from '@tanstack/react-start/server';
 import { Schema } from 'effect';
-import { applyReviewOps, projectFolderNamed, readReviewFile } from '#web/infrastructure/studio-engine.server.ts';
+import { applyReviewOps, homeProjectLocation, readReviewFile } from '#web/infrastructure/studio-engine.server.ts';
 import { ReviewOpsInput } from './review-op-schema.ts';
 
 /**
@@ -11,7 +11,7 @@ import { ReviewOpsInput } from './review-op-schema.ts';
 export const applyReviewOpsFn = createServerFn({ method: 'POST' })
   .validator(Schema.toStandardSchemaV1(ReviewOpsInput))
   .handler(({ data }) => {
-    const applied = applyReviewOps(projectFolderNamed(data.project), data.ops, 'reviewer');
+    const applied = applyReviewOps(homeProjectLocation(data.project).dir, data.ops, 'reviewer');
     if ('conflict' in applied) {
       setResponseStatus(409);
       return applied;
@@ -22,4 +22,4 @@ export const applyReviewOpsFn = createServerFn({ method: 'POST' })
 /** The project's review/review.json as it is, unplaced: each screen places its threads on what it shows. */
 export const readReviewFileFn = createServerFn({ method: 'GET' })
   .validator(Schema.toStandardSchemaV1(Schema.Struct({ project: Schema.String })))
-  .handler(({ data }) => readReviewFile(projectFolderNamed(data.project)));
+  .handler(({ data }) => readReviewFile(homeProjectLocation(data.project).dir));

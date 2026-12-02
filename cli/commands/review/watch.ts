@@ -45,7 +45,8 @@ export const reviewWatchCommand = defineCommand({
     const { resolveStudioProject } = await import('#lib/platform/project/engine/studio-project.ts');
     const { waitForReviewChange, watchReviewChanges } = await import('#lib/output/review/engine/review-watch.ts');
     const handoffs = await import('#lib/output/review/engine/review-handoff.ts');
-    const dir = resolveStudioProject(args.project), project = basename(dir);
+    const { homeProjectLocation } = await import('#lib/output/review/engine/project-media.ts');
+    const dir = resolveStudioProject(args.project), project = basename(dir), at = homeProjectLocation(project);
     if (args.follow) {
       const { reviewWatchEventsOf, formatReviewWatchEvent } = await import('#lib/output/review/models/review-watch-events.ts');
       process.stderr.write(`following ${project}'s review: a line per reviewer act\n`);
@@ -57,7 +58,7 @@ export const reviewWatchCommand = defineCommand({
     }
     // Found before blocking, so a missing --render fails now, and read after: it may be rendered again meanwhile. Before
     // the first render there is none, and the plan's notes are placed on the storyboard alone.
-    const renderPath = handoffs.reviewHandoffRenderOf(project, args.render);
+    const renderPath = handoffs.reviewHandoffRenderOf(at, args.render);
     process.stderr.write(`watching ${project}'s review${timeoutMs === undefined ? '' : ` for ${args.timeout}`}\n`);
     const change = await waitForReviewChange({ projectDir: dir, settleMs, ...(timeoutMs !== undefined && { timeoutMs }) });
     if ('timeout' in change) {
@@ -66,7 +67,7 @@ export const reviewWatchCommand = defineCommand({
       return;
     }
     // The watch hands threads back as stored; placed here on the render, as `notes` places them.
-    const handoff = handoffs.openReviewHandoff(project, renderPath);
+    const handoff = handoffs.openReviewHandoff(at, renderPath);
     const changed = await handoffs.placeReviewHandoff(handoff, change.changed);
     if (args.json) {
       console.log(JSON.stringify({ revision: change.revision, changed, decisions: change.decisions, signoffs: change.signoffs }, null, 2));
