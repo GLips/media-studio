@@ -1,7 +1,5 @@
-// stamp-sheet-dry-stream.ts: a sheet whose every entry is laid dry, solved whole as one stream: its films painted
-// one at a time in the one working layer, each kept as it ends, with no film targets, swaps, checkpoints or steps
-// awaited an entry. Its decisions are the schedule's own (models/stamp-sheet-schedule.ts), made without the GPU, as
-// a direct entry reads nothing back.
+// stamp-sheet-dry-stream.ts: an unclocked dry sheet reuses its resident films and paints each missing film in
+// order in one working layer. Its decisions come from the schedule (models/stamp-sheet-schedule.ts).
 //
 // A dry stream holds its films in program order (stampSheetDryStream), so a film is never returned to: gouache's
 // pickup, reading the layer before a stroke, reads its own film's paint as the run's would.
@@ -21,7 +19,7 @@ import type { StampPaintMedia } from '../models/stamp-wetness.ts';
 import { clearStampTarget } from './stamp-paint-gpu.ts';
 import type { StampPaintGpuOwner } from './stamp-paint-gpu-owner.ts';
 import { createStampSheetClips } from './stamp-sheet-clips.ts';
-import { findStampSheetFilm, holdStampSheetFilms, keepStampSheetFilm, type StampSheetFilmKept } from './stamp-sheet-films.ts';
+import { findStampSheetFilm, forgetStampSheetFilm, holdStampSheetFilms, keepStampSheetFilm, type StampSheetFilmKept } from './stamp-sheet-films.ts';
 import type { StampSheetSolveGpu } from './stamp-sheet-load.ts';
 
 /** Deposits a submit carries at most: few enough submits to cost little, small enough to keep the GPU fed. */
@@ -44,21 +42,20 @@ export function stampSheetDryStream(program: StampSheetProgram, media: StampPain
   });
 }
 
-/** Each dry film is sealed at its last entry. Appending films preserves those keys, even in the delivered painting. */
+/** Each dry film is keyed by its last entry, its ordinal and the array depth copied from the sheet's working layer. */
 export function stampDryFilmPrefix(owner: StampPaintGpuOwner, program: StampSheetProgram, keys: readonly string[], known: number) {
   const ends = program.films.map(() => 0);
   for (const [k, entry] of program.entries.entries()) ends[program.washes[entry.wash].film] = k + 1;
   const depth = program.films.reduce((max, film) => Math.max(max, film.slots.paintLayers), 1);
-  const filmKeys = ends.map(end => `${keys[end]}|dry:${depth}`);
-  const resident = filmKeys.map((key, f) => ends[f] <= known ? findStampSheetFilm(owner, key, f) : null);
+  const filmKeys = ends.map((end, f) => `${keys[end]}|dry:${depth}|film${f}`);
+  const resident = filmKeys.map((key, f) => ends[f] <= known ? findStampSheetFilm(owner, key) : null);
   const pending = program.entries.flatMap((entry, i) => resident[program.washes[entry.wash].film] ? [] : [i]);
   return { films: resident.filter(film => film !== null), filmKeys, pending };
 }
 
 /**
- * `program`, a dry stream (stampSheetDryStream), solved whole on `gpu` (loaded without film targets): each film kept
- * under the key at its last entry, and each entry's decision. Its encoding and the wait for WebGPU's check after it are timed
- * into `costs`.
+ * Paints the pending entries of a dry sheet. Returns the resident and newly painted films in sheet order,
+ * and the decisions for the entries run. Encoding and WebGPU validation are timed into `costs`.
  */
 export function solveStampSheetDryStream(
   owner: StampPaintGpuOwner, program: StampSheetProgram, gpu: StampSheetSolveGpu, prefix: ReturnType<typeof stampDryFilmPrefix>, { trace, costs }: { trace: TraceNesting; costs: StampPaintCostTally | null },
@@ -66,7 +63,7 @@ export function solveStampSheetDryStream(
   const { clock, washes, entries } = program, { targets, arena, drawing, bank } = gpu, device = owner.device;
   const { first, last } = stampSheetWashSpans(program), clips = createStampSheetClips(program, targets, gpu.passes);
   let state = stampSheetSolveStart(0, 0), painted: StampPixelBox | null = null;
-  const decisions: StampSheetDecision[] = [], films: StampSheetFilmKept[] = [], releases: (() => void)[] = [];
+  const decisions: StampSheetDecision[] = [], films: StampSheetFilmKept[] = [], releases: (() => void)[] = [], created: string[] = [];
   // Held until the solve ends: a cache entry is safe only while the encoder that made it is open, and a stream submits
   // as it goes, so a later film's making would give up an earlier one, as the films of one sheet can overrun the budget.
   const kept = (film: StampSheetFilmKept) => {
@@ -75,8 +72,12 @@ export function solveStampSheetDryStream(
   };
   const filmEnds = entries.map(({ wash }, k) => k === entries.length - 1 || washes[entries[k + 1].wash].film !== washes[wash].film);
   // A cache eviction can leave a later sealed film resident. Its reader keeps the same texture.
-  const seal = (encoder: GPUCommandEncoder, f: number, box: StampPixelBox | null) =>
-    kept(findStampSheetFilm(owner, prefix.filmKeys[f], f) ?? keepStampSheetFilm(owner, encoder, prefix.filmKeys[f], f, gpu.stage, { texture: targets.working.texture, box }));
+  const seal = (encoder: GPUCommandEncoder, f: number, box: StampPixelBox | null) => {
+    const key = prefix.filmKeys[f], resident = findStampSheetFilm(owner, key);
+    if (resident) return kept(resident);
+    created.push(key);
+    kept(keepStampSheetFilm(owner, encoder, key, gpu.stage, { texture: targets.working.texture, box }));
+  };
   // A film painted by no entry is kept empty, as a run keeps it.
   const keepUnpainted = (until: number, encoder: GPUCommandEncoder) => {
     while (films.length < until) seal(encoder, films.length, null);
@@ -125,5 +126,8 @@ export function solveStampSheetDryStream(
     waited = costs?.timing('check wait');
     return { films, decisions };
   }).finally(() => waited?.()), { kind: 'sheet-phase' });
-  return streamed.finally(() => releases.splice(0).forEach((release) => release()));
+  return streamed.finally(() => releases.forEach(release => release())).catch(error => {
+    for (const key of created) forgetStampSheetFilm(owner, key);
+    throw error;
+  });
 }

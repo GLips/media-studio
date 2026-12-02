@@ -37,32 +37,36 @@ function stampSheetFilmStore(owner: StampPaintGpuOwner): StampGpuCacheStore<Stam
 export function keepStampSheetFilms(
   owner: StampPaintGpuOwner, encoder: GPUCommandEncoder, key: string, stage: StampStage, films: readonly { texture: GPUTexture; box: StampPixelBox | null }[],
 ): StampSheetFilmKept[] {
-  return films.map((film, f) => keepStampSheetFilm(owner, encoder, key, f, stage, film));
+  return films.map((film, f) => keepStampSheetFilm(owner, encoder, `${key}|film${f}`, stage, film));
 }
 
 /**
- * Keeps film `f` of the films kept under `key`, as keepStampSheetFilms does: what of `film` (a film the size of `stage`
- * and the stage texels painted in it) lies within the frame copied in `encoder`.
+ * Keeps `film` under its individual cache key, copying the painted texels inside the frame in `encoder`.
  */
 export function keepStampSheetFilm(
-  owner: StampPaintGpuOwner, encoder: GPUCommandEncoder, key: string, f: number, stage: StampStage, film: { texture: GPUTexture; box: StampPixelBox | null },
+  owner: StampPaintGpuOwner, encoder: GPUCommandEncoder, key: string, stage: StampStage, film: { texture: GPUTexture; box: StampPixelBox | null },
 ): StampSheetFilmKept {
   const store = stampSheetFilmStore(owner), keptUsage = GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING;
-  const filmKey = `${key}|film${f}`, layers = film.texture.depthOrArrayLayers, box = film.box && stampStageFramed(stage, film.box);
-  const made = store.make(filmKey, encoder, box ? [{ width: box.w, height: box.h, layers, format: film.texture.format, usage: keptUsage }] : [], { box, layers });
+  const layers = film.texture.depthOrArrayLayers, box = film.box && stampStageFramed(stage, film.box);
+  const made = store.make(key, encoder, box ? [{ width: box.w, height: box.h, layers, format: film.texture.format, usage: keptUsage }] : [], { box, layers });
   if (box) copyStampTextureBox(encoder, { texture: film.texture, ...stampStageTexelsOf(stage, box) }, { texture: made.textures[0], x: 0, y: 0 }, box);
-  return { key: filmKey, box };
+  return { key, box };
 }
 
-/** A film still resident on this device under its solve key and ordinal. */
-export function findStampSheetFilm(owner: StampPaintGpuOwner, key: string, f: number): StampSheetFilmKept | null {
-  const filmKey = `${key}|film${f}`, note = stampSheetFilmStore(owner).peek(filmKey);
-  return note ? { key: filmKey, box: note.box } : null;
+/** A film still resident on this device under its individual cache key. */
+export function findStampSheetFilm(owner: StampPaintGpuOwner, key: string): StampSheetFilmKept | null {
+  const note = stampSheetFilmStore(owner).peek(key);
+  return note ? { key, box: note.box } : null;
+}
+
+/** Discards one film after its encoder has been submitted or abandoned and its readers have released it. */
+export function forgetStampSheetFilm(owner: StampPaintGpuOwner, key: string): void {
+  stampSheetFilmStore(owner).forget(key);
 }
 
 /** The `films` films kept under `key` (keepStampSheetFilms'), or null unless every one still is. */
 export function keptStampSheetFilms(owner: StampPaintGpuOwner, key: string, films: number): StampSheetFilmKept[] | null {
-  const kept = Array.from({ length: films }, (_, f) => findStampSheetFilm(owner, key, f));
+  const kept = Array.from({ length: films }, (_, f) => findStampSheetFilm(owner, `${key}|film${f}`));
   return kept.every(film => film !== null) ? kept : null;
 }
 
