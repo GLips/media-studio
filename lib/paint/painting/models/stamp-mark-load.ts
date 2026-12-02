@@ -7,7 +7,7 @@
 
 import { stampAccumulationPlan, type StampAccumulationPlan } from './stamp-deposit-stages.ts';
 import type { StampAccumulation } from '#lib/paint/brush/models/stamp-brush.ts';
-import { STAMP_MARK, STAMP_MARK_FIELDS, STAMP_RIBBON_FIELDS, type FrozenStampMarks } from '#lib/paint/brush/models/stamp-mark-rows.ts';
+import { STAMP_MARK, STAMP_MARK_FIELDS, type FrozenStampMarks } from '#lib/paint/brush/models/stamp-mark-rows.ts';
 import { stampGrainDepthIn, type StampGrainDepthSource } from './stamp-paper-contact.ts';
 import { stampMarksTipHull, stampPlacedSupportInto, type StampTipFootprint } from './stamp-tip-support.ts';
 import { rememberedFor, rememberedOnce } from './stamp-remembered.ts';
@@ -15,8 +15,8 @@ import { rememberedFor, rememberedOnce } from './stamp-remembered.ts';
 /** A deposit's marks, or its dual's, as compiled: the key everything here is remembered by. */
 type StampMarks = FrozenStampMarks;
 
-/** Instance stride shared by placement upload, vertex attributes and ordered reads. The last vec4 carries the colour field. */
-export const STAMP_FLOATS = 21;
+/** Instance stride shared by placement upload, vertex attributes and ordered reads. */
+export const STAMP_FLOATS = 17;
 /** Floats per stamp in the tint buffer, for a brush with colour dynamics: hue, saturation, lightness, secondary. */
 export const TINT_FLOATS = 4;
 /** Pixels a side of the tiles an `ordered` layer's stamps are binned by (stampMarksOrderedBins). */
@@ -35,7 +35,6 @@ export function stampInstanceFloatsInto(marks: StampMarks, source: StampGrainDep
     into[f + 10] = stampGrainDepthIn(r[o + M.grainDepth], r[o + M.grainDepthByPressure], source);
     into[f + 11] = r[o + M.pressure]; into[f + 12] = r[o + M.restX]; into[f + 13] = r[o + M.restY];
     into[f + 14] = r[o + M.load]; into[f + 15] = r[o + M.acrossTurn]; into[f + 16] = r[o + M.bristle];
-    for (let j = 0; j < STAMP_RIBBON_FIELDS; j++) into[f + 17 + j] = marks.ribbon?.[i * STAMP_RIBBON_FIELDS + j] ?? 0;
   }
 }
 

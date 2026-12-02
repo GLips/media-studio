@@ -266,7 +266,7 @@ ${STAMP_TIP_TOUCH_WGSL}`;
 export const STAMP_ORDERED_DRAW = gpuUniformLayout('OrderedDraw', [
   ['grain', gpuUniformStruct(STAMP_GRAIN)], ['roundness', 'f32'], ['rolling', 'u32'], ['diameter', 'f32'], ['zoom', 'f32'], ['movement', 'f32'],
   // `first`: the layer's first stamp's first float in its bound slice; `tint`: its first tint's index there.
-  ['span', 'f32'], ['first', 'u32'], ['count', 'u32'], ['tint', 'u32'], ['bins', 'u32'], ['tilesX', 'u32'], ['accumulation', 'i32'], ['center', 'vec2f'], ['noise', 'f32'], ['pressed', 'vec4f'],
+  ['span', 'f32'], ['first', 'u32'], ['count', 'u32'], ['tint', 'u32'], ['ribbon', 'u32'], ['bins', 'u32'], ['tilesX', 'u32'], ['accumulation', 'i32'], ['center', 'vec2f'], ['noise', 'f32'], ['pressed', 'vec4f'],
   ['loading', 'vec4f'], ['bristleColor', 'vec4f'],
 ]);
 export const stampOrderedDrawWgsl = (stage: StampStage) => /* wgsl */ `
@@ -283,6 +283,7 @@ ${STAMP_ORDERED_DRAW.wgsl}
 // Each tile's first entry (one past the last after them), then each tile's stamps by index from the layer's first.
 @group(0) @binding(7) var<storage, read> bins: array<u32>;
 @group(0) @binding(8) var contact: texture_2d<f32>;
+@group(0) @binding(9) var<storage, read> ribbons: array<vec4f>;
 ${STAMP_GRAIN_WGSL}
 ${STAMP_TURNED_WGSL}
 ${BRISTLE_COLOR_WGSL}
@@ -354,7 +355,7 @@ fn laidInOrder(p: vec2f, tinted: bool) -> Laid {
       let t = tints[u.tint + i];
       var light = 0.0;
       if (u.bristleColor.x > 0.0) {
-        let field = vec4f(stamps[at + 17u], stamps[at + 18u], stamps[at + 19u], stamps[at + 20u]);
+        let field = ribbons[u.ribbon + i];
         light = bristleLight(ribbon(local, vec2f(cos(stamps[at + 15u]), sin(stamps[at + 15u])), field), u.bristleColor);
       }
       laid.tintA = vec4f(t.xyz * paint, paint) + laid.tintA * (1.0 - paint);
