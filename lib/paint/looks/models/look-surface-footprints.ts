@@ -31,16 +31,17 @@ export function lookStrokeFootprints(strokes: readonly LookSurfaceFootprint[], s
   };
 }
 
-/** Clip each repair to one connected patch of its own record. Accepted sites in that patch share the outline. */
-export function lookRepairClips(records: Uint32Array, grid: StampSampleGrid) {
-  const labels = new Uint32Array(records.length), clips: Clip[] = [];
+/** Sites share an outline only within one connected fill region and one frontmost material side. */
+export function lookSurfaceFillClips(regions: Int32Array, samples: readonly ({ owner: string } | undefined)[], grid: StampSampleGrid) {
+  const labels = new Uint32Array(regions.length), clips: Clip[] = [];
   return (start: number): Clip => {
     if (labels[start]) return clips[labels[start] - 1];
     const pixels = [start], label = clips.length + 1;
     labels[start] = label;
     let left = start % grid.columns, right = left, top = Math.floor(start / grid.columns), bottom = top;
+    const region = regions[start], owner = samples[start]?.owner;
     const visit = (k: number) => {
-      if (records[k] !== records[start] || labels[k]) return;
+      if (regions[k] !== region || labels[k] || samples[k]?.owner !== owner) return;
       labels[k] = label;
       pixels.push(k);
     };

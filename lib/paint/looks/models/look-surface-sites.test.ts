@@ -29,7 +29,7 @@ function sheets(height: number): SurfaceEvidence {
 test('the surface lattice parcels revealed page area at the pass density and clips repair paint to its missing contact', () => {
   const home = sheets(26), surface = sheets(78), banks = new Map([[0, { surface: home, picture }]]);
   const stroke = bindSubjectSurfaceStroke({ kind: 'stroke', key: 'repair', seed: 'repair', brush: { style: 'ink', brush: 'round' },
-    diameterPx: 18, subpaths: [[{ x: 6, y: 13 }, { x: 46, y: 13 }]], charge: { kind: 'paint', mix: { parts: [{ pigment: '#555555', amount: 1 }], strength: 1 } } }, home, { x: 22, y: 13 });
+    diameterPx: 18, subpaths: [[{ x: 6, y: 13 }, { x: 83, y: 13 }]], charge: { kind: 'paint', mix: { parts: [{ pigment: '#555555', amount: 1 }], strength: 1 } } }, home, { x: 22, y: 13 });
   assert.ok(stroke);
   const selection = { step: 13, banks, birthFor: () => 0, repairs: new Map([[0, [stroke]]]) };
   const fill = lookSurfaceSites(picture, surface, { ...selection, held: [] });
@@ -38,15 +38,18 @@ test('the surface lattice parcels revealed page area at the pass density and cli
     // Each half contains exactly sixteen complete 13 px squares, in two very different rest coordinate systems.
     assert.equal(fill.sites.filter(s => s.y >= 26 && s.x >= left && s.x < left + width / 2).length, 16);
   }
-  const repairsLaid = fill.sites.filter(s => s.repairClip);
+  const repairsLaid = fill.sites.filter(s => s.fill.kind === 'repair');
   assert.ok(repairsLaid.length > 0);
-  for (const site of repairsLaid) {
-    const region = site.repairClip?.region;
+  for (const site of fill.sites) {
+    const region = site.fill.clip.region;
     assert.ok(region?.kind === 'polygon');
     assert.ok(stampRingsDistance(region.rings, site.x, site.y) > 0);
+    const otherSide = site.x < width / 2 ? width / 2 : width / 2 - 1;
+    assert.ok(stampRingsDistance(region.rings, otherSide, site.y) < 0, 'a path spanning both pieces can fill only the charge side');
+    assert.ok(stampRingsDistance(region.rings, site.x, site.fill.kind === 'repair' ? 27 : 13) < 0);
     assert.ok(stampRingsDistance(region.rings, 28, 1) < 0);
   }
   const covered = lookSurfaceSites(picture, surface, { ...selection, held: [stroke] });
   assert.equal(covered.repairPixels, 0);
-  assert.equal(covered.sites.filter(s => s.repairClip).length, 0);
+  assert.equal(covered.sites.filter(s => s.fill.kind === 'repair').length, 0);
 });

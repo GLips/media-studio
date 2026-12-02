@@ -4,9 +4,10 @@ import { subjectSurfaceOwnerKey, subjectSurfaceShows, type SubjectSurfaceStroke 
 import { stampRasterIndex, type StampRaster } from '#lib/paint/painting/models/stamp-raster.ts';
 import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 import { hashRandom } from '#lib/picture/motion/models/random.ts';
-import { lookRepairClips, lookStrokeFootprints, type LookSurfaceFootprint } from './look-surface-footprints.ts';
+import { lookSurfaceFillClips, lookStrokeFootprints, type LookSurfaceFootprint } from './look-surface-footprints.ts';
 
-export type LookSurfaceSite = StampPoint & { readonly i: number; readonly j: number; readonly slot: string; readonly repairClip?: Clip };
+type MaterialSite = StampPoint & { readonly i: number; readonly j: number; readonly slot: string };
+export type LookSurfaceSite = MaterialSite & { readonly fill: { readonly kind: 'repair' | 'revealed'; readonly clip: Clip } };
 
 type Sample = { x: number; y: number; address: SubjectSurfaceAddress; owner: string };
 type Samples = { samples: (Sample | undefined)[]; scales: Map<string, number>; seen: WeakMap<SurfaceEvidence, Uint8Array> };
@@ -68,7 +69,7 @@ function surfaceSamples(picture: StampRaster, surface: SurfaceEvidence) {
 type MaterialCell = { pitch: number; points: number[] };
 function fillMaterialCell(slot: string, group: MaterialCell, samples: readonly (Sample | undefined)[], pixelArea: number, step: number) {
   // A sliver contributes its projected share of a site. A stretched cell can carry several sites.
-  const count = Math.min(group.points.length, Math.floor(group.points.length * pixelArea / step ** 2 + hashRandom(slot, 'area'))), sites: LookSurfaceSite[] = [];
+  const count = Math.min(group.points.length, Math.floor(group.points.length * pixelArea / step ** 2 + hashRandom(slot, 'area'))), sites: MaterialSite[] = [];
   if (!count) return sites;
   let points = group.points;
   if (count > 1) {
@@ -105,9 +106,8 @@ export type LookSurfaceFill = {
   readonly currentBirth?: number;
 };
 
-/** Propose page-density sites on newly visible material and missing footprints. Supply the look's spacing in px,
- * its independent births, birth selector, held and rejected strokes. Each site
- * has a stable material key and a page centre. Apply repairClip to paint at a repair site. isFlat selects ordinary page sites.
+/** Propose page-density sites on revealed material and rejected footprints. Apply each site's fill.clip to confine its deposit
+ * to the proposed patch and frontmost owner. isFlat selects ordinary page sites.
  */
 export function lookSurfaceSites(picture: StampRaster, surface: SurfaceEvidence, { step, banks, birthFor, repairs, held, currentBirth }: LookSurfaceFill) {
   const { samples, seen, scales } = surfaceSamples(picture, surface), { grid } = picture;
@@ -130,7 +130,7 @@ export function lookSurfaceSites(picture: StampRaster, surface: SurfaceEvidence,
     return k >= 0 && !samples[k] && picture.cover[k] >= 0.5;
   };
   const soleBirth = births.size === 1 ? births.values().next().value : undefined;
-  const cells = new Map<string, MaterialCell>(), repaired = new Uint32Array(samples.length);
+  const cells = new Map<string, MaterialCell>(), regions = new Int32Array(samples.length).fill(-1);
   const heldPaint = repairs.size ? lookStrokeFootprints(held, step) : undefined;
   let revealedPixels = 0, repairPixels = 0;
   for (const [k, sample] of samples.entries()) {
@@ -140,22 +140,25 @@ export function lookSurfaceSites(picture: StampRaster, surface: SurfaceEvidence,
       const page = birth.contains && birth.home?.projector?.project(address);
       const record = page && birth.contains?.(page, owner);
       if (!record || heldPaint?.(sample, owner)) continue;
-      repaired[k] = birth.offset + record;
+      regions[k] = birth.offset + record;
       repairPixels++;
-    } else revealedPixels++;
+    } else {
+      regions[k] = 0;
+      revealedPixels++;
+    }
     // Quantise the fallback pitch for a piece absent from the birth. A single isolated sample has no measurable derivative.
     const measured = scales.get(owner) ?? address.extent / grid.cell;
     const units = birth.scales?.get(owner) ?? 2 ** (Math.round(2 * Math.log2(measured)) / 2);
     const pitch = step * units;
-    const slot = JSON.stringify([owner, step, units, Number(repaired[k] > 0), ...address.rest.map(v => Math.floor(v / pitch))]);
+    const slot = JSON.stringify([owner, step, units, Number(regions[k] > 0), ...address.rest.map(v => Math.floor(v / pitch))]);
     const group = cells.get(slot);
     if (group) group.points.push(k);
     else cells.set(slot, { pitch, points: [k] });
   }
-  const repairClip = repairPixels ? lookRepairClips(repaired, grid) : undefined;
+  const clipAt = lookSurfaceFillClips(regions, samples, grid);
   for (const [slot, group] of cells) for (const site of fillMaterialCell(slot, group, samples, grid.cell ** 2, step)) {
     const k = Math.round((site.y - grid.y0) / grid.cell) * grid.columns + Math.round((site.x - grid.x0) / grid.cell);
-    sites.push(repaired[k] && repairClip ? { ...site, repairClip: repairClip(k) } : site);
+    sites.push({ ...site, fill: { kind: regions[k] > 0 ? 'repair' : 'revealed', clip: clipAt(k) } });
   }
   return { sites, isFlat, revealedPixels, repairPixels };
 }
