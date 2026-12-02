@@ -107,7 +107,7 @@ export function subjectThreeProjector(subject: string, layout: SubjectSampleLayo
     const site = piece.material ? piece.material.locate(address) : address.coordinates;
     if (!site) return undefined;
     const [corner, b, c] = site, a = 1 - b - c, { screen, depth, corners } = piece.triangles;
-    if (!Number.isInteger(corner) || corner < 0 || corner + 2 >= corners.length || !Number.isFinite(a)) return undefined;
+    if (corner % 3 !== 0 || corner < 0 || corner + 2 >= corners.length || !Number.isFinite(a)) return undefined;
     const face = faceOf(piece, corner), i = corners[corner], j = corners[corner + 1], k = corners[corner + 2];
     const za = a * depth[i], zb = b * depth[j], zc = c * depth[k], z = za + zb + zc;
     // Multiplying by vertex depth undoes perspective division; divide only after interpolating the posed triangle.

@@ -10,7 +10,7 @@
 import { BackSide, DoubleSide, Matrix4, Vector3 } from 'three';
 import type { BufferGeometry, InstancedMesh, Material, Mesh, Object3D } from 'three';
 import { shotCameraAxes, shotCameraFocalPx, shotCameraProject, type ShotCamera, type ShotPoint } from '#lib/picture/shot-camera/models/shot-camera.ts';
-import { SubjectDiagnosticError, subjectError, type SubjectDiagnostic, type SubjectDiagnosticCode, type SubjectResult } from './subject-diagnostic.ts';
+import { SubjectDiagnosticError, subjectError, subjectWarning, type SubjectDiagnostic, type SubjectDiagnosticCode, type SubjectResult } from './subject-diagnostic.ts';
 import type { IlluminationEvidence, SubjectSampleLayout, SubjectVector3, SurfaceEvidence } from './subject-evidence.ts';
 import { SUBJECT_HIDDEN, subjectAreaVisibility, subjectPathVisibility, subjectVisible, type SubjectPathRun } from './subject-geometry.ts';
 import {
@@ -82,7 +82,7 @@ export type SubjectThreeInput<P extends string, M extends string, F extends stri
   readonly id: string;
   /** The top object; its own parent's transform is not read. */
   readonly root: Object3D;
-  /** Stable piece IDs for rebuilt meshes. Defaults to the mesh identity for unnamed or ambiguously named siblings. */
+  /** Stable piece IDs for rebuilt meshes. Ambiguous paths use the mesh object's lifetime and report that limit in projector diagnostics. */
   readonly pieces?: ReadonlyMap<Object3D, string>;
   readonly camera: ShotCamera;
   /** Sample spacing on the page, px: what areas are traced and evidence sampled at. */
@@ -139,8 +139,8 @@ const localMatrixOf = (object: Object3D) =>
 
 /** Every visible mesh with its world matrix and annotation, and every path an annotation draws, or why one isn't known. */
 function walkSubjectThree(root: Object3D, annotations: ReadonlyMap<Object3D, SubjectThreeAnnotation>, problems: SubjectThreeDiagnostic[], pieces?: ReadonlyMap<Object3D, string>) {
-  const meshes: WalkedMesh[] = [], paths: PathSource[] = [];
-  const visit = (object: Object3D, parent: Matrix4, inherited: SubjectThreeAnnotation | 'path-drawn' | undefined, annotated: Matrix4, address: string, piece: string) => {
+  const meshes: WalkedMesh[] = [], paths: PathSource[] = [], diagnostics: SubjectDiagnostic[] = [];
+  const visit = (object: Object3D, parent: Matrix4, inherited: SubjectThreeAnnotation | 'path-drawn' | undefined, annotated: Matrix4, address: string, piece: string | undefined) => {
     if (!object.visible) return;
     const world = parent.clone().multiply(localMatrixOf(object));
     const own = annotations.get(object), frame = own ? world : annotated;
@@ -148,15 +148,18 @@ function walkSubjectThree(root: Object3D, annotations: ReadonlyMap<Object3D, Sub
     const annotation = own?.kind === 'path' ? 'path-drawn' : own ?? inherited;
     if (isThreeMesh(object) && annotation !== 'path-drawn') {
       if (annotation === undefined) problems.push(subjectError('unannotated-mesh', address, 'no annotation says what this mesh is', 'annotate it, or a group above it, as a part, a region, a path or unpainted'));
-      else if (annotation.kind !== 'path') meshes.push({ mesh: object, world, rest: frame.clone().invert().multiply(world), address, piece: pieces?.get(object) ?? piece, annotation });
+      else if (annotation.kind !== 'path') {
+        if (!piece && annotation.kind === 'part') diagnostics.push(subjectWarning('invalid-evidence', address, 'the surface address lasts only for this mesh instance because its path has an unnamed or repeated name', 'name each sibling uniquely or provide a stable pieces entry'));
+        meshes.push({ mesh: object, world, rest: frame.clone().invert().multiply(world), address, piece: piece ?? object.uuid, annotation });
+      }
     }
     object.children.forEach((child, i) => {
       const stable = child.name && object.children.filter(sibling => sibling.name === child.name).length === 1;
-      visit(child, world, annotation, frame, `${address}/${child.name || `[${i}]`}`, `${piece}/${stable ? encodeURIComponent(child.name) : child.uuid}`);
+      visit(child, world, annotation, frame, `${address}/${child.name || `[${i}]`}`, pieces?.get(child) ?? (piece && stable ? `${piece}/${encodeURIComponent(child.name)}` : undefined));
     });
   };
-  visit(root, new Matrix4(), undefined, new Matrix4(), root.name || 'root', root.name || 'root');
-  return { meshes, paths };
+  visit(root, new Matrix4(), undefined, new Matrix4(), root.name || 'root', pieces?.get(root) ?? (root.name || 'root'));
+  return { meshes, paths, diagnostics };
 }
 
 /** The camera's axes as view-convention readers: x right, y down, z toward the viewer. */
@@ -275,11 +278,15 @@ export function rasterThreeMeshes(meshes: readonly { readonly mesh: Mesh; readon
     if (!projected) throw new Error(`${mesh.name || 'a mesh'} reaches behind the camera`);
     const ranges = materialRanges(mesh).filter(({ material }) => material.visible);
     const rest = subject && restThreeVertices(mesh.geometry, new Matrix4());
+    const stable = piece ?? mesh.name;
+    if (part !== undefined && subject?.parts.includes(part) && (!stable || meshes.some(m => m.mesh !== mesh && (m.piece ?? m.mesh.name) === stable))) {
+      throw new SubjectDiagnosticError('surface projection', [subjectError('invalid-evidence', part, 'the mesh has no unique stable piece ID', 'give each registered mesh a distinct piece ID')]);
+    }
     return rasterSubjectUnit(layout, ranges.map(({ start, count, material }) => {
       const triangles = Object.assign(rangeTriangles(mesh.geometry, start, count, material), projected, { rest, firstFace: subject && nextFace });
       nextFace += Math.floor(count / 3);
       if (materialMap && (ranges.length !== 1 || start !== 0)) throw new Error('a material map addresses an entire mesh from its first triangle');
-      if (subject && rest) pieces.push({ id: materialMap ? (piece ?? mesh.uuid) : trianglePieceId(piece ?? mesh.uuid, start, triangles.corners, mesh.geometry), part: part ?? '', rest, triangles, material: materialMap });
+      if (subject && rest) pieces.push({ id: materialMap ? stable : trianglePieceId(stable, start, triangles.corners, mesh.geometry), part: part ?? '', rest, triangles, material: materialMap });
       return triangles;
     }));
   }));
@@ -298,7 +305,7 @@ export function rasterThreeMeshes(meshes: readonly { readonly mesh: Mesh; readon
     normals: nearest.normals, restPosition: nearest.rest, part, depth: Float32Array.from(nearest.depth, z => Number.isFinite(z) ? z * scale : 0),
     projector: { project: meshProjector.project, addressAt: p => {
       const hit = meshProjector.addressAt(p);
-      return hit?.part ? hit : undefined;
+      return hit && partIndex.has(hit.part) ? hit : undefined;
     } } };
   return { ...nearest, surface };
 }
@@ -347,7 +354,7 @@ export function projectSubjectFromThree<
 >(input: SubjectThreeInput<P, M, F, R, G, T>): SubjectResult<Subject<SubjectThreeIds<P, M, F, R, G, T>>, SubjectThreeDiagnostic> {
   const problems: SubjectThreeDiagnostic[] = [];
   const { camera, cellPx: cell } = input, featureInputs = input.features ?? [];
-  const { meshes, paths } = walkSubjectThree(input.root, input.annotations, problems, input.pieces);
+  const { meshes, paths, diagnostics } = walkSubjectThree(input.root, input.annotations, problems, input.pieces);
   const partIds = new Set<string>(input.parts.map(({ id }) => id));
   const featureKinds = new Map<string, string>(featureInputs.map(({ id, kind }) => [id, kind]));
   const knownAs = (address: string, kind: 'part' | 'region' | 'path', id: string) => {
@@ -445,7 +452,7 @@ export function projectSubjectFromThree<
   const pieces = units.flatMap(({ annotation, piece, triangles }) => annotation.kind === 'part' && triangles.rest
     ? [{ id: piece, part: annotation.part, triangles, rest: triangles.rest }] : []);
   const projector = subjectThreeProjector(input.id, layout, pieces, pxPerUnit, nearest.face);
-  const surface: SurfaceEvidence = { projector, convention: 'view-x-right-y-down-z-toward-viewer', layout, coverage: subjectMaskSignedDistance(layout, covered), normals: nearest.normals, depth: depthPx, part, restPosition: nearest.rest };
+  const surface: SurfaceEvidence = { projector: { ...projector, diagnostics }, convention: 'view-x-right-y-down-z-toward-viewer', layout, coverage: subjectMaskSignedDistance(layout, covered), normals: nearest.normals, depth: depthPx, part, restPosition: nearest.rest };
 
   const subjectInput: SubjectInput<P, M, F, R, G, T> = {
     id: input.id, materials: input.materials, parts, features: [...features, ...outlines], silhouette, surface,

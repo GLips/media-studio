@@ -38,6 +38,8 @@ export type SubjectSurfaceProjection = StampPoint & { readonly depth: number; re
  * bare paper, flat art or incompatible geometry. Keep piece IDs stable across poses.
  */
 export type SubjectSurfaceProjector = {
+  /** Mesh paths whose addresses require the same object instance across poses. */
+  readonly diagnostics?: readonly SubjectDiagnostic[];
   readonly addressAt: (page: StampPoint) => SubjectSurfaceAddress | undefined;
   readonly project: (address: SubjectSurfaceAddress) => SubjectSurfaceProjection | undefined;
 };

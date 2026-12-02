@@ -161,6 +161,7 @@ test('a skinned mesh projects where its bent bone puts it, a morph where its wei
   assert.ok(Math.abs(armAddress.rest[0] - localX) < 1e-6 && Math.abs(armAddress.rest[1] - localY) < 1e-6);
   bone.rotation.y = Math.PI;
   const reversed = project(), sample = reversed.surface?.projector?.project(armAddress);
+  assert.equal(reversed.surface?.projector?.project({ ...armAddress, coordinates: [1, 0.2, 0.3] }), undefined);
   const wanted = seen([-2 - localX, localY, 0]);
   assert.ok(sample && sample.facing < 0);
   assert.ok(Math.hypot(sample.x - wanted.x, sample.y - wanted.y) < 1e-5);
