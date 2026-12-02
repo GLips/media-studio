@@ -72,3 +72,21 @@ test('the surface names the part seen at each sample, and where that point lies 
   const eye = headSubject({ view }).surface!, onEye = Math.round((170 - eye.layout.y0) / eye.layout.cell) * eye.layout.columns + Math.round((230 - eye.layout.x0) / eye.layout.cell);
   assert.equal(eye.part[onEye], 1, 'the eye ball, a region, counts as the skull it lies on');
 });
+
+const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} vs ${expected}`);
+
+test('a subpixel skull address projects through a turn, including onto its hidden side', () => {
+  const birth = headSubject({ view }).surface?.projector;
+  const page = { x: 184.375, y: 216.125 }, address = birth?.addressAt(page);
+  assert.ok(address);
+  const x = (page.x - 200) / 100, y = (200 - page.y) / 100, z = Math.sqrt(1 - x * x - y * y);
+  assert.equal(address.part, 'skull');
+  [x, y, z].forEach((expected, axis) => near(address.rest[axis], expected));
+  const behind = headSubject({ view, pose: { turns: { root: { y: 180 } } } }).surface?.projector;
+  const posed = behind?.project(address);
+  assert.ok(posed);
+  near(posed.x, 200 - 100 * x);
+  near(posed.y, page.y);
+  near(posed.depth, 100 * (100 + z));
+  near(posed.facing, -z);
+});

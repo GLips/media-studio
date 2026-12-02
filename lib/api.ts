@@ -176,7 +176,7 @@ export { svgPathRegions, type SvgPathPlacement } from '#lib/paint/animation/mode
 export { SUBJECT_HIDDEN, subjectAreaBox, subjectAreaVisibility, subjectPathVisibility, subjectVisible, type SubjectArea, type SubjectLandmarkPoint, type SubjectPath, type SubjectPathRun, type SubjectRing, type Visibility, type Visible } from '#lib/paint/subject/models/subject-geometry.ts';
 export type { FeatureGroupId, FeatureId, FrameId, MaterialId, PartId, SubjectId, SubjectIds, SubjectTag } from '#lib/paint/subject/models/subject-id.ts';
 export { formatSubjectDiagnostics, SubjectDiagnosticError, type SubjectDiagnostic, type SubjectDiagnosticCode, type SubjectResult } from '#lib/paint/subject/models/subject-diagnostic.ts';
-export { subjectKeyPageDirection, type IlluminationEvidence, type SubjectEvidenceKind, type SubjectLight, type SubjectSampleLayout, type SubjectVector3, type SurfaceEvidence } from '#lib/paint/subject/models/subject-evidence.ts';
+export { subjectKeyPageDirection, type IlluminationEvidence, type SubjectEvidenceKind, type SubjectLight, type SubjectSampleLayout, type SubjectSurfaceAddress, type SubjectSurfaceProjection, type SubjectSurfaceProjector, type SubjectVector3, type SurfaceEvidence } from '#lib/paint/subject/models/subject-evidence.ts';
 export { subjectFrameFill, subjectFrameMarks, type SubjectFrameMarkOptions, type SubjectFramePaint, type SubjectHiddenMark, type SubjectMarkEdge } from '#lib/paint/subject-painting/models/subject-frame-marks.ts';
 export { subjectFramePoint, subjectFrameUnitPx, type SubjectFrame, type SubjectFrameBasis, type SubjectFrameSource, type SubjectFrameStatus } from '#lib/paint/subject/models/subject-frame.ts';
 export {

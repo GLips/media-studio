@@ -5,6 +5,7 @@
 // One convention throughout, so no reader guesses: view space with x right on the page, y down the page and z toward
 // the viewer; normals and light directions are unit vectors in it.
 
+import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 import { subjectError, type SubjectDiagnostic } from './subject-diagnostic.ts';
 
 /** A direction or normal in the evidence's convention: x right, y down the page, z toward the viewer. */
@@ -16,12 +17,38 @@ export type SubjectEvidenceConvention = 'view-x-right-y-down-z-toward-viewer';
 /** Samples at cell corners from (x0, y0), `cell` document px apart, `columns` × `rows`, row by row. */
 export type SubjectSampleLayout = { readonly x0: number; readonly y0: number; readonly cell: number; readonly columns: number; readonly rows: number };
 
+/** A material point. Compare rest coordinates only within the same subject, part, piece and side. */
+export type SubjectSurfaceAddress = {
+  readonly subject: string;
+  readonly part: string;
+  readonly piece: string;
+  readonly side: 1 | -1;
+  readonly rest: readonly [number, number, number];
+  /** Fixed extent of the piece in its rest units, for scale-independent material sampling. */
+  readonly extent: number;
+  /** The producer's intrinsic coordinates, e.g. a triangle offset and two barycentric weights. */
+  readonly coordinates: readonly number[];
+};
+
+export type SubjectSurfaceProjection = StampPoint & { readonly depth: number; readonly facing: number };
+
+/**
+ * A producer opts in on SurfaceEvidence. Pick the frontmost material at subpixel page XY. Project saved addresses
+ * even behind occluders, in evidence depth units, with positive facing toward the eye. Return undefined for
+ * bare paper, flat art or incompatible geometry. Keep piece IDs stable across poses.
+ */
+export type SubjectSurfaceProjector = {
+  readonly addressAt: (page: StampPoint) => SubjectSurfaceAddress | undefined;
+  readonly project: (address: SubjectSurfaceAddress) => SubjectSurfaceProjection | undefined;
+};
+
 /**
  * The visible surface, sampled. `coverage`: signed, positive inside the silhouette, about px from its edge. `normals`:
  * three per sample, unit length wherever coverage is positive (interpolated normals are renormalised before they get
  * here). `depth`: distance from the eye along the view, in px, finite wherever coverage is positive.
  */
 export type SurfaceEvidence = {
+  readonly projector?: SubjectSurfaceProjector;
   readonly convention: SubjectEvidenceConvention;
   readonly layout: SubjectSampleLayout;
   readonly coverage: Float32Array;

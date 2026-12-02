@@ -11,7 +11,7 @@ import {
 } from '#lib/paint/animation/models/figure/posed-primitive-figure.ts';
 import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 import { SubjectDiagnosticError, subjectError, type SubjectDiagnostic } from './subject-diagnostic.ts';
-import type { IlluminationEvidence, SurfaceEvidence } from './subject-evidence.ts';
+import type { IlluminationEvidence, SubjectSurfaceProjector, SurfaceEvidence } from './subject-evidence.ts';
 import { subjectFrameStatusOf, type SubjectFrameStatus } from './subject-frame.ts';
 import { SUBJECT_HIDDEN, subjectAreaVisibility, subjectPathVisibility, subjectVisible } from './subject-geometry.ts';
 import { isSubjectIdText, subjectIdGrammarMessage } from './subject-id.ts';
@@ -156,7 +156,15 @@ export function definePrimitiveSubject<
     // A rest position is in figure units on the unposed figure: one space for every part.
     const { sampling, coverage, normals, depth, restPosition } = projection.surface;
     const part = Int16Array.from(projection.surface.part, (k) => subjectPartOfFigure[k] ?? -1);
-    const surface: SurfaceEvidence = { convention: 'view-x-right-y-down-z-toward-viewer', layout: sampling, coverage, normals, depth, part, restPosition };
+    const projector: SubjectSurfaceProjector = {
+      addressAt: page => {
+        const point = projection.surface.addressAt(page);
+        if (point) return { ...point, subject: binding.id, part: ownerOf.get(point.part) ?? point.part, side: 1, coordinates: [] };
+        return undefined;
+      },
+      project: address => address.subject === binding.id && address.side === 1 ? projection.surface.project(address) : undefined,
+    };
+    const surface: SurfaceEvidence = { projector, convention: 'view-x-right-y-down-z-toward-viewer', layout: sampling, coverage, normals, depth, part, restPosition };
     return defineSubject({
       id: binding.id,
       materials: binding.materials,
