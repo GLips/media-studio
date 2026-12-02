@@ -53,6 +53,20 @@ test("a wash's palette holds each pigment once, whichever deposits lay it, and r
   assert.throws(() => pigmentPaint(washOf([sienna]), { ...watercolour, pigments: { ultramarine: W.ultramarine } }), /burntSienna, which isn't among its style's pigments/);
 });
 
+test('a knockout counts the loaded bristle light among its sixteen underlying pigments', () => {
+  const bristled = { ...brush, colorVariation: { bristles: 6, strength: 0.1, ridge: 0 } };
+  const layers = (count: number) => pigmentPaint(compileStampPaintRecipe(stampPaintRecipe({ paper: { color: '#ffffff' }, mixing: watercolour }, p => {
+    for (const start of [0, 8]) p.group(`paint-${start}`, { composite: 'glaze', opacity: 1 }, g => g.passage('dabs', { wetHistory: false }, pass => {
+      for (let i = start; i < Math.min(start + 8, count); i++) {
+        pass.stamps(`dab-${i}`, { brush: bristled, size: 8, at: [{ x: i, y: 4 }], well: { paint: { kind: 'color', color: `#4080${i.toString(16).padStart(2, '0')}` } } });
+      }
+    }));
+    p.group('top', { composite: 'glaze', opacity: 1 }, g => g.knockout('lift', {}, k => k.water('wet', { kind: 'stamps', brush, size: 8, at: [{ x: 4, y: 4 }] })));
+  })), watercolour);
+  assert.equal(layers(15).underpaint!.pigments.length, 16);
+  assert.throws(() => layers(16), /knocks out of 17 pigments, over the 16/);
+});
+
 test("a graded wash puts both ends' pigments in its palette and lays each at its amount per end, 0 where an end lacks it", () => {
   const ultramarine: PaintMaterial = { kind: 'mixture', parts: [{ pigment: W.ultramarine, amount: 1 }], strength: 1 };
   const rose: PaintMaterial = { kind: 'mixture', parts: [{ pigment: W.burntSienna, amount: 1 }], strength: 0.5 };

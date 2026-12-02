@@ -253,7 +253,7 @@ function stampPigmentUnderpaint(painting: StampMixedPainting, groups: readonly S
     media.push(medium);
     return pigments.push(pigment) - 1;
   }) : []));
-  if (pigments.filter(p => p.id !== STAMP_BRISTLE_LIGHT).length > STAMP_PIGMENT_UNDERPAINT_SLOTS) {
+  if (pigments.length > STAMP_PIGMENT_UNDERPAINT_SLOTS) {
     throw new Error(`stamp paint: ${painting.groups[last].id} knocks out of ${pigments.length} pigments, over the ${STAMP_PIGMENT_UNDERPAINT_SLOTS} a painting keeps for it (${pigments.map(({ id }) => id).join(', ')})`);
   }
   return { pigments, media, slots, writes: groups.map((_, g) => g < last) };
