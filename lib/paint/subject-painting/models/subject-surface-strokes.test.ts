@@ -46,5 +46,7 @@ test('seams preserve a loaded stroke, a thin occluder clips its middle, and a sa
   }
   assert.equal(projectSubjectSurfaceStroke(record, card('fold')).kind, 'fold');
   assert.equal(projectSubjectSurfaceStroke(record, card('crossing')).kind, 'crossing');
+  assert.equal(projectSubjectSurfaceStroke(record, card('clear'), [], p => p.x < 40).kind, 'appearance');
+  assert.equal(projectSubjectSurfaceStroke(record, strip, [], p => Math.abs(p.x - 40) > 1).kind, 'visible');
   assert.equal(projectSubjectSurfaceStroke(record, clear).kind, 'visible');
 });

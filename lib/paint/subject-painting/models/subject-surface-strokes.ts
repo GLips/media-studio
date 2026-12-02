@@ -116,8 +116,8 @@ export function subjectSurfaceShows(surface: SurfaceEvidence, address: SubjectSu
   return !!winner && sameOwner(winner, address) && Math.hypot(...address.rest.map((v, i) => v - winner.rest[i])) <= Math.max(1e-6, address.extent) * 2e-5;
 }
 
-function coveredStroke(stroke: SubjectSurfaceStroke, projector: SubjectSurfaceProjector) {
-  let folded = false;
+function coveredStroke(stroke: SubjectSurfaceStroke, projector: SubjectSurfaceProjector, matches?: (point: StampPoint) => boolean) {
+  let folded = false, changed = false;
   for (const address of stroke.contacts) {
     const page = projector.project(address);
     if (!page) continue;
@@ -126,12 +126,17 @@ function coveredStroke(stroke: SubjectSurfaceStroke, projector: SubjectSurfacePr
     const same = sameOwner(winner, address);
     if (!same && (stroke.owners.length === 1 || !stroke.owners.includes(subjectSurfaceOwnerKey(winner)))) continue;
     const front = projector.project(winner);
-    if (!front || (page.facing > 0 && page.depth - front.depth <= Math.max(1e-4, Math.abs(front.depth) * 1e-6))) continue;
+    if (!front) continue;
+    if (page.facing > 0 && page.depth - front.depth <= Math.max(1e-4, Math.abs(front.depth) * 1e-6)) {
+      if (same && matches && !changed && !matches(page)) changed = true;
+      continue;
+    }
     if (!same) return 'crossing';
     folded = true;
     if (stroke.owners.length === 1) break;
   }
-  return folded ? 'fold' : undefined;
+  if (folded) return 'fold';
+  return changed ? 'appearance' : undefined;
 }
 
 function posedPath(path: readonly BoundPoint[], projector: SubjectSurfaceProjector, fallback: SubjectSurfaceAddress, source: SubjectSurfaceProjector) {
@@ -153,12 +158,12 @@ function posedPath(path: readonly BoundPoint[], projector: SubjectSurfaceProject
   });
 }
 
-export type SubjectSurfaceStrokeResult = { kind: 'visible'; application: Stroke } | { kind: 'hidden' | 'fold' | 'crossing' | 'unavailable' };
+export type SubjectSurfaceStrokeResult = { kind: 'visible'; application: Stroke } | { kind: 'hidden' | 'fold' | 'crossing' | 'appearance' | 'unavailable' };
 
-/** Reproject a whole application through this pose and intersect its current look clips with the shared owner region.
- * Request local repair for a fold on one sheet or a crossing where another bound owner covers a contact.
+/** Reproject through the shared owner region. Supply matches to compare the birth pigment to the current
+ * page reference at the look's tolerance. Changed visible contacts, folds and bound-owner crossings request local repair.
  */
-export function projectSubjectSurfaceStroke(stroke: SubjectSurfaceStroke, surface: SurfaceEvidence, clips: readonly Clip[] = []): SubjectSurfaceStrokeResult {
+export function projectSubjectSurfaceStroke(stroke: SubjectSurfaceStroke, surface: SurfaceEvidence, clips: readonly Clip[] = [], matches?: (point: StampPoint) => boolean): SubjectSurfaceStrokeResult {
   const projector = surface.projector, source = stroke.birth.projector;
   if (!projector || !source) return { kind: 'unavailable' };
   let masks = regions.get(surface);
@@ -166,7 +171,7 @@ export function projectSubjectSurfaceStroke(stroke: SubjectSurfaceStroke, surfac
   const clip = masks.get(stroke.owners);
   if (!clip) return { kind: 'hidden' };
   const home = surface === stroke.birth;
-  const cover = home ? undefined : coveredStroke(stroke, projector);
+  const cover = home ? undefined : coveredStroke(stroke, projector, matches);
   if (cover) return { kind: cover };
   const subpaths = [];
   for (const path of stroke.paths) {
