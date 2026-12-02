@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { SurfaceEvidence, SubjectSurfaceAddress } from '#lib/paint/subject/models/subject-evidence.ts';
+import { bindSubjectSurfaceStroke } from '#lib/paint/subject-painting/models/subject-surface-strokes.ts';
+import { stampRasterOf } from '#lib/paint/painting/models/stamp-raster.ts';
+import { stampRingsDistance } from '#lib/paint/painting/models/stamp-region.ts';
+import { lookSurfaceSites } from './look-surface-sites.ts';
+
+const width = 104, grid = { x0: 0, y0: 0, columns: width, rows: 78, cell: 1 };
+const picture = stampRasterOf(grid);
+picture.cover.fill(1);
+function sheets(height: number): SurfaceEvidence {
+  return { layout: grid, convention: 'view-x-right-y-down-z-toward-viewer', part: new Int16Array(width * grid.rows),
+    normals: new Float32Array(width * grid.rows * 3), restPosition: new Float32Array(width * grid.rows * 3),
+    depth: new Float32Array(width * grid.rows).fill(10), coverage: new Float32Array(width * grid.rows).fill(1),
+    projector: {
+      addressAt({ x, y }): SubjectSurfaceAddress | undefined {
+        if (y >= height) return undefined;
+        const piece = x < width / 2 ? 'small' : 'large', unit = piece === 'small' ? 1 / 128 : 2;
+        return { subject: 'paper', part: 'sheet', piece, side: 1, rest: [x * unit, y * unit, 0], extent: 208, coordinates: [] };
+      },
+      project({ rest: [x, y], piece }) {
+        const unit = piece === 'small' ? 1 / 128 : 2;
+        return { x: x / unit, y: y / unit, depth: 10, facing: 1 };
+      },
+    } };
+}
+
+test('the surface lattice parcels revealed page area at the pass density and clips repair paint to its missing contact', () => {
+  const home = sheets(26), surface = sheets(78), banks = new Map([[0, { surface: home, picture }]]);
+  const stroke = bindSubjectSurfaceStroke({ kind: 'stroke', key: 'repair', seed: 'repair', brush: { style: 'ink', brush: 'round' },
+    diameterPx: 18, subpaths: [[{ x: 6, y: 13 }, { x: 46, y: 13 }]], charge: { kind: 'paint', mix: { parts: [{ pigment: '#555555', amount: 1 }], strength: 1 } } }, home, { x: 22, y: 13 });
+  assert.ok(stroke);
+  const selection = { step: 13, banks, birthFor: () => 0, repairs: new Map([[0, [stroke]]]) };
+  const fill = lookSurfaceSites(picture, surface, { ...selection, held: [] });
+  assert.equal(fill.revealedPixels, 52 * width);
+  for (const left of [0, width / 2]) {
+    // Each half contains exactly sixteen complete 13 px squares, in two very different rest coordinate systems.
+    assert.equal(fill.sites.filter(s => s.y >= 26 && s.x >= left && s.x < left + width / 2).length, 16);
+  }
+  const repairsLaid = fill.sites.filter(s => s.repairClip);
+  assert.ok(repairsLaid.length > 0);
+  for (const site of repairsLaid) {
+    const region = site.repairClip?.region;
+    assert.ok(region?.kind === 'polygon');
+    assert.ok(stampRingsDistance(region.rings, site.x, site.y) > 0);
+    assert.ok(stampRingsDistance(region.rings, 28, 1) < 0);
+  }
+  const covered = lookSurfaceSites(picture, surface, { ...selection, held: [stroke] });
+  assert.equal(covered.repairPixels, 0);
+  assert.equal(covered.sites.filter(s => s.repairClip).length, 0);
+});

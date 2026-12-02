@@ -15,7 +15,9 @@ export function lookSurfaceBirths(index: number, renewal: number) {
   return { indices: older === newer ? [older] : [older, newer], forSlot: (slot: string) => hashRandom(slot) + fraction >= 1 ? newer : older };
 }
 
-/** A fixed neutral-space cell per piece, side and pass. Pitch is a fraction of the piece's neutral extent. */
+/** Lifetime group for staggered renewal. The neutral cell width is extent × pitch and stays fixed across poses.
+ * lookSurfaceSites measures a separate material spacing from each side's projected page scale for new paint.
+ */
 export function lookSurfaceSlot(address: SubjectSurfaceAddress, pass: number, pitch: number) {
   const step = address.extent * pitch;
   if (!(step > 0)) throw new Error('a surface slot needs a positive pitch and piece extent');
