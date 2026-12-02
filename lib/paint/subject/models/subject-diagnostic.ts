@@ -29,9 +29,9 @@ export type SubjectDiagnostic<C extends string = SubjectDiagnosticCode> = {
   readonly fix: string;
 };
 
-/** A value that passed its checks, or every error found on the way. Warnings travel in the value's own report. */
+/** A checked value with any reported warnings, or the diagnostics that prevented it from being built. */
 export type SubjectResult<T, D extends SubjectDiagnostic<string> = SubjectDiagnostic> =
-  | { readonly ok: true; readonly value: T }
+  | { readonly ok: true; readonly value: T; readonly diagnostics?: readonly D[] }
   | { readonly ok: false; readonly diagnostics: readonly D[] };
 
 export const subjectError = <C extends string>(code: C, address: string, message: string, fix: string): SubjectDiagnostic<C> =>

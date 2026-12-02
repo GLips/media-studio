@@ -163,7 +163,7 @@ function checkedLabels<K extends 'tag' | 'feature-group'>(kind: K, labels: reado
   return unique.map((label) => subjectIdFromChecked(kind, label));
 }
 
-/** The subject `input` declares, or every problem found in it. */
+/** The subject `input` declares and any producer warnings on diagnostics. Errors return the full diagnostics without a subject. */
 export function checkSubject<P extends string, M extends string, F extends string, R extends string, G extends string, T extends string>(
   input: SubjectInput<P, M, F, R, G, T>,
 ): SubjectResult<Subject<DeclaredIds<P, M, F, R, G, T>>> {
@@ -249,13 +249,14 @@ export function checkSubject<P extends string, M extends string, F extends strin
   if (anyShown !== (input.silhouette.kind === 'visible')) {
     problems.push(subjectError('invalid-geometry', 'subject.silhouette', anyShown ? 'it is hidden while some part shows' : 'it shows while every part is hidden', 'project the silhouette from the same view as the parts'));
   }
-  if (input.surface) problems.push(...surfaceEvidenceProblems(input.surface, input.parts.length, 'subject.surface'));
+  if (input.surface) problems.push(...(input.surface.projector?.diagnostics ?? []), ...surfaceEvidenceProblems(input.surface, input.parts.length, 'subject.surface'));
   if (input.illumination) problems.push(...illuminationEvidenceProblems(input.illumination, 'subject.illumination'));
 
   const errors = subjectDiagnosticErrors(problems);
-  if (errors.length) return { ok: false, diagnostics: errors };
+  if (errors.length) return { ok: false, diagnostics: problems };
   return {
     ok: true,
+    ...(problems.length && { diagnostics: problems }),
     value: {
       id: subjectId, parts, features, materials, frames, silhouette: input.silhouette,
       ...(input.surface && { surface: input.surface }), ...(input.illumination && { illumination: input.illumination }),

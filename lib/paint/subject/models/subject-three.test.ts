@@ -101,6 +101,7 @@ test('normals are unit length and face the viewer; a single-sided back face is c
     parts: [{ id: 'ball', material: 'clay' }, { id: 'away', material: 'clay' }, { id: 'turned', material: 'clay' }],
   });
   assert.ok(result.ok);
+  assert.deepEqual(result.diagnostics?.map(d => [d.severity, d.code, d.address]), [0, 1, 2].map(i => ['warning', 'invalid-evidence', `root/[${i}]`]));
   const { surface, parts } = result.value;
   assert.ok(surface);
   const { coverage, normals, layout } = surface;

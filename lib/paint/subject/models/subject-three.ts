@@ -82,7 +82,7 @@ export type SubjectThreeInput<P extends string, M extends string, F extends stri
   readonly id: string;
   /** The top object; its own parent's transform is not read. */
   readonly root: Object3D;
-  /** Stable piece IDs for rebuilt meshes. Ambiguous paths use the mesh object's lifetime and report that limit in projector diagnostics. */
+  /** Stable piece IDs for rebuilt meshes. Ambiguous paths use the mesh object's lifetime and report that limit in the subject check. */
   readonly pieces?: ReadonlyMap<Object3D, string>;
   readonly camera: ShotCamera;
   /** Sample spacing on the page, px: what areas are traced and evidence sampled at. */
@@ -347,7 +347,7 @@ function sceneSize(meshes: readonly ProjectedMesh[]) {
 
 /**
  * The subject `input`'s annotated scene shows from its camera, with surface and illumination evidence, or every
- * problem found: unannotated meshes, annotations naming unknown or wrong-kind ids, then checkSubject's own.
+ * problem found. A successful result reports warnings on diagnostics, including mesh paths that need stable piece IDs.
  */
 export function projectSubjectFromThree<
   const P extends string, const M extends string, const F extends string = never, const R extends string = never, const G extends string = never, const T extends string = never,
@@ -372,7 +372,7 @@ export function projectSubjectFromThree<
   const projected = meshes.map((walked, m) => projectMesh(walked, m, camera, boneWorld, problems));
   const units = projected.flatMap((one) => one?.units ?? [])
     .filter(({ annotation, address }) => annotation.kind === 'unpainted' || knownAs(address, annotation.kind, annotation.kind === 'part' ? annotation.part : annotation.feature));
-  if (problems.length) return { ok: false, diagnostics: problems };
+  if (problems.length) return { ok: false, diagnostics: [...problems, ...diagnostics] };
 
   const drawn = projected.filter((one) => one !== undefined);
   const surfaceMeshes = drawn.filter(({ units: own }) => own.some((unit) => unit.annotation.kind === 'part'));
