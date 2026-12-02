@@ -48,12 +48,12 @@ function paintRigSkinGroups(layer: PaintRigCutLayer): PaintRigSkinGroup[] {
     const up = skinParent(k);
     return up === undefined ? k : rootOf(up);
   };
-  const roots = [...new Set(parts.map((_, k) => rootOf(k)))];
+  const rootOfPart = parts.map((_, k) => rootOf(k)), roots = [...new Set(rootOfPart)];
   return roots.map((root) => {
-    const members = parts.flatMap((_, k) => (rootOf(k) === root ? [k] : []));
+    const members = parts.flatMap((_, k) => (rootOfPart[k] === root ? [k] : []));
     const mover = new Int16Array(owner.length).fill(-1), cover = new Float32Array(owner.length), extra = overlaps.get(root);
     for (let t = 0; t < owner.length; t++) {
-      if (owner[t] >= 0 && rootOf(owner[t]) === root) mover[t] = owner[t];
+      if (owner[t] >= 0 && rootOfPart[owner[t]] === root) mover[t] = owner[t];
       else if (extra?.[t]) mover[t] = root;
       else continue;
       cover[t] = matte[t];
@@ -119,8 +119,14 @@ function paintRigSkinLayout(layer: PaintRigCutLayer, group: PaintRigSkinGroup): 
   const vertices = (rows + 1) * stride, owners = new Int16Array(vertices).fill(-1);
   const inBandOf = joints.map(() => new Uint8Array(vertices));
   const rest = new Float64Array(vertices * 2);
-  for (let v = 0; v < vertices; v++) rest.set([box.x0 + (v % stride) * cell, box.y0 + Math.floor(v / stride) * cell], 2 * v);
-  for (const v of new Set(triangles)) {
+  const meshed = new Uint8Array(vertices);
+  for (let n = 0; n < triangles.length; n++) meshed[triangles[n]] = 1;
+  for (let v = 0; v < vertices; v++) {
+    rest[2 * v] = box.x0 + (v % stride) * cell;
+    rest[2 * v + 1] = box.y0 + Math.floor(v / stride) * cell;
+  }
+  for (let v = 0; v < vertices; v++) {
+    if (!meshed[v]) continue;
     const x = rest[2 * v], y = rest[2 * v + 1];
     // A kept cell holds a covered texel within a texel of it, so every vertex has one within 2 cells.
     const own = mover[nearest(box, x, y, 2 * cell, (t) => mover[t] >= 0)];
@@ -140,8 +146,10 @@ function paintRigSkinLayout(layer: PaintRigCutLayer, group: PaintRigSkinGroup): 
   });
   const free = Uint8Array.from(owners, (_, v) => (inBandOf.some((inBand) => inBand[v]) ? 1 : 0));
   // A part's pose reaches its paint only through vertices pinned to it.
-  const showing = new Set(mover), pinned = new Set([...owners.keys()].filter((v) => owners[v] >= 0 && !free[v]).map((v) => owners[v]));
-  const unreached = group.members.filter((k) => showing.has(k) && !pinned.has(k));
+  const showing = new Uint8Array(parts.length), pinned = new Uint8Array(parts.length);
+  for (let t = 0; t < mover.length; t++) if (mover[t] >= 0) showing[mover[t]] = 1;
+  for (let v = 0; v < vertices; v++) if (owners[v] >= 0 && !free[v]) pinned[owners[v]] = 1;
+  const unreached = group.members.filter((k) => showing[k] && !pinned[k]);
   // A joint whose child shows no paint here has no band.
   const bands = new Map(joints.flatMap(({ child }, n) => {
     const inBand: number[] = [];
@@ -168,8 +176,9 @@ export type PaintRigSkinned =
 
 /** `layer`'s groups and their meshes, each laid out once; refused where a skinned part's own paint can't pose it. */
 export function paintRigSkinned(layer: PaintRigCutLayer): PaintRigSkinned {
-  const owned = new Set(layer.owner);
-  const unowned = layer.parts.flatMap(({ joint }, part) => (joint.kind === 'skin' && !owned.has(part) ? [{ part, problem: 'unowned' as const }] : []));
+  const owned = new Uint8Array(layer.parts.length);
+  for (let t = 0; t < layer.owner.length; t++) if (layer.owner[t] >= 0) owned[layer.owner[t]] = 1;
+  const unowned = layer.parts.flatMap(({ joint }, part) => (joint.kind === 'skin' && !owned[part] ? [{ part, problem: 'unowned' as const }] : []));
   if (unowned.length) return { kind: 'refused', problems: unowned };
   const laid = paintRigSkinGroups(layer).map((group) => ({ group, layout: paintRigSkinLayout(layer, group) }));
   const unreached = laid.flatMap(({ layout }) => layout.unreached.map((part) => ({ part, problem: 'unreached' as const })));
