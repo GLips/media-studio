@@ -23,6 +23,9 @@ import { projectFileFolderOf } from './project-place.tsx';
 import { projectListStyles, ProjectRowButton } from './project-row.tsx';
 import { ProjectThumbnail } from './project-thumbnail.tsx';
 import { useProjectRowHotkeys } from './use-project-row-hotkeys.ts';
+import { parseProjectRef } from '#lib/platform/project/models/project-ref.ts';
+import { projectWorktreesOf, useWorkspaceActivity } from '../controllers/workspace-worktrees.ts';
+import { ProjectWorktreeBand, ProjectWorktreeSwitcher } from './project-worktree-nav.tsx';
 
 const styles = stylex.create({
   rule: { height: '1px', backgroundColor: colors.line, marginBlockStart: spacing.tight, marginBlockEnd: spacing.gap },
@@ -37,7 +40,7 @@ type FileRow = Extract<ReviewProjectRow, { on: 'file' }>;
  * `shared`, by the one folder they all sit in (the grid's loose renders under `out/`); `label` heads what the project
  * made (its footage, music), whose files are named by what they are rather than their paths.
  */
-type ProjectPageRung = { key: string; rows: ReviewProjectRow[]; folders?: boolean; shared?: boolean; label?: string };
+type ProjectPageRung = { key: string; rows: ReviewProjectRow[]; folders?: boolean; shared?: boolean; label?: string; lead?: string };
 
 const rowThreadsWaiting = ({ threads }: ReviewProjectRow) => threads.open + threads.addressed + threads.asks;
 
@@ -91,11 +94,11 @@ function projectPageGridSections(shown: readonly ProjectPageRung[]): ProjectPage
   ].filter((section) => section.rows.length > 0);
 }
 
-/** `everything else: 14 files`, and the settled decisions folded with them. */
-function foldedLabelOf(folded: readonly ReviewProjectRow[]): string {
+/** `everything else: 14 files` (`Same as main · 14 files` in a worktree), and the settled decisions folded with them. */
+function foldedLabelOf(folded: readonly ReviewProjectRow[], inWorktree: boolean): string {
   const files = folded.filter((row) => row.on === 'file').length, decisions = folded.length - files;
   return [
-    files > 0 && `everything else: ${files} file${files === 1 ? '' : 's'}`,
+    files > 0 && `${inWorktree ? 'Same as main ·' : 'everything else:'} ${files} file${files === 1 ? '' : 's'}`,
     decisions > 0 && `${decisions} settled decision${decisions === 1 ? '' : 's'}`,
   ].filter(Boolean).join(', ');
 }
@@ -104,7 +107,9 @@ function foldedLabelOf(folded: readonly ReviewProjectRow[]): string {
 const runsOf = (rung: ProjectPageRung): ProjectPageRun[] => {
   if (rung.label !== undefined) return [{ label: rung.label, base: '', rows: rung.rows }];
   if (rung.shared) return [projectFolderRunOf(sharedFolderOf(rung.rows), rung.rows)];
-  return rung.folders ? projectFolderRuns(rung.rows) : [{ base: '', rows: rung.rows }];
+  const runs = rung.folders ? projectFolderRuns(rung.rows) : [{ base: '', rows: rung.rows }];
+  const [first, ...rest] = runs;
+  return rung.lead === undefined || first === undefined ? runs : [{ ...first, lead: rung.lead }, ...rest];
 };
 
 /** The folder every file shares, word-whole (`out/` for `out/video.mp4` and `out/wip/animatic.mp4`); `''` for none. */
@@ -126,6 +131,22 @@ function projectPageShownOf(rows: readonly ReviewProjectRow[], filter: string, v
   return { shown: view === 'grid' ? projectPageGridSections(rungs.shown) : rungs.shown, folded: rungs.folded };
 }
 
+/** A file, or a decision taken: what a worktree's page folds unless the worktree made it. */
+const worktreeRowSettled = (row: ReviewProjectRow) => row.on === 'file' || (row.on === 'decision' && row.state !== 'open');
+
+/**
+ * A worktree's page: what's to review (the plan, open decisions, notes), then the files the worktree made or changed,
+ * under `New in <label>`; every file main holds the same bytes of folds away, as it's main's work, not the agent's.
+ */
+function projectWorktreeShownOf(rows: readonly ReviewProjectRow[], own: ReadonlySet<string>, label: string) {
+  const isOwn = (row: ReviewProjectRow) => row.on === 'file' && own.has(row.artifact.path);
+  const shown: ProjectPageRung[] = [
+    { key: 'review', rows: rows.filter((row) => !worktreeRowSettled(row)) },
+    { key: 'own', rows: rows.filter(isOwn), folders: true, lead: `New in ${label}` },
+  ];
+  return { shown: shown.filter((rung) => rung.rows.length > 0), folded: rows.filter((row) => worktreeRowSettled(row) && !isOwn(row)) };
+}
+
 /**
  * A project's page beside the sidebar, by rung (projectPageRungs), a rule between rungs, and everything else folded into
  * one row that opens in place: each run as rows or tiles, as the studio's list-or-grid choice says. The title's counts
@@ -139,7 +160,14 @@ export function ProjectPage({ project }: { readonly project: string }) {
   const { view } = useStudioCollectionView();
   const isNew = useProjectNewSinceLastLook(project, now);
   useProjectRowHotkeys(listRef);
-  const { shown, folded } = projectPageShownOf(summary.rows, filter, view);
+  const { checkout, project: folder } = parseProjectRef(project);
+  const worktrees = projectWorktreesOf(useWorkspaceActivity(), folder).filter((w) => w.activity.files.length > 0 || w.ref === project);
+  const here = worktrees.find((w) => w.ref === project);
+  // Until the scan answers, a worktree's page shows its files as main's page would, then sorts them.
+  const { shown, folded } = here && filter.trim() === ''
+    ? projectWorktreeShownOf(summary.rows, new Set(here.activity.files.map((f) => f.path)), here.label)
+    : projectPageShownOf(summary.rows, filter, view);
+  const mainHolds = !worktrees.some((w) => w.activity.onlyHere);
   const end = (
     <>
       <ProjectLatestLink project={project} fresh={projectNewFileCountOf(summary.rows, isNew)} />
@@ -150,9 +178,12 @@ export function ProjectPage({ project }: { readonly project: string }) {
   );
   return (
     <StudioShell>
-      <StudioPageTitle count={<Group component="span" gap="gap" wrap="nowrap"><ProjectThreadCounts threads={summary.threads} linkedTo={summary} /></Group>} end={end}>
-        <ProjectName project={project} />
+      <StudioPageTitle
+        place={worktrees.length > 0 && <ProjectWorktreeSwitcher at={project} main={mainHolds ? folder : null} worktrees={worktrees} />}
+        count={<Group component="span" gap="gap" wrap="nowrap"><ProjectThreadCounts threads={summary.threads} linkedTo={summary} /></Group>} end={end}>
+        <ProjectName project={project} checkout={false} />
       </StudioPageTitle>
+      {checkout !== null && <ProjectWorktreeBand at={project} branch={here?.branch ?? null} />}
       <FadeScroll>
         <ProjectFileIsNewContext value={isNew}>
         <Box ref={listRef} {...stylex.props(projectListStyles.list, stylex.defaultMarker())}>
@@ -174,7 +205,7 @@ export function ProjectPage({ project }: { readonly project: string }) {
               <ProjectRowButton
                 expanded={olderShown} onToggle={() => setOlderShown((was) => !was)}
                 thumbnail={<ProjectThumbnail glyph={olderShown ? <ChevronDown size={14} /> : <ChevronRight size={14} />} />}
-                title={<Text component="span" inherit {...stylex.props(styles.dim)}>{foldedLabelOf(folded)}</Text>}
+                title={<Text component="span" inherit {...stylex.props(styles.dim)}>{foldedLabelOf(folded, here !== undefined)}</Text>}
               />
               {olderShown && <ProjectPageRunsView summary={summary} now={now} runs={projectFolderRuns(folded)} view={view} />}
             </>

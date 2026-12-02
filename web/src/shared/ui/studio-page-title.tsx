@@ -21,18 +21,21 @@ type StudioPageTitleProps = {
   readonly count?: ReactNode;
   /** The page's own controls, before quick-open and the keys: the list-or-grid toggle (StudioCollectionViewToggle). */
   readonly end?: ReactNode;
+  /** Right after the name, before the count: where the page is, as a project's worktree switcher. */
+  readonly place?: ReactNode;
 };
 
 /**
  * A sidebar page's one title row: its name at the page-title size, a quiet count, then quick-open and the keys at the
  * right, since a sidebar page has no bar (StudioShell). Keep it outside the page's scroll, so its buttons stay put.
  */
-export function StudioPageTitle({ children, count, end }: StudioPageTitleProps) {
+export function StudioPageTitle({ children, count, end, place }: StudioPageTitleProps) {
   const { openCheatsheet, openQuickOpen } = useStudioOverlays();
   return (
     <Group gap="inset" wrap="nowrap" {...stylex.props(styles.row)}>
       <Group gap="inset" wrap="nowrap" align="baseline">
         <Text component="h1" {...stylex.props(styles.title)}>{children}</Text>
+        {place}
         {count !== undefined && <Text component="span" size="md" {...stylex.props(styles.count)}>{count}</Text>}
       </Group>
       <Group gap="tight" wrap="nowrap" {...stylex.props(styles.end)}>
