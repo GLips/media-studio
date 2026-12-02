@@ -30,16 +30,16 @@ function stampBrushIn(brush: StampBrush, medium: PaintMedium | null, paintingStr
   if (!unloading) return brush;
   const known = brushesIn.get(brush) ?? brushesIn.set(brush, new WeakMap()).get(brush)!;
   let loaded = known.get(medium!);
-  if (!loaded) known.set(medium!, (loaded = { ...brush, load: stampBrushUnloading(brush, unloading.reachPx, medium!.lightening.kind === 'water') }));
+  if (!loaded) known.set(medium!, (loaded = { ...brush, load: stampBrushUnloading(brush, unloading.areaPx, medium!.lightening.kind === 'water') }));
   return loaded;
 }
 
 /** A bristle tip's bristles across its width, roughly; any other tip streaks as finely as a round's bristles. */
-function stampBrushUnloading({ tip }: StampBrush, reachPx: number, even: boolean): StampBrushUnloading {
+function stampBrushUnloading({ tip }: StampBrush, areaPx: number, even: boolean): StampBrushUnloading {
   const bristles = 'bristles' in tip ? Math.max(4, Math.round(Math.sqrt((tip.bristles.bristles.length * tip.bristles.across) / tip.bristles.along))) : 16;
   return even
-    ? { reachPx, thins: 0.6, bristles, streaks: 0, lean: 0, lift: 0.4, swell: 0, drift: 0.05 }
-    : { reachPx, thins: 0.5, bristles, streaks: 0.9, lean: 0.3, lift: 0.8, swell: 0.12, drift: 0.12 };
+    ? { areaPx, thins: 0.6, bristles, streaks: 0, lean: 0, lift: 0.4, swell: 0, drift: 0.05 }
+    : { areaPx, thins: 0.5, bristles, streaks: 0.9, lean: 0.3, lift: 0.8, swell: 0.12, drift: 0.12 };
 }
 
 /**

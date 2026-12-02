@@ -51,6 +51,8 @@ export type StampWetBank = {
    * wholly off the painting. A lost edge is no wall.
    */
   wallOf: (deposit: CompiledStampDeposit) => StampWetWall | null;
+  /** How far its deposits' flow spreads, a share of their own: 1 where they land, less in paint they reach (reachInto). */
+  flowSpread: number;
 };
 
 /** A region texture worked out at load (r, 0..1) and the pixels of the painting it covers. */

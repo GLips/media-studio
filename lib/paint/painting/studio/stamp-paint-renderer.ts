@@ -346,7 +346,7 @@ function rendererOnSurface({
     if (wetness?.landings.size) {
       const bank: StampWetBank = {
         device: on, landings: wetness.landings, dryings: [...wetness.washes.values()].flatMap((record) => record.dryings), boxOf,
-        wallOf: (deposit) => stampDepositWall(regions, deposit, stage),
+        wallOf: (deposit) => stampDepositWall(regions, deposit, stage), flowSpread: 1,
       };
       stages = planStampWetStages(loadedWetStages(), bank);
     }

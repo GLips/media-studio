@@ -329,8 +329,11 @@ export type StampBrushColorDynamics = {
  * Only a stroke unloads: a fill lays an even film, and an authored stamp is a dab.
  */
 export type StampBrushUnloading = {
-  /** Pixels of paper a full load lays before it's spent; past that a stroke lays nothing. */
-  reachPx: number;
+  /**
+   * Square px of paint a full load lays before it's spent, each step its length × its stamps' size × the opacity
+   * its taper, pressure and falloff leave it; past that a stroke lays nothing.
+   */
+  areaPx: number;
   /**
    * How far its film thins as the load is spent, 0..1: where a stroke's load is down to `load`, its paint lays
    * 1 − thins × (1 − load) of its pigment, lighter over paper; a bristle running dry thins it further.

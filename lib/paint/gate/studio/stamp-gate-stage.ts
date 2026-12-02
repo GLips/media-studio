@@ -88,7 +88,7 @@ export async function runStampGateStage(
       fresh: arrayViews(texture(layers, written.fresh ?? written.layer.map((values) => new Float32Array(values.length)))),
       field: field.views, arena,
     };
-    const bank: StampWetBank = { device, landings: wetness.landings, dryings: [...wetness.washes.values()].flatMap(({ dryings }) => dryings), boxOf: () => whole, wallOf: () => null };
+    const bank: StampWetBank = { device, landings: wetness.landings, dryings: [...wetness.washes.values()].flatMap(({ dryings }) => dryings), boxOf: () => whole, wallOf: () => null, flowSpread: 1 };
     const scales = stampWetScales(device, wetness.landings.keys());
     const land = (encoder: GPUCommandEncoder, deposit: CompiledStampDeposit): StampWetDepositMoment => {
       const landing = wetness.landings.get(deposit)!;

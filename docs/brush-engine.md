@@ -39,8 +39,8 @@ through `stamp-dynamics.ts` (each step's and stamp's context, what each sensor r
 its parameters (`StampSensorParams`) and its signal there. `stamp-stroke-hand.ts` is the hand: the pressure and speed
 a painter moves along an authored stroke. `coverage-formulas.ts` is the one registry of every blend, grain
 adjustment, pooling and accumulation, and their WGSL: a brush's modes and the maths they paint by are one table.
-A wet brush's stroke unloads as its medium's `unloading` says (`stampBrushIn`); a dry brush, flat colour, a fill or
-a dab never does. Placement writes each stamp's
+A wet brush's stroke unloads by paint laid, as its medium's `unloading` says (`stampBrushIn`); dry brushes, flat
+colour, fills and dabs never do. Placement writes each stamp's
 load left and its bristles' turn across the stroke, and the deposit pass (`loadKept`, `loadFilm`) dries bristles into
 streaks and thins the film, which it lays in the tint targets' spare channel for every compositor to read.
 
