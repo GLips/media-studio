@@ -26,7 +26,7 @@ import { stampPlanePictureLayers, stampPlanePictureLayerCount } from '#lib/paint
 import { stampPlaneGlowsOn } from '#lib/paint/painting/studio/stamp-plane-glow-pass.ts';
 import { createStampPlanePictures, type StampPictureNote, type StampPlanePicture } from '#lib/paint/painting/studio/stamp-plane-picture-pass.ts';
 import { stampSheetCompositeTarget, stampSheetsLays, stampSheetsPhotographs, type StampSheetsLays } from '#lib/paint/painting/studio/stamp-sheet-composite.ts';
-import type { StampSheetFilmKept } from '#lib/paint/painting/studio/stamp-sheet-films.ts';
+import { forgetStampSheetFilms, type StampSheetFilmKept } from '#lib/paint/painting/studio/stamp-sheet-films.ts';
 import type { StampUniformArena } from '#lib/paint/painting/studio/stamp-uniform-arena.ts';
 import type { LensCompositor, LensLayer } from '#lib/picture/lens/studio/lens-compositor.ts';
 import type { PaintRigPicture } from '#lib/paint/rig/models/paint-rig-pieces.ts';
@@ -38,7 +38,7 @@ import { shotEffectImageKey, shotImageKeys, shotImageReadKey } from '../models/s
 import type { ShotMaskAcross } from '../models/shot-masks.ts';
 import { shotOccurrencePlane } from '../models/shot-occurrences.ts';
 import { sourceMoment, type OccurrenceKey } from '../models/shot-props.ts';
-import { shotRigFound } from '../models/shot-rigs.ts';
+import { shotRigFound, type CompiledShotRig, type ShotRigFound } from '../models/shot-rigs.ts';
 import { shotPiecesPlaced, shotPlaneLayPlan, type ShotMomentAt, type ShotPlaneLayPlan, type ShotRigPiecesAt } from '../models/shot-sheet-lays.ts';
 import { createShotDissolve, type ShotDissolveShare } from './shot-dissolve-pass.ts';
 import { createShotEffectPass, type ShotEffectTable } from './shot-effect-gpu.ts';
@@ -156,6 +156,9 @@ export const SHOT_IMAGE_NOTHING: ShotImage = { key: 'nothing', opaqueBack: false
 /** A variant's mask reads: it takes no mask, so it reads nothing. */
 const SHOT_READS_NOTHING = (): ShotMaskCoverage | null => null;
 
+/** A selection's rigs as its unposed paint finds them, in the shot's rig order, and their rest cels by rig occurrence. */
+type ShotRigsAtRest = { readonly restCels: ReadonlyMap<string, ShotRigRestCels>; readonly found: readonly ShotRigFound[] };
+
 /** What a shot's painted planes are drawn with on its device: what it paints with, one stage, one arena, one lay, one picture reader and drawer. */
 export type ShotPaintedPlanesOptions = PaintedShotPaintOptions & {
   readonly shot: CompiledPaintedShot;
@@ -182,7 +185,7 @@ export function createShotPaintedPlanes(owner: StampPaintGpuOwner, { shot, effec
   const fromStage = { ma: 1, mb: 0, kx: -margin, ky: -margin }, toStage = { ma: 1, mb: 0, kx: margin, ky: margin };
   // A variant isn't here: a mask reads an instanced plane through its items.
   const paintedOf = new Map(shot.planes.flatMap((plane) => (plane.kind === 'painted' ? [[plane.id, plane] as const] : [])));
-  const laysKept = new WeakMap<PaintingSelectionCompiled, StampSheetsLays>(), pictures = createStampPlanePictures(owner, { stage, arena });
+  const laysKept = new WeakMap<PaintingSelectionCompiled, StampSheetsLays>(), restKept = new WeakMap<PaintingSelectionCompiled, Map<string, ShotRigsAtRest>>(), pictures = createStampPlanePictures(owner, { stage, arena });
   const retainedSums = owner.cache.store<StampPictureNote>('picture');
   const dissolve = createShotDissolve(owner, { stage, arena }), effectPass = createShotEffectPass(owner, { stage, arena, costs });
   /** `compiled`'s sheets' lays on the shot's stage, made once a compile. */
@@ -196,6 +199,33 @@ export function createShotPaintedPlanes(owner: StampPaintGpuOwner, { shot, effec
   }
 
   /**
+   * `plane`'s rigs found over `compiled`'s paint and their rest cels: its rigs' cels as all its paint makes them,
+   * unposed, whatever a timed prefix has painted. Made once a compile and plane (planes showing one source share a
+   * compile, not rigs), as no pose or moment changes them; `films` are the rest solve's when it ran just now.
+   */
+  async function restOf(compiled: PaintingSelectionCompiled, plane: string, rigs: readonly CompiledShotRig[]): Promise<{ atRest: ShotRigsAtRest; films: readonly StampSheetFilmKept[] }> {
+    const kept = restKept.get(compiled) ?? new Map<string, ShotRigsAtRest>(), known = kept.get(plane);
+    restKept.set(compiled, kept);
+    if (known) return { atRest: known, films: [] };
+    const trace = costs?.trace() ?? UNTRACED_NESTING;
+    let restCels = new Map<string, ShotRigRestCels>(), films: StampSheetFilmKept[] = [];
+    if (rigs.length) {
+      const rest = await trace.within('rest solve', () => solvePaintingSheetFilms(owner, compiled, { costs }), SOLVE_PART);
+      try {
+        films = rest.solved.flatMap((sheet) => sheet.films);
+        const solved = { compiled, films: rest.solved.map((sheet) => sheet.films), reveals: compiled.sheets.map(() => STAMP_FILMS_WHOLE) };
+        restCels = new Map(await Promise.all(rigs.map(async (rig) => [rig.occurrence, await rigPictures.restCels(solved, rig)] as const)));
+      } finally {
+        rest.release();
+      }
+    }
+    const found = rigs.map((rig) => shotRigFound(rig, shotRigGroupPivot(rig, motion), rig.parts.map(({ cels: [cel] }) => ({ cel, ...restCels.get(rig.occurrence)!.get(cel)! }))));
+    const atRest = { restCels, found };
+    kept.set(plane, atRest);
+    return { atRest, films };
+  }
+
+  /**
    * `selection`, one of `plane`'s at frame moment `frameAt`, compiled, its rigs found over its paint, its marks posed
    * as `read` reads its rigs and solved.
    */
@@ -204,21 +234,12 @@ export function createShotPaintedPlanes(owner: StampPaintGpuOwner, { shot, effec
     // Its digests timed in it (the tally's `digest`): a compile kept from before hashes nothing.
     const compiled = await trace.within('compile', async () => compilePaintingSelection(selection.painting, brushOf, { ...selection, costs }), SOLVE_PART);
     const lays = await trace.within('lays', () => laysOf(compiled), SOLVE_PART), at = selection.at, rigs = [...shot.rigs.values()].filter((rig) => rig.plane === plane.id);
-    let restCels = new Map<string, ShotRigRestCels>();
-    if (rigs.length) {
-      // A rig's cels as all its paint makes them, unposed, whatever a timed prefix has painted yet: what its axes run
-      // along and its skins are built over. Read back once per set of films.
-      const rest = await trace.within('rest solve', () => solvePaintingSheetFilms(owner, compiled, { costs }), SOLVE_PART);
-      try {
-        const films = { compiled, films: rest.solved.map((sheet) => sheet.films), reveals: compiled.sheets.map(() => STAMP_FILMS_WHOLE) };
-        restCels = new Map(await Promise.all(rigs.map(async (rig) => [rig.occurrence, await rigPictures.restCels(films, rig)] as const)));
-      } finally {
-        rest.release();
-      }
-    }
-    const found = rigs.map((rig) => shotRigFound(rig, shotRigGroupPivot(rig, motion), rig.parts.map(({ cels: [cel] }) => ({ cel, ...restCels.get(rig.occurrence)!.get(cel)! }))));
+    const { atRest: { restCels, found }, films: restFilms } = await restOf(compiled, plane.id, rigs);
     const frameRigs: ShotFrameRigs = { found, read }, solvedPoses = shotPlanePosesAt(plane, motion, frameRigs, frameAt, false);
     const { solved, release } = await trace.within('leased solve', () => solvePaintingSheetFilms(owner, compiled, { poses: solvedPoses, costs, ...(at !== undefined && { at }) }), SOLVE_PART);
+    // Rest films nothing reads again, given up rather than left to crowd out the checkpoint a new pose resumes from.
+    const posedKeys = new Set(solved.flatMap((sheet) => sheet.films.map(({ key }) => key)));
+    forgetStampSheetFilms(owner, restFilms.filter(({ key }) => !posedKeys.has(key)));
     const share: ShotShareSolved = { selection, weight, compiled, lays, films: solved.map((sheet) => sheet.films), rigs: frameRigs, restCels, solvedPoses };
     return { share, release };
   }

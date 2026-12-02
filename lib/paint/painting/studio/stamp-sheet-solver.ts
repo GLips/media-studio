@@ -247,9 +247,11 @@ const STAMP_SHEET_CHECKPOINT_SPACING = 0.25;
  * spaced by STAMP_SHEET_CHECKPOINT_SPACING, unless a later prefix must undo it (`undoable`) or a pose first moves
  * marks there (`posed`), where one is always kept.
  */
-function stampSheetKeepsCheckpoint(k: number, last: number, { starts, undoable, posed }: { starts: boolean; undoable: boolean; posed: boolean }): boolean {
+function stampSheetKeepsCheckpoint(k: number, last: number, { starts, undoable, posed, pastPose }: { starts: boolean; undoable: boolean; posed: boolean; pastPose: boolean }): boolean {
   if (k === 0) return false;
-  return posed || undoable || (starts && k - last >= STAMP_SHEET_CHECKPOINT_SPACING * last);
+  // Past the first posed entry a key names the pose, which the next new pose changes, and the films kept at the end
+  // serve the same pose again: such a checkpoint only crowds out the one before the pose.
+  return posed || undoable || (!pastPose && starts && k - last >= STAMP_SHEET_CHECKPOINT_SPACING * last);
 }
 
 /**
@@ -287,7 +289,7 @@ async function runStampSheet(program: StampSheetProgram, run: StampSheetRun, pla
       // Asked only where one can be: a checkpoint's key names the clips it keeps, read over every wash.
       const could = k > 0 && (starts || posed);
       if (could && run.kept(k)) kept = k;
-      else if (could && stampSheetKeepsCheckpoint(k, last, { starts, undoable, posed })) {
+      else if (could && stampSheetKeepsCheckpoint(k, last, { starts, undoable, posed, pastPose: firstPosed >= 0 && k > firstPosed })) {
         await run.steps.settle();
         await run.steps.step('keeping a checkpoint', (encoder) => {
           run.keep(encoder, k);

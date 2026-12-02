@@ -9,7 +9,9 @@ import type { Layer, PaintingDocument, SheetCard } from './painting-document.ts'
 import { painting, type PaintingEvaluation } from './painting-source.ts';
 import { paintingTestBrushOf, paintingTestBrushSpanning } from './painting-test-brush.ts';
 import * as meadow from './meadow.painting.ts';
-import { stampMarksList } from '#lib/paint/brush/models/stamp-mark-rows.ts';
+import { foldTurnInPlane } from '#lib/picture/motion/models/fold.ts';
+import { paintingPoseMap, paintingSheetPosed, paintingSimilarityPose, type PaintingNodePose } from './painting-pose.ts';
+import { stampMarksList, type PlacedStamp } from '#lib/paint/brush/models/stamp-mark-rows.ts';
 import { STAMP_FIGURE_CARD_FADE_PX } from '#lib/paint/painting/models/stamp-card-edge.ts';
 
 const brushOf = paintingTestBrushOf;
@@ -61,6 +63,38 @@ const strokedDocument = (profile: (along: number) => number, from = { x: 20, y: 
     kind: 'stroke', subpaths: [[from, to]], hand: { profile },
     brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 16, seed: 'line', charge: { kind: 'paint', mix: { parts: [{ pigment: '#223344', amount: 1 }], strength: 0.8 } },
   }] }] }],
+});
+
+/** A painting point in the stamp's bristle frame, in brush diameters. */
+function strokeCoordinates(stamp: PlacedStamp, point: { x: number; y: number }) {
+  const [along, across, seed, diameter] = stamp.ribbon!;
+  const nx = Math.cos(stamp.acrossTurn), ny = Math.sin(stamp.acrossTurn);
+  const dx = point.x - stamp.x, dy = point.y - stamp.y;
+  return [along + (dx * ny - dy * nx) / diameter, across + (dx * nx + dy * ny) / stamp.diameter, seed];
+}
+
+test('overlapping bristle stamps keep signed stroke coordinates under a scaled turn and a scaled mirror', () => {
+  const document = painting({ default: () => strokedDocument(() => 1) });
+  const program = compilePaintingSelection(document, ref => ({
+    ...brushOf(ref), colorVariation: { bristles: 8, strength: 0.1, ridge: 0.05 }, scatter: { count: 2, radius: 0.15, lateral: 0.2 },
+  })).sheets[0].program;
+  const poses: PaintingNodePose[] = [
+    paintingSimilarityPose({ ma: 0, mb: 1.75, kx: 180, ky: 0 }),
+    { kind: 'warp', text: 'scaled mirror', map: ({ x, y }) => ({ x: 1.5 * x + 8, y: 190 - 1.5 * y }), turn: foldTurnInPlane(0) },
+  ];
+  const rest = stampMarksList(program.entries[0].deposit.stamps);
+  for (const pose of poses) {
+    const moved = paintingSheetPosed(document.tree, program, new Map([['ink', pose]]));
+    const stamps = stampMarksList(moved.entries[0].deposit.stamps);
+    for (const y of [58, 62]) {
+      const point = { x: 24, y }, expected = strokeCoordinates(rest[0], point);
+      assert.ok(expected[1] * strokeCoordinates(rest[0], { x: 24, y: 120 - y })[1] < 0);
+      for (const stamp of stamps.slice(0, 5)) {
+        const coords = strokeCoordinates(stamp, paintingPoseMap(pose)(point));
+        coords.forEach((value, k) => assert.ok(value > expected[k] - 1e-5 && value < expected[k] + 1e-5, `${coords.join(', ')} versus ${expected.join(', ')}`));
+      }
+    }
+  }
 });
 
 test("a stroke's hand curve enters its key through the stamps it lays: two curves, two keys; the same curve, one", () => {

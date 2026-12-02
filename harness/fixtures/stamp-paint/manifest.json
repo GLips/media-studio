@@ -137,38 +137,38 @@
     },
     "painting/pigment-crayon": {
       "file": "painting/pigment-crayon.png",
-      "output": "95369fbd8599b2a83b06baf394eb5898c4f9904666f581f88b6b14bc689a5c53",
+      "output": "81aaf3758deb72dcde701de6cb1f8162106ac3a635894fcb03ef42692b8bcd5e",
       "inputs": "1c36b1105c03197989f050f21a2323a54d3750bef2ccf4897ac2d304686cfbcb",
-      "reason": "vid-257: every wet brush unloads as its medium says (PaintMedium.unloading): gouache streaks out over 180 px, watercolour fades evenly over 900; a dry brush, flat colour, fills, dabs, water and lifts never",
-      "accepted": "2026-12-01",
-      "acceptedOver": "1c3f9265",
+      "reason": "vid-262: integrate subpixel brush tips and keep their fractional coverage at edges; review at the baseline frame size.",
+      "accepted": "2026-12-02",
+      "acceptedOver": "51835d43",
       "adapter": "apple metal-3"
     },
     "painting/pigment-gouache": {
       "file": "painting/pigment-gouache.png",
-      "output": "6cac45fbabf04f56eefdf70f44be118a388847353951159d7a223647c003f267",
+      "output": "875eea59a8283db29fe255fa33860a8818bae9fff7c370d00d90f6c8a7a0f82b",
       "inputs": "e3b72c39e03936a1d4dc6a84751bbf0b30e3d882cad8f92588428597bd4f9957",
-      "reason": "vid-264: a brush unloads by the paint it lays (area x strength), not the paper it crosses",
+      "reason": "vid-262: Fractional tip coverage changes two lower corners of the gouache field. The painted interior holds.",
       "accepted": "2026-12-02",
-      "acceptedOver": "4d1096a0",
+      "acceptedOver": "a8f94256",
       "adapter": "apple metal-3"
     },
     "painting/pigment-watercolour": {
       "file": "painting/pigment-watercolour.png",
-      "output": "70baf9034b668115b557d797eec1866fbd451cd6f662ecdeb19600ac0607efd1",
+      "output": "c2f028a74009457ebd15e3283db8871bb5735d36ee72d49c5577a73925c310ec",
       "inputs": "092bfc3465b4339d9d3ae98082bc53f4555387a6aad0226d8e803d9531a24214",
-      "reason": "vid-264: a brush unloads by the paint it lays (area x strength), not the paper it crosses",
+      "reason": "vid-262: Three corners of the blue wash receive fractional tip coverage. The wash interior and silhouette hold.",
       "accepted": "2026-12-02",
-      "acceptedOver": "4d1096a0",
+      "acceptedOver": "a8f94256",
       "adapter": "apple metal-3"
     },
     "painting/regions": {
       "file": "painting/regions.png",
-      "output": "dca10526aaea960f9a5ab54510d2f0d8c91bc04f56b0d643e071704f5c309779",
+      "output": "b27247787fea6ca88ac7a65ab5547ca15c7867760dbc032cb9dcf822b442271b",
       "inputs": "98332cb5b7e1f75ac007fa32e51d5def7fe8171c4b34cad1402b4972c9290b76",
-      "reason": "vid-257 loaded pull: stamp rows and instance floats carry a loaded brush's load, bristle turn and offset; the deposit pass reads them (1 for every unloaded brush), the tint targets carry a loaded brush's film",
-      "accepted": "2026-12-01",
-      "acceptedOver": "8b12b53c",
+      "reason": "vid-262: integrate subpixel brush tips and keep their fractional coverage at edges; review at the baseline frame size.",
+      "accepted": "2026-12-02",
+      "acceptedOver": "51835d43",
       "adapter": "apple metal-3"
     },
     "painting/strokes-accumulations": {
@@ -209,11 +209,11 @@
     },
     "shot/card-shadows": {
       "file": "shot/card-shadows.png",
-      "output": "3cbc394b22b465abdc5a25e132db4b5b5b4d21bc0c584ebdeb9521fe981506d2",
+      "output": "b698e1d8612e758ce03ee0fea81ad3ad667280b7106e83fd1c95f6bdf3741466",
       "inputs": "3500f253b74c50c641ca9b7f762c7df2256af1d571e7f48c8db96ae3972ae8c4",
-      "reason": "vid-264: a brush unloads by the paint it lays (area x strength), not the paper it crosses",
+      "reason": "vid-262: Fractional coverage reaches four card corner pixels. The shadows keep their position, direction and shape.",
       "accepted": "2026-12-02",
-      "acceptedOver": "4d1096a0",
+      "acceptedOver": "a8f94256",
       "adapter": "apple metal-3"
     },
     "shot/cards": {
@@ -281,29 +281,29 @@
     },
     "shot/masks": {
       "file": "shot/masks.png",
-      "output": "4407abf2e7d1a5d8a0d090706ff8203c08284a9a33d6a8c17af38798559cdd02",
+      "output": "821736ca58f372170e94c9a7387163ae404d5991fea21d3c8cc6bcd62a167b59",
       "inputs": "8eeabc14256e832d3a38517c6464605894b820d7be20ce50a005bc9bd3dcbbc3",
-      "reason": "vid-264: a brush unloads by the paint it lays (area x strength), not the paper it crosses",
+      "reason": "vid-262: Fractional coverage reaches the upper left corner of the visible ochre panel. Its occlusion holds.",
       "accepted": "2026-12-02",
-      "acceptedOver": "4d1096a0",
+      "acceptedOver": "a8f94256",
       "adapter": "apple metal-3"
     },
     "shot/masks-across": {
       "file": "shot/masks-across.png",
-      "output": "37f0a59f35d5b71bf1aafcf08648e7493988b9c53c41fdb83c3945da8a64215b",
+      "output": "88651d2fa00a0cac288db3787ce6d9150e4cea51c631d433b61604157e3bddf6",
       "inputs": "ee7b921776252db5dd46d4dbf83109e60084eda06056d4421b1da6492473de4f",
-      "reason": "vid-264: a brush unloads by the paint it lays (area x strength), not the paper it crosses",
+      "reason": "vid-262: The translated ochre panel gains fractional coverage on the matching upper left corner. Its mask holds.",
       "accepted": "2026-12-02",
-      "acceptedOver": "4d1096a0",
+      "acceptedOver": "a8f94256",
       "adapter": "apple metal-3"
     },
     "shot/masks-across-open": {
       "file": "shot/masks-across-open.png",
-      "output": "494cde6944bfa53234cf73e3244b232b363ac88fb57dfb0ffde8391448ebed51",
+      "output": "5e9ccb072c8afce1c05980baa4347247ffa47baba2662a679a9a30a09cbc5b0c",
       "inputs": "d9a03aeb4b77d8304b5dee756c84ee5e72bb458313d893d7b489d11b5152fb43",
-      "reason": "vid-264: a brush unloads by the paint it lays (area x strength), not the paper it crosses",
+      "reason": "vid-262: Fractional coverage changes four neighboring edge pixels of the ochre panel in the open shot. The exposed shape holds.",
       "accepted": "2026-12-02",
-      "acceptedOver": "4d1096a0",
+      "acceptedOver": "a8f94256",
       "adapter": "apple metal-3"
     },
     "shot/offset-copies": {
@@ -344,20 +344,20 @@
     },
     "shot/paper-heron": {
       "file": "shot/paper-heron.png",
-      "output": "8891bd565bada90c3f06d42f2c13d05974c910428b0a1fdba69438257d637847",
+      "output": "72c0644d97da3b6bf4fe4e0c7f84a2a542d73c60ada2f7da479f7b13a60b8342",
       "inputs": "a42eec0b0ff5f8f75a12134d5a8d2fbb0b95c29bd0940b407d11c39008e4fbdd",
-      "reason": "vid-264: a brush unloads by the paint it lays (area x strength), not the paper it crosses",
+      "reason": "vid-262: The posed blue panel gains fractional tip coverage at its left corner. Its pose and outline hold.",
       "accepted": "2026-12-02",
-      "acceptedOver": "4d1096a0",
+      "acceptedOver": "a8f94256",
       "adapter": "apple metal-3"
     },
     "shot/pieces": {
       "file": "shot/pieces.png",
-      "output": "4d358592789efdf43c7540e9937dca155455318983648bab3e51ad8cc7af6829",
+      "output": "be3ba88da0d59afbe1a3b2c7db514a0f5fbff72ce8e320ae47568fbccc457f61",
       "inputs": "3871db6fbd05e99304987f6b937f287da0395901b9e9f771e2d15b110694326c",
-      "reason": "vid-264: a brush unloads by the paint it lays (area x strength), not the paper it crosses",
+      "reason": "vid-262: Fractional coverage changes one corner pixel on each of three miniature coloured cards. The pieces and their fades hold.",
       "accepted": "2026-12-02",
-      "acceptedOver": "4d1096a0",
+      "acceptedOver": "a8f94256",
       "adapter": "apple metal-3"
     },
     "shot/rain": {
@@ -380,11 +380,11 @@
     },
     "shot/rigged-dissolve": {
       "file": "shot/rigged-dissolve.png",
-      "output": "d01e711ffe958e0df8a95f8d4d69d4cbcd9996330861310a5da67caa9c20f6bd",
+      "output": "0a8e4ab7761021ac93ffe5be422f2b579801937d156570c420cd2028b0036661",
       "inputs": "a1e3f01de051c3dbb4ce49f3947c5efa2e8dbd763fa5654f1d3b6505e08d6862",
-      "reason": "vid-264: a brush unloads by the paint it lays (area x strength), not the paper it crosses",
+      "reason": "vid-262: The dissolving blue panel gains fractional coverage at the same left corner as in the still pose.",
       "accepted": "2026-12-02",
-      "acceptedOver": "4d1096a0",
+      "acceptedOver": "a8f94256",
       "adapter": "apple metal-3"
     },
     "shot/shadow": {
@@ -443,11 +443,11 @@
     },
     "solved/paper-heron": {
       "file": "solved/paper-heron.png",
-      "output": "501359927190b3165c49183472bfb486eadcc9a73030ecaca5c037faaf172442",
+      "output": "4f6789f112631209de80b227a12e18f26b7a32cbb9ae02ccfc389f2a93e3910b",
       "inputs": "fe5e0565d4293f5d339217c1a73c6aaaf18acea5403b1fea2cfdb1295c82ac9a",
-      "reason": "vid-264: a brush unloads by the paint it lays (area x strength), not the paper it crosses",
+      "reason": "vid-262: Main’s area-law scene inputs with fractional coverage on two edge pixels of the posed blue panel. The solved silhouette holds.",
       "accepted": "2026-12-02",
-      "acceptedOver": "4d1096a0",
+      "acceptedOver": "a8f94256",
       "adapter": "apple metal-3"
     },
     "solved/wet-contact": {

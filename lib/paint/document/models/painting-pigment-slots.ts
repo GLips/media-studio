@@ -4,7 +4,8 @@
 // a layer changes the layout its first application is solved in, so the evaluation diff reads it there.
 
 import type { PaintMedium } from '#lib/paint/materials/models/paint-medium.ts';
-import { stampPigmentLayers } from '#lib/paint/painting/models/stamp-pigment-paint.ts';
+import type { PaintingBrushOf } from './painting-deposit-compile.ts';
+import { stampPigmentLayers, STAMP_BRISTLE_LIGHT } from '#lib/paint/painting/models/stamp-pigment-paint.ts';
 import type { AnyApplication, Field, Layer, Mix, Wash } from './painting-document.ts';
 import { paintingFieldMixes, paintingPartPigment } from './painting-mix.ts';
 
@@ -39,14 +40,18 @@ export function paintingWashLifts(wash: Wash): boolean {
  * `layer`'s film layout in `medium`, its applications read in document order (its sheet's order, within one layer).
  * Expects mixes that are checked.
  */
-export function paintingLayerSlots(layer: Layer, medium: PaintMedium): PaintingPigmentSlots {
+export function paintingLayerSlots(layer: Layer, medium: PaintMedium, brushOf?: PaintingBrushOf): PaintingPigmentSlots {
   const palette = new Set<string>();
+  let bristled = false;
   for (const wash of layer.washes) {
     const applications: readonly AnyApplication[] = wash.applications;
-    for (const { charge } of applications) {
-      if (charge.kind === 'paint') for (const id of paintingMixPigmentIds(charge.mix, medium)) palette.add(id);
+    for (const { brush, charge } of applications) {
+      if (charge.kind !== 'paint') continue;
+      for (const id of paintingMixPigmentIds(charge.mix, medium)) palette.add(id);
+      bristled ||= !!brushOf?.(brush).colorVariation;
     }
   }
+  if (bristled) palette.add(STAMP_BRISTLE_LIGHT);
   const wet = layer.washes.some((wash) => wash.wetHistory !== false || paintingWashLifts(wash)), paintLayers = stampPigmentLayers(palette.size, wet);
   return { palette: [...palette], paintLayers, open: wet ? 4 * paintLayers - 1 : null };
 }

@@ -38,6 +38,9 @@ export type StampPaintMixing = { kind: 'flat' } | StampPigmentMixing;
  */
 export const STAMP_PIGMENT_GROUP_SLOTS = 12;
 
+/** Identity of the light pigment carried by a brush with colour variation, shared by the film layout and the compositor. */
+export const STAMP_BRISTLE_LIGHT = 'brush:bristle-light';
+
 /** A group mixing more than STAMP_PIGMENT_GROUP_SLOTS pigments: a painting that can't be laid as written. */
 export class StampPigmentSlotsExceeded extends Error {}
 
@@ -70,6 +73,8 @@ export type StampPigmentGrade = { kind: 0 | 1 | 2 | 3; geometry: readonly [numbe
 export type StampPigmentGroup = {
   /** Its medium's index in the painting's media (StampPigmentPaint's `media`): its palette is fitted in it. */
   medium: number;
+  /** Channel of the light carried among the bristles, if any. */
+  bristleLight?: number;
   /** Its palette, a slot each. */
   palette: readonly PaintPigment[];
   /**
@@ -211,8 +216,14 @@ export function compileStampPigmentPaint(painting: StampMixedPainting, mixing: S
     if (palette.length > STAMP_PIGMENT_GROUP_SLOTS) {
       throw new StampPigmentSlotsExceeded(`stamp paint: ${group.id} mixes ${palette.length} pigments, over the ${STAMP_PIGMENT_GROUP_SLOTS} a wash holds, counting every key and end of its materials; split it into two groups, or key fewer pigments (${palette.map(({ id }) => id).join(', ')})`);
     }
+    // The brush carries its own light alongside the authored pigments. Reserve its channel only where used.
+    let bristleLight: number | undefined;
+    if (group.passes.some(pass => pass.deposits.some(d => d.action.kind === 'paint' && d.brush.colorVariation))) {
+      const light = paintPigmentFromColor('#fff6eb', medium, bands, { id: STAMP_BRISTLE_LIGHT });
+      bristleLight = palette.push(light);
+    }
     const washes = group.passes.some((pass) => pass.kind === 'wash'), paintLayers = stampPigmentLayers(palette.length, washes);
-    return { medium: index, palette, paintLayers, open: washes ? 4 * paintLayers - 1 : null, knockoutLayer: stampGroupKnocksOut(group) ? paintLayers : null };
+    return { medium: index, ...(bristleLight && { bristleLight }), palette, paintLayers, open: washes ? 4 * paintLayers - 1 : null, knockoutLayer: stampGroupKnocksOut(group) ? paintLayers : null };
   });
   // A painting of no groups still has a medium to compile its passes in.
   if (!media.length) fitsOf(mixing);

@@ -51,3 +51,18 @@ test('a loaded brush unloads along its stroke: full and wider at its start, spen
   const fine = stampMarksList(placedStrokeMarks(path, { ...firm, load }, diameter / 10, 'loaded'));
   assert.ok(fine.filter((stamp) => stamp.x < 9 * diameter).every((stamp) => stamp.load > 0.7), 'a fine line carries ten times as far');
 });
+
+test('lifting a hand eases the cap and spends only the paint laid; holding contact spends the full area', () => {
+  const load: StampBrushUnloading = { areaPx: 20 * 100, thins: 0.5, bristles: 12, streaks: 0.8, lean: 0, lift: 0.8, swell: 0, drift: 0 };
+  const firm: StampPlacementBrush = { ...brush('spread'), dynamics: {}, spacing: 0.1, falloff: 0, load, scatter: { radius: 0, lateral: 0, count: 1 } };
+  const pull = (length: number, liftDiameters: number) => stampMarksList(placedStrokeMarks([{ x: 0, y: 0 }, { x: length, y: 0 }], { ...firm, handling: { liftDiameters }, taper: { ...firm.taper, end: 0, start: 0 } }, 20, 'cap'));
+  const held = pull(20, 0), lifted = pull(20, 1);
+  // Each 2 px step sweeps a 20 px brush. The lifting pull lays its decreasing contact share of each step.
+  const liftedArea = lifted.slice(1).reduce((area, stamp, i) => area + (stamp.x - lifted[i].x) * 20 * stamp.opacity, 0);
+  assert.ok(Math.abs(lifted.at(-1)!.load - (1 - liftedArea / load.areaPx)) < 1e-6);
+  assert.ok(lifted.at(-1)!.load > held.at(-1)!.load);
+  assert.ok(held.at(-1)!.load > 0.79);
+  assert.equal(held.at(-1)!.opacity, 1);
+  assert.equal(lifted.at(-1)!.opacity, 0);
+  assert.equal(pull(120, 0).at(-1)!.load, 0);
+});

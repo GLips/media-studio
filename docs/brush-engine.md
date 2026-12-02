@@ -29,20 +29,22 @@ brush
 Kubelka–Munk (`paint-kubelka-munk.ts`), pigments, the mixture a painter makes on the palette, the medium that carries
 it, the paper it meets (`paint-paper.ts`), and a deposit's material, a colour or a mixture (`paint-material.ts`).
 
-**brush** is what a brush is and how a hand lays it, and knows no app. `stamp-brush.ts` is the brush (`StampBrush`: a
-tip, spacing, dynamics keyed by target and sensor, scatter, rotation, grain, dual, edges, accumulation, load). Its tip is an
-image or a bristle tip (`stamp-bristle-tip.ts`), drawn at the diameter a deposit paints at: `bindStampBrushImages`
-binds either at that diameter, and each renderer caches what it draws by key. `stamp-placement.ts` places its stamps
-along a stroke by one rule (`writeStamp`), streaming each as a packed row (`stamp-mark-rows.ts`: `FrozenStampMarks`,
-from which the renderer writes its instance floats) and drawing from a numeric stream per stamp, reading dynamics
-through `stamp-dynamics.ts` (each step's and stamp's context, what each sensor reads from it, each response); a new sensor or target is an entry in `StampTargetSensors`,
-its parameters (`StampSensorParams`) and its signal there. `stamp-stroke-hand.ts` is the hand: the pressure and speed
-a painter moves along an authored stroke. `coverage-formulas.ts` is the one registry of every blend, grain
-adjustment, pooling and accumulation, and their WGSL: a brush's modes and the maths they paint by are one table.
-A wet brush's stroke unloads by paint laid, as its medium's `unloading` says (`stampBrushIn`); dry brushes, flat
-colour, fills and dabs never do. Placement writes each stamp's
-load left and its bristles' turn across the stroke, and the deposit pass (`loadKept`, `loadFilm`) dries bristles into
-streaks and thins the film, which it lays in the tint targets' spare channel for every compositor to read.
+**brush** defines a tool and its hand. A `StampBrush` carries a tip, grain, spacing, scatter, dynamics, accumulation,
+edges and optional dual. `bindStampBrushImages` binds sampled or procedural bristle tips at the deposit diameter.
+`stamp-placement.ts` writes seeded `FrozenStampMarks`. Sensors and response curves live in `stamp-dynamics.ts`,
+hand pressure and speed in `stamp-stroke-hand.ts`, and coverage formulas and their WGSL in `coverage-formulas.ts`.
+
+Each wet pigment stroke spends its medium’s `unloading.areaPx` in square pixels. Each step costs length × brush size
+× opacity after taper, pressure, falloff and hand contact. A fresh subpath reloads. A 40 px brush at full contact
+carries watercolour 900 px or gouache 180 px. A brush or style role can set `handling.chargeAreaPx` to give it its
+own capacity, including a dry brush. Flat colour, fills, dabs, water and lifts never unload. `handling.liftDiameters`
+eases contact over the last diameters. Zero holds the cap. Omitting lift fades the charge over the medium’s release.
+
+`colorVariation: { bristles, strength, ridge }` lays pigment lanes and a loaded ridge in posed stroke coordinates.
+`smallStamp` integrates a 4 × 4 tip grid for tips up to 2 px on their longer axis. Each cell contributes by pixel
+overlap with its screen-aligned box, normalized to preserve area. Fixed and ordered draws integrate paint, and water
+integrates pressed contact. From 2 px to `STAMP_FILTER_SPAN` (3 px) the result blends into gradient sampling.
+CPU and GPU bounds include half a pixel on each screen axis.
 
 **painting** is the engine. `stamp-paint-recipe.ts` writes the painting a scene paints against its environment (its
 paper and mixing; a resolved style is one): groups, each of passages, each a tree of applications
@@ -176,9 +178,9 @@ infinite). A decision is made in two parts, its wash's start and its landing, an
 the same parts. A solve may stop at a prefix: `through` entries,
 or those landing by a scene second `at`, finished unless asked not to. An entry decided past `at` doesn't land, and a
 wash it started is undone from the checkpoint before it. Checkpoints (`stamp-sheet-checkpoints.ts`, the cache's
-producer `checkpoint`, given up first) keep every film over its paint box, the field's paper and rim, the clip
+producer `checkpoint`) keep every film over its paint box, the field's paper and rim, the clip
 coverages later entries read (`stamp-sheet-clips.ts`, one clip target holding one wash's at a time) and the CPU state,
-at wash starts spaced apart, the first posed one, and where a prefix stops, unfinished; a solve resumes from the
+at spaced-apart wash starts through the first posed entry, and where a prefix stops, unfinished; a solve resumes from the
 latest its prefix has. One a rollback needs is held against eviction from the step keeping it, and a checkpoint
 relied on but gone is an engine fault, never a silent restart. Its targets are the device owner's, held by the
 solve's scope (`scope.target`, named `sheet …`, at the stage's size) until it ends: kept in the cache once let go,
@@ -488,16 +490,15 @@ StampPainting alone: keys of placements, linear between them. A shot moves a gro
 
 **Planes on the GPU** (`stamp-paint-renderer.ts`, `stamp-paint-plane-passes.ts`). One owner holds a device
 (`stamp-paint-gpu-owner.ts`, built on the studio's `gpu-device-owner.ts`, whose one three.js renderer the three
-sources draw with): its images and one cache budget (`STAMP_GPU_CACHE_BUDGET`, 1.5 GiB), shared by films, pictures,
+sources draw with): its images and one cache budget (`STAMP_GPU_CACHE_BUDGET`, 3 GiB beyond what's in use), shared by films, pictures,
 blurred pictures and the passes' targets, whose bytes it reports apart (`bytes()`: kept, and in targets). A pass takes
 a target by name and shape for its frame's encoder (`owner.target`); work spanning encoders, a solve or the old
 renderer, takes it from a scope, which holds it until it ends (`scope.target`, given the encoder open as it's first
 taken, none at a load). A pass that reads what it last wrote, a shot's layer target clearing only its last box, keeps
 its targets in a store of its own (`shot-sheets-lay.ts`). Every encoder is made, filled and submitted in one
 synchronous run, so the cache knows the one open. Past the budget the cache gives up what the frame being encoded doesn't use and nobody holds,
-cheapest to make again first: checkpoints, then what a pass lays or works in (pictures, targets), then films, which
-only a whole solve makes again (a scene blending two key drawings needs both's films every frame); least recently
-used first within each, so a long render's sizes never pile up. A 1 × 1 blank a pass binds
+cheapest to make again first: what a pass lays or works in (pictures, targets), then films and checkpoints, which
+only a solve makes (a dissolve needs both ends' films every frame, a new pose its checkpoint); least recently used first within each, so a long render's sizes never pile up. A 1 × 1 blank a pass binds
 for nothing is the owner's for its life (`owner.blank`), and a crop's light measure is a texture of its own, freed
 once read. A surface is one output on it. One painted plane at rest, sharp and not glowing is drawn straight
 to the output, as a still always was. Otherwise each plane's picture is painted (paper, its groups, and each glowing

@@ -5,7 +5,7 @@
 // Brushes are bound to their images first, once a painting (bindStampPaintBrushes).
 
 import { bindStampBrushImages, stampBrushImages, type StampBrush, type StampBrushAsset, type StampBrushImageSource, type StampBrushLayer } from '#lib/paint/brush/models/stamp-brush.ts';
-import type { FrozenStampMarks } from '#lib/paint/brush/models/stamp-mark-rows.ts';
+import { STAMP_RIBBON_FIELDS, type FrozenStampMarks } from '#lib/paint/brush/models/stamp-mark-rows.ts';
 import type { PaintMedium } from '#lib/paint/materials/models/paint-medium.ts';
 import type { GpuUniformViews } from '#lib/platform/gpu/models/gpu-uniform-layout.ts';
 import type { StampPixelBox } from '../models/stamp-blur-region.ts';
@@ -26,7 +26,7 @@ import type { StampPaintGpuOwner, StampPaintImageKind } from './stamp-paint-gpu-
 import { stampWetScales, type StampWetScale } from './stamp-wet-field.ts';
 
 /** A brush's layer with its images on the GPU, and its load when it's a main brush that unloads. */
-export type StampBoundLayer = StampBrushLayer<StampPaintImage> & Pick<StampBrush, 'load'>;
+export type StampBoundLayer = StampBrushLayer<StampPaintImage> & Pick<StampBrush, 'load' | 'colorVariation'>;
 
 /** How a layer's stamps are laid (stampMarksPlan), an `ordered` one's bins' table in its marks' bin buffer. */
 export type StampLoadedPlan = Exclude<StampAccumulationPlan, { kind: 'ordered' }> | { kind: 'ordered'; bins: number };
@@ -36,17 +36,17 @@ export type StampPlacedMarks = Pick<CompiledStampDeposit, 'stamps' | 'dualStamps
 
 /**
  * Marks as a drawing lays them, a deposit's or a brushed mask's mark's: its bound brush and which of its layers'
- * stages are active, where its layers' stamps start in `stampBuffer` and its tints in `tintBuffer` (null untinted),
+ * stages are active, where its layers' stamps start in `stampBuffer` and its optional tints and stroke coordinates in their own buffers,
  * how each layer is laid and within which hull, and its plan's resolve order (stampResolveOrderIndex).
  */
 export type StampLoadedMarks = {
   brush: StampBrush<StampPaintImage>;
   active: ReturnType<typeof stampActiveLayers<StampPaintImage>>;
-  main: number; dual: number; tint: number | null;
+  main: number; dual: number; tint: number | null; ribbon: number | null;
   mainHull: StampTipHull; dualHull: StampTipHull | null;
   mainPlan: StampLoadedPlan; dualPlan: StampLoadedPlan | null;
   resolveOrder: number;
-  stampBuffer: GPUBuffer; tintBuffer: GPUBuffer; binBuffer: GPUBuffer;
+  stampBuffer: GPUBuffer; tintBuffer: GPUBuffer; ribbonBuffer: GPUBuffer | null; binBuffer: GPUBuffer;
 };
 
 /** Marks to load: what they place, their brush bound, the medium their grain's depth goes by (null for none), and whether they lay tints. */
@@ -63,34 +63,38 @@ export function loadStampMarks(on: StampPaintDevice, { stage, tipFootprint }: St
     const plan = stampMarksPlan(stamps, layer.accumulation);
     return plan.kind === 'ordered' ? { kind: 'ordered', bins: binData.append(stampMarksOrderedBins(stamps, tipFootprint(layer), tilesX, tilesY, stage.margin)) } : plan;
   };
-  let total = 0, tints = 0;
+  let total = 0, tints = 0, ribbons = 0;
   const placed = entries.map(({ marks, brush, tinted }) => {
     const at = {
-      main: total, dual: total + marks.stamps.length, tint: tinted ? tints : null,
+      main: total, dual: total + marks.stamps.length, tint: tinted ? tints : null, ribbon: tinted && marks.stamps.ribbon?.length ? ribbons : null,
       mainPlan: planOf(brush, marks.stamps), dualPlan: brush.dual ? planOf(brush.dual, marks.dualStamps) : null,
     };
     total += marks.stamps.length + marks.dualStamps.length;
     if (tinted) tints += marks.stamps.length;
+    if (at.ribbon !== null) ribbons += marks.stamps.length;
     return at;
   });
   if (total * STAMP_FLOATS * 4 > on.limits.maxBufferSize) {
     throw new Error(`stamp paint: ${total.toLocaleString()} stamps need ${Math.round((total * STAMP_FLOATS * 4) / 2 ** 20)} MB, over this GPU's ${Math.round(on.limits.maxBufferSize / 2 ** 20)} MB buffer`);
   }
   const stampData = new Float32Array(Math.max(1, total) * STAMP_FLOATS), tintData = new Float32Array(Math.max(1, tints) * TINT_FLOATS);
+  const ribbonData = ribbons ? new Float32Array(ribbons * STAMP_RIBBON_FIELDS) : null;
   entries.forEach(({ marks, brush, medium }, i) => {
-    const { main, dual, tint } = placed[i], grainDepthSource = STAMP_PRESSURE_GRAIN_OWNER[stampBrushPaperContact(medium, brush.media).kind];
+    const { main, dual, tint, ribbon } = placed[i], grainDepthSource = STAMP_PRESSURE_GRAIN_OWNER[stampBrushPaperContact(medium, brush.media).kind];
     stampInstanceFloatsInto(marks.stamps, grainDepthSource, stampData, main);
     stampInstanceFloatsInto(marks.dualStamps, grainDepthSource, stampData, dual);
+    if (ribbon !== null) ribbonData!.set(marks.stamps.ribbon!, ribbon * STAMP_RIBBON_FIELDS);
     if (tint !== null && marks.stamps.tints) tintData.set(marks.stamps.tints, tint * TINT_FLOATS);
   });
   // A layer laid in order reads its stamps and tints as storage.
   const stampBuffer = stampPaintBuffer(on, stampData, GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE), tintBuffer = stampPaintBuffer(on, tintData, GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE);
+  const ribbonBuffer = ribbonData && stampPaintBuffer(on, ribbonData, GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE);
   const binBuffer = stampPaintBuffer(on, binData.data(), GPUBufferUsage.STORAGE);
   return entries.map(({ marks, brush }, i) => ({
     ...placed[i], brush, active: stampActiveLayers(brush, marks.diameter),
     mainHull: stampMarksTipHull(tipFootprint(brush), marks.stamps), dualHull: brush.dual ? stampMarksTipHull(tipFootprint(brush.dual), marks.dualStamps) : null,
     resolveOrder: stampResolveOrderIndex(STAMP_RESOLVE_PLANS[stampResolvePlan(brush.dual)]),
-    stampBuffer, tintBuffer, binBuffer,
+    stampBuffer, tintBuffer, ribbonBuffer, binBuffer,
   }));
 }
 

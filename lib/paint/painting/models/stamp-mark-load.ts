@@ -15,11 +15,7 @@ import { rememberedFor, rememberedOnce } from './stamp-remembered.ts';
 /** A deposit's marks, or its dual's, as compiled: the key everything here is remembered by. */
 type StampMarks = FrozenStampMarks;
 
-/**
- * Floats per stamp in the instance buffer: x, y, diameter, rotation, then alpha, blur, grain turn and flips (x 1, y 2),
- * then opacity, roundness, grain depth and pressure, then where it was placed (x, y), a loaded brush's load left and
- * its bristles' turn across the stroke, then where it lies among them.
- */
+/** Instance stride shared by placement upload, vertex attributes and ordered reads. */
 export const STAMP_FLOATS = 17;
 /** Floats per stamp in the tint buffer, for a brush with colour dynamics: hue, saturation, lightness, secondary. */
 export const TINT_FLOATS = 4;

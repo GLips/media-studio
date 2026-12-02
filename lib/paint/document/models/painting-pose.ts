@@ -3,7 +3,7 @@
 // there, keeping its noise's seed; an area maps as its outline, densified under a warp. Fields aren't mapped: a posed
 // deposit, area and prewet carry a similarity back to rest (StampRestMap), the best fit under a warp, where the solver
 // reads fields and noise. Anchored clips, reserves and resists stay. An entry's pose text is in its state key.
-import { createStampMarksWriter, STAMP_MARK, STAMP_MARK_FIELDS, type FrozenStampMarks } from '#lib/paint/brush/models/stamp-mark-rows.ts';
+import { createStampMarksWriter, STAMP_RIBBON_FIELDS, STAMP_MARK, STAMP_MARK_FIELDS, type FrozenStampMarks } from '#lib/paint/brush/models/stamp-mark-rows.ts';
 import { foldTurnAfter, foldTurnInPlane, type FoldTurn } from '#lib/picture/motion/models/fold.ts';
 import { paintWarpChainKey, paintWarpChainMap, paintWarpChainTurn, type PaintDeform } from '#lib/paint/animation/models/paint-deform.ts';
 import {
@@ -189,7 +189,8 @@ function stampMarkPoints({ rows, length }: FrozenStampMarks): StampPoint[] {
 
 /** Each stamp where the map puts it, scaled and turned as the map is there, its rest point where it was placed. */
 function mappedStamps(marks: FrozenStampMarks, by: PaintingMap): FrozenStampMarks {
-  const into = createStampMarksWriter(marks.tints !== null, marks.length), M = STAMP_MARK;
+  const into = createStampMarksWriter(marks.tints !== null, marks.length, !!marks.ribbon), M = STAMP_MARK;
+  if (marks.ribbon) into.ribbon!.set(marks.ribbon);
   for (let i = 0; i < marks.length; i++) {
     const o = into.next(), r = into.rows, from = marks.rows;
     r.set(from.subarray(o, o + STAMP_MARK_FIELDS), o);
@@ -201,6 +202,7 @@ function mappedStamps(marks: FrozenStampMarks, by: PaintingMap): FrozenStampMark
     r[o + M.rotation] = mirrored ? turn - r[o + M.rotation] : r[o + M.rotation] + turn;
     r[o + M.grainTurn] = mirrored ? turn - r[o + M.grainTurn] : r[o + M.grainTurn] + turn;
     r[o + M.acrossTurn] = mirrored ? turn - r[o + M.acrossTurn] : r[o + M.acrossTurn] + turn;
+    if (into.ribbon) into.ribbon[i * STAMP_RIBBON_FIELDS + 3] *= mirrored ? -scale : scale;
     if (mirrored) r[o + M.flips] = r[o + M.flips] ^ 2;
   }
   if (marks.tints) into.tints!.set(marks.tints);

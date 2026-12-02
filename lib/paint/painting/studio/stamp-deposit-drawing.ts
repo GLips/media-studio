@@ -18,8 +18,10 @@ import {
 } from '#lib/platform/gpu/studio/gpu-bound-pipelines.ts';
 import { stampBlurRegion, type StampPixelBox } from '../models/stamp-blur-region.ts';
 import { STAMP_ACCUMULATIONS, stampAccumulationBuild, stampAccumulationIndex, type StampActiveLayer } from '../models/stamp-deposit-stages.ts';
+import { STAMP_RIBBON_FIELDS } from '#lib/paint/brush/models/stamp-mark-rows.ts';
 import { STAMP_FLOATS, STAMP_ORDERED_TILE, TINT_FLOATS } from '../models/stamp-mark-load.ts';
 import { stampPaintFieldEnds } from '../models/stamp-paint-field.ts';
+import { stampStorageWindow } from '../models/stamp-storage-window.ts';
 import type { StampSeededPaintField } from '../models/stamp-paint-field.ts';
 import type { CompiledStampDeposit } from '../models/stamp-paint-recipe-compile.ts';
 import type { StampPaintPaper } from '../models/stamp-paint-recipe-types.ts';
@@ -148,23 +150,13 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
   if (targets.wet && !compositor.deposit.wet) throw new Error('stamp paint: the painting has washes, and its compositor lays none');
   const { linearClamp, anisotropicClamp, tile, mirrorTile } = stampPaintSamplers(device);
   const buffer = (data: Float32Array | Uint16Array | Uint32Array, usage: number) => stampPaintBuffer(device, data, usage);
-  const align = device.limits.minStorageBufferOffsetAlignment;
-  // The most of a buffer a pass binds, an align short of the limit: a whole painting's stamps may pass it.
-  const storageWindowBytes = (Math.floor(device.limits.maxStorageBufferBindingSize / align) - 1) * align;
-  /**
-   * `count` items of `floats` floats each from item `first` of `source`, bound in a window of a size fixed per buffer
-   * (so its bind group is made once), from an aligned offset at or below them; `first` is then the item's first float
-   * within the window. A window ends at its buffer's end, or starts where its items' does.
-   */
+  /** `count` items of `floats` floats from item `first` of `source` through its window; `first` then its first float in it. */
   const storageSlice = (source: GPUBuffer, first: number, count: number, floats: number) => {
-    const start = first * floats * 4, end = start + count * floats * 4;
-    const tail = source.size - storageWindowBytes;
-    const window = tail <= 0 ? source.size : source.size - (tail - (tail % align)), offset = Math.min(start - (start % align), source.size - window);
-    if (end > offset + window) throw new Error(`stamp paint: a layer's ${end - start} bytes of stamps pass the ${window} a pass binds`);
-    return { binding: { buffer: source, offset, size: window }, first: (start - offset) / 4 };
+    const start = first * floats * 4, { offset, size } = stampStorageWindow(device.limits, source.size, start, start + count * floats * 4);
+    return { binding: { buffer: source, offset, size }, first: (start - offset) / 4 };
   };
-  // What an untinted stamp reads for its tint: read by every instance, so it's never indexed past.
-  const noTintBuffer = buffer(new Float32Array(TINT_FLOATS), GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE);
+  // A zero-stride attribute for every instance without a tint or stroke coordinates.
+  const zeroAttribute = buffer(new Float32Array(TINT_FLOATS), GPUBufferUsage.VERTEX | GPUBufferUsage.STORAGE);
   // What an untraced resolve binds for the trace it never records.
   const noTraceBuffer = buffer(new Float32Array(1), GPUBufferUsage.STORAGE), noTraceCrop = buffer(new Uint32Array(STAMP_UNIFORM_SLOT / 4), GPUBufferUsage.UNIFORM);
   // The fan's triangles, by corner: indexed, so each corner is shaded once a stamp, not once for each triangle it's in.
@@ -182,21 +174,22 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
   const groups = createGpuBindGroupCache(device);
   const renderPipeline = (code: string, descriptor: Omit<GPURenderPipelineDescriptor, 'layout'>, dynamic: GpuWgslDynamicBindings = ['uniforms']) =>
     createGpuBoundRenderPipeline(device, { code, dynamic, descriptor });
-  const stampVertex = (tintStride: number): GPUVertexState => ({
+  const stampVertex = (tintStride: number, ribbonStride = 0): GPUVertexState => ({
     module: stampModule,
     buffers: [
       { arrayStride: STAMP_FLOATS * 4, stepMode: 'instance', attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }, { shaderLocation: 1, offset: 16, format: 'float32x4' }, { shaderLocation: 3, offset: 32, format: 'float32x4' }, { shaderLocation: 4, offset: 48, format: 'float32x4' }, { shaderLocation: 5, offset: 64, format: 'float32' }] },
       { arrayStride: tintStride, stepMode: 'instance', attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x4' }] },
+      { arrayStride: ribbonStride, stepMode: 'instance', attributes: [{ shaderLocation: 6, offset: 0, format: 'float32x4' }] },
     ],
   });
   /**
    * A stamp pipeline: its accumulation's blend into the brush's channel or its dual's; in a tinted pass (a brush with
    * colour dynamics) with the two tint targets too, which only the brush's own stamps write.
    */
-  const stampPipeline = (glaze: boolean, channel: 0 | 1, tinted: boolean) => {
+  const stampPipeline = (glaze: boolean, channel: 0 | 1, tinted: boolean, ribbon = false) => {
     const capWrite = channel === 0 ? GPUColorWrite.RED | GPUColorWrite.BLUE : GPUColorWrite.GREEN | GPUColorWrite.ALPHA;
     return renderPipeline(stampCode, {
-      vertex: stampVertex(tinted && channel === 0 ? TINT_FLOATS * 4 : 0),
+      vertex: stampVertex(tinted && channel === 0 ? TINT_FLOATS * 4 : 0, ribbon ? STAMP_RIBBON_FIELDS * 4 : 0),
       fragment: {
         module: stampModule,
         entryPoint: tinted && channel === 0 ? 'coverTinted' : 'cover',
@@ -208,7 +201,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
       },
     });
   };
-  const stampPipelinesOf = (glaze: boolean) => ({ plain: [stampPipeline(glaze, 0, false), stampPipeline(glaze, 1, false)], tinted: [stampPipeline(glaze, 0, true), stampPipeline(glaze, 1, true)] });
+  const stampPipelinesOf = (glaze: boolean) => ({ bristled: stampPipeline(glaze, 0, true, true), plain: [stampPipeline(glaze, 0, false), stampPipeline(glaze, 1, false)], tinted: [stampPipeline(glaze, 0, true), stampPipeline(glaze, 1, true)] });
   const stampPipelines = { glaze: stampPipelinesOf(true), build: stampPipelinesOf(false) };
   const orderedCode = stampOrderedDrawWgsl(stage), orderedModule = device.createShaderModule({ code: orderedCode });
   /** An ordered pipeline: it writes the layer's channel whole, and a tinted pass's tints, which only the brush's own stamps write. */
@@ -223,8 +216,8 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
         ...(tinted ? [0, 1].map(() => ({ format: 'rgba16float' as const, writeMask: channel === 0 ? GPUColorWrite.ALL : 0 })) : []),
       ],
     },
-    // Its stamps and tints too: each layer binds its own window of them (storageSlice).
-  }, ['uniforms', 5, 6]);
+    // Its stamps, tints and ribbons too: each layer binds its own window of them (storageSlice).
+  }, ['uniforms', 5, 6, 9]);
   const orderedPipelines = { plain: [orderedPipeline(0, false), orderedPipeline(1, false)], tinted: [orderedPipeline(0, true), orderedPipeline(1, true)] };
   /** Touch and pressure: a dry deposit's main stamps', laid by max, order-free (touchOf, pressOf). */
   const maxStampPipeline = (entryPoint: 'touchOf' | 'pressOf') =>
@@ -236,7 +229,9 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
   const depositPipeline = (trace: boolean, wet: boolean) => {
     const key = `${trace}|${wet}`;
     if (!depositPipelines.has(key)) {
-      const code = wet ? depositCodes.wet! : depositCodes.dry;
+      // The traced wash resolve is code of its own.
+      let code = wet ? depositCodes.wet! : depositCodes.dry;
+      if (wet && trace) code = stampDepositResolveWgsl(compositor, true, stage, true);
       depositPipelines.set(key, createGpuBoundComputePipeline(device, { code, entryPoint: 'deposit', dynamic: ['uniforms'], constants: { TRACE: trace ? 1 : 0 } }));
     }
     return depositPipelines.get(key)!;
@@ -273,15 +268,17 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
     const pressedWords: [number, number, number, number] = pressed ? [pressed.softness, ...pressed.range, pressed.diameter ?? 0] : [0, 0, 0, 0];
     // Only a main brush unloads (StampBrush's load); a dual's stamps lay their own paint where it has any.
     const { load } = layer, loadingWords: [number, number, number, number] = load ? [load.bristles, load.streaks, load.lean, load.thins] : [0, 0, 0, 0];
+    const color = layer.colorVariation;
+    const bristleColor: [number, number, number, number] = color ? [color.bristles, color.strength, color.ridge, 0] : [0, 0, 0, 0];
     return {
-      rolling, diameter, offset: grainOffset[stampChannel === 0 ? 'main' : 'dual'], center, pressedWords, loadingWords,
+      bristleColor, rolling, diameter, offset: grainOffset[stampChannel === 0 ? 'main' : 'dual'], center, pressedWords, loadingWords,
       textures: [layer.tip.image.view, rolling ? rolling.image.view : targets.blank.view, layer.tip.sampling === 'anisotropic' ? anisotropicClamp : linearClamp, rolling?.tiling === 'mirror' ? mirrorTile : tile],
       contact: pressed ? pressed.contact.view : targets.blank.view,
     };
   };
   /** The fixed path's bindings (STAMP_DRAW) for `layer`'s stamps, each laid toward full or its opacity. */
   const fixedStampResources = (grainOffset: CompiledStampDeposit['grainOffset'], layer: StampBoundLayer, active: StampActiveLayer<StampPaintImage>, hull: StampTipHull, stampChannel: 0 | 1, towardFull: boolean) => {
-    const { rolling, diameter, offset, textures, center, contact, pressedWords, loadingWords } = stampInputs(grainOffset, layer, active, stampChannel);
+    const { rolling, diameter, offset, textures, center, contact, pressedWords, loadingWords, bristleColor } = stampInputs(grainOffset, layer, active, stampChannel);
     return [
       slot((views) => {
         const put = gpuUniformWriter(STAMP_DRAW, views);
@@ -298,6 +295,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
         // A hull has as many corners as stayed convex, up to the array's; the fan draws only those, and the rest are zeros.
         const hullWords = new Float32Array(STAMP_TIP_HULL_SIDES * 2);
         hullWords.set(hull);
+        if (hull.length === 6) hullWords.set(hull.subarray(4), 6);
         put('hull', hullWords);
         put('span', layer.tip.span ?? 1);
         put('towardFull', towardFull ? 1 : 0);
@@ -306,6 +304,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
         put('pressed', pressedWords);
         put('fullContact', stampTipFullContact(tipFootprint(layer).levels));
         put('loading', loadingWords);
+        put('bristleColor', bristleColor);
       }),
       ...textures, contact,
     ];
@@ -313,7 +312,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
 
   /**
    * Lays `deposit`'s main stamps in `box` into `view` by `pipeline`, laid by max: a wash deposit's touch (touchOf, its
-   * water's contact, which reads no grain) or a dry one's pressure (pressOf).
+   * pressed tip contact integrated over the pixel for a small stamp) or a dry one's pressure (pressOf).
    */
   function layMaxStamps(encoder: GPUCommandEncoder, pipeline: GpuBoundRenderPipeline, view: GPUTextureView, deposit: CompiledStampDeposit, loaded: StampLoadedDeposit, box: StampPixelBox, loadOp: GPULoadOp = 'clear') {
     const count = deposit.stamps.length;
@@ -323,8 +322,9 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
       pass.setIndexBuffer(fanBuffer, 'uint16');
       bind(pass, pipeline, fixedStampResources(deposit.grainOffset, loaded.brush, loaded.active.main, loaded.mainHull, 0, true));
       pass.setVertexBuffer(0, loaded.stampBuffer, loaded.main * STAMP_FLOATS * 4);
-      pass.setVertexBuffer(1, noTintBuffer);
-      pass.drawIndexed((loaded.mainHull.length / 2 - 2) * 3, count);
+      pass.setVertexBuffer(1, zeroAttribute);
+      pass.setVertexBuffer(2, zeroAttribute);
+      pass.drawIndexed((Math.max(4, loaded.mainHull.length / 2) - 2) * 3, count);
     }
     pass.end();
   }
@@ -340,12 +340,15 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
     pass.setIndexBuffer(fanBuffer, 'uint16');
     const stamp = (layer: StampBoundLayer, active: StampActiveLayer<StampPaintImage>, plan: StampLoadedPlan, first: number, n: number, hull: StampTipHull, stampChannel: 0 | 1) => {
       if (!n) return;
-      const { rolling, diameter, offset, textures, center, contact, pressedWords, loadingWords } = stampInputs(placed.grainOffset, layer, active, stampChannel);
-      // A dual's stamps lay no tints, and read the one untinted tint whatever their count.
-      const ownTints = stampChannel === 0 && tinted, tintBinding = ownTints ? { buffer: marks.tintBuffer, at: marks.tint!, count: n } : { buffer: noTintBuffer, at: 0, count: 1 };
+      const { rolling, diameter, offset, textures, center, contact, pressedWords, loadingWords, bristleColor } = stampInputs(placed.grainOffset, layer, active, stampChannel);
+      // A dual's stamps lay no tints, and read the one zero tint whatever their count.
+      const tintBinding = stampChannel === 0 && tinted ? { buffer: marks.tintBuffer, at: marks.tint!, count: n } : { buffer: zeroAttribute, at: 0, count: 1 };
+      const ribbon = stampChannel === 0 ? marks.ribbon : null;
+      const ribbonBuffer = ribbon === null ? zeroAttribute : marks.ribbonBuffer!;
       if (plan.kind === 'ordered') {
-        // A window of the buffers holding this layer's stamps and tints is bound, so no painting's whole buffer meets the storage binding limit.
+        // A window of the buffers holding this layer's stamps, tints and ribbons is bound, so no painting's whole buffer meets the storage binding limit.
         const stampSlice = storageSlice(marks.stampBuffer, first, n, STAMP_FLOATS), tintSlice = storageSlice(tintBinding.buffer, tintBinding.at, tintBinding.count, TINT_FLOATS);
+        const ribbonSlice = storageSlice(ribbonBuffer, ribbon ?? 0, ribbon === null ? 1 : n, STAMP_RIBBON_FIELDS);
         bind(pass, orderedPipelines[tinted ? 'tinted' : 'plain'][stampChannel], [
           slot((views) => {
             const put = gpuUniformWriter(STAMP_ORDERED_DRAW, views);
@@ -362,6 +365,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
             put('first', stampSlice.first);
             put('count', n);
             put('tint', tintSlice.first / TINT_FLOATS);
+            put('ribbon', ribbonSlice.first / STAMP_RIBBON_FIELDS);
             put('bins', plan.bins);
             put('tilesX', tilesX);
             put('accumulation', stampAccumulationIndex(layer.accumulation.kind));
@@ -369,17 +373,20 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
             put('noise', layer.tip.noise ?? 0);
             put('pressed', pressedWords);
             put('loading', loadingWords);
+            put('bristleColor', bristleColor);
           }),
-          ...textures, stampSlice.binding, tintSlice.binding, { buffer: marks.binBuffer }, contact,
+          ...textures, stampSlice.binding, tintSlice.binding, { buffer: marks.binBuffer }, contact, ribbonSlice.binding,
         ]);
         pass.draw(3);
         return;
       }
-      const pipeline = stampPipelines[STAMP_ACCUMULATIONS[layer.accumulation.kind].keepsCap ? 'glaze' : 'build'][tinted ? 'tinted' : 'plain'][stampChannel];
+      const pipelines = stampPipelines[STAMP_ACCUMULATIONS[layer.accumulation.kind].keepsCap ? 'glaze' : 'build'];
+      const pipeline = ribbon === null ? pipelines[tinted ? 'tinted' : 'plain'][stampChannel] : pipelines.bristled;
       bind(pass, pipeline, fixedStampResources(placed.grainOffset, layer, active, hull, stampChannel, plan.toward === 'full'));
       pass.setVertexBuffer(0, marks.stampBuffer, first * STAMP_FLOATS * 4);
       pass.setVertexBuffer(1, tintBinding.buffer, tintBinding.at * TINT_FLOATS * 4);
-      pass.drawIndexed((hull.length / 2 - 2) * 3, n);
+      pass.setVertexBuffer(2, ribbonBuffer, (ribbon ?? 0) * STAMP_RIBBON_FIELDS * 4);
+      pass.drawIndexed((Math.max(4, hull.length / 2) - 2) * 3, n);
     };
     stamp(marks.brush, marks.active.main, marks.mainPlan, marks.main, placed.stamps.length, marks.mainHull, 0);
     if (marks.brush.dual && marks.active.dual && marks.dualPlan) stamp(marks.brush.dual, marks.active.dual, marks.dualPlan, marks.dual, placed.dualStamps.length, marks.dualHull!, 1);
@@ -502,7 +509,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
         put('strength', action.kind === 'lift' ? action.strength : 0);
         put('action', STAMP_WET_ACTIONS[action.kind]);
       }),
-      wet && targets.wet!.footprint.view, wet && targets.wet!.fresh.view, !wet ? targets.press : null, !wet ? targets.before?.view ?? null : null,
+      wet && targets.wet!.footprint.view, wet && targets.wet!.fresh.view, wet ? (trace && targets.wet!.touch) : targets.press, !wet ? targets.before?.view ?? null : null,
       ...compositor.deposit.resources({ tints: { a: tinted ? targets.tints!.a : targets.blank.view, b: tinted ? targets.tints!.b : targets.blank.view }, wet: !!wet }),
     ], box.w, box.h, after);
   }
