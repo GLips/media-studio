@@ -303,7 +303,7 @@ export function rasterThreeMeshes(meshes: readonly { readonly mesh: Mesh; readon
   }
   const surface: SurfaceEvidence = { convention: 'view-x-right-y-down-z-toward-viewer', layout, coverage: subjectMaskSignedDistance(layout, covered),
     normals: nearest.normals, restPosition: nearest.rest, part, depth: Float32Array.from(nearest.depth, z => Number.isFinite(z) ? z * scale : 0),
-    projector: { project: meshProjector.project, addressAt: p => {
+    projector: { project: meshProjector.project, addressOnPart: (p, owner) => partIndex.has(owner) ? meshProjector.addressOnPart?.(p, owner) : undefined, addressAt: p => {
       const hit = meshProjector.addressAt(p);
       return hit && partIndex.has(hit.part) ? hit : undefined;
     } } };

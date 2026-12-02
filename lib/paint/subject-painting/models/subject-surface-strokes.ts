@@ -28,24 +28,24 @@ function between(a: StrokePoint, b: StrokePoint, t: number): StrokePoint {
     ...(a.pressure !== undefined || b.pressure !== undefined ? { pressure: (1 - t) * (a.pressure ?? 1) + t * (b.pressure ?? 1) } : {}) };
 }
 
-function bindPath(path: readonly StrokePoint[], source: SubjectSurfaceProjector, cell: number, radius: number, contacts: SubjectSurfaceAddress[]) {
+function bindPath(path: readonly StrokePoint[], addressAt: SubjectSurfaceProjector['addressAt'], cell: number, radius: number, contacts: SubjectSurfaceAddress[]) {
   const bound: BoundPoint[] = [];
   for (let i = 0; i < path.length; i++) {
     const end = path[i], start = path[i - 1] ?? end;
     let previous = bound.at(-1)?.address;
     const length = Math.hypot(end.x - start.x, end.y - start.y), steps = Math.max(1, Math.ceil(length / (cell / 2)));
     for (let j = 1; j <= steps; j++) {
-      const p = j === steps ? end : between(start, end, j / steps), address = source.addressAt(p);
+      const p = j === steps ? end : between(start, end, j / steps), address = addressAt(p);
       if (i && !sameOwner(previous, address)) {
         let lo = (j - 1) / steps, hi = j / steps;
         for (let k = 0; k < 22; k++) {
           const t = (lo + hi) / 2;
-          if (sameOwner(previous, source.addressAt(between(start, end, t)))) lo = t;
+          if (sameOwner(previous, addressAt(between(start, end, t)))) lo = t;
           else hi = t;
         }
         // The outgoing side owns the seam. When it opens onto paper, retain the last observed surface point.
         const seam = between(start, end, address ? hi : lo);
-        bound.push({ point: seam, address: source.addressAt(seam) });
+        bound.push({ point: seam, address: addressAt(seam) });
       }
       previous = address;
       if (j === steps) bound.push({ point: end, address });
@@ -53,7 +53,7 @@ function bindPath(path: readonly StrokePoint[], source: SubjectSurfaceProjector,
       contacts.push(address);
       if (length && (j === steps || j % Math.max(1, Math.ceil(radius / cell)) === 0)) {
         for (const sign of [-1, 1]) {
-          const side = source.addressAt({ x: p.x + sign * radius * (end.y - start.y) / length, y: p.y - sign * radius * (end.x - start.x) / length });
+          const side = addressAt({ x: p.x + sign * radius * (end.y - start.y) / length, y: p.y - sign * radius * (end.x - start.x) / length });
           if (side && sameOwner(side, address)) contacts.push(side);
         }
       }
@@ -62,17 +62,48 @@ function bindPath(path: readonly StrokePoint[], source: SubjectSurfaceProjector,
   return bound;
 }
 
-/** Bind one direct stroke at its birth. Supply the look's centre and, optionally, its brush contact radius in px.
- * A producer opts in with addressAt and project on SurfaceEvidence. An unowned centre calls for the ordinary planner.
+/** A short end dab can touch the rounded rim with only the side of its nib. Find its nearest supported contact. */
+function rimContact(paths: readonly (readonly BoundPoint[])[], addressAt: SubjectSurfaceProjector['addressAt'], radius: number, cell: number) {
+  const rings = Math.ceil(radius / (cell / 2));
+  for (let r = 1; r <= rings; r++) {
+    const distance = radius * r / rings, steps = Math.ceil(2 * Math.PI * distance / (cell / 2));
+    for (const path of paths) for (const { point } of path) for (let i = 0; i < steps; i++) {
+      const angle = 2 * Math.PI * i / steps;
+      const address = addressAt({ x: point.x + distance * Math.cos(angle), y: point.y + distance * Math.sin(angle) });
+      if (address) return address;
+    }
+  }
+  return undefined;
+}
+
+/** Bind a birth application at its centre and optional contact radius in px. Producers supply addressAt and project.
+ * A designated part restricts every contact. Its addressOnPart can pick behind cover, and a path contact can anchor
+ * an off-part centre. Without a designated part an unowned centre calls for replanning.
  */
-export function bindSubjectSurfaceStroke(application: Stroke, birth: SurfaceEvidence, centre: StampPoint, radius = application.diameterPx / 2): SubjectSurfaceStroke | undefined {
-  const source = birth.projector, address = source?.addressAt(centre);
-  if (!source || !address) return undefined;
+export function bindSubjectSurfaceStroke(application: Stroke, birth: SurfaceEvidence, centre: StampPoint & { readonly part?: string }, radius = application.diameterPx / 2): SubjectSurfaceStroke | undefined {
+  const source = birth.projector;
+  if (!source) return undefined;
+  const { part } = centre;
+  const addressAt = (page: StampPoint) => {
+    if (part === undefined) return source.addressAt(page);
+    const hit = source.addressOnPart ? source.addressOnPart(page, part) : source.addressAt(page);
+    return hit?.part === part ? hit : undefined;
+  };
+  const middle = addressAt(centre);
+  if (!middle && part === undefined) return undefined;
   const contacts: SubjectSurfaceAddress[] = [];
-  const paths = application.subpaths.map(path => bindPath(path, source, birth.layout.cell, radius, contacts));
+  const paths = application.subpaths.map(path => bindPath(path, addressAt, birth.layout.cell, radius, contacts));
   const owners = new Set<string>();
   for (const path of paths) for (const p of path) if (p.address) owners.add(subjectSurfaceOwnerKey(p.address));
-  if (!owners.size) return undefined;
+  if (part !== undefined && !owners.size) {
+    const tip = rimContact(paths, addressAt, radius, birth.layout.cell);
+    if (tip) {
+      owners.add(subjectSurfaceOwnerKey(tip));
+      contacts.push(tip);
+    }
+  }
+  const address = middle ?? contacts[0];
+  if (!owners.size || !address) return undefined;
   return { application, birth, centre: address, radiusPx: radius, paths, contacts, owners: [...owners].toSorted() };
 }
 

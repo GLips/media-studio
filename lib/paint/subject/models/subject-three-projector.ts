@@ -78,14 +78,15 @@ export function subjectThreeProjector(subject: string, layout: SubjectSampleLayo
   const extents = new WeakMap<Float32Array, number>();
   const faces = pieces.flatMap(piece => Array.from({ length: Math.floor(piece.triangles.corners.length / 3) }, (_, i) => faceOf(piece, 3 * i)));
   let bins: ReturnType<typeof faceBins> | undefined;
-  const addressAt = (page: StampPoint): SubjectSurfaceAddress | undefined => {
+  const addressAt = (page: StampPoint, part?: string): SubjectSurfaceAddress | undefined => {
     const column = (page.x - layout.x0) / layout.cell, row = (page.y - layout.y0) / layout.cell;
-    const onGrid = winners && Number.isInteger(column) && Number.isInteger(row) && column >= 0 && row >= 0 && column < layout.columns && row < layout.rows;
+    const onGrid = part === undefined && winners && Number.isInteger(column) && Number.isInteger(row) && column >= 0 && row >= 0 && column < layout.columns && row < layout.rows;
     const winningFace = onGrid ? faces[winners[row * layout.columns + column]] : undefined;
     if (onGrid && !winningFace) return undefined;
     if (!onGrid) bins ??= faceBins(faces, layout);
     let nearest: { face: Face; hit: Weights } | undefined;
     for (const face of winningFace ? [winningFace] : bins?.(page) ?? []) {
+      if (part !== undefined && face.piece.part !== part) continue;
       const hit = triangleHit(face, page.x, page.y);
       if (hit && (!nearest || hit.depth < nearest.hit.depth)) nearest = { face, hit };
     }
@@ -101,7 +102,7 @@ export function subjectThreeProjector(subject: string, layout: SubjectSampleLayo
     extents.set(piece.rest, extent);
     return { subject, part: piece.part, piece: piece.id, side, rest, extent, coordinates: [corner, b, c] };
   };
-  return { addressAt, project: address => {
+  return { addressAt, addressOnPart: addressAt, project: address => {
     const piece = byId.get(address.piece);
     if (!piece || address.subject !== subject || piece.part !== address.part) return undefined;
     const site = piece.material ? piece.material.locate(address) : address.coordinates;

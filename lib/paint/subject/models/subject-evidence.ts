@@ -41,6 +41,10 @@ export type SubjectSurfaceProjector = {
   /** Mesh paths whose addresses require the same object instance across poses. */
   readonly diagnostics?: readonly SubjectDiagnostic[];
   readonly addressAt: (page: StampPoint) => SubjectSurfaceAddress | undefined;
+  /** Optional for authored paths on a designated part. Pick its nearest surface under the page point even
+   * when another part covers it. Without this operation only visible contacts can be bound at birth.
+   */
+  readonly addressOnPart?: (page: StampPoint, part: string) => SubjectSurfaceAddress | undefined;
   readonly project: (address: SubjectSurfaceAddress) => SubjectSurfaceProjection | undefined;
 };
 

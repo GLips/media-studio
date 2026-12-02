@@ -74,3 +74,23 @@ test('seams preserve a loaded stroke, a thin occluder clips its middle, and a sa
   assert.equal(projectSubjectSurfaceStroke(record, clear, [], (_, p) => Math.abs(p.x - 33) > 1).kind, 'visible', 'a displaced rim');
   assert.equal(projectSubjectSurfaceStroke(record, strip, [], (_, p) => Math.abs(p.x - 40) > 1).kind, 'visible');
 });
+
+test('an authored end dab touching its part only at nib width follows that part and keeps its offset', () => {
+  function at(offset: number): SurfaceEvidence {
+    const evidence = card('clear');
+    return { ...evidence, projector: {
+      addressAt({ x, y }) {
+        const part = x >= 20 + offset ? 'slate' : 'rivet';
+        return { subject: 'card', part, piece: part, side: 1, extent: width, rest: [x - offset, y, 0], coordinates: [] };
+      },
+      project: ({ rest: [x, y] }) => ({ x: x + offset, y, depth: 10, facing: 1 }),
+    } };
+  }
+  const end = { x: 18, y: 10 }, app = { ...line, subpaths: [[{ ...end, y: 11 }, end]] };
+  const dab = bindSubjectSurfaceStroke(app, at(0), { ...end, part: 'slate' });
+  assert.ok(dab && dab.centre.part === 'slate' && dab.contacts.every(contact => contact.part === 'slate'));
+  const result = projectSubjectSurfaceStroke(dab, at(8));
+  assert.ok(result.kind === 'visible');
+  assert.deepEqual(result.application.subpaths, [[{ x: 26, y: 11 }, { x: 26, y: 10 }]]);
+  assert.equal(bindSubjectSurfaceStroke(app, at(8), { ...end, part: 'slate' }), undefined);
+});

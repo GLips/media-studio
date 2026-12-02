@@ -60,6 +60,13 @@ test('an occluder cuts holes and pieces: the card shows round the frame and thro
 
 test('the surface names the part seen at each sample: the card through the window, the frame round it, none past the card', () => {
   const subject = framedCard(), { layout, part } = subject.surface!, ids = [...subject.parts.keys()];
+  const pointOnFrame = shotCameraProject(camera, [1.5, 0, 1])!;
+  const projector = subject.surface!.projector!;
+  assert.equal(projector.addressAt(pointOnFrame)?.part, 'frame');
+  const behind = projector.addressOnPart?.(pointOnFrame, 'card');
+  assert.ok(behind?.part === 'card');
+  assert.ok(projector.project(behind)!.depth > projector.project(projector.addressAt(pointOnFrame)!)!.depth);
+  assert.equal(projector.addressOnPart?.(pointOnFrame, 'tab'), undefined);
   const seenAt = (point: [number, number, number]) => ids[part[subjectSampleAt(layout, shotCameraProject(camera, point)!)]];
   assert.deepEqual([seenAt([0, 0, 0]), seenAt([1.5, 0, 1]), seenAt([2.5, 0, 0]), seenAt([3.5, 0, 0])], ['card', 'frame', 'card', undefined]);
 });
