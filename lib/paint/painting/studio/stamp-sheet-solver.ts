@@ -260,10 +260,14 @@ async function runStampSheet(program: StampSheetProgram, run: StampSheetRun, pla
   keys: readonly string[]; limit: number; at: number | undefined; from: number; decisions: readonly StampSheetDecision[];
 }): Promise<{ stop: number; decisions: StampSheetDecision[] }> {
   const { entries } = program, { keys, limit, at } = plan, decisions = [...plan.decisions], { first } = stampSheetWashSpans(program);
-  /** Memos learned since the run's deferred set reads were last confirmed: remembered only once they are. */
-  const held: [string, StampSheetMemo][] = [];
+  // Deferred set reads are confirmed once, where the run ends: a confirmation waits out the GPU as a read does, and
+  // checkpoints come as often as set reads. Until then its memos are held, and on a miss its checkpoints given up.
+  const held: [string, StampSheetMemo][] = [], keptHere: number[] = [];
   const confirmed = async () => {
-    if (!await run.setReadsHeld()) throw new StampSheetSetMissed();
+    if (!await run.setReadsHeld()) {
+      for (const k of keptHere) run.forget(k);
+      throw new StampSheetSetMissed();
+    }
     for (const [key, memo] of held.splice(0)) rememberStampSheet(key, memo);
   };
   // A pose moved this entry's marks: a deposit carries its map back to rest only once posed (painting-pose.ts).
@@ -284,12 +288,12 @@ async function runStampSheet(program: StampSheetProgram, run: StampSheetRun, pla
       if (could && run.kept(k)) kept = k;
       else if (could && stampSheetKeepsCheckpoint(k, last, { starts, undoable, posed })) {
         await run.steps.settle();
-        await confirmed();
         await run.steps.step('keeping a checkpoint', (encoder) => {
           run.keep(encoder, k);
           if (undoable) releases.push(run.hold(k));
         });
         kept = k;
+        keptHere.push(k);
       }
       if (undoable && !releases.length) releases.push(run.hold(k));
       const ran = await run.entry(k, stampSheetKnownDecision(keys[k + 1]), limit, at ?? null);

@@ -417,6 +417,12 @@ export type StampSheetSetDeferral = 'sure' | 'every' | 'none';
  */
 export const stampSheetSetsAfter = (state: StampSheetSolveState, at: number) => state.water.since.some(({ landing }) => landing.water > 0 && landing.tau >= at);
 
+/**
+ * `state` once a read at `at` is deferred, taken to answer not set: all landed since sets after `at`, a bound that
+ * answers any read at `at` or before as the read deferred would. Unsound only where it misses, which is solved again.
+ */
+export const stampSheetSetDeferred = (state: StampSheetSolveState, at: number): StampSheetSolveState => ({ ...state, knownSetAt: Math.max(state.knownSetAt, at + STAMP_SHEET_SET_SLACK) });
+
 /** A set read deferred: asked at τ `at`, its word in slot `slot`, a time after the field's base then, `base`. */
 export type StampSheetDeferredSet = { at: number; base: number; slot: number };
 

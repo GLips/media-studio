@@ -14,7 +14,7 @@ import type { StampPaintCostTally } from '../models/stamp-paint-costs.ts';
 import { stampPaintFieldEnds } from '../models/stamp-paint-field.ts';
 import type { CompiledStampDeposit } from '../models/stamp-paint-recipe-compile.ts';
 import {
-  stampSheetBegunOf, stampSheetClockStarted, stampSheetDeferredSetMissed, stampSheetSetsAfter, type StampSheetDeferredSet, type StampSheetSetDeferral, stampSheetClosed, stampSheetDecided, stampSheetDecisionOf, stampSheetDrawn, stampSheetEntryFrom, stampSheetLanded,
+  stampSheetBegunOf, stampSheetClockStarted, stampSheetDeferredSetMissed, stampSheetSetDeferred, stampSheetSetsAfter, type StampSheetDeferredSet, type StampSheetSetDeferral, stampSheetClosed, stampSheetDecided, stampSheetDecisionOf, stampSheetDrawn, stampSheetEntryFrom, stampSheetLanded,
   stampSheetLandingAt, stampSheetLandingOf, stampSheetMaySetBy, stampSheetMomentAfter, stampSheetNeverSets, stampSheetPainted, stampSheetPrewetted, stampSheetRebased,
   stampSheetRegimeOf, stampSheetSceneOf, stampSheetSetKnown, stampSheetSolveStart, stampSheetStartsWet, stampSheetStateResized, stampSheetWashStart,
   type StampSheetBegun, type StampSheetDecision, type StampSheetLandingDecided, type StampSheetMoment, type StampSheetSolveState,
@@ -29,7 +29,7 @@ import { stampFloodHeldWetness, type StampDrying, type StampWashDrying, type Sta
 import type { StampPaintBrushes } from './stamp-deposit-bank.ts';
 import { clearStampTarget, type StampPaintDevice } from './stamp-paint-gpu.ts';
 import type { StampPaintGpuOwner } from './stamp-paint-gpu-owner.ts';
-import { holdStampSheetCheckpoint, keepStampSheetCheckpoint, restoreStampSheetCheckpoint, stampSheetCheckpointKept, type StampSheetPieceTarget } from './stamp-sheet-checkpoints.ts';
+import { forgetStampSheetCheckpoint, holdStampSheetCheckpoint, keepStampSheetCheckpoint, restoreStampSheetCheckpoint, stampSheetCheckpointKept, type StampSheetPieceTarget } from './stamp-sheet-checkpoints.ts';
 import { createStampSheetClips } from './stamp-sheet-clips.ts';
 import { createStampSheetEntryReport } from './stamp-sheet-entry-report.ts';
 import { decideStampSheetEntry } from './stamp-sheet-decide.ts';
@@ -106,6 +106,7 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
     if (state.since && steps.deferring() && (deferSets === 'every' || (deferSets === 'sure' && stampSheetSetsAfter(state, at)))) {
       const base = state.base;
       deferred.push({ at, base, slot: await steps.deferLatestSetOver([state.since]) });
+      state = stampSheetSetDeferred(state, at);
       costs?.count('set reads deferred');
       return false;
     }
@@ -337,6 +338,8 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
     },
     /** Whether a checkpoint is kept after `k` entries. */
     kept: (k: number) => stampSheetCheckpointKept(owner, checkpointKey(k)),
+    /** Gives up the checkpoint after `k` entries, if one is kept: once every step that made or read it is submitted. */
+    forget: (k: number) => forgetStampSheetCheckpoint(owner, checkpointKey(k)),
     /** Holds the checkpoint after `k` entries from eviction until the returned release runs. Throws where none is kept. */
     hold: (k: number) => holdStampSheetCheckpoint(owner, checkpointKey(k)),
     /** Keeps the state after `k` entries as a checkpoint. */
