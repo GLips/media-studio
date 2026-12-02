@@ -27,6 +27,26 @@ export function stampRasterAt(raster: StampRaster, x: number, y: number): readon
   return [raster.rgb[3 * at], raster.rgb[3 * at + 1], raster.rgb[3 * at + 2]];
 }
 
+/** A reference on a canvas read's grid. Each coarse cell compares the same nine texels as readStampSheetsGrid. */
+export function stampRasterOnGrid(source: StampRaster, grid: StampSampleGrid): StampRaster {
+  const raster = stampRasterOf(grid), side = grid.cell > 1 ? 3 : 1;
+  for (let i = 0; i < raster.cover.length; i++) {
+    const x = grid.x0 + (i % grid.columns) * grid.cell, y = grid.y0 + Math.floor(i / grid.columns) * grid.cell;
+    let cover = 0;
+    for (let j = 0; j < side; j++) for (let k = 0; k < side; k++) {
+      const px = Math.floor(x + (k - (side - 1) / 2) * grid.cell / side), py = Math.floor(y + (j - (side - 1) / 2) * grid.cell / side);
+      const at = stampRasterIndex(source, px, py);
+      if (at < 0) continue;
+      const alpha = source.cover[at];
+      cover += alpha;
+      for (let c = 0; c < 3; c++) raster.rgb[3 * i + c] += alpha * source.rgb[3 * at + c];
+    }
+    if (cover) for (let c = 0; c < 3; c++) raster.rgb[3 * i + c] /= cover;
+    raster.cover[i] = cover / (side * side);
+  }
+  return raster;
+}
+
 /**
  * `raster` blurred over about `radiusPx`, colour weighted by cover so an edge doesn't darken toward what isn't there:
  * a coarse brush's view of it. Three box passes each way, near enough a gaussian.
@@ -45,6 +65,21 @@ export function stampRasterBlur(raster: StampRaster, radiusPx: number): StampRas
   const rgb = new Float32Array(3 * count);
   for (let at = 0; at < count; at++) for (let c = 0; c < 3; c++) rgb[3 * at + c] = cover[at] > 1e-4 ? planes[c][at] / cover[at] : 0;
   return { grid, rgb, cover };
+}
+
+/** Coverage blurred with three box filters whose combined variance approximates a Gaussian of `sigmaPx`. */
+export function stampRasterBlurCover({ grid, cover }: StampRaster, sigmaPx: number): Float32Array {
+  const sigma = sigmaPx / grid.cell, radius = Math.floor((Math.sqrt(1 + 4 * sigma * sigma) - 1) / 2);
+  // A box of radius r has variance r(r+1)/3. Round the number of larger boxes, rather than their common radius.
+  const larger = Math.round(3 * (sigma * sigma - radius * (radius + 1)) / (2 * (radius + 1)));
+  const blurred = Float32Array.from(cover);
+  for (let pass = 0; pass < 3; pass++) {
+    const r = radius + Number(pass < larger);
+    if (!r) continue;
+    boxLine(blurred, grid.rows, grid.columns, 1, grid.columns, r);
+    boxLine(blurred, grid.columns, grid.rows, grid.columns, 1, r);
+  }
+  return blurred;
 }
 
 /** A running box mean of radius `r` along each of `lines` lines of `length` samples, `step` apart within a line. */

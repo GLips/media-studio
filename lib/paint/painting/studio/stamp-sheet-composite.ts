@@ -7,6 +7,8 @@
 // Whoever solved a composite's films holds them until it's laid (holdStampSheetFilms): another solve meanwhile may
 // make entries past the cache's budget.
 
+import { linearToSrgb } from '#lib/paint/materials/models/paint-spectrum.ts';
+import { stampRasterOf, type StampRaster } from '../models/stamp-raster.ts';
 import type { StampPixelBox } from '../models/stamp-blur-region.ts';
 import type { StampPaintCostTally } from '../models/stamp-paint-costs.ts';
 import { stampCardEdgeKey, stampCardFigureBox, stampCardFigurePoints, stampCardPaintRaise, stampCardEdgeOf, type StampCardEdge } from '../models/stamp-card-edge.ts';
@@ -360,10 +362,19 @@ ${GPU_SRGB_WGSL}
 ${compositor.output}
 ${STAMP_SHEET_LIGHT.wgsl}
 @group(0) @binding(1) var<uniform> u: SheetLight;
-@group(0) @binding(2) var lit: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(2) var lit: texture_storage_2d_array<rgba16float, write>;
 @compute @workgroup_size(${STAMP_WORKGROUP}, ${STAMP_WORKGROUP}) fn light(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= u.extent)) { return; }
-  textureStore(lit, id.xy, vec4f(linearLight(vec2u(max(vec2f(0), floor(u.origin + vec2f(id.xy) * u.spacing)))), 1.0));
+  let taps = textureNumLayers(lit);
+  let center = u.origin + vec2f(id.xy) * u.spacing;
+  for (var k = 0u; k < taps; k++) {
+    let offset = select(vec2f(0), vec2f(k % 3u, k / 3u) - 1.0, taps == 9u);
+    let at = floor(center + offset * (u.spacing / 3.0));
+    let inside = all(at >= vec2f(${stage.margin})) && all(at < vec2f(${stage.margin + stage.frame.width}, ${stage.margin + stage.frame.height}));
+    var sample = vec4f(0);
+    if (inside) { sample = vec4f(linearLight(vec2u(at)), 1.0); }
+    textureStore(lit, id.xy, k, sample);
+  }
 }`;
 
 /**
@@ -384,8 +395,34 @@ export type StampSheetsGround = 'paper' | 'clear';
  * rim: a rig's pieces are lit as they're posed. Each readback is counted into `costs`.
  */
 export async function readStampSheetsPicture(
-  owner: StampPaintGpuOwner, composite: StampSheetsComposite, crop: StampPointBox, ground: StampSheetsGround, costs?: StampPaintCostTally, grid?: StampSampleGrid,
+  owner: StampPaintGpuOwner, composite: StampSheetsComposite, crop: StampPointBox, ground: StampSheetsGround, costs?: StampPaintCostTally,
 ): Promise<StampSheetsPicture> {
+  const { x, y, w, h } = crop;
+  const rgba = await readStampSheetsSamples(owner, composite, { x0: x, y0: y, columns: w, rows: h, cell: 1 }, ground, 1, costs);
+  return { x0: x, y0: y, w, h, rgba };
+}
+
+/** Straight sRGB and optical coverage at grid centres. Coarse cells average nine subsamples, weighted by coverage. */
+export async function readStampSheetsGrid(owner: StampPaintGpuOwner, composite: StampSheetsComposite, grid: StampSampleGrid, costs?: StampPaintCostTally): Promise<StampRaster> {
+  const raster = stampRasterOf(grid), count = raster.cover.length, taps = grid.cell > 1 ? 9 : 1;
+  const rgba = await readStampSheetsSamples(owner, composite, grid, 'clear', taps, costs);
+  for (let i = 0; i < count; i++) {
+    let cover = 0;
+    for (let k = 0; k < taps; k++) {
+      const at = 4 * (k * count + i), alpha = rgba[at + 3];
+      if (alpha <= 0) continue;
+      cover += alpha;
+      for (let c = 0; c < 3; c++) raster.rgb[3 * i + c] += alpha * linearToSrgb(Math.min(1, rgba[at + c] / alpha));
+    }
+    if (cover > 0) for (let c = 0; c < 3; c++) raster.rgb[3 * i + c] /= cover;
+    raster.cover[i] = cover / taps;
+  }
+  return raster;
+}
+
+/** The premultiplied light at each tap, in tap-major order. A tap outside the document sees clear. */
+async function readStampSheetsSamples(owner: StampPaintGpuOwner, composite: StampSheetsComposite, grid: StampSampleGrid,
+  ground: StampSheetsGround, taps: number, costs?: StampPaintCostTally): Promise<Float32Array> {
   const photographs = await stampSheetsPhotographs(owner, composite.sheets);
   const scope = owner.scope();
   try {
@@ -395,34 +432,34 @@ export async function readStampSheetsPicture(
       const lays = stampSheetsLays(owner, device, arena, composite.sheets, photographs), { stage, compositors } = lays;
       const encoder = device.createCommandEncoder();
       const painting = stampSheetCompositeTarget(owner, 'painting', stage, lays.painting, GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC, encoder);
-      const pipeline =device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: lightWgsl(compositors[0], stage) }) } });
+      const pipeline = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: lightWgsl(compositors[0], stage) }) } });
       const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC;
       // Each crop's light is measured into a texture of the scope's, freed with it once read: a crop is any size.
-      const measure = (box: StampPixelBox, spacing: number) => {
-        const light = device.createTexture({ size: [box.w, box.h], format: 'rgba16float', usage });
+      const measure = (box: StampPixelBox, spacing: number, layers: number) => {
+        const light = device.createTexture({ size: [box.w, box.h, layers], format: 'rgba16float', usage });
         dispatchStampCompute(device, encoder, pipeline, [painting.view, arena.slot((views) => {
           const put = gpuUniformWriter(STAMP_SHEET_LIGHT, views);
           put('origin', [box.x, box.y]);
           put('extent', [box.w, box.h]);
           put('spacing', spacing);
-        }), light.createView()], box.w, box.h);
+        }), light.createView({ dimension: '2d-array' })], box.w, box.h);
         return copyStampLayerForReadback(device, encoder, light, { x: 0, y: 0, w: box.w, h: box.h });
       };
       lays.lays[0].drawPaper(encoder, painting.view, backing, stage.width, stage.height);
-      const texels = stampStageTexelsOf(stage, crop), groundCopy = measure({ x: texels.x, y: texels.y, w: 1, h: 1 }, 1);
+      const groundCopy = measure({ x: stage.margin, y: stage.margin, w: 1, h: 1 }, 1, 1);
       encodeStampSheetsSteps(owner, device, encoder, arena, composite, lays, { texture: painting.texture, shape: lays.painting, view: painting.view }, backing, null);
-      const lightCopy = grid ? measure({ x: stage.margin + grid.x0, y: stage.margin + grid.y0, w: grid.columns, h: grid.rows }, grid.cell) : measure(texels, 1);
+      const lightCopy = measure({ x: stage.margin + grid.x0, y: stage.margin + grid.y0, w: grid.columns, h: grid.rows }, grid.cell, taps);
       arena.flush();
       device.queue.submit([encoder.finish()]);
       return { lightCopy, groundCopy };
     }));
     const [onWhite, onBlack = onWhite]: StampSheetsLight[] = await Promise.all(copies.map(async ({ lightCopy, groundCopy }) => ({ light: await readStampLayerCopy(lightCopy), ground: await readStampLayerCopy(groundCopy) })));
     costs?.count('readbacks', backings.length);
-    const w = grid?.columns ?? crop.w, h = grid?.rows ?? crop.h;
-    const rgba = new Float32Array(w * h * 4), white = onWhite.light.values, black = onBlack.light.values, paper = ground === 'paper';
+    const rgba = new Float32Array(onWhite.light.values.length), white = onWhite.light.values, black = onBlack.light.values, paper = ground === 'paper';
     // Hoisted per channel: the loop runs over every texel of a rig's rest cels, half a second of a cold rigged frame.
     const groundBlack = [0, 1, 2].map((c) => onBlack.ground.values[c]), gap = [0, 1, 2].map((c) => onWhite.ground.values[c] - groundBlack[c]);
     for (let at = 0; at < rgba.length; at += 4) {
+      if (!onWhite.light.values[at + 3]) continue;
       let through = 0;
       for (let c = 0; c < 3; c++) {
         const lit = black[at + c], t = paper ? 0 : Math.min(1, Math.max(0, (white[at + c] - lit) / gap[c]));
@@ -431,7 +468,7 @@ export async function readStampSheetsPicture(
       }
       rgba[at + 3] = 1 - through / 3;
     }
-    return { x0: crop.x, y0: crop.y, w, h, rgba };
+    return rgba;
   } finally {
     scope.destroy();
   }
