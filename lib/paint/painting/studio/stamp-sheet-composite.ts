@@ -368,12 +368,12 @@ ${STAMP_SHEET_LIGHT.wgsl}
   let taps = textureNumLayers(lit);
   let center = u.origin + vec2f(id.xy) * u.spacing;
   for (var k = 0u; k < taps; k++) {
-    let offset = select(vec2f(0), vec2f(k % 3u, k / 3u) - 1.0, taps == 9u);
+    let offset = select(vec2f(0), vec2f(vec2u(k % 3u, k / 3u)) - 1.0, taps == 9u);
     let at = floor(center + offset * (u.spacing / 3.0));
     let inside = all(at >= vec2f(${stage.margin})) && all(at < vec2f(${stage.margin + stage.frame.width}, ${stage.margin + stage.frame.height}));
-    var sample = vec4f(0);
-    if (inside) { sample = vec4f(linearLight(vec2u(at)), 1.0); }
-    textureStore(lit, id.xy, k, sample);
+    var lightAtTap = vec4f(0);
+    if (inside) { lightAtTap = vec4f(linearLight(vec2u(at)), 1.0); }
+    textureStore(lit, id.xy, k, lightAtTap);
   }
 }`;
 
@@ -406,6 +406,15 @@ export async function readStampSheetsPicture(
 export async function readStampSheetsGrid(owner: StampPaintGpuOwner, composite: StampSheetsComposite, grid: StampSampleGrid, costs?: StampPaintCostTally): Promise<StampRaster> {
   const raster = stampRasterOf(grid), count = raster.cover.length, taps = grid.cell > 1 ? 9 : 1;
   const rgba = await readStampSheetsSamples(owner, composite, grid, 'clear', taps, costs);
+  if (taps === 1) {
+    for (let i = 0; i < count; i++) {
+      const alpha = rgba[4 * i + 3];
+      if (alpha <= 0) continue;
+      raster.cover[i] = alpha;
+      for (let c = 0; c < 3; c++) raster.rgb[3 * i + c] = linearToSrgb(Math.min(1, rgba[4 * i + c] / alpha));
+    }
+    return raster;
+  }
   for (let i = 0; i < count; i++) {
     let cover = 0;
     for (let k = 0; k < taps; k++) {
