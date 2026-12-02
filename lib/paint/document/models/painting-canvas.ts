@@ -36,8 +36,8 @@ export function paintingCanvas(document: PaintingDocument, grid: StampSampleGrid
   if (!scope) throw new PaintingCanvasNeeded(request);
   const { drawing, answers } = scope, pass = drawing.next++;
   // An inline factory can be a fresh object on replay. Its call site and equal prefix identify that read.
-  const known = answers.find(entry => entry.values === drawing.values && entry.pass === pass && (entry.source === drawing.source
-    || (entry.site === drawing.site && paintingFirstDifference(entry.request, request) === null)));
+  const known = answers.find(entry => entry.values === drawing.values && entry.pass === pass
+    && (entry.source === drawing.source || entry.site === drawing.site) && paintingFirstDifference(entry.request, request) === null);
   if (known) return known.raster;
   throw new DrawingCanvasNeeded(request, drawing, pass);
 }

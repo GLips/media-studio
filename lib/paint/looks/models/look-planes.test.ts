@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { LayerNode, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
+import { withPaintingCanvases } from '#lib/paint/document/models/painting-canvas.ts';
+import { stampRasterOf } from '#lib/paint/painting/models/stamp-raster.ts';
+import { lookCanvasSoFar } from './look-refine.ts';
 import { sourceDrawings } from '#lib/paint/shot/models/shot-props.ts';
 import { trail } from '#lib/paint/shot/models/shot-trail.ts';
 import { subjectFrameMarks } from '#lib/paint/subject-painting/models/subject-frame-marks.ts';
@@ -95,4 +98,21 @@ test('a draw reads the layers the draws ahead of it on its sheet laid, to refine
   // On a second sheet the same draw reads that sheet's own canvas, not the first's.
   assert.deepEqual(read, [['card.part:face.hatch.layer'], []]);
   assert.equal(document.layers.length, 1);
+});
+
+test('a completed figure on one plane cannot supply the other plane’s first canvas read', async () => {
+  const grid = { columns: 1, rows: 1, x0: 0, y0: 0, cell: 1 };
+  const grounds = ['first', 'second'].map(key => lookDraw(key, 'lay the ground', {}, () => [{ key, washes: [] }]));
+  const refine = lookDraw('refine', 'read the ground', {}, (_subject, _settings, _token, before) => {
+    const pixel = lookCanvasSoFar(before, grid);
+    return [{ key: pixel.rgb[0] ? 'red' : 'blue', washes: [] }];
+  });
+  const steps: LookStep[] = [...grounds, refine,
+    ...['first', 'second'].map(key => ({ kind: 'place' as const, name: key + '-figure', sheet: [key, 'refine'], paper, medium: 'gouache' as const, card: 'none' as const }))];
+  const planes = lookPlanes({ steps, show: ['first-figure', 'second-figure'] }, card(0), size, id => ({ id, depth: 1 }));
+  const result = await withPaintingCanvases(run => run(() => planes.map(({ source }) => {
+    assert.ok(typeof source === 'object' && 'kind' in source && source.kind === 'figure' && typeof source.source === 'function');
+    return source.source({ frame: 0, at: 0 }).painting.document.layers[0].children?.at(-1)?.key;
+  })), async ({ document }) => stampRasterOf(grid, document.layers[0].key === 'first' ? [1, 0, 0] : [0, 0, 1]));
+  assert.deepEqual(result, ['red', 'blue']);
 });
