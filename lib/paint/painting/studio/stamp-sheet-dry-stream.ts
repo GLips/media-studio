@@ -48,17 +48,11 @@ export function stampSheetDryStream(program: StampSheetProgram, media: StampPain
 export function stampDryFilmPrefix(owner: StampPaintGpuOwner, program: StampSheetProgram, keys: readonly string[], known: number) {
   const ends = program.films.map(() => 0);
   for (const [k, entry] of program.entries.entries()) ends[program.washes[entry.wash].film] = k + 1;
-  const films: StampSheetFilmKept[] = [];
-  let from = 0;
-  const filmKeys = ends.map(end => `${keys[end]}|dry`);
-  for (const [f, end] of ends.entries()) {
-    if (end > known) break;
-    const film = findStampSheetFilm(owner, filmKeys[f], f);
-    if (!film) break;
-    films.push(film);
-    from = Math.max(from, end);
-  }
-  return { from, films, filmKeys };
+  const depth = program.films.reduce((max, film) => Math.max(max, film.slots.paintLayers), 1);
+  const filmKeys = ends.map(end => `${keys[end]}|dry:${depth}`);
+  const resident = filmKeys.map((key, f) => ends[f] <= known ? findStampSheetFilm(owner, key, f) : null);
+  const pending = program.entries.flatMap((entry, i) => resident[program.washes[entry.wash].film] ? [] : [i]);
+  return { films: resident.filter(film => film !== null), filmKeys, pending };
 }
 
 /**
@@ -72,7 +66,7 @@ export function solveStampSheetDryStream(
   const { clock, washes, entries } = program, { targets, arena, drawing, bank } = gpu, device = owner.device;
   const { first, last } = stampSheetWashSpans(program), clips = createStampSheetClips(program, targets, gpu.passes);
   let state = stampSheetSolveStart(0, 0), painted: StampPixelBox | null = null;
-  const decisions: StampSheetDecision[] = [], films = [...prefix.films], releases: (() => void)[] = [];
+  const decisions: StampSheetDecision[] = [], films: StampSheetFilmKept[] = [], releases: (() => void)[] = [];
   // Held until the solve ends: a cache entry is safe only while the encoder that made it is open, and a stream submits
   // as it goes, so a later film's making would give up an earlier one, as the films of one sheet can overrun the budget.
   const kept = (film: StampSheetFilmKept) => {
@@ -80,7 +74,7 @@ export function solveStampSheetDryStream(
     releases.push(holdStampSheetFilms(owner, [film]));
   };
   const filmEnds = entries.map(({ wash }, k) => k === entries.length - 1 || washes[entries[k + 1].wash].film !== washes[wash].film);
-  // A different reader may still hold a film beyond a hole in the cached prefix.
+  // A cache eviction can leave a later sealed film resident. Its reader keeps the same texture.
   const seal = (encoder: GPUCommandEncoder, f: number, box: StampPixelBox | null) =>
     kept(findStampSheetFilm(owner, prefix.filmKeys[f], f) ?? keepStampSheetFilm(owner, encoder, prefix.filmKeys[f], f, gpu.stage, { texture: targets.working.texture, box }));
   // A film painted by no entry is kept empty, as a run keeps it.

@@ -164,11 +164,11 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
   span?.add('known prefix', known.decisions.length, 'entries');
   if (kept) return { key: keys[known.stop!], through: known.stop!, finished, films: kept, decisions: known.decisions };
 
-  if (prefix?.films.length === planned.films.length && prefix.from === all) {
+  if (prefix?.films.length === planned.films.length) {
     return { key: keys[all], through: all, finished, films: prefix.films, decisions: known.decisions };
   }
   const whole = plan.painted(), choice = stampSheetCompositorFor(whole);
-  const program = prefix?.from ? { ...whole, entries: whole.entries.slice(prefix.from) } : whole;
+  const program = prefix && prefix.pending.length < all ? { ...whole, entries: prefix.pending.map(i => whole.entries[i]) } : whole;
   if (!choice.wet) throw new Error('stamp sheet: a sheet solve paints in pigment, its films each in a medium');
   const posed = program.entries.map(({ deposit }) => deposit);
   const brushedMasks = stampBrushedMasksUnder([...posed.map(({ mask }) => mask), ...program.washes.map(({ prewet }) => prewet?.held)]);
@@ -182,11 +182,16 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
       const { films, decisions } = await solveStampSheetDryStream(owner, program, gpu, prefix, { trace, costs: costs ?? null });
       // Remembered as a run remembers them, a later solve finding these films by the prefix its decisions are known to;
       // never given to the disk, which a stream never asks.
-      for (const [k, decision] of decisions.entries()) rememberStampSheet(keys[prefix.from + k + 1], { decision }, false);
-      costs?.solved({ program: program.name, from: entries[prefix.from]?.name ?? 'no entry', entries: decisions.length });
-      span?.add('resumed from', prefix.from, 'entries');
+      const joined = known.decisions.slice();
+      for (const [k, decision] of decisions.entries()) {
+        const i = prefix.pending[k];
+        joined[i] = decision;
+        rememberStampSheet(keys[i + 1], { decision }, false);
+      }
+      costs?.solved({ program: program.name, from: entries[prefix.pending[0]]?.name ?? 'no entry', entries: decisions.length });
+      span?.add('entries reused', all - decisions.length, 'entries');
       span?.add('entries run', decisions.length, 'entries');
-      return { key: keys[all], through: all, finished, films, decisions: [...known.decisions.slice(0, prefix.from), ...decisions] };
+      return { key: keys[all], through: all, finished, films, decisions: joined };
     }
     // `never` dries nothing on the sheet, its unclocked run included.
     const drying = { ...stampDrying(program.water.wetting, program.paper), ...(program.clock.kind === 'never' && { rate: 0 }) };

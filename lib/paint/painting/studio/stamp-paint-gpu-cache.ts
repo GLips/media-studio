@@ -119,6 +119,7 @@ export function stampPaintGpuCache(device: Pick<StampPaintDevice, 'createTexture
    * least recently used), or none is left. With no encoder open, only what's held is spared.
    */
   const room = (more: number, encoder: GPUCommandEncoder | null) => {
+    if (kept + targets + more <= budget) return;
     const givable: StampGpuCacheHeld[] = [];
     for (const store of stores) for (const entry of store.values()) if ((encoder === null || entry.encoder !== encoder) && entry.holds === 0) givable.push(entry);
     for (const entry of givable.toSorted((a, b) => evictionRank(a) - evictionRank(b) || a.used - b.used)) {
