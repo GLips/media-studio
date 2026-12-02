@@ -107,8 +107,6 @@ export function bindSubjectSurfaceStroke(application: Stroke, birth: SurfaceEvid
   return { application, birth, centre: address, radiusPx: radius, paths, contacts, owners: [...owners].toSorted() };
 }
 
-const flatOwner = 'unbound material';
-
 function ownerRegions(surface: SurfaceEvidence) {
   const groups = new Map<string, { id: number; pixels: number[] }>(), clips = new Map<string, Clip | null>();
   const { layout: { x0, y0, cell, columns, rows }, projector } = surface;
@@ -118,8 +116,8 @@ function ownerRegions(surface: SurfaceEvidence) {
     const i = k % columns, j = Math.floor(k / columns), pixel = (j + 1) * width + i + 1;
     covered[pixel] = 1;
     const address = surface.part[k] >= 0 ? projector?.addressAt({ x: x0 + i * cell, y: y0 + j * cell }) : undefined;
-    if (address && (projector?.project(address)?.facing ?? 0) <= 0) continue;
-    const key = address ? subjectSurfaceOwnerKey(address) : flatOwner, group = groups.get(key);
+    if (!address || (projector?.project(address)?.facing ?? 0) <= 0) continue;
+    const key = subjectSurfaceOwnerKey(address), group = groups.get(key);
     if (group) { group.pixels.push(pixel); winners[k] = group.id; }
     else { const id = groups.size + 1; groups.set(key, { id, pixels: [pixel] }); winners[k] = id; }
   }
@@ -135,7 +133,7 @@ function ownerRegions(surface: SurfaceEvidence) {
   return { clips, get(owners: readonly string[]) {
     const key = JSON.stringify(owners);
     if (clips.has(key)) return clips.get(key);
-    if (!owners.includes(flatOwner) && !owners.some(owner => groups.has(owner))) { clips.set(key, null); return null; }
+    if (!owners.some(owner => groups.has(owner))) { clips.set(key, null); return null; }
     // Only competing material cuts the tip. Extend the outside ring beyond both the evidence and document.
     const shown = owners.flatMap(owner => groups.get(owner) ?? []);
     const ids = new Set(shown.map(g => g.id));
@@ -166,9 +164,6 @@ function surfaceRegions(surface: SurfaceEvidence) {
   if (!masks) { masks = ownerRegions(surface); regions.set(surface, masks); }
   return masks;
 }
-
-/** Clip replanned flat paint to unowned material and bare paper wherever it overlaps a projected subject. */
-export const subjectFlatPaintClip = (surface: SurfaceEvidence) => surfaceRegions(surface).get([flatOwner]);
 
 export const subjectSurfaceClipCount = (surface: SurfaceEvidence) => regions.get(surface)?.clips.size ?? 0;
 

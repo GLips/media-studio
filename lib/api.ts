@@ -112,7 +112,7 @@ export {
 // A look's own passes and rounds, traced under the painting's evaluation as `studio trace` reads them.
 export { addToAmbientTraceSpan, tracedSync } from '#lib/platform/trace/models/trace-recorder.ts';
 export { stampRasterAt, stampRasterBlur, stampRasterIndex, stampRasterOf, type StampRaster } from '#lib/paint/painting/models/stamp-raster.ts';
-export { lookSurfaceSites, type LookSurfaceFill, type LookSurfaceSite } from '#lib/paint/looks/models/look-surface-sites.ts';
+export { lookPictureSurface, lookSurfaceSites, type LookSurfaceFill, type LookSurfaceSite } from '#lib/paint/looks/models/look-surface-sites.ts';
 export type { LookSurfaceFootprint } from '#lib/paint/looks/models/look-surface-footprints.ts';
 export { lookSurfaceBanks, lookSurfaceBirths, lookSurfaceSlot } from '#lib/paint/looks/models/look-surface-strokes.ts';
 export { lookPlanes, lookSheets, type LookPosedSubject } from '#lib/paint/looks/models/look-planes.ts';
@@ -180,7 +180,7 @@ export { SUBJECT_HIDDEN, subjectAreaBox, subjectAreaVisibility, subjectPathVisib
 export type { FeatureGroupId, FeatureId, FrameId, MaterialId, PartId, SubjectId, SubjectIds, SubjectTag } from '#lib/paint/subject/models/subject-id.ts';
 export { formatSubjectDiagnostics, SubjectDiagnosticError, type SubjectDiagnostic, type SubjectDiagnosticCode, type SubjectResult } from '#lib/paint/subject/models/subject-diagnostic.ts';
 export { subjectKeyPageDirection, type IlluminationEvidence, type SubjectEvidenceKind, type SubjectLight, type SubjectSampleLayout, type SubjectSurfaceAddress, type SubjectSurfaceProjection, type SubjectSurfaceProjector, type SubjectVector3, type SurfaceEvidence } from '#lib/paint/subject/models/subject-evidence.ts';
-export { bindSubjectSurfaceStroke, subjectFlatPaintClip, projectSubjectSurfaceStroke, subjectSurfaceClipCount, subjectSurfaceOwnerKey, subjectSurfaceShows, type SubjectSurfaceStroke, type SubjectSurfaceStrokeResult } from '#lib/paint/subject-painting/models/subject-surface-strokes.ts';
+export { bindSubjectSurfaceStroke, projectSubjectSurfaceStroke, subjectSurfaceClipCount, subjectSurfaceOwnerKey, subjectSurfaceShows, type SubjectSurfaceStroke, type SubjectSurfaceStrokeResult } from '#lib/paint/subject-painting/models/subject-surface-strokes.ts';
 export type { SubjectTriangleMaterial } from '#lib/paint/subject/models/subject-three-projector.ts';
 export { subjectFramePoint, subjectFrameUnitPx, type SubjectFrame, type SubjectFrameBasis, type SubjectFrameSource, type SubjectFrameStatus } from '#lib/paint/subject/models/subject-frame.ts';
 export {

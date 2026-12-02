@@ -64,8 +64,8 @@ export const slateLook = defineLook({ name: 'slate', palettes: ['local'], sampli
 ```
 
 Pass your posed subject to `lookPlanes`. Renewal 0 holds the birth, 1 repaints every drawing, and a value between
-them renews a share of slots. For a band, bank its strokes by key and call `forSlot` for each. With no surface
-projector the look proposes fresh paint. Supply eye reserves and off-rim gestures from the current pose.
+them renews a share of slots. For an authored band, key each row in its part’s local frame. For sampled paint,
+get births and fills from `lookSurfaceSites` at the pass spacing and birth generation. A still uses its picture as the rest frame. Supply eye reserves and off-rim gestures from the current pose.
 
 - `lookCanvasSoFar` samples deposited colour and coverage. `lookRefineDraw` can paint toward `subjectPicture` or
   `lookStillReference`.

@@ -35,7 +35,7 @@ export type SubjectSurfaceProjection = StampPoint & { readonly depth: number; re
 /**
  * A producer opts in on SurfaceEvidence. Pick the frontmost material at subpixel page XY. Project saved addresses
  * even behind occluders, in evidence depth units, with positive facing toward the eye. Return undefined for
- * bare paper, flat art or incompatible geometry. Keep piece IDs stable across poses.
+ * bare paper or incompatible geometry. Keep piece IDs stable across poses.
  */
 export type SubjectSurfaceProjector = {
   /** Mesh paths whose addresses require the same object instance across poses. */
