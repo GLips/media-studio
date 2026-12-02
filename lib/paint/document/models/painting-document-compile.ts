@@ -11,13 +11,14 @@ import { PAINT_MEDIA, type PaintMedium } from '#lib/paint/materials/models/paint
 import type { PaintMixturePigment } from '#lib/paint/materials/models/paint-pigment.ts';
 import { stampSheetStepsRimmed } from '#lib/paint/painting/models/stamp-card-relief.ts';
 import { stampBrushedMasksUnder } from '#lib/paint/painting/models/stamp-brushed-mask.ts';
-import { STAMP_KEPT_BYTES, stampPlacementsKept } from '#lib/paint/painting/models/stamp-deposit-placement.ts';
-import { createKeptByBytes } from '#lib/paint/painting/models/stamp-kept-memo.ts';
+import { STAMP_KEPT_BYTES, stampPlacementsKept, withCanvasPlacements } from '#lib/paint/painting/models/stamp-deposit-placement.ts';
+import { STAMP_CANVAS_MEMO_BYTES, createKeptByBytes } from '#lib/paint/painting/models/stamp-kept-memo.ts';
 import type { StampPaintCostTally, StampPaintKept } from '#lib/paint/painting/models/stamp-paint-costs.ts';
 import type { CompiledStampDeposit } from '#lib/paint/painting/models/stamp-paint-recipe-compile.ts';
 import { rememberedOnce } from '#lib/paint/painting/models/stamp-remembered.ts';
 import type { StampSheetCompositeStep, StampSheetEntry, StampSheetFilm, StampSheetPrewet, StampSheetProgram, StampSheetWash } from '#lib/paint/painting/models/stamp-sheet-program.ts';
 import { createStampCanonicalScope, stampCanonicalDigest, stampCanonicalJson, type StampCanonicalScope } from '#lib/paint/painting/models/stamp-canonical.ts';
+import { paintingDocumentReadCanvas } from './painting-canvas.ts';
 import { compilePaintingArea } from './painting-area-compile.ts';
 import { compilePaintingDeposit, compilePaintingFluid, type PaintingBrushOf, type PaintingClipCache, type PaintingFluid } from './painting-deposit-compile.ts';
 import type { AnyApplication, Layer, LayerKey, NodeKey, Prewet, Wash } from './painting-document.ts';
@@ -229,7 +230,7 @@ function paintingSelectionBytes({ sheets }: PaintingSelectionCompiled): number {
 }
 
 /** Compiled selections by evaluation, brushes, and the layers selected with their boil tokens: one program a sheet while kept, so its poses are met again. */
-const selectionsKept = createKeptByBytes<string, PaintingSelectionCompiled>(PAINTING_SELECTIONS_KEPT_BYTES);
+const selectionsKept = createKeptByBytes<string, PaintingSelectionCompiled>(PAINTING_SELECTIONS_KEPT_BYTES, STAMP_CANVAS_MEMO_BYTES);
 
 /** The ids naming evaluations and brushOfs in selectionsKept's keys: an object's for its life. */
 const evaluationIds = new WeakMap<PaintingEvaluation, number>(), brushOfIds = new WeakMap<PaintingBrushOf, number>();
@@ -250,7 +251,7 @@ export function compilePaintingSelection(evaluation: PaintingEvaluation, brushOf
   costs?.count(known ? 'selection hits' : 'selections compiled');
   if (known) return known;
   const compiled = compileSelectedLayers(evaluation, brushOf, selected, tokens, costs);
-  selectionsKept.set(key, compiled, paintingSelectionBytes(compiled) + 2 * key.length);
+  selectionsKept.set(key, compiled, paintingSelectionBytes(compiled) + 2 * key.length, paintingDocumentReadCanvas(evaluation.document));
   return compiled;
 }
 
@@ -276,7 +277,7 @@ function paintingSelectionKept(evaluation: PaintingEvaluation, brushOf: Painting
  */
 export function adoptPaintingSelection(evaluation: PaintingEvaluation, brushOf: PaintingBrushOf, options: PaintingSelectionCompileOptions, compiled: PaintingSelectionCompiled): void {
   const { key } = paintingSelectionKept(evaluation, brushOf, options);
-  selectionsKept.set(key, compiled, paintingSelectionBytes(compiled) + 2 * key.length);
+  selectionsKept.set(key, compiled, paintingSelectionBytes(compiled) + 2 * key.length, paintingDocumentReadCanvas(evaluation.document));
 }
 
 /**
@@ -300,9 +301,12 @@ function compileSelectedLayers(
   if (unplannable.length) throw paintingProblemsError(evaluation.source, paintingProblemsWithOrigins(evaluation.document, unplannable));
   // Entries share clip outlines by the thousand; nothing is written to a document or its compile while this one runs.
   const scope = createStampCanonicalScope();
-  const sheets = paintingSheetOrders(tree, selected, brushOf).flatMap((order, s): PaintingSheetCompiled[] => (s > 0 && order.layers.length === 0
-    ? []
-    : [{ sheet: order.sheet, layers: order.layers.map(({ layer }) => layer), ownerChain: order.ownerChain, program: compilePaintingSheet(evaluation, order, brushOf, { tokens, costs, scope, canvasPrefix }) }]));
+  const sampled = canvasPrefix || paintingDocumentReadCanvas(evaluation.document);
+  const sheets = paintingSheetOrders(tree, selected, brushOf).flatMap((order, s): PaintingSheetCompiled[] => {
+    if (s > 0 && order.layers.length === 0) return [];
+    const program = withCanvasPlacements(sampled, () => compilePaintingSheet(evaluation, order, brushOf, { tokens, costs, scope, canvasPrefix }));
+    return [{ sheet: order.sheet, layers: order.layers.map(({ layer }) => layer), ownerChain: order.ownerChain, program }];
+  });
   const steps = tree.nodes.flatMap((place): StampSheetCompositeStep[] => {
     const sheet = sheets.findIndex((compiled) => compiled.sheet === place.sheet);
     if (sheet < 0) return [];

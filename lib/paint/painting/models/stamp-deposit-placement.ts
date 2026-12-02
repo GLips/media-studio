@@ -14,7 +14,7 @@ import { stampBrushEdgeOffsetMean, stampBrushMeasuredProfile } from '#lib/paint/
 import type { CompiledStampArea } from './stamp-area.ts';
 import { placeStampFlood, stampBrushFillEdge, stampFloodBarrier, stampFloodEdgeOf, stampFloodLaidPast, type StampFillApplication } from './stamp-fill.ts';
 import { stampFillStrokePath } from './stamp-fill-strokes.ts';
-import { createKeptByBytes, type StampKeptHeld } from './stamp-kept-memo.ts';
+import { STAMP_CANVAS_MEMO_BYTES, createKeptByBytes, type StampKeptHeld } from './stamp-kept-memo.ts';
 import { registerStampCanonical } from './stamp-canonical.ts';
 import { stampMarkStamps } from './stamp-marks.ts';
 import { stampPaintFieldAt, type StampSeededPaintField } from './stamp-paint-field.ts';
@@ -50,7 +50,16 @@ const bytesOf = ({ stamps, dualStamps, ...placement }: StampDepositPlacement, ke
   + (stamps.ribbon?.byteLength ?? 0) + (dualStamps.ribbon?.byteLength ?? 0)
   + (placement.kind === 'flood' ? POINT_BYTES * placement.flood.barrier.polygon.length : 0);
 
-const kept = createKeptByBytes<string, StampDepositPlacement>(STAMP_PLACEMENTS_KEPT_BYTES);
+const kept = createKeptByBytes<string, StampDepositPlacement>(STAMP_PLACEMENTS_KEPT_BYTES, STAMP_CANVAS_MEMO_BYTES);
+let canvasDrawing = false;
+
+/** Mark placements made by a synchronous canvas prefix or its completed drawing for the short-lived memo budget. */
+export function withCanvasPlacements<T>(sampled: boolean, compile: () => T): T {
+  const outer = canvasDrawing;
+  canvasDrawing = sampled || outer;
+  try { return compile(); } finally { canvasDrawing = outer; }
+}
+
 /** Placements whose key names a function by identity, meaningful in this page only. */
 const pageLocal = new WeakSet<StampDepositPlacement>();
 
@@ -92,7 +101,7 @@ function keep(key: string, placement: StampDepositPlacement, callable: boolean) 
   if (placement.stamps.length) registerStampCanonical(placement.stamps, identity('stamps'));
   if (placement.dualStamps.length) registerStampCanonical(placement.dualStamps, identity('duals'));
   if (callable) pageLocal.add(placement);
-  kept.set(key, placement, bytesOf(placement, key));
+  kept.set(key, placement, bytesOf(placement, key), canvasDrawing);
 }
 
 /** The placements kept whose keys mean the same in any page: what a render hands its pages (stamp-placements-transfer.ts). */

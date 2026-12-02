@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { stampRasterOf } from '#lib/paint/painting/models/stamp-raster.ts';
-import { paintingCanvas, withPaintingCanvases } from './painting-canvas.ts';
+import { paintingCanvas, paintingDocumentReadCanvas, paintingSampledDocument, withPaintingCanvases } from './painting-canvas.ts';
 import type { PaintingDocument } from './painting-document.ts';
 import { painting } from './painting-source.ts';
 
@@ -18,7 +18,21 @@ test('inline factories resume at their own read while two hosts await different 
       assert.equal(++reads, 1);
       return stampRasterOf(grid, [red, 0, 0]);
     });
-    return done.then(evaluation => evaluation.document.layers[0].key);
+    return done.then(evaluation => {
+      assert.ok(paintingDocumentReadCanvas(evaluation.document));
+      assert.equal(paintingDocumentReadCanvas(prefix), false);
+      return evaluation.document.layers[0].key;
+    });
   };
   assert.deepEqual(await Promise.all([plan(0), plan(1)]), ['dark', 'light']);
+});
+
+test('a factory returning a memoised drawing still uses its canvas budget', async () => {
+  const source = () => {
+    paintingCanvas(prefix, grid);
+    return { ...prefix };
+  };
+  await withPaintingCanvases(run => run(() => paintingSampledDocument(source, source)), async () => stampRasterOf(grid));
+  assert.ok(paintingDocumentReadCanvas(paintingSampledDocument(source, () => ({ ...prefix }))));
+  assert.equal(paintingDocumentReadCanvas(prefix), false);
 });

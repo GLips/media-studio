@@ -5,6 +5,25 @@ import { paintingFirstDifference } from './painting-document-difference.ts';
 import type { PaintingDocument } from './painting-document.ts';
 
 export type PaintingCanvasRead = { readonly document: PaintingDocument; readonly grid: StampSampleGrid };
+const sampledDocuments = new WeakSet<PaintingDocument>();
+type PaintingFactory = (values: never) => PaintingDocument;
+const sampledFactories = new WeakSet<PaintingFactory>();
+let canvasReads = 0;
+
+/** A factory's completed document, remembering whether it or a nested factory requested deposited paint. */
+export function paintingSampledDocument(source: PaintingFactory, draw: () => PaintingDocument) {
+  const before = canvasReads;
+  try {
+    const document = draw();
+    if (before !== canvasReads || sampledFactories.has(source)) sampledDocuments.add(document);
+    return document;
+  } finally {
+    if (before !== canvasReads) sampledFactories.add(source);
+  }
+}
+
+export const paintingDocumentReadCanvas = (document: PaintingDocument) => sampledDocuments.has(document);
+
 export type PaintingCanvasReader = (request: PaintingCanvasRead) => Promise<StampRaster>;
 
 export class PaintingCanvasNeeded extends Error {
@@ -32,6 +51,7 @@ export function paintingCanvas(document: PaintingDocument, grid: StampSampleGrid
   if (!Number.isSafeInteger(grid.rows) || !Number.isSafeInteger(grid.columns) || grid.rows <= 0 || grid.columns <= 0
     || !Number.isFinite(grid.cell) || grid.cell <= 0 || !Number.isFinite(grid.x0) || !Number.isFinite(grid.y0)) throw new Error('painting canvas needs a finite sample grid with positive dimensions and spacing');
   if (!document.layers.length) return stampRasterOf(grid);
+  canvasReads++;
   const request = { document, grid };
   if (!scope) throw new PaintingCanvasNeeded(request);
   const { drawing, answers } = scope, pass = drawing.next++;

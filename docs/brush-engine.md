@@ -586,6 +586,8 @@ a selected layer's film back through its prefix (a `LayerSelection`, `painting-s
 brushes and papers from `work/styles/` and has `studio/painting-still-page.ts` solve and lay it, for `studio paint
 still` and `studio paint check --solve`. The page bundles the source with `@stamp-paint-styles` as an empty stand-in
 (`studio/painting-still-styles.ts`), so a source importing `#studio` bundles; its brushes come from Node.
+Canvas prefixes and completed documents whose factories read the canvas use a 256 MiB LRU allowance within each
+of the placement and compiled-selection budgets. Replaying a moving subject thus retains a short history of both.
 
 **subject** and **subject-painting** paint a figure whole in a style, with nothing written for the pairing. Two
 questions stay apart: what the figure is and what shows (the subject), and how a style paints it (the painter).
