@@ -119,7 +119,10 @@ export const PAINTING_EVALUATIONS_KEPT = 64;
 /** The kind of the span evaluating a painting, its look's spans under it, as `studio trace` finds it. */
 export const PAINTING_EVALUATION_TRACE_KIND = 'painting-evaluation';
 /** Each source's evaluations, by its full values' key, in the order last asked for. */
-const evaluationsOf = new WeakMap<object, Map<string, PaintingEvaluation>>();
+type EvaluationCache = { entries: Map<string, { value: PaintingEvaluation; deposits: number }>; deposits: number };
+const evaluationsOf = new WeakMap<object, EvaluationCache>();
+// Keep about two detailed portrait drawings, or a longer cycle of lightweight ones.
+const KEPT_DRAWING_DEPOSITS = 32_768;
 /** How many evaluations painting() has made, adopted from elsewhere, and answered from its memo, since the module loaded. */
 const evaluationCounts = { made: 0, adopted: 0, memoHits: 0 };
 
@@ -175,14 +178,14 @@ export function painting<S extends PropertySchema>(source: PaintingSourceModule<
   const checked = sourceValues(source, given), { values: valuesChecked } = checked;
   if (!valuesChecked) throw paintingProblemsError(name, checked.problems);
   const key = paintingValuesKey(valuesChecked);
-  const evaluations = evaluationsOf.get(source) ?? new Map<string, PaintingEvaluation>();
+  const evaluations = evaluationsOf.get(source) ?? { entries: new Map<string, { value: PaintingEvaluation; deposits: number }>(), deposits: 0 };
   evaluationsOf.set(source, evaluations);
-  const kept = evaluations.get(key);
+  const kept = evaluations.entries.get(key);
   if (kept) {
     evaluationCounts.memoHits++;
-    evaluations.delete(key);
-    evaluations.set(key, kept);
-    return kept;
+    evaluations.entries.delete(key);
+    evaluations.entries.set(key, kept);
+    return kept.value;
   }
   const adopted = evaluationsPrepared?.adopt(name, valuesChecked, key);
   if (adopted) {
@@ -205,10 +208,16 @@ export function painting<S extends PropertySchema>(source: PaintingSourceModule<
 }
 
 /** `evaluation` kept among `evaluations` under `key`, the least recently asked for given up past PAINTING_EVALUATIONS_KEPT. */
-function keepEvaluation(evaluations: Map<string, PaintingEvaluation>, key: string, evaluation: PaintingEvaluation): PaintingEvaluation {
-  evaluations.set(key, evaluation);
-  // A Map iterates in insertion order and a hit re-inserts, so the first key is the least recently asked for.
-  if (evaluations.size > PAINTING_EVALUATIONS_KEPT) evaluations.delete(evaluations.keys().next().value!);
+function keepEvaluation(evaluations: EvaluationCache, key: string, evaluation: PaintingEvaluation): PaintingEvaluation {
+  const deposits = evaluation.tree.layers.reduce((sum, { node }) => sum + node.washes.reduce((n, w) => n + w.applications.length, 0), 0);
+  const entries = evaluations.entries;
+  entries.set(key, { value: evaluation, deposits });
+  evaluations.deposits += deposits;
+  for (const [oldest, entry] of entries) {
+    if (entries.size === 1 || (entries.size <= PAINTING_EVALUATIONS_KEPT && evaluations.deposits <= KEPT_DRAWING_DEPOSITS)) break;
+    entries.delete(oldest);
+    evaluations.deposits -= entry.deposits;
+  }
   return evaluation;
 }
 
