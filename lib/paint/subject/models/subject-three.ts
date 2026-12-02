@@ -8,7 +8,7 @@
 // surface, as a toon's inverted hull draws; the hull against the background is the subject's silhouette.
 
 import { BackSide, DoubleSide, Matrix4, Vector3 } from 'three';
-import type { Bone, BufferAttribute, BufferGeometry, InterleavedBufferAttribute, InstancedMesh, Material, Mesh, Object3D, SkinnedMesh } from 'three';
+import type { BufferGeometry, InstancedMesh, Material, Mesh, Object3D } from 'three';
 import { shotCameraAxes, shotCameraFocalPx, shotCameraProject, type ShotCamera, type ShotPoint } from '#lib/picture/shot-camera/models/shot-camera.ts';
 import { SubjectDiagnosticError, subjectError, type SubjectDiagnostic, type SubjectDiagnosticCode, type SubjectResult } from './subject-diagnostic.ts';
 import type { IlluminationEvidence, SubjectSampleLayout, SubjectVector3, SurfaceEvidence } from './subject-evidence.ts';
@@ -17,6 +17,8 @@ import {
   nearestSubjectRaster, rasterSubjectUnit, subjectMaskSignedDistance, subjectRasterDepthAt, subjectSampleAt, subjectVisibleRuns,
   traceSubjectMaskEdgeRuns, traceSubjectMaskRings, type SubjectRasterTriangles,
 } from './subject-three-raster.ts';
+import { posedThreeVertices, restThreeVertices, type BoneWorld } from './subject-three-vertices.ts';
+import { subjectThreeProjector, type SubjectTrianglePiece } from './subject-three-projector.ts';
 import { subjectFrameStatusOf, type SubjectFrameBasis, type SubjectFrameStatus } from './subject-frame.ts';
 import {
   checkSubject, type SubjectFeatureInput, type SubjectFrameInput, type SubjectInput, type SubjectLineKind, type SubjectMaterialInput, type Subject,
@@ -80,6 +82,8 @@ export type SubjectThreeInput<P extends string, M extends string, F extends stri
   readonly id: string;
   /** The top object; its own parent's transform is not read. */
   readonly root: Object3D;
+  /** Stable piece IDs for rebuilt meshes. Defaults to the mesh identity for unnamed or ambiguously named siblings. */
+  readonly pieces?: ReadonlyMap<Object3D, string>;
   readonly camera: ShotCamera;
   /** Sample spacing on the page, px: what areas are traced and evidence sampled at. */
   readonly cellPx: number;
@@ -112,84 +116,13 @@ export type SubjectThreeDiagnostic = SubjectDiagnostic<SubjectThreeDiagnosticCod
 type SubjectThreeIds<P, M, F, R, G, T> = { readonly part: P; readonly material: M; readonly feature: F; readonly frame: R; readonly group: G; readonly tag: T };
 
 /** One mesh's range drawn under one material, with what it is. */
-type DrawUnit = { readonly mesh: number; readonly address: string; readonly annotation: SubjectThreeSurfaceAnnotation; readonly triangles: SubjectRasterTriangles };
+type DrawUnit = { readonly piece: string; readonly mesh: number; readonly address: string; readonly annotation: SubjectThreeSurfaceAnnotation; readonly triangles: SubjectRasterTriangles };
 type PathSource = { readonly feature: string; readonly world: Matrix4; readonly centerline: SubjectThreeCenterline };
 /** `rest`: the mesh's own space into that of the object its annotation is on, where its rest positions are read. */
-type WalkedMesh = { readonly mesh: Mesh; readonly world: Matrix4; readonly rest: Matrix4; readonly address: string; readonly annotation: Exclude<SubjectThreeAnnotation, { kind: 'path' }> };
+type WalkedMesh = { readonly mesh: Mesh; readonly world: Matrix4; readonly rest: Matrix4; readonly address: string; readonly piece: string; readonly annotation: Exclude<SubjectThreeAnnotation, { kind: 'path' }> };
 
 const isThreeMesh = (object: Object3D): object is Mesh => 'isMesh' in object && object.isMesh === true;
-const isSkinned = (mesh: Mesh): mesh is SkinnedMesh => 'isSkinnedMesh' in mesh && mesh.isSkinnedMesh === true;
 const isInstanced = (mesh: Mesh): mesh is InstancedMesh => 'isInstancedMesh' in mesh && mesh.isInstancedMesh === true;
-
-/** Where a bone stands, in the frame the skinned mesh's world matrix is given in; undefined when it can't be placed. */
-type BoneWorld = (bone: Bone) => Matrix4 | undefined;
-
-/** A skinned mesh's per-vertex skin matrix (mesh space at rest to mesh space posed), or the first bone `boneWorld` can't place. */
-function threeSkinMatrices(mesh: SkinnedMesh, world: Matrix4, boneWorld: BoneWorld): ((vertex: number, into: Matrix4) => Matrix4) | { unplaced: Bone } {
-  const { bones, boneInverses } = mesh.skeleton, offsets: Matrix4[] = [];
-  for (const [b, bone] of bones.entries()) {
-    const placed = boneWorld(bone);
-    if (!placed) return { unplaced: bone };
-    offsets.push(placed.clone().multiply(boneInverses[b]));
-  }
-  // Attached, the mesh's own world undoes the bind; three refreshes bindMatrixInverse from matrixWorld, which may be stale here.
-  const unbind = mesh.bindMode === 'attached' ? world.clone().invert() : mesh.bindMatrixInverse;
-  const index = mesh.geometry.getAttribute('skinIndex'), weight = mesh.geometry.getAttribute('skinWeight'), sum = Array.from({ length: 16 }, () => 0);
-  return (vertex, into) => {
-    sum.fill(0);
-    for (let k = 0; k < 4; k++) {
-      const w = weight.getComponent(vertex, k);
-      if (w === 0) continue;
-      const m = offsets[index.getComponent(vertex, k)].elements;
-      for (let e = 0; e < 16; e++) sum[e] += w * m[e];
-    }
-    return into.fromArray(sum).premultiply(unbind).multiply(mesh.bindMatrix);
-  };
-}
-
-/** Vertex `i` of `rest` with `mesh`'s weighted morph targets of it added, into `out`, as three's vertex stage morphs. */
-function morphedVertex(mesh: Mesh, rest: BufferAttribute | InterleavedBufferAttribute, targets: readonly (BufferAttribute | InterleavedBufferAttribute)[], i: number, out: Vector3, scratch: Vector3) {
-  out.fromBufferAttribute(rest, i);
-  const influences = mesh.morphTargetInfluences ?? [], relative = mesh.geometry.morphTargetsRelative;
-  let dx = 0, dy = 0, dz = 0;
-  targets.forEach((target, k) => {
-    const influence = influences[k] ?? 0;
-    if (influence === 0) return;
-    scratch.fromBufferAttribute(target, i);
-    if (!relative) scratch.sub(out);
-    dx += influence * scratch.x; dy += influence * scratch.y; dz += influence * scratch.z;
-  });
-  return out.set(out.x + dx, out.y + dy, out.z + dz);
-}
-
-/**
- * `mesh`'s vertices and normals in its own space as three draws them: morph targets weighted in, then skinned to its
- * bones. Normals turn by the skin matrix itself, as three's skinning does. A bone `boneWorld` can't place comes back instead.
- */
-type PosedThreeVertices = { positions: Float32Array; normals: Float32Array };
-/** A resolver that places every bone poses every mesh; only one that can't place a bone may come back unplaced. */
-function posedThreeVertices(mesh: Mesh, world: Matrix4, boneWorld: (bone: Bone) => Matrix4): PosedThreeVertices;
-function posedThreeVertices(mesh: Mesh, world: Matrix4, boneWorld: BoneWorld): PosedThreeVertices | { unplaced: Bone };
-function posedThreeVertices(mesh: Mesh, world: Matrix4, boneWorld: BoneWorld): PosedThreeVertices | { unplaced: Bone } {
-  const { geometry } = mesh, restPositions = geometry.getAttribute('position'), restNormals = normalsOf(geometry), count = restPositions.count;
-  const skin = isSkinned(mesh) ? threeSkinMatrices(mesh, world, boneWorld) : undefined;
-  if (skin && 'unplaced' in skin) return skin;
-  const morphPositions = geometry.morphAttributes.position ?? [], morphNormals = geometry.morphAttributes.normal ?? [];
-  const positions = new Float32Array(3 * count), normals = new Float32Array(3 * count);
-  const p = new Vector3(), n = new Vector3(), scratch = new Vector3(), matrix = new Matrix4();
-  for (let i = 0; i < count; i++) {
-    morphedVertex(mesh, restPositions, morphPositions, i, p, scratch);
-    morphedVertex(mesh, restNormals, morphNormals, i, n, scratch);
-    if (skin) {
-      skin(i, matrix);
-      p.applyMatrix4(matrix);
-      n.transformDirection(matrix);
-    }
-    p.toArray(positions, 3 * i);
-    n.toArray(normals, 3 * i);
-  }
-  return { positions, normals };
-}
 
 const instancedProblem = (mesh: InstancedMesh, address: string, what: string) =>
   subjectError('instanced-mesh', address, `the mesh annotated ${what} is instanced ${mesh.count} times, and a subject projects each mesh once`, 'make one Mesh per instance before projecting it');
@@ -205,9 +138,9 @@ const localMatrixOf = (object: Object3D) =>
   (object.matrixAutoUpdate ? new Matrix4().compose(object.position, object.quaternion, object.scale) : object.matrix.clone());
 
 /** Every visible mesh with its world matrix and annotation, and every path an annotation draws, or why one isn't known. */
-function walkSubjectThree(root: Object3D, annotations: ReadonlyMap<Object3D, SubjectThreeAnnotation>, problems: SubjectThreeDiagnostic[]) {
+function walkSubjectThree(root: Object3D, annotations: ReadonlyMap<Object3D, SubjectThreeAnnotation>, problems: SubjectThreeDiagnostic[], pieces?: ReadonlyMap<Object3D, string>) {
   const meshes: WalkedMesh[] = [], paths: PathSource[] = [];
-  const visit = (object: Object3D, parent: Matrix4, inherited: SubjectThreeAnnotation | 'path-drawn' | undefined, annotated: Matrix4, address: string) => {
+  const visit = (object: Object3D, parent: Matrix4, inherited: SubjectThreeAnnotation | 'path-drawn' | undefined, annotated: Matrix4, address: string, piece: string) => {
     if (!object.visible) return;
     const world = parent.clone().multiply(localMatrixOf(object));
     const own = annotations.get(object), frame = own ? world : annotated;
@@ -215,11 +148,14 @@ function walkSubjectThree(root: Object3D, annotations: ReadonlyMap<Object3D, Sub
     const annotation = own?.kind === 'path' ? 'path-drawn' : own ?? inherited;
     if (isThreeMesh(object) && annotation !== 'path-drawn') {
       if (annotation === undefined) problems.push(subjectError('unannotated-mesh', address, 'no annotation says what this mesh is', 'annotate it, or a group above it, as a part, a region, a path or unpainted'));
-      else if (annotation.kind !== 'path') meshes.push({ mesh: object, world, rest: frame.clone().invert().multiply(world), address, annotation });
+      else if (annotation.kind !== 'path') meshes.push({ mesh: object, world, rest: frame.clone().invert().multiply(world), address, piece: pieces?.get(object) ?? piece, annotation });
     }
-    object.children.forEach((child, i) => visit(child, world, annotation, frame, `${address}/${child.name || `[${i}]`}`));
+    object.children.forEach((child, i) => {
+      const stable = child.name && object.children.filter(sibling => sibling.name === child.name).length === 1;
+      visit(child, world, annotation, frame, `${address}/${child.name || `[${i}]`}`, `${piece}/${stable ? encodeURIComponent(child.name) : child.uuid}`);
+    });
   };
-  visit(root, new Matrix4(), undefined, new Matrix4(), root.name || 'root');
+  visit(root, new Matrix4(), undefined, new Matrix4(), root.name || 'root', root.name || 'root');
   return { meshes, paths };
 }
 
@@ -240,15 +176,6 @@ function materialRanges(mesh: Mesh): { slot: number; material: Material; start: 
     return material && to > from ? [{ slot: materialIndex, material, start: from, count: to - from }] : [];
   });
 }
-
-/** `geometry`'s normals, made smooth from its faces when it carries none. */
-const normalsOf = (geometry: BufferGeometry) => {
-  const own = geometry.getAttribute('normal');
-  if (own) return own;
-  const made = geometry.clone();
-  made.computeVertexNormals();
-  return made.getAttribute('normal');
-};
 
 /** A mesh projected: its units, and its posed vertices in the scene (x, y, z each) for the subject's size. */
 type ProjectedMesh = { readonly units: DrawUnit[]; readonly scenePositions: Float32Array };
@@ -285,17 +212,18 @@ function projectMesh(walked: WalkedMesh, index: number, camera: ShotCamera, bone
   }
   const { screen, depth, normals, frontSign, scenePositions } = projected;
   const rest = restThreeVertices(geometry, walked.rest);
-  const units = ranges.map(({ start, count: length, material, surface }) => ({
-    mesh: index, address, annotation: surface, triangles: { screen, depth, frontSign, ...rangeTriangles(geometry, start, length, material), ...(surface.kind === 'part' && { normals, rest }) },
-  }));
+  const units = ranges.map(({ start, count: length, material, surface }) => {
+    const triangles = { screen, depth, frontSign, ...rangeTriangles(geometry, start, length, material), ...(surface.kind === 'part' && { normals, rest }) };
+    return { mesh: index, address, piece: trianglePieceId(walked.piece, start, triangles.corners, geometry), annotation: surface, triangles };
+  });
   return { units, scenePositions };
 }
 
-/** The geometry's own positions, before morphs and skin, carried by `frame` into its annotated object's space. */
-function restThreeVertices(geometry: BufferGeometry, frame: Matrix4) {
-  const source = geometry.getAttribute('position'), rest = new Float32Array(3 * source.count), v = new Vector3();
-  for (let i = 0; i < source.count; i++) v.fromBufferAttribute(source, i).applyMatrix4(frame).toArray(rest, 3 * i);
-  return rest;
+/** Retriangulating a rebuilt mesh invalidates addresses even when its vertex count stays the same. */
+function trianglePieceId(name: string, start: number, corners: Uint32Array, geometry: BufferGeometry) {
+  let hash = 2166136261;
+  for (const index of corners) hash = Math.imul(hash ^ index, 16777619);
+  return JSON.stringify([name, start, geometry.getAttribute('position').count, corners.length, hash]);
 }
 
 /** A material range's corners, and the faces its material draws. */
@@ -336,15 +264,36 @@ function projectThreeVertices(posed: { positions: Float32Array; normals: Float32
  * nearest one's index (-1 for none), its view depth and its view-space normal (x right, y down, z toward the viewer).
  * A skinned mesh's bones are read at their matrixWorld, so update the scene's world matrices first.
  */
-export function rasterThreeMeshes(meshes: readonly { readonly mesh: Mesh; readonly world: Matrix4 }[], camera: ShotCamera, layout: SubjectSampleLayout) {
-  return nearestSubjectRaster(layout, meshes.map(({ mesh, world }) => {
+export function rasterThreeMeshes(meshes: readonly { readonly mesh: Mesh; readonly world: Matrix4; readonly piece?: string; readonly part?: string }[],
+  camera: ShotCamera, layout: SubjectSampleLayout, subject?: { readonly id: string; readonly parts: readonly string[] }) {
+  const pieces: SubjectTrianglePiece[] = [];
+  let nextFace = 0;
+  const nearest = nearestSubjectRaster(layout, meshes.map(({ mesh, world, piece, part }) => {
     if (isInstanced(mesh)) throw new Error(`${mesh.name || 'a mesh'} is instanced ${mesh.count} times, and the raster draws each mesh once`);
     const posed = posedThreeVertices(mesh, world, (bone) => bone.matrixWorld);
     const projected = projectThreeVertices(posed, world, camera);
     if (!projected) throw new Error(`${mesh.name || 'a mesh'} reaches behind the camera`);
     const ranges = materialRanges(mesh).filter(({ material }) => material.visible);
-    return rasterSubjectUnit(layout, ranges.map(({ start, count, material }) => Object.assign(rangeTriangles(mesh.geometry, start, count, material), projected)));
+    const rest = subject && restThreeVertices(mesh.geometry, new Matrix4());
+    return rasterSubjectUnit(layout, ranges.map(({ start, count, material }) => {
+      const triangles = Object.assign(rangeTriangles(mesh.geometry, start, count, material), projected, { rest, firstFace: subject && nextFace });
+      nextFace += Math.floor(count / 3);
+      if (subject && rest) pieces.push({ id: trianglePieceId(piece ?? mesh.uuid, start, triangles.corners, mesh.geometry), part: part ?? '', rest, triangles });
+      return triangles;
+    }));
   }));
+  if (!subject) return { ...nearest, surface: undefined };
+  const covered = Uint8Array.from(nearest.unit, u => Number(u >= 0)), scale = shotCameraFocalPx(camera) / (medianCoveredDepth(nearest.depth, covered) ?? 1);
+  const partIndex = new Map(subject.parts.map((name, i) => [name, i]));
+  const part = Int16Array.from(nearest.unit, u => partIndex.get(meshes[u]?.part ?? '') ?? -1);
+  const meshProjector = subjectThreeProjector(subject.id, layout, pieces, scale, nearest.face);
+  const surface: SurfaceEvidence = { convention: 'view-x-right-y-down-z-toward-viewer', layout, coverage: subjectMaskSignedDistance(layout, covered),
+    normals: nearest.normals, restPosition: nearest.rest, part, depth: Float32Array.from(nearest.depth, z => Number.isFinite(z) ? z * scale : 0),
+    projector: { project: meshProjector.project, addressAt: p => {
+      const hit = meshProjector.addressAt(p);
+      return hit?.part ? hit : undefined;
+    } } };
+  return { ...nearest, surface };
 }
 
 /** Points along a projected polyline no further apart than a cell, split in the scene so perspective holds. */
@@ -391,7 +340,7 @@ export function projectSubjectFromThree<
 >(input: SubjectThreeInput<P, M, F, R, G, T>): SubjectResult<Subject<SubjectThreeIds<P, M, F, R, G, T>>, SubjectThreeDiagnostic> {
   const problems: SubjectThreeDiagnostic[] = [];
   const { camera, cellPx: cell } = input, featureInputs = input.features ?? [];
-  const { meshes, paths } = walkSubjectThree(input.root, input.annotations, problems);
+  const { meshes, paths } = walkSubjectThree(input.root, input.annotations, problems, input.pieces);
   const partIds = new Set<string>(input.parts.map(({ id }) => id));
   const featureKinds = new Map<string, string>(featureInputs.map(({ id, kind }) => [id, kind]));
   const knownAs = (address: string, kind: 'part' | 'region' | 'path', id: string) => {
@@ -415,7 +364,13 @@ export function projectSubjectFromThree<
   const surfaceMeshes = drawn.filter(({ units: own }) => own.some((unit) => unit.annotation.kind === 'part'));
   const size = sceneSize(surfaceMeshes.length ? surfaceMeshes : drawn);
   const tolerance = input.surfaceTolerance ?? 0.01 * size;
-  const rasters = units.map(({ triangles }) => rasterSubjectUnit(layout, [triangles]));
+  let nextFace = 0;
+  const rasters = units.map(({ triangles, annotation }) => {
+    if (annotation.kind !== 'part') return rasterSubjectUnit(layout, [triangles]);
+    const firstFace = nextFace;
+    nextFace += Math.floor(triangles.corners.length / 3);
+    return rasterSubjectUnit(layout, [{ ...triangles, firstFace }]);
+  });
   const partUnits = units.map((unit) => unit.annotation.kind === 'part');
   const nearest = nearestSubjectRaster(layout, rasters.map((raster, u) => (partUnits[u] ? raster : undefined)));
   const partOf = (u: number) => (u >= 0 && units[u].annotation.kind === 'part' ? units[u].annotation : undefined);
@@ -480,7 +435,10 @@ export function projectSubjectFromThree<
   for (let k = 0; k < sampleCount; k++) depthPx[k] = covered[k] ? nearest.depth[k] * pxPerUnit : 0;
   const partIndex = new Map<string, number>(input.parts.map(({ id }, index) => [id, index]));
   const part = Int16Array.from(nearest.unit, (u) => partIndex.get(partOf(u)?.part ?? '') ?? -1);
-  const surface: SurfaceEvidence = { convention: 'view-x-right-y-down-z-toward-viewer', layout, coverage: subjectMaskSignedDistance(layout, covered), normals: nearest.normals, depth: depthPx, part, restPosition: nearest.rest };
+  const pieces = units.flatMap(({ annotation, piece, triangles }) => annotation.kind === 'part' && triangles.rest
+    ? [{ id: piece, part: annotation.part, triangles, rest: triangles.rest }] : []);
+  const projector = subjectThreeProjector(input.id, layout, pieces, pxPerUnit, nearest.face);
+  const surface: SurfaceEvidence = { projector, convention: 'view-x-right-y-down-z-toward-viewer', layout, coverage: subjectMaskSignedDistance(layout, covered), normals: nearest.normals, depth: depthPx, part, restPosition: nearest.rest };
 
   const subjectInput: SubjectInput<P, M, F, R, G, T> = {
     id: input.id, materials: input.materials, parts, features: [...features, ...outlines], silhouette, surface,

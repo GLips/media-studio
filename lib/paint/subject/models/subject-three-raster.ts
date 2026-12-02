@@ -21,6 +21,8 @@ export type SubjectRasterTriangles = {
   /** Rest positions per vertex (x, y, z each), interpolated like normals but not renormalised; given with `normals`. */
   readonly rest?: Float32Array;
   readonly corners: Uint32Array;
+  /** First triangle's index in an addressable surface, for retaining the exact raster winner. */
+  readonly firstFace?: number;
   /** +1 when a front face winds with a positive screen cross product (y down), -1 when negative. */
   readonly frontSign: 1 | -1;
   /** Which faces draw: three's FrontSide, BackSide or DoubleSide. A back face drawn has its normal turned to the viewer. */
@@ -28,7 +30,7 @@ export type SubjectRasterTriangles = {
 };
 
 /** What one unit covers: per sample in `box`, its nearest depth (Infinity where it misses), and its normal and rest position there. */
-export type SubjectRasterUnit = { readonly box: SubjectRasterBox; readonly depth: Float32Array; readonly normals?: Float32Array; readonly rest?: Float32Array };
+export type SubjectRasterUnit = { readonly box: SubjectRasterBox; readonly depth: Float32Array; readonly face?: Int32Array; readonly normals?: Float32Array; readonly rest?: Float32Array };
 
 const boxSize = ({ i0, j0, i1, j1 }: SubjectRasterBox) => (i1 - i0 + 1) * (j1 - j0 + 1);
 
@@ -56,12 +58,13 @@ export function rasterSubjectUnit(layout: SubjectSampleLayout, sets: readonly Su
   const withNormals = sets.some(({ normals }) => normals);
   const normals = withNormals ? new Float32Array(3 * boxSize(box)) : undefined;
   const rest = sets.some((set) => set.rest) ? new Float32Array(3 * boxSize(box)) : undefined;
-  for (const set of sets) rasterTriangles(layout, box, width, set, depth, normals, rest);
-  return { box, depth, ...(normals && { normals }), ...(rest && { rest }) };
+  const face = sets.some(set => set.firstFace !== undefined) ? new Int32Array(depth.length).fill(-1) : undefined;
+  for (const set of sets) rasterTriangles(layout, box, width, set, depth, normals, rest, face);
+  return { box, depth, face, ...(normals && { normals }), ...(rest && { rest }) };
 }
 
 function rasterTriangles(
-  layout: SubjectSampleLayout, box: SubjectRasterBox, width: number, set: SubjectRasterTriangles, depth: Float32Array, normals: Float32Array | undefined, rest: Float32Array | undefined,
+  layout: SubjectSampleLayout, box: SubjectRasterBox, width: number, set: SubjectRasterTriangles, depth: Float32Array, normals: Float32Array | undefined, rest: Float32Array | undefined, face: Int32Array | undefined,
 ) {
   const { screen, depth: z, normals: n, rest: r, corners, frontSign, faces } = set, { cell } = layout;
   for (let t = 0; t + 2 < corners.length; t += 3) {
@@ -86,6 +89,7 @@ function rasterTriangles(
         const d = 1 / inverse;
         if (d >= depth[at]) continue;
         depth[at] = d;
+        if (face) face[at] = set.firstFace === undefined ? -1 : set.firstFace + t / 3;
         if (rest && r) for (let axis = 0; axis < 3; axis++) rest[3 * at + axis] = (pa * r[3 * a + axis] + pb * r[3 * b + axis] + pc * r[3 * c + axis]) * d;
         if (!normals || !n) continue;
         let nx = pa * n[3 * a] + pb * n[3 * b] + pc * n[3 * c], ny = pa * n[3 * a + 1] + pb * n[3 * b + 1] + pc * n[3 * c + 1], nz = pa * n[3 * a + 2] + pb * n[3 * b + 2] + pc * n[3 * c + 2];
@@ -109,6 +113,7 @@ export function subjectRasterDepthAt(layout: SubjectSampleLayout, unit: SubjectR
 export function nearestSubjectRaster(layout: SubjectSampleLayout, units: readonly (SubjectRasterUnit | undefined)[]) {
   const size = layout.columns * layout.rows;
   const unit = new Int32Array(size).fill(-1), depth = new Float32Array(size).fill(Infinity), normals = new Float32Array(3 * size), rest = new Float32Array(3 * size);
+  const face = units.some(raster => raster?.face) ? new Int32Array(size).fill(-1) : undefined;
   units.forEach((raster, u) => {
     if (!raster) return;
     const { box } = raster, width = box.i1 - box.i0 + 1;
@@ -117,13 +122,14 @@ export function nearestSubjectRaster(layout: SubjectSampleLayout, units: readonl
         const local = (j - box.j0) * width + (i - box.i0), k = j * layout.columns + i, d = raster.depth[local];
         if (!(d < depth[k])) continue;
         depth[k] = d;
+        if (face) face[k] = raster.face?.[local] ?? -1;
         unit[k] = u;
         if (raster.normals) normals.set(raster.normals.subarray(3 * local, 3 * local + 3), 3 * k);
         if (raster.rest) rest.set(raster.rest.subarray(3 * local, 3 * local + 3), 3 * k);
       }
     }
   });
-  return { unit, depth, normals, rest };
+  return { unit, depth, normals, rest, face };
 }
 
 /** The layout sample nearest page point `p`, or -1 off the layout. */

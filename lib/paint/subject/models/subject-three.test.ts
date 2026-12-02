@@ -131,10 +131,11 @@ test('a skinned mesh projects where its bent bone puts it, a morph where its wei
   const root = Object.assign(new Group(), { name: 'face' });
   root.add(arm, cheek);
   const parts = [{ id: 'arm', material: 'skin' }, { id: 'cheek', material: 'skin' }] as const;
-  const subject = defineSubjectFromThree({
+  const project = () => defineSubjectFromThree({
     id: 'posed', root, camera, cellPx: 0.5, materials: [{ id: 'skin', localColor: '#e0b090' }], parts,
     annotations: new Map<Object3D, SubjectThreeAnnotation<'arm' | 'cheek', never>>([[arm, { kind: 'part', part: 'arm' }], [cheek, { kind: 'part', part: 'cheek' }]]),
   });
+  const subject = project();
   const centreOf = (id: string) => {
     const visibility = findSubjectPart(subject, id)?.visibility;
     assert.ok(visibility?.kind === 'visible');
@@ -153,6 +154,18 @@ test('a skinned mesh projects where its bent bone puts it, a morph where its wei
     const found = restAt([...posed]);
     assert.ok(found.every((v, k) => Math.abs(v - rest[k]) < 0.03), `seen at ${posed.join(', ')}, at rest ${found.join(', ')}; expected ${rest.join(', ')}`);
   }
+
+  const localX = 0.217, localY = -0.134;
+  const armAddress = subject.surface?.projector?.addressAt(seen([-2 + localX * Math.cos(turn), localY, -localX * Math.sin(turn)]));
+  assert.ok(armAddress?.part === 'arm');
+  assert.ok(Math.abs(armAddress.rest[0] - localX) < 1e-6 && Math.abs(armAddress.rest[1] - localY) < 1e-6);
+  bone.rotation.y = Math.PI;
+  const reversed = project(), sample = reversed.surface?.projector?.project(armAddress);
+  const wanted = seen([-2 - localX, localY, 0]);
+  assert.ok(sample && sample.facing < 0);
+  assert.ok(Math.hypot(sample.x - wanted.x, sample.y - wanted.y) < 1e-5);
+  const referenceDepth = reversed.surface!.depth[subjectSampleAt(reversed.surface!.layout, seen([0, 2, 0]))];
+  assert.ok(Math.abs(sample.depth - referenceDepth) < 1e-4);
 
   const leaves = Object.assign(new InstancedMesh(new PlaneGeometry(1, 1), material, 3), { name: 'leaves' });
   const tree = Object.assign(new Group(), { name: 'tree' });
