@@ -417,17 +417,17 @@ export async function readStampSheetsPicture(
     }));
     const [onWhite, onBlack = onWhite]: StampSheetsLight[] = await Promise.all(copies.map(async ({ lightCopy, groundCopy }) => ({ light: await readStampLayerCopy(lightCopy), ground: await readStampLayerCopy(groundCopy) })));
     costs?.count('readbacks', backings.length);
-    const rgba = new Float32Array(crop.w * crop.h * 4);
-    for (let i = 0; i < crop.w * crop.h; i++) {
-      const at = i * 4;
+    const rgba = new Float32Array(crop.w * crop.h * 4), white = onWhite.light.values, black = onBlack.light.values, paper = ground === 'paper';
+    // Hoisted per channel: the loop runs over every texel of a rig's rest cels, half a second of a cold rigged frame.
+    const groundBlack = [0, 1, 2].map((c) => onBlack.ground.values[c]), gap = [0, 1, 2].map((c) => onWhite.ground.values[c] - groundBlack[c]);
+    for (let at = 0; at < rgba.length; at += 4) {
       let through = 0;
       for (let c = 0; c < 3; c++) {
-        const black = onBlack.ground.values[c], gap = onWhite.ground.values[c] - black;
-        const t = ground === 'paper' ? 0 : Math.min(1, Math.max(0, (onWhite.light.values[at + c] - onBlack.light.values[at + c]) / gap));
-        rgba[at + c] = Math.max(0, onBlack.light.values[at + c] - t * black);
-        through += t / 3;
+        const lit = black[at + c], t = paper ? 0 : Math.min(1, Math.max(0, (white[at + c] - lit) / gap[c]));
+        rgba[at + c] = Math.max(0, lit - t * groundBlack[c]);
+        through += t;
       }
-      rgba[at + 3] = 1 - through;
+      rgba[at + 3] = 1 - through / 3;
     }
     return { x0: crop.x, y0: crop.y, w: crop.w, h: crop.h, rgba };
   } finally {
