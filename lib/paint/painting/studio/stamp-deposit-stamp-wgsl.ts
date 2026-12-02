@@ -8,7 +8,7 @@ import { GPU_FULL_FRAME_WGSL } from '#lib/platform/gpu/models/gpu-wgsl.ts';
 import { STAMP_ACCUMULATION_LAY_WGSL, STAMP_BLUR_LEVELS } from '../models/stamp-deposit-stages.ts';
 import { STAMP_FLOATS, STAMP_ORDERED_TILE } from '../models/stamp-mark-load.ts';
 import { stampStageWgsl, type StampStage } from '../models/stamp-stage.ts';
-import { STAMP_FILTER_SPAN } from '../models/stamp-tip-support.ts';
+import { STAMP_FILTER_MARGIN, STAMP_FILTER_SPAN } from '../models/stamp-tip-support.ts';
 import { STAMP_TIP_HULL_SIDES } from '../models/stamp-tip-hull.ts';
 import { STAMP_TIP_TOUCH_WGSL } from '../models/stamp-wet-contact.ts';
 import type { StampPaintImage } from './stamp-paint-gpu.ts';
@@ -68,6 +68,10 @@ fn turned(v: vec2f, angle: f32) -> vec2f {
 const SMALL_STAMP_WGSL = /* wgsl */ `
 fn filteredShare(size: vec2f) -> f32 {
   return 1.0 - smoothstep(2.0, ${STAMP_FILTER_SPAN.toFixed(1)}, max(abs(size.x), abs(size.y)));
+}
+// The union of the cells' axis-aligned boxes has the turned tip's screen bounds. Grow it by half a pixel per side.
+fn smallStampHalfBox(scale: vec2f, rotation: f32) -> vec2f {
+  return 0.5 * (abs(turned(vec2f(scale.x, 0.0), rotation)) + abs(turned(vec2f(0.0, scale.y), rotation))) + ${STAMP_FILTER_MARGIN};
 }
 fn smallStamp(uv: vec2f, shape: vec4f, pressure: f32, grow: f32, seed: u32, grainUv: vec2f, grainGrad: vec4f, grainDepth: f32, mean: f32, fullContact: f32) -> vec3f {
   let axisU = turned(vec2f(shape.x, 0.0), shape.z);
@@ -162,13 +166,14 @@ ${SMALL_STAMP_WGSL}
   let edge = select(vec2f(0.0), vec2f(1.0), corner == vec2f(1.0)) - select(vec2f(0.0), vec2f(1.0), corner == vec2f(0.0));
   let scale = vec2f(1.0, squash) * stamp.z * u.span * mirror;
   var uv = corner + edge * ${STAMP_EDGE_SLIVER} / abs(scale);
+  var local = turned((uv - u.center) * scale, stamp.w);
   if (filteredShare(scale) > 0.0) {
     let square = array<vec2f, 4>(vec2f(0, 0), vec2f(1, 0), vec2f(1, 1), vec2f(0, 1));
     let q = square[min(i, 3u)];
-    // A pixel centre can be half a pixel outside either edge in screen coordinates.
-    uv = q + (2.0 * q - 1.0) * 0.71 / abs(scale);
+    let center = turned((0.5 - u.center) * scale, stamp.w);
+    local = center + (2.0 * q - 1.0) * (smallStampHalfBox(scale, stamp.w) + ${STAMP_EDGE_SLIVER});
+    uv = u.center + turned(local, -stamp.w) / scale;
   }
-  let local = turned((uv - u.center) * scale, stamp.w);
   // Tip and grain are sampled at their places' gradients over the painting, constant across a stamp (its place is
   // affine in the pixel), as the ordered path samples them. Warning: a fragment's own derivatives aren't
   // deterministic on Apple's GPUs: the same draw now and then lands a pixel a half-float step apart.
@@ -300,8 +305,11 @@ fn laidInOrder(p: vec2f, tinted: bool) -> Laid {
     // Outside its square a stamp lays nothing; inside it but outside its hull its tip is bare, as the fixed path's is.
     let filterWeight = filteredShare(scale);
     let inside = all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0));
-    let pad = select(vec2f(0.0), 0.71 / abs(scale), filterWeight > 0.0);
-    if (any(uv < -pad) || any(uv > vec2f(1.0) + pad)) { continue; }
+    if (!inside) {
+      if (filterWeight == 0.0) { continue; }
+      let center = turned((0.5 - u.center) * scale, rotation);
+      if (any(abs(local - center) > smallStampHalfBox(scale, rotation))) { continue; }
+    }
     let blur = exp2(stamps[at + 5u] * ${STAMP_BLUR_LEVELS.toFixed(1)});
     let dx = turned(vec2f(1.0, 0.0), -rotation) / scale * blur;
     let dy = turned(vec2f(0.0, 1.0), -rotation) / scale * blur;

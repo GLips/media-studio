@@ -102,6 +102,9 @@ function stampTipHullReach({ span, roundness, center: [cx, cy] }: StampTipFootpr
 /** Below this projected span (px) the stamp integrates its tip cells over each pixel square. */
 export const STAMP_FILTER_SPAN = 3;
 
+/** Pixel centres within half a screen pixel of the turned tip's bounding box can overlap a filtered cell. */
+export const STAMP_FILTER_MARGIN = 0.5;
+
 const UNIT_SQUARE = [0, 0, 1, 0, 1, 1, 0, 1];
 
 /**
@@ -115,7 +118,7 @@ export function stampPlacedSupportInto(shape: StampTipFootprint, hull: StampTipH
   const rotation = r[o + STAMP_MARK.rotation], cos = Math.cos(rotation), sin = Math.sin(rotation);
   const sx = (flips & 1 ? -1 : 1) * width, sy = (flips & 2 ? -1 : 1) * height, [cx, cy] = shape.center;
   const filtered = Math.max(width, height) < STAMP_FILTER_SPAN;
-  const corners = filtered ? UNIT_SQUARE : hull, halfPixel = filtered ? 0.5 : 0;
+  const corners = filtered ? UNIT_SQUARE : hull, halfPixel = filtered ? STAMP_FILTER_MARGIN : 0;
   for (let k = 0; k < corners.length; k += 2) {
     const lx = (corners[k] - cx) * sx, ly = (corners[k + 1] - cy) * sy;
     const px = x + cos * lx - sin * ly, py = y + sin * lx + cos * ly;
