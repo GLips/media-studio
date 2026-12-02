@@ -8,12 +8,13 @@ import { paintingCanvas } from '#lib/paint/document/models/painting-canvas.ts';
 import type { BrushRef, Clip, DirectApplication, Hex, LayerNode } from '#lib/paint/document/models/painting-document.ts';
 import { paintColorLaying } from '#lib/paint/materials/models/paint-color-laying.ts';
 import { stampRasterBlur, stampRasterIndex, stampRasterOf, type StampRaster } from '#lib/paint/painting/models/stamp-raster.ts';
-import { seededRandom } from '#lib/picture/motion/models/random.ts';
+import { hashRandom, seededRandom } from '#lib/picture/motion/models/random.ts';
 import { redrawSeed, type RedrawToken } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import type { SubjectWithEvidence } from '#lib/paint/subject/models/subject-check.ts';
-import type { SubjectEvidenceKind } from '#lib/paint/subject/models/subject-evidence.ts';
+import type { SurfaceEvidence, SubjectEvidenceKind } from '#lib/paint/subject/models/subject-evidence.ts';
 import { addToAmbientTraceSpan, tracedSync } from '#lib/platform/trace/models/trace-recorder.ts';
 import { LOOK_TRACE_KIND, lookDraw, type LookSheetSoFar } from './look-step.ts';
+import { lookSurfaceSites } from './look-surface-sites.ts';
 import type { LookStrokeField } from './look-stroke-field.ts';
 
 /** Read the actual paint on the sheet so far at each point of a reference grid. RGB is straight sRGB, cover is optical alpha. */
@@ -22,7 +23,7 @@ export const lookCanvasSoFar = paintingCanvas;
 /** One brush size of a refinement: marks `radiusPx` wide laid where canvas and reference differ by `threshold` or more. */
 export type LookRefinePass = {
   readonly radiusPx: number;
-  /** Mean colour distance (|Δr|+|Δg|+|Δb|, 0..3) over a cell that earns it a mark; 0 lays everywhere the reference shows. */
+  /** Colour distance (|Δr|+|Δg|+|Δb|, 0..3) at a material site that earns it a mark; 0 lays everywhere the reference shows. */
   readonly threshold: number;
   /** How far a stroke may curve on, in steps of its radius, while the reference holds its colour. */
   readonly reach: number;
@@ -36,37 +37,21 @@ const distance = (a: ArrayLike<number>, i: number, b: ArrayLike<number>, j: numb
 const luma = (r: StampRaster, at: number) => 0.25 * r.rgb[3 * at] + 0.58 * r.rgb[3 * at + 1] + 0.17 * r.rgb[3 * at + 2];
 
 /**
- * The strokes one pass lays over `canvas` toward `reference`, shuffled: per cell of its radius whose mean difference
- * passes the threshold, one stroke from its worst sample, curving across the blurred reference's gradient (or along
- * `field`) while its colour still matches. `key` and `token` seed it; `where` limits it to a caller's samples.
+ * Lay strokes at material sites where canvas and blurred reference differ by the pass threshold.
+ * The generation and material seed choose the curve and stacking order. A still supplies its own sheet.
  */
 export function lookRefineStrokes(reference: StampRaster, canvas: StampRaster, pass: LookRefinePass, key: string, token: RedrawToken,
-  { where = () => true, field }: { readonly where?: (at: number) => boolean; readonly field?: LookStrokeField } = {}): LookRefineStroke[] {
-  // The difference is judged on the reference as this size sees it, but a stroke takes its colour nearly sharp: a
-  // colour blurred to the brush's size greys every small saturated passage it lays.
-  const { grid } = reference, blurred = stampRasterBlur(reference, pass.radiusPx), tinted = stampRasterBlur(reference, pass.radiusPx / 4), cellSamples = Math.max(1, Math.round(pass.radiusPx / grid.cell));
-  const strokes: LookRefineStroke[] = [];
-  for (let cj = 0; cj < grid.rows; cj += cellSamples) {
-    for (let ci = 0; ci < grid.columns; ci += cellSamples) {
-      let sum = 0, count = 0, worst = -1, worstAt = -1;
-      for (let j = cj; j < Math.min(grid.rows, cj + cellSamples); j++) {
-        for (let i = ci; i < Math.min(grid.columns, ci + cellSamples); i++) {
-          const at = j * grid.columns + i;
-          if (!(reference.cover[at] > 0.5) || !where(at)) continue;
-          const d = distance(blurred.rgb, at, canvas.rgb, at) + Math.abs(reference.cover[at] - canvas.cover[at]);
-          sum += d;
-          count++;
-          if (d > worst) [worst, worstAt] = [d, at];
-        }
-      }
-      if (!count || sum / count < pass.threshold) continue;
-      const seed = redrawSeed(`${key}.c-${ci}-${cj}`, token);
-      const stroke = curvedStroke(reference, blurred, tinted, canvas, worstAt, pass, seed, field);
-      if (stroke) strokes.push(stroke);
-    }
-  }
-  const order = seededRandom(redrawSeed(`${key}.order`, token));
-  return strokes.map((stroke) => ({ stroke, rank: order() })).toSorted((a, b) => a.rank - b.rank).map(({ stroke }) => stroke);
+  { where, field, surface }: { readonly where?: (at: number) => boolean; readonly field?: LookStrokeField; readonly surface?: SurfaceEvidence } = {}): LookRefineStroke[] {
+  const blurred = stampRasterBlur(reference, pass.radiusPx), tinted = stampRasterBlur(reference, pass.radiusPx / 4);
+  const { sites } = lookSurfaceSites(reference, surface, { step: pass.radiusPx, generation: redrawSeed(key, token) });
+  const strokes = sites.flatMap(({ x, y, i, j }) => {
+    const at = stampRasterIndex(reference, x, y);
+    if (where && !where(at)) return [];
+    if (distance(blurred.rgb, at, canvas.rgb, at) + Math.abs(reference.cover[at] - canvas.cover[at]) < pass.threshold) return [];
+    const seed = `${key}.s-${i}-${j}`, stroke = curvedStroke(reference, blurred, tinted, canvas, { x, y }, pass, seed, field);
+    return stroke ? [{ stroke, rank: hashRandom(seed) }] : [];
+  });
+  return strokes.toSorted((a, b) => a.rank - b.rank).map(({ stroke }) => stroke);
 }
 
 /**
@@ -114,11 +99,11 @@ export function lookStrokeHeldSpan(reference: StampRaster, rgb: ArrayLike<number
  * Hertzmann's curved stroke from sample `at`: steps of the radius along the reference's isophote, at most `reach` of
  * them. Undefined when an edge stops it within LOOK_STROKE_LEAST_STEPS.
  */
-function curvedStroke(reference: StampRaster, blurred: StampRaster, tinted: StampRaster, canvas: StampRaster, at: number, { radiusPx, reach }: LookRefinePass, seed: string,
+function curvedStroke(reference: StampRaster, blurred: StampRaster, tinted: StampRaster, canvas: StampRaster, { x, y }: { x: number; y: number }, { radiusPx, reach }: LookRefinePass, seed: string,
   field: LookStrokeField | undefined): LookRefineStroke | undefined {
-  const { grid } = blurred, rgb = [tinted.rgb[3 * at], tinted.rgb[3 * at + 1], tinted.rgb[3 * at + 2]] as const;
+  const { grid } = blurred, at = stampRasterIndex(reference, x, y), rgb = [tinted.rgb[3 * at], tinted.rgb[3 * at + 1], tinted.rgb[3 * at + 2]] as const;
   const random = seededRandom(seed);
-  let x = grid.x0 + (at % grid.columns) * grid.cell, y = grid.y0 + Math.floor(at / grid.columns) * grid.cell, last = { dx: 0, dy: 0 };
+  let last = { dx: 0, dy: 0 };
   const points = [{ x, y }], own = Float32Array.from(rgb);
   for (let k = 0; k < reach; k++) {
     const here = stampRasterIndex(blurred, x, y);
@@ -222,8 +207,8 @@ export type LookRefineSettings = {
 /** The strokes as layers keyed under `key`, landing their colours on `sheet`: what a refining draw returns for its passes. */
 export function lookRefineLayer(key: string, strokes: readonly (LookRefineStroke & { readonly radiusPx: number })[], { brush, breadth, opacity, clips }: Omit<LookRefineSettings, 'passes'>,
   sheet: Pick<LookSheetSoFar, 'paper' | 'medium'>): LayerNode[] {
-  const marks = strokes.map(({ points, seed, radiusPx, rgb }, s): LookPigmentMark => ({
-    application: { key: `${key}.s-${s}`, seed, kind: 'stroke', brush, diameterPx: 2 * radiusPx * breadth, subpaths: [points], ...(clips && { clips }) }, rgb,
+  const marks = strokes.map(({ points, seed, radiusPx, rgb }): LookPigmentMark => ({
+    application: { key: seed, seed, kind: 'stroke', brush, diameterPx: 2 * radiusPx * breadth, subpaths: [points], ...(clips && { clips }) }, rgb,
   }));
   return lookPigmentLayers(key, marks, opacity, sheet);
 }
@@ -240,7 +225,7 @@ export function lookRefineDraw<N extends string, E extends SubjectEvidenceKind =
     let laid = before.layers;
     passes.forEach((pass, p) => tracedSync(`round ${p} at ${pass.radiusPx} px`, () => {
       const canvas = lookCanvasSoFar({ ...before, layers: laid }, target.grid);
-      const strokes = lookRefineStrokes(target, canvas, pass, `${name}.p-${p}`, token).map((stroke) => Object.assign({ radiusPx: pass.radiusPx }, stroke));
+      const strokes = lookRefineStrokes(target, canvas, pass, `${name}.p-${p}`, token, { surface: subject.surface }).map((stroke) => Object.assign({ radiusPx: pass.radiusPx }, stroke));
       laid = [...laid, ...lookRefineLayer(`${name}.p-${p}`, strokes, lay, before)];
     }, { kind: LOOK_TRACE_KIND }));
     return laid.slice(before.layers.length);

@@ -7,6 +7,8 @@
 import { stampRasterIndex, type StampRaster } from '#lib/paint/painting/models/stamp-raster.ts';
 import type { SubjectWithEvidence } from '#lib/paint/subject/models/subject-check.ts';
 import type { SubjectFrameBasis } from '#lib/paint/subject/models/subject-frame.ts';
+import { stampEdgeNoise } from '#lib/paint/painting/models/stamp-area.ts';
+import { lookPictureSurface } from './look-surface-sites.ts';
 import { seededRandom } from '#lib/picture/motion/models/random.ts';
 
 type Point = { readonly x: number; readonly y: number };
@@ -23,18 +25,6 @@ const smoothstep = (a: number, b: number, v: number) => {
 function towardAxial(from: number, to: number, weight: number): number {
   const x = (1 - weight) * Math.cos(2 * from) + weight * Math.cos(2 * to), y = (1 - weight) * Math.sin(2 * from) + weight * Math.sin(2 * to);
   return Math.atan2(y, x) / 2;
-}
-
-const lattice = (i: number, j: number) => {
-  const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
-  return h - Math.floor(h);
-};
-
-/** Smooth value noise in 0..1, one lattice cell per unit. */
-function drift(x: number, y: number): number {
-  const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
-  const top = lattice(i, j) + (lattice(i + 1, j) - lattice(i, j)) * su, bottom = lattice(i, j + 1) + (lattice(i + 1, j + 1) - lattice(i, j + 1)) * su;
-  return top + (bottom - top) * sv;
 }
 
 /**
@@ -54,18 +44,20 @@ function edgeAt(luma: (x: number, y: number) => number, x: number, y: number): {
   return { along: across + Math.PI / 2, strength };
 }
 
-/** The lay where nothing else steers, as the cel's: a little up to the right, swinging ±1 rad over about sixty px. */
+/** The lay where nothing else steers, as the cel's: a little up to the right, swinging ±1 rad over the material. */
 const QUIET_LAY = -0.47;
 
 /** `subject`'s stroke field, its edges read from `reference` unblurred (a blurred one moves every edge to the middle of a passage). */
 export function lookStrokeField(subject: SubjectWithEvidence<'surface'>, reference: StampRaster): LookStrokeField {
-  const { layout, coverage, normals } = subject.surface;
+  const { layout, coverage, normals } = subject.surface, projector = lookPictureSurface(reference, subject.surface).projector!;
   const luma = (x: number, y: number) => {
     const at = stampRasterIndex(reference, x, y);
     return at < 0 ? 0 : 0.25 * reference.rgb[3 * at] + 0.58 * reference.rgb[3 * at + 1] + 0.17 * reference.rgb[3 * at + 2];
   };
   return ({ x, y }, seed, frame) => {
-    const quiet = 2.1 * (drift(x / 57, y / 69) - 0.5) + (frame ? Math.atan2(frame.xAxis.y, frame.xAxis.x) : QUIET_LAY);
+    const address = projector.addressAt({ x, y }), scale = address ? 6 / address.extent : 0;
+    const lay = address ? stampEdgeNoise(address.rest[0] * scale, (address.rest[1] + address.rest[2]) * scale, 8) : 0;
+    const quiet = 1.05 * lay + (frame ? Math.atan2(frame.xAxis.y, frame.xAxis.x) : QUIET_LAY);
     const i = Math.round((x - layout.x0) / layout.cell), j = Math.round((y - layout.y0) / layout.cell), at = j * layout.columns + i;
     let angle = quiet;
     if (i >= 0 && j >= 0 && i < layout.columns && j < layout.rows && coverage[at] > 0) {
