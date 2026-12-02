@@ -21,6 +21,7 @@ import { loadStampDepositBank, type StampPaintBrushes } from './stamp-deposit-ba
 import { createStampDepositDrawing, stampPaperTooth, type StampDepositBounds } from './stamp-deposit-drawing.ts';
 import { stampBrushLaysTints, type StampPaintCompositor, type StampWashGroupLayer, type StampWashLayer } from './stamp-paint-compositor.ts';
 import type { StampPaintGpuOwner, StampPaintGpuScope } from './stamp-paint-gpu-owner.ts';
+import { stampSheetRegionCache } from './stamp-sheet-region-cache.ts';
 import { encodeStampRegionTextures, type StampRegionCoverage, type StampRegionTexture } from './stamp-region-textures.ts';
 import { stampSheetFieldPasses } from './stamp-sheet-field-passes.ts';
 import { stampSheetReductions } from './stamp-sheet-reductions.ts';
@@ -39,6 +40,7 @@ export type StampSheetLoadInput = {
   brushedMasks: readonly CompiledStampBrushedMask[];
   /** Whether its films are each painted in a target of their own, or one at a time in the working layer (a dry stream's). */
   filmTargets: 'each' | 'none';
+  regionHolds: ((loaded: boolean) => void)[];
 };
 
 /** A deposit's water as it lands in `film`, another film than its own: `proxy` stands for it there. */
@@ -122,7 +124,8 @@ export function loadStampSheetSolve(owner: StampPaintGpuOwner, scope: StampPaint
   const tooth = stampPaperTooth(program.paper, brushes.image, stage);
   const encoder = device.createCommandEncoder();
   const brushed = encodeStampBrushedMasks(device, encoder, drawing, brushedMasks, brushes.marks, tooth);
-  const made = encodeStampRegionTextures(device, encoder, { stage, blank: targets.blank.view }, { coverages, fluids, brushed });
+  const shared = filmTargets === 'none' ? stampSheetRegionCache(owner, stage, encoder, input.regionHolds) : undefined;
+  const made = encodeStampRegionTextures(device, encoder, { stage, blank: targets.blank.view }, { coverages, fluids, brushed, shared });
   /** Clean films, dry paper everywhere and nothing seen since a drying: each prewet lands at its wash's start. */
   const restart = (into: GPUCommandEncoder) => {
     targets.clear(into);

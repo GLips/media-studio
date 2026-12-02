@@ -172,12 +172,15 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
   if (!choice.wet) throw new Error('stamp sheet: a sheet solve paints in pigment, its films each in a medium');
   const posed = program.entries.map(({ deposit }) => deposit);
   const brushedMasks = stampBrushedMasksUnder([...posed.map(({ mask }) => mask), ...program.washes.map(({ prewet }) => prewet?.held)]);
-  const release = holdStampSheetFilms(owner, prefix?.films ?? []), scope = owner.scope();
+  const releaseFilms = holdStampSheetFilms(owner, prefix?.films ?? []), scope = owner.scope();
+  const regionHolds: ((loaded: boolean) => void)[] = [];
+  let loaded = false;
   try {
     const brushes = await trace.within('binding brushes', () => bindStampPaintBrushes(owner, { deposits: posed, marks: brushedMasks.flatMap(({ marks }) => marks), paper: program.paper }), SOLVE_PHASE);
     const gpu = await trace.within('loading', () => owner.checked('loading a sheet solve', () => loadStampSheetSolve(owner, scope, {
-      program, stage: plan.stage, compositor: choice.compositorOn(scope.device), media: choice.media, brushes, brushedMasks, filmTargets: streamed ? 'none' : 'each',
+      program, stage: plan.stage, compositor: choice.compositorOn(scope.device), media: choice.media, brushes, brushedMasks, filmTargets: streamed ? 'none' : 'each', regionHolds,
     })), SOLVE_PHASE);
+    loaded = true;
     if (prefix) {
       const { films, decisions } = await solveStampSheetDryStream(owner, program, gpu, prefix, { trace, costs: costs ?? null });
       // Remembered as a run remembers them, a later solve finding these films by the prefix its decisions are known to;
@@ -220,7 +223,8 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
     // A solve that threw may hold steps back, their check open: submitted and closed before its scope goes.
     owner.releaseQueueWork();
     scope.destroy();
-    release();
+    for (const release of regionHolds) release(loaded);
+    releaseFilms();
   }
 }
 

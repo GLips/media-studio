@@ -101,6 +101,7 @@ export type StampRegionCoverage = { area: CompiledStampArea; clips: readonly Com
  */
 export type StampRegionTextureRequest = {
   coverages: readonly StampRegionCoverage[];
+  shared?: { find: (area: CompiledStampArea) => StampRegionTexture | null; make: (area: CompiledStampArea, box: StampPointBox) => GPUTexture };
   fluids: Iterable<CompiledStampMask>;
   brushed: ReadonlyMap<CompiledStampBrushedMask, StampRegionTexture | null>;
 };
@@ -176,7 +177,14 @@ export function encodeStampRegionTextures(
   };
 
   // A coverage is one mask of its area on no fluid, clipped to each of its clips; null off the painting.
-  const ids = new Map<CompiledStampArea, number>(), byAreas = new Map<string, Step | null>();
+  const ids = new Map<CompiledStampArea, number>(), byAreas = new Map<string, Step | StampRegionTexture | null>();
+  const seen = new Set<CompiledStampArea>(), repeated = new Set<CompiledStampArea>(), sharedSteps = new Map<Step, CompiledStampArea>();
+  if (request.shared) for (const { area, clips } of request.coverages) {
+    if (clips.length) continue;
+    if (seen.has(area)) repeated.add(area);
+    seen.add(area);
+  }
+  let residentBytes = 0;
   const idOf = (area: CompiledStampArea) => {
     if (!ids.has(area)) ids.set(area, ids.size);
     return ids.get(area)!;
@@ -184,8 +192,15 @@ export function encodeStampRegionTextures(
   const coverages = request.coverages.map(({ area, clips }) => {
     const key = [area, ...clips].map(idOf).join(' ');
     if (!byAreas.has(key)) {
+      const shared = !clips.length && repeated.has(area), known = shared && request.shared?.find(area);
+      if (known) {
+        residentBytes += known.box.w * known.box.h * STAMP_REGION_TEXEL_BYTES;
+        byAreas.set(key, known);
+        return known;
+      }
       const box = inPainting(stampAreaBox(area)), step = box && maskStep(box, null, 1 + clips.length);
       if (step) {
+        if (shared) sharedSteps.set(step, area);
         opOf('mask', 1, area);
         for (const clip of clips) opOf('clip', 1, clip);
       }
@@ -238,12 +253,13 @@ export function encodeStampRegionTextures(
   };
   for (const mask of read) fluidOf(mask);
 
-  const bytes = steps.reduce((sum, { box }) => sum + box.w * box.h * STAMP_REGION_TEXEL_BYTES, 0);
+  const bytes = steps.reduce((sum, { box }) => sum + box.w * box.h * STAMP_REGION_TEXEL_BYTES, residentBytes);
   if (bytes > STAMP_REGION_BUDGET) {
     throw new Error(`stamp paint: the painting's fills, masking fluid, within regions and wash preparations need ${Math.round(bytes / 2 ** 20)} MB, over ${STAMP_REGION_BUDGET / 2 ** 20} MB: ${byAreas.size} fills, within regions and preparations, ${[...fluids.values()].filter(Boolean).length} states of the fluid; share masks between deposits or crop them`);
   }
   const made = new Map(steps.map((step): [Step, StampRegionTexture] => {
-    const texture = on.createTexture({ size: [step.box.w, step.box.h], format: STAMP_REGION_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    const area = sharedSteps.get(step);
+    const texture = (area && request.shared?.make(area, step.box)) ?? on.createTexture({ size: [step.box.w, step.box.h], format: STAMP_REGION_FORMAT, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     return [step, { view: texture.createView(), box: step.box }];
   }));
   if (steps.length) {
@@ -282,5 +298,5 @@ export function encodeStampRegionTextures(
     on.queue.writeBuffer(uniformBuffer, 0, words);
   }
   const textureOf = (step: Step | null) => step && made.get(step)!;
-  return { coverages: coverages.map(textureOf), fluids: new Map([...fluids].map(([mask, step]) => [mask, textureOf(step)])) };
+  return { coverages: coverages.map(step => step && ('view' in step ? step : textureOf(step))), fluids: new Map([...fluids].map(([mask, step]) => [mask, textureOf(step)])) };
 }
