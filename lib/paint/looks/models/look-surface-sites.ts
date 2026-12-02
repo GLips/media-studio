@@ -104,12 +104,13 @@ export type LookSurfaceFill = {
   readonly repairs: ReadonlyMap<number, readonly SubjectSurfaceStroke[]>;
   readonly held: readonly LookSurfaceFootprint[];
   readonly currentBirth?: number;
+  readonly earlierFills?: { readonly picture: StampRaster; readonly regions: Int32Array };
 };
 
 /** Propose page-density sites on revealed material and rejected footprints. Apply each site's fill.clip to confine its deposit
- * to the proposed patch and frontmost owner. isFlat selects ordinary page sites.
+ * to the proposed patch and frontmost owner. isFlat selects ordinary page sites. Pass fillRegions to the next pass as earlierFills to refine those patches on the same raster.
  */
-export function lookSurfaceSites(picture: StampRaster, surface: SurfaceEvidence, { step, banks, birthFor, repairs, held, currentBirth }: LookSurfaceFill) {
+export function lookSurfaceSites(picture: StampRaster, surface: SurfaceEvidence, { step, banks, birthFor, repairs, held, currentBirth, earlierFills }: LookSurfaceFill) {
   const { samples, seen, scales } = surfaceSamples(picture, surface), { grid } = picture;
   let recordCount = 0;
   const births = new Map(Array.from(banks, ([index, bank]) => {
@@ -131,7 +132,8 @@ export function lookSurfaceSites(picture: StampRaster, surface: SurfaceEvidence,
   };
   const soleBirth = births.size === 1 ? births.values().next().value : undefined;
   const cells = new Map<string, MaterialCell>(), regions = new Int32Array(samples.length).fill(-1);
-  const heldPaint = repairs.size ? lookStrokeFootprints(held, step) : undefined;
+  const prior = earlierFills?.picture === picture ? earlierFills.regions : undefined;
+  const heldPaint = repairs.size || prior ? lookStrokeFootprints(held, step) : undefined;
   let revealedPixels = 0, repairPixels = 0;
   for (const [k, sample] of samples.entries()) {
     if (!sample) continue;
@@ -139,8 +141,9 @@ export function lookSurfaceSites(picture: StampRaster, surface: SurfaceEvidence,
     if (birth.mask?.[k]) {
       const page = birth.contains && birth.home?.projector?.project(address);
       const record = page && birth.contains?.(page, owner);
-      if (!record || heldPaint?.(sample, owner)) continue;
-      regions[k] = birth.offset + record;
+      const earlier = prior?.[k] ?? -1;
+      if ((!record && earlier < 0) || heldPaint?.(sample, owner)) continue;
+      regions[k] = record ? birth.offset + record : recordCount + 1 + earlier;
       repairPixels++;
     } else {
       regions[k] = 0;
@@ -160,5 +163,7 @@ export function lookSurfaceSites(picture: StampRaster, surface: SurfaceEvidence,
     const k = Math.round((site.y - grid.y0) / grid.cell) * grid.columns + Math.round((site.x - grid.x0) / grid.cell);
     sites.push({ ...site, fill: { kind: regions[k] > 0 ? 'repair' : 'revealed', clip: clipAt(k) } });
   }
-  return { sites, isFlat, revealedPixels, repairPixels };
+  // A held intermediate pass can cover a patch without correcting all of its finer detail.
+  const cumulative = prior ? regions.map((region, k) => region < 0 && prior[k] >= 0 ? recordCount + 1 + prior[k] : region) : regions;
+  return { sites, isFlat, revealedPixels, repairPixels, fillRegions: { picture, regions: cumulative } };
 }

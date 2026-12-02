@@ -49,6 +49,13 @@ test('the surface lattice parcels revealed page area at the pass density and cli
     assert.ok(stampRingsDistance(region.rings, site.x, site.fill.kind === 'repair' ? 27 : 13) < 0);
     assert.ok(stampRingsDistance(region.rings, 28, 1) < 0);
   }
+  const finer = { ...selection, step: 3, repairs: new Map(), earlierFills: fill.fillRegions };
+  const detail = lookSurfaceSites(picture, surface, { ...finer, held: [] });
+  assert.equal(detail.repairPixels, fill.repairPixels, 'the finer pass can correct the whole coarse patch without a fine birth record');
+  assert.ok(detail.sites.filter(s => s.fill.kind === 'repair').length > repairsLaid.length);
+  const intermediate = lookSurfaceSites(picture, surface, { ...finer, held: [stroke] });
+  assert.equal(intermediate.repairPixels, 0);
+  assert.equal(lookSurfaceSites(picture, surface, { ...finer, earlierFills: intermediate.fillRegions, held: [] }).repairPixels, fill.repairPixels);
   const covered = lookSurfaceSites(picture, surface, { ...selection, held: [stroke] });
   assert.equal(covered.repairPixels, 0);
   assert.equal(covered.sites.filter(s => s.fill.kind === 'repair').length, 0);
