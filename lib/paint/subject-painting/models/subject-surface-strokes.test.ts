@@ -9,13 +9,14 @@ import type { SubjectSurfaceAddress, SurfaceEvidence } from '#lib/paint/subject/
 import { bindSubjectSurfaceStroke, projectSubjectSurfaceStroke } from './subject-surface-strokes.ts';
 
 const width = 80, height = 32;
-function card(cover: 'clear' | 'strip' | 'fold'): SurfaceEvidence {
+function card(cover: 'clear' | 'strip' | 'fold' | 'crossing'): SurfaceEvidence {
   return { convention: 'view-x-right-y-down-z-toward-viewer', layout: { x0: 0, y0: 0, cell: 1, columns: width, rows: height },
     coverage: new Float32Array(width * height).fill(1), part: new Int16Array(width * height), normals: new Float32Array(3 * width * height),
     depth: new Float32Array(width * height).fill(10), restPosition: new Float32Array(3 * width * height), projector: {
       addressAt({ x, y }): SubjectSurfaceAddress {
         const front = cover !== 'clear' && Math.abs(x - 40) <= 1;
-        return { subject: 'card', part: 'card', piece: front && cover === 'strip' ? 'strip' : x < 25 ? 'left' : 'right',
+        const plate = x < 25 || (front && cover === 'crossing') ? 'left' : 'right';
+        return { subject: 'card', part: 'card', piece: front && cover === 'strip' ? 'strip' : plate,
           side: 1, rest: [x, y, front ? 1 : 0], extent: width, coordinates: [] };
       },
       project: ({ rest: [x, y, z], side }) => ({ x, y, facing: side, depth: 10 - z }),
@@ -44,4 +45,6 @@ test('seams preserve a loaded stroke, a thin occluder clips its middle, and a sa
     assert.ok(next.kind === 'visible' && next.application.clips?.[0] === clip);
   }
   assert.equal(projectSubjectSurfaceStroke(record, card('fold')).kind, 'fold');
+  assert.equal(projectSubjectSurfaceStroke(record, card('crossing')).kind, 'crossing');
+  assert.equal(projectSubjectSurfaceStroke(record, clear).kind, 'visible');
 });

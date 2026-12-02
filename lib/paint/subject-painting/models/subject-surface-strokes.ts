@@ -15,7 +15,8 @@ export type SubjectSurfaceStroke = {
   readonly birth: SurfaceEvidence;
 };
 
-const ownerOf = (a: SubjectSurfaceAddress) => JSON.stringify([a.subject, a.part, a.piece, a.side]);
+/** Stable identity of the material side that owns a surface contact, as listed in a bound stroke's owners. */
+export const subjectSurfaceOwnerKey = (a: SubjectSurfaceAddress) => JSON.stringify([a.subject, a.part, a.piece, a.side]);
 const sameOwner = (a: SubjectSurfaceAddress | undefined, b: SubjectSurfaceAddress | undefined) =>
   a === b || (!!a && !!b && a.subject === b.subject && a.part === b.part && a.piece === b.piece && a.side === b.side);
 
@@ -68,7 +69,7 @@ export function bindSubjectSurfaceStroke(application: Stroke, birth: SurfaceEvid
   const contacts: SubjectSurfaceAddress[] = [];
   const paths = application.subpaths.map(path => bindPath(path, source, birth.layout.cell, radius, contacts));
   const owners = new Set<string>();
-  for (const path of paths) for (const p of path) if (p.address) owners.add(ownerOf(p.address));
+  for (const path of paths) for (const p of path) if (p.address) owners.add(subjectSurfaceOwnerKey(p.address));
   if (!owners.size) return undefined;
   return { application, birth, centre: address, paths, contacts, owners: [...owners].toSorted() };
 }
@@ -82,7 +83,7 @@ function ownerRegions(surface: SurfaceEvidence) {
     if (surface.part[k] < 0 || surface.coverage[k] <= 0) continue;
     const i = k % columns, j = Math.floor(k / columns), address = projector.addressAt({ x: x0 + i * cell, y: y0 + j * cell });
     if (!address || (projector.project(address)?.facing ?? 0) <= 0) continue;
-    const key = ownerOf(address), group = groups.get(key);
+    const key = subjectSurfaceOwnerKey(address), group = groups.get(key);
     if (!group) { groups.set(key, { indices: [k], left: i, right: i, top: j, bottom: j }); continue; }
     group.indices.push(k);
     group.left = Math.min(i, group.left); group.right = Math.max(i, group.right);
@@ -115,13 +116,22 @@ export function subjectSurfaceShows(surface: SurfaceEvidence, address: SubjectSu
   return !!winner && sameOwner(winner, address) && Math.hypot(...address.rest.map((v, i) => v - winner.rest[i])) <= Math.max(1e-6, address.extent) * 2e-5;
 }
 
-function foldedContact(projector: SubjectSurfaceProjector, address: SubjectSurfaceAddress) {
-  const page = projector.project(address);
-  if (!page) return false;
-  const winner = projector.addressAt(page);
-  if (!sameOwner(winner, address) || !winner) return false;
-  const front = projector.project(winner);
-  return !!front && (page.facing <= 0 || page.depth - front.depth > Math.max(1e-4, Math.abs(front.depth) * 1e-6));
+function coveredStroke(stroke: SubjectSurfaceStroke, projector: SubjectSurfaceProjector) {
+  let folded = false;
+  for (const address of stroke.contacts) {
+    const page = projector.project(address);
+    if (!page) continue;
+    const winner = projector.addressAt(page);
+    if (!winner) continue;
+    const same = sameOwner(winner, address);
+    if (!same && (stroke.owners.length === 1 || !stroke.owners.includes(subjectSurfaceOwnerKey(winner)))) continue;
+    const front = projector.project(winner);
+    if (!front || (page.facing > 0 && page.depth - front.depth <= Math.max(1e-4, Math.abs(front.depth) * 1e-6))) continue;
+    if (!same) return 'crossing';
+    folded = true;
+    if (stroke.owners.length === 1) break;
+  }
+  return folded ? 'fold' : undefined;
 }
 
 function posedPath(path: readonly BoundPoint[], projector: SubjectSurfaceProjector, fallback: SubjectSurfaceAddress, source: SubjectSurfaceProjector) {
@@ -143,10 +153,10 @@ function posedPath(path: readonly BoundPoint[], projector: SubjectSurfaceProject
   });
 }
 
-export type SubjectSurfaceStrokeResult = { kind: 'visible'; application: Stroke } | { kind: 'hidden' | 'fold' | 'unavailable' };
+export type SubjectSurfaceStrokeResult = { kind: 'visible'; application: Stroke } | { kind: 'hidden' | 'fold' | 'crossing' | 'unavailable' };
 
 /** Reproject a whole application through this pose and intersect its current look clips with the shared owner region.
- * A fold requests local replanning where one sheet covers another patch of itself.
+ * Request local repair for a fold on one sheet or a crossing where another bound owner covers a contact.
  */
 export function projectSubjectSurfaceStroke(stroke: SubjectSurfaceStroke, surface: SurfaceEvidence, clips: readonly Clip[] = []): SubjectSurfaceStrokeResult {
   const projector = surface.projector, source = stroke.birth.projector;
@@ -156,7 +166,8 @@ export function projectSubjectSurfaceStroke(stroke: SubjectSurfaceStroke, surfac
   const clip = masks.get(stroke.owners);
   if (!clip) return { kind: 'hidden' };
   const home = surface === stroke.birth;
-  if (!home && stroke.contacts.some(a => foldedContact(projector, a))) return { kind: 'fold' };
+  const cover = home ? undefined : coveredStroke(stroke, projector);
+  if (cover) return { kind: cover };
   const subpaths = [];
   for (const path of stroke.paths) {
     const posed = home ? path.map(p => p.point) : posedPath(path, projector, stroke.centre, source);
