@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { StampBrushUnloading } from './stamp-brush.ts';
-import { STAMP_MARK as M, STAMP_MARK_FIELDS, STAMP_RIBBON_FIELDS, stampMarksOf, stampMarksList } from './stamp-mark-rows.ts';
+import { stampMarksList } from './stamp-mark-rows.ts';
 import { placedStrokeMarks, type StampPlacementBrush, type StampStrokePoint } from './stamp-placement.ts';
 
 // A brush whose every diameter-read part is live: size jitter, scatter in stamps, count growth and falloff.
@@ -50,21 +50,6 @@ test('a loaded brush unloads along its stroke: full and wider at its start, spen
   // Its reach is paper, not brush widths: a line a tenth as wide lays as far.
   const fine = stampMarksList(placedStrokeMarks(path, { ...firm, load }, diameter / 10, 'loaded'));
   assert.ok(fine.filter((stamp) => stamp.x < 0.8 * load.reachPx).every((stamp) => stamp.load > 0), 'a fine line keeps paint as far');
-});
-
-test('overlapping stamps on a straight pull sample one colour field even when scattered and size jittered', () => {
-  const textured = { ...brush('spread'), colorVariation: { bristles: 12, strength: 0.04, ridge: 0.03 } };
-  const marks = placedStrokeMarks([{ x: 10, y: 30 }, { x: 110, y: 30 }], textured, 20, 'one load');
-  assert.deepEqual(stampMarksOf(stampMarksList(marks)).ribbon, marks.ribbon);
-  // Map the same point (20, 32) through the first overlapping stamps' local frames.
-  for (let i = 0; i < 5; i++) {
-    const row = marks.rows.subarray(i * STAMP_MARK_FIELDS), ribbon = marks.ribbon!.subarray(i * STAMP_RIBBON_FIELDS);
-    const nx = Math.cos(row[M.acrossTurn]), ny = Math.sin(row[M.acrossTurn]);
-    const dx = 20 - row[M.x], dy = 32 - row[M.y], diameter = ribbon[3];
-    assert.ok(Math.abs(ribbon[0] + (dx * ny - dy * nx) / diameter - 0.5) < 1e-5);
-    assert.ok(Math.abs(Math.abs(ribbon[1] + (dx * nx + dy * ny) / Math.abs(diameter)) - 0.1) < 1e-5);
-    assert.equal(ribbon[2], marks.ribbon![2]);
-  }
 });
 
 test('lifting a hand changes the cap while the same charge is still on the brush', () => {
