@@ -91,14 +91,30 @@ function ownerRegions(surface: SurfaceEvidence) {
     if (group) { group.pixels.push(pixel); winners[k] = group.id; }
     else { const id = groups.size + 1; groups.set(key, { id, pixels: [pixel] }); winners[k] = id; }
   }
+  // A uniform tile stays uniform for any union of owners. Marching squares only needs to inspect the mixed tiles.
+  const side = 8, tileColumns = Math.ceil(width / side), tileRows = Math.ceil(height / side);
+  const uniform = new Int32Array(tileColumns * tileRows).fill(-3);
+  for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) {
+    const tile = Math.floor(j / side) * tileColumns + Math.floor(i / side);
+    const label = covered[j * width + i] ? winners[(j - 1) * columns + i - 1] || -1 : 0;
+    if (uniform[tile] === -3) uniform[tile] = label;
+    else if (uniform[tile] !== label) uniform[tile] = -2;
+  }
   return { clips, groups, winners, get(owners: readonly string[]) {
     const key = JSON.stringify(owners);
     if (clips.has(key)) return clips.get(key);
     if (!owners.some(owner => groups.has(owner))) { clips.set(key, null); return null; }
     // Only competing material cuts the tip. Extend the outside ring beyond both the evidence and document.
-    const blocked = covered.slice();
-    for (const owner of owners) for (const k of groups.get(owner)?.pixels ?? []) blocked[k] = 0;
-    const holes = stampGridContours({ x0: x0 - cell, y0: y0 - cell, cell, columns: width, rows: height, values: blocked }, 0.5);
+    const shown = owners.flatMap(owner => groups.get(owner) ?? []);
+    const ids = new Set(shown.map(g => g.id));
+    const far = Uint8Array.from(uniform, label => {
+      if (label === -2) return 0;
+      return label === 0 || ids.has(label) ? 2 : 1;
+    });
+    for (const group of shown) for (const k of group.pixels) covered[k] = 0;
+    const holes = stampGridContours({ x0: x0 - cell, y0: y0 - cell, cell, columns: width, rows: height, values: covered }, 0.5,
+      { side, columns: tileColumns, rows: tileRows, far });
+    for (const group of shown) for (const k of group.pixels) covered[k] = 1;
     const left = Math.min(0, x0) - cell, top = Math.min(0, y0) - cell;
     const right = Math.max(PAINTING_MAX_SIDE, x0 + columns * cell) + cell, bottom = Math.max(PAINTING_MAX_SIDE, y0 + rows * cell) + cell;
     const corners = holes.map(ring => ring.filter((p, i) => {

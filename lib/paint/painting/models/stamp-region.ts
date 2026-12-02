@@ -180,6 +180,7 @@ export function stampRingsCross(a: readonly StampPoint[], b: readonly StampPoint
   if (boxA.x1 < boxB.x0 || boxB.x1 < boxA.x0 || boxA.y1 < boxB.y0 || boxB.y1 < boxA.y0) return false;
   for (let i = 0; i < a.length; i++) {
     const p = a[i], q = a[(i + 1) % a.length];
+    if (Math.min(p.x, q.x) > boxB.x1 || Math.max(p.x, q.x) < boxB.x0 || Math.min(p.y, q.y) > boxB.y1 || Math.max(p.y, q.y) < boxB.y0) continue;
     for (let j = 0; j < b.length; j++) {
       const r = b[j], s = b[(j + 1) % b.length];
       if (sideOfLine(p, q, r) * sideOfLine(p, q, s) < 0 && sideOfLine(r, s, p) * sideOfLine(r, s, q) < 0) return true;
