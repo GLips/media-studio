@@ -4,7 +4,7 @@ A subject supplies named parts, materials, features and frames in page pixels. I
 
 ## Start from the nearest look
 
-Import `lineLook` from `#styles/watercolor/subject-painter.ts`. Inspect `printLook(lineLook)`.
+Start with your watercolour style’s `lineLook`. Inspect it with `printLook(lineLook)`.
 Thin both ink passes with `lineLook.with({ inkWeight: 0.6 })`, or recolour the outline alone:
 
 ```ts
@@ -24,76 +24,67 @@ can leave the model's edge. A painted texture stops at the mesh: keep it for art
 
 ## From a pose to a picture
 
-One route paints any subject, a posed 3D model included: a look of your own draws, placed by `lookPlanes`.
+Give a hatch a stable slot. The look chooses its brush, load and birth path. This hatch runs across the slate.
 
 ```ts
-import { defineLook, drawingSchedule, findSubjectFrame, lookDraw, lookPlanes, lookRefineDraw, stampRasterAt, subjectFrameMarks, subjectFramePoint, subjectPaintKey, subjectPicture } from '#studio'
+import { bindSubjectSurfaceStroke, defineLook, findSubjectFrame, findSubjectPart, lookDraw, lookSurfaceBanks,
+  lookSurfaceBirths, projectSubjectSurfaceStroke, redrawSeed, subjectAreaRegion, subjectFramePoint,
+  subjectPaintKey, type DirectApplication, type Subject, type SubjectSurfaceStroke } from '#studio'
 
-const brush = { style: 'gouache', brush: 'round' } as const
-// The lit picture, large brushes then small, each only where the canvas still differs.
-const masses = lookRefineDraw('masses', 'the lit picture, large to small', {
-  passes: [{ radiusPx: 8, threshold: 0, reach: 6 }, { radiusPx: 3, threshold: 0.3, reach: 4 }],
-  brush, breadth: 1, opacity: 0.9,
-}, (subject) => subjectPicture(subject), ['surface', 'illumination'])
-// Slate hatching presses harder in shadow and overruns the edge.
-const hatch = lookDraw('hatch', 'slate hatching, heavier in shadow', {}, (subject, _params, token) => {
-  const light = subjectPicture(subject, (_material, lit) => [lit, lit, lit]), front = findSubjectFrame(subject, 'slate-front')!.status
-  const pressureAt = (local: { x: number; y: number }) => {
-    if (front.kind !== 'available') return 0
-    const { x, y } = subjectFramePoint(front.basis, local)
-    return 1 - (stampRasterAt(light, x, y)?.[0] ?? 1)
-  }
-  const charge = { kind: 'paint', mix: { parts: [{ pigment: '#2b2118', amount: 1 }], strength: 1 } } as const
-  const applications = Array.from({ length: 12 }, (_, i) => subjectFrameMarks(subject, 'slate-front',
-    { address: ['hatch', `stroke-${i}`], token, brush, diameterPx: 3, charge },
-    (random) => Array.from({ length: 9 }, (_, k) => {
-      const at = { x: -1.2 + 0.3 * k, y: i / 6 - 0.95 + 0.0125 * k * random() }
-      return { ...at, pressure: pressureAt(at) }
-    }),
-    { square: { kind: 'overhang' }, outline: { kind: 'overhang', reachPx: 6 } })).flat()
-  const key = subjectPaintKey(subject.id, ['hatch'])
-  return applications.length ? [{ key, washes: [{ key: `${key}.ink`, wetHistory: false, applications }] }] : []
-}, ['surface', 'illumination'])
-export const slateLook = defineLook({
-  name: 'slate', palettes: ['local'], sampling: { fps: 12 }, show: ['actor'],
-  steps: [masses, hatch, { name: 'actor', kind: 'place', sheet: ['masses', 'hatch'], paper, medium: 'gouache', card: 'none' }],
-}, {})
-// In the shot: each drawing projects its own pose, and the marks keep their seeds.
-const planes = lookPlanes(slateLook, { poses: drawingSchedule({ fps: 12 }), at: ({ time }) => clapperAt(time) }, size,
-  (place) => ({ id: place, depth: 1 }))
+const brush = { style: 'gouache', brush: 'round' }
+const charge = { kind: 'paint', mix: { parts: [{ pigment: '#2b2118', amount: 1 }], strength: 1 } } as const
+function propose(subject: Subject, token: string, clips?: DirectApplication['clips']) {
+  const frame = findSubjectFrame(subject, 'slate-front')
+  if (frame?.status.kind !== 'available') return
+  const { basis } = frame.status, at = (x: number, y: number) => subjectFramePoint(basis, { x, y })
+  const key = subjectPaintKey(subject.id, [subject.parts.get(frame.owner)!.ref, 'hatch'])
+  return { kind: 'stroke', key, seed: redrawSeed(key, token), brush, charge, diameterPx: 3, clips,
+    subpaths: [[at(-0.7, 0.2), at(0, 0), at(0.7, -0.2)]] } as const
+}
+const banksOf = lookSurfaceBanks<SubjectSurfaceStroke[]>()
+const hatch = lookDraw('hatch', 'slate hatching', { renewal: 0 }, (subject, { renewal }, token, _before, drawings) => {
+  const part = findSubjectPart(subject, 'slate'), surface = subject.surface
+  if (part?.visibility.kind !== 'visible') return []
+  const clips = [{ region: subjectAreaRegion(part.visibility.geometry) }], key = subjectPaintKey(subject.id, [part.ref, 'hatch'])
+  const births = lookSurfaceBirths(drawings?.current.index ?? 0, renewal)
+  const banks = drawings && surface?.projector && banksOf(drawings, births.indices, (on, _sheet, i) => {
+    const mark = propose(on, drawings.indexed(i).token)
+    const bound = mark && on.surface && bindSubjectSurfaceStroke(mark, on.surface, { ...mark.subpaths[0][1], part: part.id })
+    return bound ? [bound] : []
+  })
+  const bound = banks?.get(births.forSlot(key))?.[0]
+  const replay = bound && surface && projectSubjectSurfaceStroke(bound, surface, clips)
+  if (replay?.kind === 'hidden') return []
+  const mark = replay?.kind === 'visible' ? replay.application : propose(subject, drawings?.current.token ?? token, clips)
+  return mark ? [{ key: key + '.layer', washes: [{ key: key + '.ink', wetHistory: false, applications: [mark] }] }] : []
+})
+export const slateLook = defineLook({ name: 'slate', palettes: ['local'], sampling: { fps: 12 }, show: ['actor'],
+  steps: [hatch, { name: 'actor', kind: 'place', sheet: ['hatch'], paper: { color: '#fffaf0', absorbency: 0.5 }, medium: 'gouache', card: 'none' }],
+}, { renewal: [['hatch', 'renewal']] })
 ```
 
-- **Refining toward a reference**: `lookCanvasSoFar(before, grid)` samples deposited colour and coverage. `lookRefineDraw` paints any `StampRaster`: a
-  subject's lit picture (`subjectPicture`) or a still (`lookStillReference`).
-- **Surface strokes.** Bind with `bindSubjectSurfaceStroke`, replay with `projectSubjectSurfaceStroke`, then apply
-  current reserves. `lookSurfaceBirths` and `lookSurfaceBanks` schedule renewal.
-- **Authored frame geometry.** `subjectFrameMarks` and `subjectFrameFill` project local-square paths and regions
-  into the current drawing. Use them for birth proposals or off-rim gestures.
-- A frame from landmarks (a face) is unavailable while one is hidden; one the projection gives (a flat side) holds.
-- **Change over time** (charcoal reaching a glove) belongs in the subject `at({ time })` returns: a growing feature.
-- **Edges** (`square`, `outline`, `hidden`; their kinds in `studio api`): an `overhang` outline leaves the model's
-  edge yet stops at nearer parts, on a `card: 'none'` sheet so the silhouette doesn't cut it. `hidden: 'fade'` eases
-  paint out as its part turns away.
+Pass your posed subject to `lookPlanes`. Renewal 0 holds the birth, 1 repaints every drawing, and a value between
+them renews a share of slots. For a band, bank its strokes by key and call `forSlot` for each. With no surface
+projector the look proposes fresh paint. Supply eye reserves and off-rim gestures from the current pose.
+
+- `lookCanvasSoFar` samples deposited colour and coverage. `lookRefineDraw` can paint toward `subjectPicture` or
+  `lookStillReference`.
+- A frame from landmarks is unavailable while one is hidden. A projected frame can still place a design on a flat side.
+- Give a growing feature, such as charcoal reaching a glove, to the subject returned for the current drawing.
 
 ## Painting a subject
 
-```ts
-import type { PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
-import { lookSheets } from '#lib/paint/looks/models/look-planes.ts';
-import { clapperSubject, CLAPPER_SUBJECT_FRAME } from '#brands/media-studio/characters/clapper/clapper-subject.ts';
-import { watercolorLook } from '#styles/watercolor/subject-painter.ts';
+To combine a look’s sheets into one painting, supply your subject, look and page size:
 
-export default function clapper(): PaintingDocument {
-  const size = { widthPx: CLAPPER_SUBJECT_FRAME.width, heightPx: CLAPPER_SUBJECT_FRAME.height };
-  const sheets = lookSheets(watercolorLook.with({ light: 'cel' }), clapperSubject('hero', 'happy'), size);
-  // One document for every shown sheet, back first: the cast shadow on the paper, then the figure on its card.
-  return { ...sheets[0].document, layers: sheets.flatMap(({ document }) => document.layers) };
-}
+```ts
+import { lookSheets, type PaintingDocument } from '#studio'
+
+const sheets = lookSheets(watercolorLook.with({ light: 'cel' }), subject, size)
+const painting: PaintingDocument = { ...sheets[0].document, layers: sheets.flatMap(({ document }) => document.layers) }
 ```
 
-- Looks: `watercolorLook`, `lineLook`, `pencilLook` from `#styles/watercolor/subject-painter.ts`, `gouacheLook` from
-  `#styles/gouache/subject-painter.ts`; list the style in the project's `styles`. `printLook` lists each draw's
-  params.
+- Choose the style’s `watercolorLook`, `lineLook`, `pencilLook` or `gouacheLook`, and name its style in the
+  project’s `styles`. `printLook` lists each draw’s parameters.
 - Watercolour and gouache show two places: `ground` (the `shadow` draw on no card) and `actor` (the `paint` draw on
   its figure card, so over footage the figure keeps its whites and ends in a soft edge). In a shot, `lookPlanes`
   places both; name each plane by its place. Drop the shadow with `deriveLook`'s `replace` of `shadow`.
@@ -115,7 +106,7 @@ a drawn `pupil`, a blush landmark `cheek`.
   part splits off and nothing else reseeds. `preserveLocalColor` on a material holds a brand colour exact.
 - **Add paint** as a derived look's added draw, joined to a sheet (`to: 'actor.sheet'`, `before` or `after` a draw)
   or shown on a sheet of its own. Place it by
-  `findSubjectPart`, `subjectAreaBox` or a frame (`subjectFrameMarks`, `subjectFrameFill`).
+  `findSubjectPart` and `subjectAreaBox`, or project authored coordinates with `subjectFramePoint`.
 - **One piece alone**: `subjectShowingOnly(subject, [selectPart('glove-left')])` hides the other parts, so an effect
   can read a hand apart from its body; layers group by pass, not part.
 

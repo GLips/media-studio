@@ -7,11 +7,10 @@ import { lookSurfaceBanks, lookSurfaceBirths } from './look-surface-strokes.ts';
 import { lookCanvasSoFar } from './look-refine.ts';
 import { sourceDrawings } from '#lib/paint/shot/models/shot-props.ts';
 import { trail } from '#lib/paint/shot/models/shot-trail.ts';
-import { subjectFrameMarks } from '#lib/paint/subject-painting/models/subject-frame-marks.ts';
 import { subjectPaintKey } from '#lib/paint/subject-painting/models/subject-painter.ts';
 import { subjectVisible } from '#lib/paint/subject/models/subject-geometry.ts';
-import { defineSubject, findSubjectFrame } from '#lib/paint/subject/models/subject.ts';
-import { drawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
+import { defineSubject, findSubjectPart } from '#lib/paint/subject/models/subject.ts';
+import { drawingSchedule, redrawSeed } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import { lookPlanes, lookSheets, type LookPosedSubject } from './look-planes.ts';
 import { lookDraw, type LookDrawingAccess, type LookStep } from './look-step.ts';
 import { defineLook } from './paint-look.ts';
@@ -19,22 +18,23 @@ import { defineLook } from './paint-look.ts';
 const brush = { style: 'watercolor', brush: 'ink' };
 const size = { widthPx: 200, heightPx: 200 };
 
-/** A square card slid `dx` px along, its front frame with it. */
+/** A square card slid `dx` px along. */
 function card(dx: number) {
   const ring = [{ x: 20 + dx, y: 20 }, { x: 100 + dx, y: 20 }, { x: 100 + dx, y: 100 }, { x: 20 + dx, y: 100 }];
   const area = subjectVisible({ rings: [ring] as const });
-  const basis = { origin: { x: 60 + dx, y: 60 }, xAxis: { x: 40, y: 0 }, yAxis: { x: 0, y: 40 } };
   return defineSubject({
     id: 'card', materials: [{ id: 'paper', localColor: '#ffffff' }], parts: [{ id: 'face', material: 'paper', visibility: area }],
-    silhouette: area, frames: [{ id: 'front', owner: 'face', from: { kind: 'projected', status: { kind: 'available', basis } } }],
+    silhouette: area,
   });
 }
 
-/** One hatch anchored to the card's front, dealt by the draw's token. */
-const hatch = lookDraw('hatch', 'one anchored hatch', {}, (subject, _params, token): LayerNode[] => {
-  const key = subjectPaintKey(subject.id, [subject.parts.get(findSubjectFrame(subject, 'front')!.owner)!.ref, 'hatch']);
+const hatch = lookDraw('hatch', 'a stroke across the card', {}, (subject, _params, token): LayerNode[] => {
+  const face = findSubjectPart(subject, 'face');
+  assert.ok(face?.visibility.kind === 'visible');
+  const key = subjectPaintKey(subject.id, [face.ref, 'hatch']);
+  const [start, end] = face.visibility.geometry.rings[0];
   const charge = { kind: 'paint', mix: { parts: [{ pigment: '#202020', amount: 1 }], strength: 1 } } as const;
-  const applications = subjectFrameMarks(subject, 'front', { address: ['hatch'], token, brush, diameterPx: 4, charge }, random => [{ x: -0.8, y: random() - 0.5 }, { x: 0.8, y: 0.5 - random() }]);
+  const applications = [{ key, seed: redrawSeed(key, token), kind: 'stroke' as const, subpaths: [[start, end]], brush, diameterPx: 4, charge }];
   return [{ key: `${key}.layer`, washes: [{ key: `${key}.ink`, wetHistory: false, applications }] }];
 });
 const paper = { color: '#ffffff', absorbency: 0.5 } as const;
@@ -52,7 +52,7 @@ function strokeAt(plane: ReturnType<typeof lookPlanes>[number], t: number) {
   return application;
 }
 
-test('a posed subject moves its anchored marks each drawing while they keep their identity, in any seek order', () => {
+test('a posed sheet follows the drawing schedule and keeps the draw’s seed in any seek order', () => {
   const poses = drawingSchedule({ fps: 4 });
   const subject: LookPosedSubject = { poses, at: ({ time }) => card(40 * time) };
   const [plane] = lookPlanes(look, subject, size, id => ({ id, depth: 1 }));

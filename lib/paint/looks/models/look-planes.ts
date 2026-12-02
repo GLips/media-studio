@@ -19,8 +19,8 @@ type LookGraph = { readonly steps: readonly LookStep[]; readonly show: readonly 
 
 /**
  * A subject that moves: `poses` says which drawing each scene second shows, `at` projects the subject in that
- * drawing's pose (sample it at `drawing.time`). Its token is the pose's identity alone, apart from every step's
- * redraw token, so a cheek turns while the marks anchored to it keep theirs.
+ * drawing's pose (sample it at `drawing.time`). A new pose updates the sheet geometry. Each draw's own redraw
+ * schedule determines when its seed changes.
  */
 export type LookPosedSubject = { readonly poses: DrawingSchedule; readonly at: (drawing: ScheduledDrawing) => Subject };
 

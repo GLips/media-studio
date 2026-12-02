@@ -1,7 +1,5 @@
-// subject-frame.ts: local frames on a subject, such as a face's or a flat side's, so paint drawn in the part's own
-// coordinates turns and foreshortens with it: a hand-painted replacement, or marks a painter anchors to the part. A
-// frame comes from landmarks or from the projection. When it can't be had (a landmark hidden, the face turned
-// edge-on) it is unavailable with its reason: never guessed from a bounding box.
+// Local coordinates for placing an authored design on a face or flat side in the current pose. A frame comes
+// from landmarks or from the projection. A hidden landmark or an edge-on face can make it unavailable.
 
 import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 import type { SubjectLandmarkPoint, Visibility } from './subject-geometry.ts';

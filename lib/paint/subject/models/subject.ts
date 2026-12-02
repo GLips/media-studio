@@ -292,26 +292,5 @@ export function subjectMaterialOf(subject: Subject, target: SubjectPart | Subjec
   return material;
 }
 
-const partDepthsOf = new WeakMap<Subject, ReadonlyMap<string, number>>();
-
-/**
- * Each part's mean depth from the eye, in px, over the surface samples it is seen at, by part id; worked out once per
- * subject. A part seen nowhere, or any part of a subject carrying no surface, has none.
- */
-export function subjectPartMeanDepths(subject: Subject): ReadonlyMap<string, number> {
-  const known = partDepthsOf.get(subject);
-  if (known) return known;
-  const ids = [...subject.parts.keys()], sums = new Float64Array(ids.length), counts = new Float64Array(ids.length);
-  const { part, depth } = subject.surface ?? { part: new Int16Array(), depth: new Float32Array() };
-  part.forEach((index, at) => {
-    if (index < 0) return;
-    sums[index] += depth[at];
-    counts[index]++;
-  });
-  const depths = new Map<string, number>(ids.flatMap((id, index) => (counts[index] ? [[id, sums[index] / counts[index]] as const] : [])));
-  partDepthsOf.set(subject, depths);
-  return depths;
-}
-
 const featureMaterialId = (subject: Subject, feature: SubjectFeature) =>
   (feature.kind === 'region' && feature.material !== undefined ? feature.material : subject.parts.get(feature.owner)?.material);
