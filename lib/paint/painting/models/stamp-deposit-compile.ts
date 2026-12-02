@@ -26,6 +26,14 @@ const brushesIn = new WeakMap<StampBrush, WeakMap<PaintMedium, StampBrush>>();
  * water and a lift never do.
  */
 function stampBrushIn(brush: StampBrush, medium: PaintMedium | null, paintingStroke: boolean): StampBrush {
+  const variation = brush.colorVariation;
+  if (variation) {
+    if (!Number.isInteger(variation.bristles) || variation.bristles <= 0) throw new Error(`stamp paint: ${brush.name} colorVariation.bristles must be a positive integer`);
+    for (const key of ['strength', 'ridge'] as const) {
+      const value = variation[key];
+      if (!(Number.isFinite(value) && value >= 0 && value <= 1)) throw new Error(`stamp paint: ${brush.name} colorVariation.${key} must be finite and in 0..1`);
+    }
+  }
   if (!paintingStroke || !medium) return brush;
   const carry = brush.handling?.carryPx ?? (brush.media !== 'dry' && medium.unloading.kind === 'runs-out' ? medium.unloading.reachPx : undefined);
   if (carry === undefined) return brush;
