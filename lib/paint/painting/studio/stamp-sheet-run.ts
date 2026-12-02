@@ -37,6 +37,7 @@ import type { StampSheetSolveGpu } from './stamp-sheet-load.ts';
 import type { StampSheetCore } from './stamp-sheet-reductions.ts';
 import { createStampSheetSteps, type StampSheetPrepare, type StampSheetTimeBase } from './stamp-sheet-steps.ts';
 import { planStampWetStage, type StampWetBank, type StampWetDepositMoment, type StampWetStagePlan } from './stamp-wet-stages.ts';
+import { STAMP_WET_REACHED_FLOW_SPREAD } from './stamp-wet-flow.ts';
 
 /**
  * What a run lays through its loaded GPU work, its paper drying as `drying` says: its brushes, each deposit's water,
@@ -123,7 +124,7 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
       // Named, and so seeded, by the last deposit it dries, which no other drying holds: never by its film's place or
       // its count on the sheet, so a layer left out or added reseeds no other's.
       const film: StampWashDrying = { id: `${last.deposit.id}|dried`, deposits: own.map(({ entry }) => entries[entry].deposit), rim: washes[last.wash].rim, at, closes, wettest: closed.wettest };
-      const bank: StampWetBank = { device, landings, dryings: [film], boxOf: (deposit) => gpu.bank.get(deposit)?.box ?? null, wallOf: gpu.wallOf };
+      const bank: StampWetBank = { device, landings, dryings: [film], boxOf: (deposit) => gpu.bank.get(deposit)?.box ?? null, wallOf: gpu.wallOf, flowSpread: 1 };
       targets.swap(encoder, f);
       for (const stage of gpu.stages.drying) paintedInto(f, planStampWetStage(stage, bank).encode(encoder, { drying: film, seed: paintPigmentSeed(film.id) }));
     });
@@ -170,7 +171,7 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
     const reaching = gpu.proxiesOf(deposit).flatMap(({ film, proxy }) => {
       if (!pixelBoxMeets(state.painted[film], box)) return [];
       const found = { ...landing, medium: program.films[film].medium };
-      const bank: StampWetBank = { device, landings: new Map([[proxy, found]]), dryings: [], boxOf: () => box, wallOf: () => gpu.wallOf(deposit) };
+      const bank: StampWetBank = { device, landings: new Map([[proxy, found]]), dryings: [], boxOf: () => box, wallOf: () => gpu.wallOf(deposit), flowSpread: STAMP_WET_REACHED_FLOW_SPREAD };
       return [{ film, proxy, found, plans: gpu.stages.deposit.map((stage) => planStampWetStage(stage, bank)) }];
     });
     if (!reaching.length) return null;
@@ -205,7 +206,7 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
     const { box } = loaded, found: StampWetLanding = { ...landing, tau: at };
     if (box) settleUnder(encoder, box, at, film);
     targets.swap(encoder, film);
-    const bank: StampWetBank = { device, landings: new Map([[deposit, found]]), dryings: [], boxOf: () => box, wallOf: gpu.wallOf };
+    const bank: StampWetBank = { device, landings: new Map([[deposit, found]]), dryings: [], boxOf: () => box, wallOf: gpu.wallOf, flowSpread: 1 };
     const own = gpu.stages.deposit.map((stage) => planStampWetStage(stage, bank));
     const reached = box && reachInto(deposit, found, box);
     const wet = { landing: found, plans: { deposit: reached ? [...own, reached] : own, drying: [] }, seed: paintPigmentSeed(deposit.id), rimmed: stampDryingRimCoversLanding(deposit, landing) };

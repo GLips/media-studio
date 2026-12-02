@@ -19,6 +19,12 @@ import { createStampWetDispatch, putStampWetTransportSlot, STAMP_WET_WORKGROUP, 
 import type { GpuBoundComputePipeline } from '#lib/platform/gpu/studio/gpu-bound-pipelines.ts';
 
 const WORKGROUP = STAMP_WET_WORKGROUP;
+
+/**
+ * How far a deposit's flow spreads in other films' paint its water reaches, a share of its own: its ladder there stops
+ * a level or two short, so its water bleeds less far into neighbouring layers than it moves its own paint.
+ */
+export const STAMP_WET_REACHED_FLOW_SPREAD = 0.5;
 const ACTIONS = { paint: 0, water: 1, lift: 2 } as const;
 
 /**
@@ -305,11 +311,11 @@ function loadFlow(context: StampWetStageContext): StampLoadedWetStage<StampWetDe
 
   return {
     reserve,
-    plan: ({ landings, boxOf }) => {
+    plan: ({ landings, boxOf, flowSpread }) => {
       // Deposits that may move paint: carrying water, or landing where it may still be wet, in a medium that spreads.
       const extents: StampWetStageExtent[] = [];
       const planned = new Map([...landings].flatMap(([deposit, { medium, water, finds }]): [CompiledStampDeposit, FlowPlan][] => {
-        const sigma = stampWetFlowSigma(deposit, medium), strides = stampWetTransportStrides(sigma);
+        const sigma = stampWetFlowSigma(deposit, medium) * flowSpread, strides = stampWetTransportStrides(sigma);
         if (!strides.length || !(water > 0 || finds.wet)) return [];
         const box = boxOf(deposit);
         if (!box) return [];
