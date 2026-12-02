@@ -51,15 +51,12 @@ function surfaceSamples(picture: StampRaster, surface: SurfaceEvidence) {
   const cached = bySurface.get(surface);
   if (cached) return cached;
   const { grid } = picture;
-  const owners = new Map<string, string>();
   const samples = Array.from(picture.cover, (cover, i) => {
     if (cover < 0.5) return undefined;
     const x = grid.x0 + i % grid.columns * grid.cell, y = grid.y0 + Math.floor(i / grid.columns) * grid.cell;
     const address = surface.projector?.addressAt({ x, y });
     if (!address) return undefined;
-    const key = subjectSurfaceOwnerKey(address), owner = owners.get(key) ?? key;
-    if (!owners.has(key)) owners.set(key, owner);
-    return { x, y, address, owner };
+    return { x, y, address, owner: subjectSurfaceOwnerKey(address) };
   });
   const made: Samples = { samples, scales: materialScales(samples, grid.columns, grid.cell), seen: new WeakMap() };
   bySurface.set(surface, made);
