@@ -4,6 +4,7 @@ import { stampSheetEntryKey, stampSheetHeadKey } from '#lib/paint/painting/model
 import { stampSheetSolvePlan, stampSheetWrapHalo } from '#lib/paint/painting/models/stamp-sheet-wrap.ts';
 import type { StampSheetCompositeStep } from '#lib/paint/painting/models/stamp-sheet-program.ts';
 import type { StampWrap } from '#lib/paint/painting/models/stamp-stage.ts';
+import { paintingCanvasPrefix } from './painting-canvas-prefix.ts';
 import { compilePaintingSelection } from './painting-document-compile.ts';
 import type { Layer, PaintingDocument, SheetCard } from './painting-document.ts';
 import { painting, type PaintingEvaluation } from './painting-source.ts';
@@ -63,6 +64,23 @@ const strokedDocument = (profile: (along: number) => number, from = { x: 20, y: 
     kind: 'stroke', subpaths: [[from, to]], hand: { profile },
     brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 16, seed: 'line', charge: { kind: 'paint', mix: { parts: [{ pigment: '#223344', amount: 1 }], strength: 0.8 } },
   }] }] }],
+});
+
+test('a canvas prefix lends its compiled dry film to delivery under a group, but a new medium recompiles it', () => {
+  const doc = strokedDocument(() => 1);
+  const ink: Layer = { key: 'ink', washes: [{ key: 'line', wetHistory: false, applications: [{
+    kind: 'stroke', subpaths: [[{ x: 20, y: 60 }, { x: 180, y: 60 }]], brush: { style: 'watercolor', brush: 'wash' },
+    diameterPx: 16, seed: 'line', charge: { kind: 'paint', mix: { parts: [{ pigment: '#223344', amount: 1 }], strength: 0.8 } },
+  }] }] };
+  const prefix = paintingCanvasPrefix(painting({ default: () => ({ ...doc, layers: [ink] }) }), brushOf, { x0: 0, y0: 0, cell: 1, rows: 1, columns: 1 });
+  const delivered = (medium: PaintingDocument['medium']) => rootProgram(painting({ default: () => ({
+    ...doc, medium, layers: [{ key: 'actor', children: [ink] }],
+  }) })).entries[0];
+  const before = prefix.programs[0].entries[0], after = delivered(doc.medium);
+  assert.equal(after.deposit, before.deposit);
+  assert.equal(after.digest, before.digest);
+  assert.notDeepEqual(after.chain, before.chain);
+  assert.notEqual(delivered('gouache').deposit, before.deposit);
 });
 
 /** A painting point in the stamp's bristle frame, in brush diameters. */

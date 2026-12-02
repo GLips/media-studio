@@ -6,7 +6,7 @@ import { paintingRevealLinksOf } from './painting-reveal.ts';
 import type { PaintingEvaluation } from './painting-source.ts';
 
 export function paintingCanvasPrefix(evaluation: PaintingEvaluation, brushOf: PaintingBrushOf, grid: StampSampleGrid) {
-  const compiled = compilePaintingSelectionUnkept(evaluation, brushOf);
+  const compiled = compilePaintingSelectionUnkept(evaluation, brushOf, { canvasPrefix: true });
   return { grid, programs: compiled.sheets.map(sheet => sheet.program), reveals: paintingRevealLinksOf(compiled, new Map()), steps: compiled.steps };
 }
 export type PaintingCanvasPrefix = ReturnType<typeof paintingCanvasPrefix>;

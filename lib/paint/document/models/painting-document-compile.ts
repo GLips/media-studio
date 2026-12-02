@@ -20,7 +20,7 @@ import type { StampSheetCompositeStep, StampSheetEntry, StampSheetFilm, StampShe
 import { createStampCanonicalScope, stampCanonicalDigest, stampCanonicalJson, type StampCanonicalScope } from '#lib/paint/painting/models/stamp-canonical.ts';
 import { compilePaintingArea } from './painting-area-compile.ts';
 import { compilePaintingDeposit, compilePaintingFluid, type PaintingBrushOf, type PaintingClipCache, type PaintingFluid } from './painting-deposit-compile.ts';
-import type { AnyApplication, LayerKey, NodeKey, Prewet, Wash } from './painting-document.ts';
+import type { AnyApplication, Layer, LayerKey, NodeKey, Prewet, Wash } from './painting-document.ts';
 import { paintingEntryReads, paintingSheetHead } from './painting-entry-reads.ts';
 import { paintingMixPigments } from './painting-mix.ts';
 import { PAINTING_REST_POSE, paintingPosesKept } from './painting-pose.ts';
@@ -63,12 +63,18 @@ const paintingEntryMarks = (deposit: CompiledStampDeposit, prewet: StampSheetPre
   brushed: stampBrushedMasksUnder([deposit.mask, prewet?.held]).map(({ marks }) => marks.map(({ stamps, dualStamps }) => ({ stamps, dualStamps }))),
 });
 
+// A sealed, unclocked dry layer's inputs are local to it, apart from its film ordinal, medium and brushes.
+// Its wash ordinal and node chain belong to the new selection and are rebound on a hit.
+type DryLayerCompile = { brushOf: PaintingBrushOf; medium: PaintMedium; film: number; entries: StampSheetEntry[] };
+const canvasLayers = new WeakMap<Layer, DryLayerCompile>();
+const canvasClips: PaintingClipCache = new WeakMap();
+
 /**
  * `order`, a sheet's order in `evaluation`, as its program at rest, brushes resolved by `brushOf`, each boiling layer
  * reseeded for its token in `tokens` (paintingLayerTokens'), its entries' digests reading lists already met in `scope`.
  */
-function compilePaintingSheet(evaluation: PaintingEvaluation, order: PaintingSheetOrder, brushOf: PaintingBrushOf, { tokens, costs, scope }: {
-  tokens: ReadonlyMap<number, RedrawToken>; costs: StampPaintCostTally | undefined; scope: StampCanonicalScope;
+function compilePaintingSheet(evaluation: PaintingEvaluation, order: PaintingSheetOrder, brushOf: PaintingBrushOf, { tokens, costs, scope, canvasPrefix }: {
+  tokens: ReadonlyMap<number, RedrawToken>; costs: StampPaintCostTally | undefined; scope: StampCanonicalScope; canvasPrefix: boolean;
 }): StampSheetProgram {
   const { document: paintingDocument, tree } = evaluation;
   const tokenOf = (sheetLayer: number) => tokens.get(order.layers[sheetLayer].layer);
@@ -92,11 +98,24 @@ function compilePaintingSheet(evaluation: PaintingEvaluation, order: PaintingShe
     if (paintingWashLifts(node)) compiled.lifts = true;
     return compiled;
   });
-  const fluids = new Map<string, PaintingFluid>(), clips: PaintingClipCache = new WeakMap();
+  const reusable = order.layers.map(({ layer, medium }, film) => {
+    const { node } = tree.layers[layer], known = canvasLayers.get(node);
+    if (tokens.has(layer) || (!canvasPrefix && !known)) return null;
+    if (known?.film === film && known.medium === PAINT_MEDIA[medium] && known.brushOf === brushOf) return known;
+    if (!canvasPrefix || !node.washes.every(wash => wash.wetHistory === false && !wash.clock)) return null;
+    const made: DryLayerCompile = { brushOf, film, medium: PAINT_MEDIA[medium], entries: [] };
+    canvasLayers.set(node, made);
+    return made;
+  });
+  const positions = order.layers.map(() => 0), fluids = new Map<string, PaintingFluid>();
+  const clips: PaintingClipCache = reusable.some(Boolean) ? canvasClips : new WeakMap();
   const entries = order.entries.map((entry, k): StampSheetEntry => {
     const { node } = tree.layers[order.layers[entry.layer].layer], wash: Wash = node.washes[entry.wash], token = tokenOf(entry.layer);
+    const w = washIndex.get(`${entry.layer}/${entry.wash}`)!, position = positions[entry.layer]++;
+    const previous = reusable[entry.layer], found = previous?.entries[position];
+    if (found) return { ...found, wash: w, chain: entry.chain };
     const application: AnyApplication = paintingReseeded(wash.applications[entry.application], token);
-    const w = washIndex.get(`${entry.layer}/${entry.wash}`)!, owner = paintingApplicationOwner(wash, application, entry.application);
+    const owner = paintingApplicationOwner(wash, application, entry.application);
     const address = paintingApplicationDepositId(node.key, wash, application, entry.application), id = token === undefined ? address : redrawSeed(address, token);
     const { deposit, anchors } = compilePaintingDeposit(application, owner, { id, wet: washes[w].wetHistory, medium: films[entry.layer].medium, brushOf, fluids, clips });
     const { medium } = films[entry.layer], { charge } = application, firstOfWash = washEnds.first[k];
@@ -105,11 +124,13 @@ function compilePaintingSheet(evaluation: PaintingEvaluation, order: PaintingShe
     costs?.count('stamps compiled', deposit.stamps.length + deposit.dualStamps.length);
     const digesting = costs?.timing('digest'), digest = stampCanonicalDigest({ reads: reads[k].datum, marks, boil: token }, { scope });
     digesting?.();
-    return {
+    const made: StampSheetEntry = {
       wash: w, name: owner, deposit, medium: capped, on: 'on' in application ? application.on ?? null : null, bloom: 'effect' in application && application.effect === 'bloom',
       chain: entry.chain, orderTime: entry.orderTime, at: application.at ?? null, anchors,
       digest, pose: PAINTING_REST_POSE,
     };
+    if (previous) previous.entries[position] = made;
+    return made;
   });
   return {
     name: `${evaluation.source}, ${paintingSheetName(order.sheet)}`, width: paintingDocument.widthPx, height: paintingDocument.heightPx, paper: order.sheet.paper, edge: order.sheet.edge, card: order.sheet.card, water: PAINT_MEDIA[order.sheet.water],
@@ -236,9 +257,9 @@ export function compilePaintingSelection(evaluation: PaintingEvaluation, brushOf
  * compilePaintingSelection's compile, kept nowhere: for a process preparing drawings for another to paint (a render's
  * Node side), which would otherwise hold each until the memo's budget, meeting none again.
  */
-export function compilePaintingSelectionUnkept(evaluation: PaintingEvaluation, brushOf: PaintingBrushOf, { layers, redraw, costs }: PaintingSelectionCompileOptions = {}): PaintingSelectionCompiled {
+export function compilePaintingSelectionUnkept(evaluation: PaintingEvaluation, brushOf: PaintingBrushOf, { layers, redraw, costs, canvasPrefix = false }: PaintingSelectionCompileOptions & { canvasPrefix?: boolean } = {}): PaintingSelectionCompiled {
   const selected = paintingSelectedLayers(evaluation.tree, layers);
-  return compileSelectedLayers(evaluation, brushOf, selected, paintingLayerTokens(evaluation.tree, selected, redraw), costs);
+  return compileSelectedLayers(evaluation, brushOf, selected, paintingLayerTokens(evaluation.tree, selected, redraw), costs, canvasPrefix);
 }
 
 /** The layers a selection's options pick, their boil tokens, and the key its compile is kept under. */
@@ -270,7 +291,7 @@ function paintingFillBrushProblems(tree: PaintingTree, selected: ReadonlySet<num
 }
 
 function compileSelectedLayers(
-  evaluation: PaintingEvaluation, brushOf: PaintingBrushOf, selected: ReadonlySet<number>, tokens: ReadonlyMap<number, RedrawToken>, costs: StampPaintCostTally | undefined,
+  evaluation: PaintingEvaluation, brushOf: PaintingBrushOf, selected: ReadonlySet<number>, tokens: ReadonlyMap<number, RedrawToken>, costs: StampPaintCostTally | undefined, canvasPrefix = false,
 ): PaintingSelectionCompiled {
   const { tree } = evaluation;
   // Refused whole, by owner, before any deposit is planned: the planner refuses one alone, naming no application.
@@ -280,7 +301,7 @@ function compileSelectedLayers(
   const scope = createStampCanonicalScope();
   const sheets = paintingSheetOrders(tree, selected, brushOf).flatMap((order, s): PaintingSheetCompiled[] => (s > 0 && order.layers.length === 0
     ? []
-    : [{ sheet: order.sheet, layers: order.layers.map(({ layer }) => layer), ownerChain: order.ownerChain, program: compilePaintingSheet(evaluation, order, brushOf, { tokens, costs, scope }) }]));
+    : [{ sheet: order.sheet, layers: order.layers.map(({ layer }) => layer), ownerChain: order.ownerChain, program: compilePaintingSheet(evaluation, order, brushOf, { tokens, costs, scope, canvasPrefix }) }]));
   const steps = tree.nodes.flatMap((place): StampSheetCompositeStep[] => {
     const sheet = sheets.findIndex((compiled) => compiled.sheet === place.sheet);
     if (sheet < 0) return [];
