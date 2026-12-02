@@ -50,6 +50,9 @@ export function holdStampSheetCheckpoint(owner: StampPaintGpuOwner, key: string)
   return release;
 }
 
+/** Gives up the checkpoint under `key`, if one is kept: once every encoder that made or read it is submitted. */
+export const forgetStampSheetCheckpoint = (owner: StampPaintGpuOwner, key: string) => stampSheetCheckpointStore(owner).forget(key);
+
 /** Keeps `checkpoint` under `key`, its `pieces` copied in `encoder`. */
 export function keepStampSheetCheckpoint(owner: StampPaintGpuOwner, encoder: GPUCommandEncoder, key: string, pieces: readonly StampSheetPiece[], checkpoint: StampSheetCheckpoint) {
   const drawn = pieces.flatMap(({ target, texture, box }) => (box ? [{ target, texture, box }] : []));

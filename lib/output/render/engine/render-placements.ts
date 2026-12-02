@@ -31,8 +31,6 @@ function placeInWorkers(files: readonly string[], workers: number, paintingValue
   const queue = [...files], work: RenderPlacementsWork = { ...(paintingValues && { paintingValues }) };
   return Promise.all(Array.from({ length: Math.min(workers, files.length) }, () => new Promise<PaintingPlacementsPacked>((resolve, reject) => {
     const worker = new Worker(new URL('render-placements-worker.ts', import.meta.url), { workerData: work });
-    // Unref'd, it lasts as long as the render's process does and never holds it open.
-    worker.unref();
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a worker thread's port, not a window
     const ask = (asked: RenderPlacementsAsk) => worker.postMessage(asked);
     const next = () => {
@@ -47,6 +45,9 @@ function placeInWorkers(files: readonly string[], workers: number, paintingValue
     });
     worker.once('error', reject);
     worker.once('exit', (code) => reject(new Error(`a worker placing paintings exited ${code} before it posted them`)));
+    // Unref'd, it lasts as long as the render's process does and never holds it open. Warning: after its listeners,
+    // since a 'message' listener refs the worker again.
+    worker.unref();
   })));
 }
 

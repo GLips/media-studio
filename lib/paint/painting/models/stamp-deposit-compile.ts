@@ -23,25 +23,25 @@ const brushesIn = new WeakMap<StampBrush, WeakMap<PaintMedium, StampBrush>>();
 /**
  * `brush` as a deposit in `medium` (null for flat colour) carries it: a painting stroke runs out as the medium's
  * `unloading` says, evenly where water thins it, in streaks where white does. A dry brush unloads only at its stated
- * carry distance. Flat colour, fills, dabs, water and lifts never unload.
+ * charge area. Flat colour, fills, dabs, water and lifts never unload.
  */
 function stampBrushIn(brush: StampBrush, medium: PaintMedium | null, paintingStroke: boolean): StampBrush {
   if (!paintingStroke || !medium) return brush;
-  const carry = brush.handling?.carryPx ?? (brush.media !== 'dry' && medium.unloading.kind === 'runs-out' ? medium.unloading.reachPx : undefined);
-  if (carry === undefined) return brush;
-  if (!(carry > 0 && Number.isFinite(carry))) throw new Error(`stamp paint: ${brush.name} must carry paint a positive, finite distance`);
+  const area = brush.handling?.chargeAreaPx ?? (brush.media !== 'dry' && medium.unloading.kind === 'runs-out' ? medium.unloading.areaPx : undefined);
+  if (area === undefined) return brush;
+  if (!(area > 0 && Number.isFinite(area))) throw new Error(`stamp paint: ${brush.name} needs a positive, finite charge area in square pixels`);
   const known = brushesIn.get(brush) ?? brushesIn.set(brush, new WeakMap()).get(brush)!;
   let loaded = known.get(medium);
-  if (!loaded) known.set(medium, (loaded = { ...brush, load: stampBrushUnloading(brush, carry, medium.lightening.kind === 'water') }));
+  if (!loaded) known.set(medium, (loaded = { ...brush, load: stampBrushUnloading(brush, area, medium.lightening.kind === 'water') }));
   return loaded;
 }
 
 /** A bristle tip's bristles across its width, roughly; any other tip streaks as finely as a round's bristles. */
-function stampBrushUnloading({ tip }: StampBrush, reachPx: number, even: boolean): StampBrushUnloading {
+function stampBrushUnloading({ tip }: StampBrush, areaPx: number, even: boolean): StampBrushUnloading {
   const bristles = 'bristles' in tip ? Math.max(4, Math.round(Math.sqrt((tip.bristles.bristles.length * tip.bristles.across) / tip.bristles.along))) : 16;
   return even
-    ? { reachPx, thins: 0.6, bristles, streaks: 0, lean: 0, lift: 0.4, swell: 0, drift: 0.05 }
-    : { reachPx, thins: 0.5, bristles, streaks: 0.9, lean: 0.3, lift: 0.8, swell: 0.12, drift: 0.12 };
+    ? { areaPx, thins: 0.6, bristles, streaks: 0, lean: 0, lift: 0.4, swell: 0, drift: 0.05 }
+    : { areaPx, thins: 0.5, bristles, streaks: 0.9, lean: 0.3, lift: 0.8, swell: 0.12, drift: 0.12 };
 }
 
 /**

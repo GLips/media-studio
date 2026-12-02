@@ -224,6 +224,8 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
   // Pixels along the path to where each point's subpath starts, and diameters to where it ends: a lifted brush dips
   // again, so each subpath unloads on its own.
   const subpathStart = path.map(() => 0), subpathEnd = path.map(() => travelled);
+  // Paint laid since the subpath being laid (`spentFrom`, its start) dipped, square px, to the last step laid (`spentTo`).
+  let spentFrom = -1, spentTo = 0, spent = 0;
   for (let i = 1; i < path.length; i++) subpathStart[i] = path[i].lift === true ? lengths[i] : subpathStart[i - 1];
   for (let i = path.length - 2; i >= 0; i--) subpathEnd[i] = path[i + 1].lift === true ? travel[i] : subpathEnd[i + 1];
   // The step's and its stamp's context, and the stamp's place: one record each, filled again for every stamp.
@@ -285,9 +287,16 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
     const point = b.lift === true && k >= 1 ? stepSegment + 1 : stepSegment;
     const remaining = Math.max(0, subpathEnd[point] - diameters);
     const contact = lift !== undefined && lift > 0 ? Math.min(1, remaining / lift) : 1;
+    place.taperOpacity = taperOpacity * contact;
     if (load && loading) {
-      // Travel spends the charge. The film thins and the bristles break where that charge runs low (loadKept).
-      const along = stepArc - subpathStart[point], left = Math.max(0, 1 - along / load.reachPx);
+      // Each subpath dips again. Spend the charge by the width and contact of the step that landed.
+      if (subpathStart[point] !== spentFrom) {
+        spentFrom = spentTo = subpathStart[point];
+        spent = 0;
+      }
+      spent += Math.max(0, stepArc - spentTo) * size * place.taperOpacity * stampStepShare(dynamics, 'opacity', context) * fade;
+      spentTo = stepArc;
+      const left = Math.max(0, 1 - spent / load.areaPx);
       // Omitting liftDiameters fades the remaining charge over the medium's lift distance.
       const lifted = lift === undefined && load.lift > 0 ? Math.min(1, remaining / load.lift) : 1;
       place.load = left * lifted * (1 - load.drift * (1 - left) * loadDrift(deposit, diameters, driftStream));
@@ -311,7 +320,6 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
       place.y = y + cos * lateral + Math.sin(scatterTurn) * scatterReach;
       place.size = size;
       place.full = unit;
-      place.taperOpacity = taperOpacity * contact;
       place.fade = fade;
       place.grainTurn = grainTurn;
       place.acrossPx = (place.x - x) * acrossX + (place.y - y) * acrossY;

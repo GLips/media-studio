@@ -26,7 +26,7 @@ import type { StampTipsOf } from '../models/stamp-tip-support.ts';
 import { stampBrushLaysTints, type StampPaintCompositor, type StampPaintTarget, type StampWashLayer } from './stamp-paint-compositor.ts';
 import { stampPaintCompositorFor } from './stamp-paint-compositor-for.ts';
 import { clearStampTarget, copyStampTextureBox, stampArrayView, stampBindGroup, stampPaintSamplers, type StampPaintDevice } from './stamp-paint-gpu.ts';
-import { createStampUniformArena } from './stamp-uniform-arena.ts';
+import { createStampGrowingUniformArena } from './stamp-uniform-arena.ts';
 import type { StampPaintGpuScope } from './stamp-paint-gpu-owner.ts';
 import type { StampPaintSurface } from './stamp-paint-surface.ts';
 import { stampLensSourceExposureOf, type StampLensSource, type StampLensSourceExposure } from './stamp-lens-source.ts';
@@ -348,7 +348,7 @@ function rendererOnSurface({
     if (wetness?.landings.size) {
       const bank: StampWetBank = {
         device: on, landings: wetness.landings, dryings: [...wetness.washes.values()].flatMap((record) => record.dryings), boxOf,
-        wallOf: (deposit) => stampDepositWall(regions, deposit, stage),
+        wallOf: (deposit) => stampDepositWall(regions, deposit, stage), flowSpread: 1,
       };
       stages = planStampWetStages(loadedWetStages(), bank);
     }
@@ -360,8 +360,9 @@ function rendererOnSurface({
   const washes = painting.groups.some((group) => group.passes.some((pass) => pass.kind === 'wash' && stampPassDeposits(pass).length));
   done = span('stamp paint pipelines load');
 
-  // Each frame's uniforms, and each of the load's own submits'.
-  const uniforms = createStampUniformArena(device, slotsPerFrame);
+  // Each frame's uniforms, and each of the load's own submits'. Growing: a wet stage's passes take a slot each, as many
+  // as its boxes' ladders run.
+  const uniforms = createStampGrowingUniformArena(device, slotsPerFrame);
 
   const { linearClamp, mirrorTile } = stampPaintSamplers(device);
 

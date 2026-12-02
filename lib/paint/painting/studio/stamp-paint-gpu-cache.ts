@@ -49,6 +49,8 @@ export type StampGpuCacheStore<Note> = {
   peek: (key: string) => Note | null;
   /** Keeps the entry under `key` from being given up until the returned release runs; null for no entry. */
   hold: (key: string) => (() => void) | null;
+  /** Gives up the entry under `key` now, if there is one: only once no encoder that uses it is left unsubmitted. */
+  forget: (key: string) => void;
   /** Gives up every entry, once the frames that read them are submitted. */
   dispose: () => void;
 };
@@ -181,6 +183,7 @@ export function stampPaintGpuCache(device: Pick<StampPaintDevice, 'createTexture
             entry.holds--;
           };
         },
+        forget: (key) => held.get(key)?.forget(),
         dispose: () => {
           forgetStampGpuCacheStore(held);
           stores.delete(held);

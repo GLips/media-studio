@@ -71,7 +71,7 @@ export type StampPaintImageKind = 'tip' | 'grain' | 'photograph';
 const assetKey = ({ style, pack, file }: StampBrushAsset) => `${style}/${pack}/${file}`;
 
 /** A field of a pipeline's or sampler's descriptor, as JSON.stringify walks it. */
-type StampDescriptorValue = GPUShaderModule | string | number | boolean | null | undefined | readonly StampDescriptorValue[] | { [field: string]: StampDescriptorValue };
+type StampDescriptorValue = GPUShaderModule | GPUPipelineLayout | string | number | boolean | null | undefined | readonly StampDescriptorValue[] | { [field: string]: StampDescriptorValue };
 
 /** An owner of a new device, fetching each image from `imageUrl`. */
 export async function createStampPaintGpuOwner(imageUrl: (asset: StampBrushAsset) => string): Promise<StampPaintGpuOwner> {
@@ -233,20 +233,35 @@ function releasingHeldFirst<T extends GPUBuffer | GPUTexture>(resource: T, relea
 }
 
 /**
- * `raw` with its shader modules cached by code, and its pipelines and samplers by descriptor: a painting's pipelines
- * hang on its palette (the pigment compositor's WGSL), so paintings alike share theirs.
+ * `raw` with its shader modules cached by code, and its layouts, pipelines and samplers by descriptor: a painting's
+ * pipelines hang on its palette (the pigment compositor's WGSL), so paintings alike share theirs.
  */
 function cachingStampPaintDevice(raw: GPUDevice, releaseHeld: () => void): StampPaintDevice {
   const modules = new Map<string, GPUShaderModule>(), moduleIds = new Map<GPUShaderModule, number>();
   const computes = new Map<string, GPUComputePipeline>(), renders = new Map<string, GPURenderPipeline>(), samplers = new Map<string, GPUSampler>();
-  // A module stands in a key by its code's place in the cache: as JSON, every module reads `{}`.
+  const groupLayouts = new Map<string, GPUBindGroupLayout>(), pipelineLayouts = new Map<string, GPUPipelineLayout>();
+  const layoutIds = new Map<GPUBindGroupLayout | GPUPipelineLayout, number>();
+  const withId = <T extends GPUBindGroupLayout | GPUPipelineLayout>(made: T) => {
+    if (!layoutIds.has(made)) layoutIds.set(made, layoutIds.size);
+    return made;
+  };
+  // A module or layout stands in a key by its place in the cache: as JSON, every one reads `{}`.
   const keyOf = (descriptor: GPUComputePipelineDescriptor | GPURenderPipelineDescriptor | GPUSamplerDescriptor) =>
-    JSON.stringify(descriptor, (_key, value: StampDescriptorValue) => (value instanceof GPUShaderModule ? `module ${moduleIds.get(value)}` : value));
+    JSON.stringify(descriptor, (_key, value: StampDescriptorValue) => {
+      if (value instanceof GPUShaderModule) return `module ${moduleIds.get(value)}`;
+      if (value instanceof GPUPipelineLayout) return `layout ${layoutIds.get(value)}`;
+      return value;
+    });
   return {
     limits: raw.limits, queue: raw.queue,
     createBuffer: (descriptor) => releasingHeldFirst(raw.createBuffer(descriptor), releaseHeld),
     createTexture: (descriptor) => releasingHeldFirst(raw.createTexture(descriptor), releaseHeld),
     createBindGroup: (descriptor) => raw.createBindGroup(descriptor),
+    createBindGroupLayout: (descriptor) => cached(groupLayouts, JSON.stringify(descriptor), () => withId(raw.createBindGroupLayout(descriptor))),
+    createPipelineLayout: (descriptor) => {
+      const key = [...descriptor.bindGroupLayouts].map((layout) => (layout ? layoutIds.get(layout) : 'none')).join(' ');
+      return cached(pipelineLayouts, key, () => withId(raw.createPipelineLayout(descriptor)));
+    },
     createCommandEncoder: (descriptor) => raw.createCommandEncoder(descriptor),
     createShaderModule: (descriptor) => {
       let module = modules.get(descriptor.code);

@@ -13,9 +13,9 @@ import type { StampKeptHeld } from './stamp-kept-memo.ts';
  * uploaded` and `readback bytes` are sizes, the rest are events.
  */
 export const STAMP_PAINT_COST_NAMES = [
-  'evaluations made', 'evaluation memo hits', 'selections compiled', 'selection hits', 'hidden solves skipped', 'poses made', 'pose hits', 'solves', 'entries run', 'decisions made', 'decisions reused',
+  'evaluations made', 'evaluations adopted', 'evaluation memo hits', 'selections compiled', 'selection hits', 'hidden solves skipped', 'poses made', 'pose hits', 'solves', 'entries run', 'decisions made', 'decisions reused',
   'film hits', 'film misses', 'picture hits', 'picture misses', 'effect hits', 'effect misses', 'film readback hits', 'film readback misses', 'checkpoint hits', 'checkpoint misses',
-  'evictions', 'stamps compiled', 'steps encoded', 'submits', 'readbacks', 'readback bytes', 'bytes uploaded',
+  'evictions', 'stamps compiled', 'steps encoded', 'submits', 'readbacks', 'set reads deferred', 'set deferrals missed', 'readback bytes', 'bytes uploaded',
 ] as const;
 
 export type StampPaintCostName = (typeof STAMP_PAINT_COST_NAMES)[number];
@@ -83,8 +83,11 @@ export type StampPaintCostTally = {
   readonly detailed: () => boolean;
 };
 
-/** Work a tally times in a trace: the wait for a readback's mapping, for steps' GPU checks, a canonical digest's hashing. */
-export type StampPaintTimed = 'submit' | 'readback wait' | 'check wait' | 'digest';
+/**
+ * Work a tally times in a trace: the wait for a readback's mapping, for steps' GPU checks, a canonical digest's
+ * hashing, a dry stream's encoding.
+ */
+export type StampPaintTimed = 'submit' | 'readback wait' | 'check wait' | 'digest' | 'encode';
 
 const notTraced = () => UNTRACED_NESTING, untimed = () => {}, notDetailed = () => false;
 

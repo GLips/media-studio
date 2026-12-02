@@ -223,14 +223,38 @@ export const paintingMemosKept = (): StampPaintKept => ({ compiled: selectionsKe
  * sheet's last film. Kept as PAINTING_SELECTIONS_KEPT_BYTES holds.
  */
 export function compilePaintingSelection(evaluation: PaintingEvaluation, brushOf: PaintingBrushOf, { layers, redraw, costs }: PaintingSelectionCompileOptions = {}): PaintingSelectionCompiled {
-  const selected = paintingSelectedLayers(evaluation.tree, layers), tokens = paintingLayerTokens(evaluation.tree, selected, redraw);
-  const key = `${idOf(evaluationIds, evaluation)}|${idOf(brushOfIds, brushOf)}|${[...selected].toSorted((a, b) => a - b).join(',')}|${JSON.stringify([...tokens])}`;
+  const { selected, tokens, key } = paintingSelectionKept(evaluation, brushOf, { layers, redraw });
   const known = selectionsKept.get(key);
   costs?.count(known ? 'selection hits' : 'selections compiled');
   if (known) return known;
   const compiled = compileSelectedLayers(evaluation, brushOf, selected, tokens, costs);
   selectionsKept.set(key, compiled, paintingSelectionBytes(compiled) + 2 * key.length);
   return compiled;
+}
+
+/**
+ * compilePaintingSelection's compile, kept nowhere: for a process preparing drawings for another to paint (a render's
+ * Node side), which would otherwise hold each until the memo's budget, meeting none again.
+ */
+export function compilePaintingSelectionUnkept(evaluation: PaintingEvaluation, brushOf: PaintingBrushOf, { layers, redraw, costs }: PaintingSelectionCompileOptions = {}): PaintingSelectionCompiled {
+  const selected = paintingSelectedLayers(evaluation.tree, layers);
+  return compileSelectedLayers(evaluation, brushOf, selected, paintingLayerTokens(evaluation.tree, selected, redraw), costs);
+}
+
+/** The layers a selection's options pick, their boil tokens, and the key its compile is kept under. */
+function paintingSelectionKept(evaluation: PaintingEvaluation, brushOf: PaintingBrushOf, { layers, redraw }: PaintingSelectionCompileOptions) {
+  const selected = paintingSelectedLayers(evaluation.tree, layers), tokens = paintingLayerTokens(evaluation.tree, selected, redraw);
+  const key = `${idOf(evaluationIds, evaluation)}|${idOf(brushOfIds, brushOf)}|${[...selected].toSorted((a, b) => a - b).join(',')}|${JSON.stringify([...tokens])}`;
+  return { selected, tokens, key };
+}
+
+/**
+ * Keeps `compiled`, made elsewhere (a render's Node side) for `evaluation` with brushes `brushOf` resolves and the
+ * selection `options` picks, as compilePaintingSelection would have kept its own, so asking for it compiles nothing.
+ */
+export function adoptPaintingSelection(evaluation: PaintingEvaluation, brushOf: PaintingBrushOf, options: PaintingSelectionCompileOptions, compiled: PaintingSelectionCompiled): void {
+  const { key } = paintingSelectionKept(evaluation, brushOf, options);
+  selectionsKept.set(key, compiled, paintingSelectionBytes(compiled) + 2 * key.length);
 }
 
 /**

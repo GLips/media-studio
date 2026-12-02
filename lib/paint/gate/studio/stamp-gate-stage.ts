@@ -10,6 +10,7 @@ import { stampStage } from '#lib/paint/painting/models/stamp-stage.ts';
 import { requestStudioGpuDevice } from '#lib/platform/gpu/studio/gpu-device-owner.ts';
 import { stampWashMovedWgsl } from '#lib/paint/painting/studio/stamp-paint-pigment-compositor.ts';
 import type { StampWetBank, StampWetDepositMoment, StampWetStageContext } from '#lib/paint/painting/studio/stamp-wet-stages.ts';
+import { createStampGrowingUniformArena } from '#lib/paint/painting/studio/stamp-uniform-arena.ts';
 import { putStampWetLand, STAMP_WET_FIELD_FORMATS, STAMP_WET_LAND, stampWetField, stampWetScales } from '#lib/paint/painting/studio/stamp-wet-field.ts';
 import { gpuHalfBits, gpuHalfValue } from '#lib/platform/gpu/models/gpu-half-float.ts';
 
@@ -77,15 +78,17 @@ export async function runStampGateStage(
     const whole = { x: 0, y: 0, w: width, h: height };
     // The case's footprint stands for a stamp laid whole: what it laid is where it touched.
     const footprintView = footprint.createView({ dimension: '2d' });
+    // A case's stage encodes once and submits once: the arena grows to hold it.
+    const arena = createStampGrowingUniformArena(device, 64);
     const context: StampWetStageContext = {
       device, stage, layer: arrayViews(layer),
       // A hold rippling across the case, so paint is held to its sums however unevenly the paper takes it.
       wash: { layersOf: () => layers, movedWgsl: () => stampWashMovedWgsl(layers, medium.body), holdWgsl: () => STAMP_GATE_FLOW_HOLD_WGSL },
       footprint: { texture: footprint, view: footprintView },
       fresh: arrayViews(texture(layers, written.fresh ?? written.layer.map((values) => new Float32Array(values.length)))),
-      field: field.views,
+      field: field.views, arena,
     };
-    const bank: StampWetBank = { device, landings: wetness.landings, dryings: [...wetness.washes.values()].flatMap(({ dryings }) => dryings), boxOf: () => whole, wallOf: () => null };
+    const bank: StampWetBank = { device, landings: wetness.landings, dryings: [...wetness.washes.values()].flatMap(({ dryings }) => dryings), boxOf: () => whole, wallOf: () => null, flowSpread: 1 };
     const scales = stampWetScales(device, wetness.landings.keys());
     const land = (encoder: GPUCommandEncoder, deposit: CompiledStampDeposit): StampWetDepositMoment => {
       const landing = wetness.landings.get(deposit)!;
@@ -100,6 +103,7 @@ export async function runStampGateStage(
     const before = await read();
     const encoder = device.createCommandEncoder();
     run({ context, bank, wetness, land }, encoder);
+    arena.flush();
     device.queue.submit([encoder.finish()]);
     const error = await device.popErrorScope();
     if (error) throw new Error(`stamp gate: ${id}: ${error.message}`);

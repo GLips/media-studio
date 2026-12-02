@@ -114,7 +114,13 @@ export type StampSheetCompositeShown = {
  * checkpoint with it, and where it ends, its set time measured there.
  */
 export function stampSheetWashSpans({ washes, entries }: Pick<StampSheetProgram, 'washes' | 'entries'>): { first: readonly number[]; last: readonly number[] } {
-  return { first: washes.map((_, w) => entries.findIndex((entry) => entry.wash === w)), last: washes.map((_, w) => entries.findLastIndex((entry) => entry.wash === w)) };
+  // One pass over the entries: a search per wash costs washes × entries, a fifth of a second on the oil look's sheet.
+  const first = washes.map(() => -1), last = washes.map(() => -1);
+  entries.forEach(({ wash }, k) => {
+    if (first[wash] < 0) first[wash] = k;
+    last[wash] = k;
+  });
+  return { first, last };
 }
 
 /**

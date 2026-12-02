@@ -15,12 +15,13 @@ import type { StampStage } from '../models/stamp-stage.ts';
 import type { StampWashLayer } from './stamp-paint-compositor.ts';
 import type { StampPaintDevice } from './stamp-paint-gpu.ts';
 import type { StampWetFieldViews } from './stamp-wet-field.ts';
+import type { StampUniformArena } from './stamp-uniform-arena.ts';
 
 /**
- * What a stage is given as the renderer loads, whatever it paints: `layer`, the group layer, kept as `wash` says;
- * `footprint`, each wash deposit's resolve over its box (StampWetDepositMoment); `fresh`, what it laid, shaped as the
- * layer; `field`, the wash's wet field, its landing as the deposit's water found the paper. Targets and boxes are
- * `stage` texels.
+ * What a stage is given as the renderer loads: `layer`, the group layer, kept as `wash` says; `footprint`, each wash
+ * deposit's resolve over its box (StampWetDepositMoment); `fresh`, what it laid, shaped as the layer; `field`, the
+ * wet field, its landing as the deposit's water found the paper; `arena`, its drawing's, for its passes' uniforms.
+ * Targets and boxes are `stage` texels.
  */
 export type StampWetStageContext = {
   device: StampPaintDevice;
@@ -30,6 +31,7 @@ export type StampWetStageContext = {
   footprint: { texture: GPUTexture; view: GPUTextureView };
   fresh: { texture: GPUTexture; view: GPUTextureView; layers: readonly GPUTextureView[] };
   field: StampWetFieldViews;
+  arena: StampUniformArena;
 };
 
 /**
@@ -49,6 +51,8 @@ export type StampWetBank = {
    * wholly off the painting. A lost edge is no wall.
    */
   wallOf: (deposit: CompiledStampDeposit) => StampWetWall | null;
+  /** How far its deposits' flow spreads, a share of their own: 1 where they land, less in paint they reach (reachInto). */
+  flowSpread: number;
 };
 
 /** A region texture worked out at load (r, 0..1) and the pixels of the painting it covers. */

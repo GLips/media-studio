@@ -37,6 +37,8 @@ import type { StampWetWall } from './stamp-wet-stages.ts';
 export type StampSheetLoadInput = {
   program: StampSheetProgram; stage: StampStage; compositor: StampPaintCompositor; media: StampPaintMedia<PaintMedium>; brushes: StampPaintBrushes;
   brushedMasks: readonly CompiledStampBrushedMask[];
+  /** Whether its films are each painted in a target of their own, or one at a time in the working layer (a dry stream's). */
+  filmTargets: 'each' | 'none';
 };
 
 /** A deposit's water as it lands in `film`, another film than its own: `proxy` stands for it there. */
@@ -47,7 +49,7 @@ const stampSheetSlots = (films: number, marks: number) => Math.max(128, 64 + 2 *
 
 /** `input`'s solve loaded through `scope` (the solve's own), on `owner`'s targets it holds, its first work submitted. */
 export function loadStampSheetSolve(owner: StampPaintGpuOwner, scope: StampPaintGpuScope, input: StampSheetLoadInput) {
-  const { device } = scope, { program, stage, compositor, media, brushes, brushedMasks } = input;
+  const { device } = scope, { program, stage, compositor, media, brushes, brushedMasks, filmTargets } = input;
   const posed = program.entries.map(({ deposit }) => deposit), prewets = program.washes.map(({ prewet }) => prewet);
   const wash = compositor.wash;
   if (!wash) throw new Error('stamp sheet: a sheet solve paints in pigment, whose compositor lays washes');
@@ -66,7 +68,7 @@ export function loadStampSheetSolve(owner: StampPaintGpuOwner, scope: StampPaint
     layersOf: (deposit) => layoutOf(deposit).layers, movedWgsl: (deposit) => layoutOf(deposit).movedWgsl, holdWgsl: (deposit) => layoutOf(deposit).holdWgsl,
   };
 
-  const targets = createStampSheetTargets(owner, scope, stage, compositor, program.films.length, posed.some((deposit) => stampBrushLaysTints(compositor, deposit.brush)));
+  const targets = createStampSheetTargets(owner, scope, stage, compositor, filmTargets === 'each' ? program.films.length : 0, posed.some((deposit) => stampBrushLaysTints(compositor, deposit.brush)));
   // Growing: a submit carries several steps (stamp-sheet-steps.ts), each sized here at most.
   const arena = createStampGrowingUniformArena(device, stampSheetSlots(program.films.length, brushedMasks.reduce((sum, { marks }) => sum + marks.length, 0)));
   const field = stampWetField(device, stage, { paper: targets.paper, rim: targets.rim, landing: targets.landing, scale: targets.scale }, targets.blank.view);

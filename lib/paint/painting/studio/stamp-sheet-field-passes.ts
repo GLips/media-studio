@@ -142,7 +142,7 @@ export function stampSheetFieldPasses(device: StampPaintDevice, stage: StampStag
     return perLayout.get(key)!;
   };
   const run = (encoder: GPUCommandEncoder, pipeline: GPUComputePipeline, resources: (GPUBindingResource | null)[], box: StampPixelBox) => {
-    const pass = encoder.beginComputePass();
+    const pass = encoder.beginComputePass({ label: 'sheet field' });
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, stampBindGroup(device, pipeline, resources));
     pass.dispatchWorkgroups(Math.ceil(box.w / WORKGROUP), Math.ceil(box.h / WORKGROUP));

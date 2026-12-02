@@ -335,8 +335,11 @@ export type StampBrushColorVariation = { bristles: number; strength: number; rid
  * Only a stroke unloads: a fill lays an even film, and an authored stamp is a dab.
  */
 export type StampBrushUnloading = {
-  /** Pixels of paper a full load lays before it's spent; past that a stroke lays nothing. */
-  reachPx: number;
+  /**
+   * Square px of paint a full load lays before it's spent, each step its length × its stamps' size × the opacity
+   * its taper, pressure and falloff leave it; past that a stroke lays nothing.
+   */
+  areaPx: number;
   /**
    * How far its film thins as the load is spent, 0..1: where a stroke's load is down to `load`, its paint lays
    * 1 − thins × (1 − load) of its pigment, lighter over paper; a bristle running dry thins it further.
@@ -448,8 +451,8 @@ export type StampBrush<Image = StampBrushAsset> = StampBrushLayer<Image> & {
   load?: StampBrushUnloading;
   /** Persistent bristle streaks and a loaded light edge, anchored to the stroke. */
   colorVariation?: StampBrushColorVariation;
-  /** Carry distance overrides a pigment medium's charge. End lift eases hand contact over the last diameters (0 holds it to the cap). */
-  handling?: { carryPx?: number; liftDiameters?: number };
+  /** Charge area overrides the pigment medium's capacity in square pixels. End lift eases hand contact over the last diameters (0 holds it to the cap). */
+  handling?: { chargeAreaPx?: number; liftDiameters?: number };
   /**
    * A second, whole brush stamped along the same stroke and combined with the first by `blend`, only where the first
    * has paint: a dry, broken texture inside the main shape. It places its stamps by its own settings, pools by its own

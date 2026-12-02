@@ -29,21 +29,22 @@ brush
 Kubelka–Munk (`paint-kubelka-munk.ts`), pigments, the mixture a painter makes on the palette, the medium that carries
 it, the paper it meets (`paint-paper.ts`), and a deposit's material, a colour or a mixture (`paint-material.ts`).
 
-**brush** defines a tool and its hand. A `StampBrush` in `stamp-brush.ts` carries a sampled or procedural bristle
-tip, grain, spacing, scatter, dynamics, accumulation, edges and optional dual. `bindStampBrushImages` binds images
-and draws bristle tips at the deposit diameter. `stamp-placement.ts` writes seeded stamp rows (`FrozenStampMarks`)
-for the GPU. Sensors and their response curves live in `stamp-dynamics.ts`, hand pressure and speed in
-`stamp-stroke-hand.ts`, and coverage formulas and their WGSL in `coverage-formulas.ts`.
-Brushes and style roles can set `colorVariation: { bristles, strength, ridge }` for pigment lanes and a loaded ridge
-in posed stroke coordinates. Wet pigment strokes follow their medium's unloading law. `handling.carryPx` overrides
-reach and lets dry pigment brushes unload. Flat colour, fills, dabs, water and lifts never unload.
-`handling.liftDiameters` eases contact at each subpath's end. Zero holds the cap. Omitting it fades the remaining
-charge over the medium's lift distance.
+**brush** defines a tool and its hand. A `StampBrush` carries a tip, grain, spacing, scatter, dynamics, accumulation,
+edges and optional dual. `bindStampBrushImages` binds sampled or procedural bristle tips at the deposit diameter.
+`stamp-placement.ts` writes seeded `FrozenStampMarks`. Sensors and response curves live in `stamp-dynamics.ts`,
+hand pressure and speed in `stamp-stroke-hand.ts`, and coverage formulas and their WGSL in `coverage-formulas.ts`.
 
+Each wet pigment stroke spends its medium’s `unloading.areaPx` in square pixels. Each step costs length × brush size
+× opacity after taper, pressure, falloff and hand contact. A fresh subpath reloads. A 40 px brush at full contact
+carries watercolour 900 px or gouache 180 px. A brush or style role can set `handling.chargeAreaPx` to give it its
+own capacity, including a dry brush. Flat colour, fills, dabs, water and lifts never unload. `handling.liftDiameters`
+eases contact over the last diameters. Zero holds the cap. Omitting lift fades the charge over the medium’s release.
+
+`colorVariation: { bristles, strength, ridge }` lays pigment lanes and a loaded ridge in posed stroke coordinates.
 `smallStamp` integrates a 4 × 4 tip grid for tips up to 2 px on their longer axis. Each cell contributes by pixel
-overlap with its screen-aligned box, normalized to preserve its area. Fixed and ordered draws integrate paint, and
-water integrates pressed tip contact. From 2 px to `STAMP_FILTER_SPAN` (3 px) the filter blends into gradient
-sampling. CPU and GPU bounds include half a pixel on each screen axis.
+overlap with its screen-aligned box, normalized to preserve area. Fixed and ordered draws integrate paint, and water
+integrates pressed contact. From 2 px to `STAMP_FILTER_SPAN` (3 px) the result blends into gradient sampling.
+CPU and GPU bounds include half a pixel on each screen axis.
 
 **painting** is the engine. `stamp-paint-recipe.ts` writes the painting a scene paints against its environment (its
 paper and mixing; a resolved style is one): groups, each of passages, each a tree of applications
@@ -671,7 +672,7 @@ selection's paint makes them unposed, whatever a timed prefix has painted yet: o
 end holding the group cut alike (`shotPlaneRigEndProblems`, at load and as a callback source is read). A frame reads
 each rig's pose once a moment (`shotRigReader`) and poses every end by it. `shotRigSkin` lays its cels as one and
 skins them, refusing at the rig's path what the rig engine would refuse naming no rig, by its own rules: cels none of
-which is painted (`paintRigPicturePainted`), and a skin joint with no bone (`paintRigSkinProblems`: its child owns no
+which is painted (`paintRigPicturePainted`), and a skin joint with no bone (`paintRigSkinned`: its child owns no
 texel, or its paint centres on its pivot). One whose group owns its sheet is
 drawn as pieces: a cel layer of its shown cels (`paint-rig-cel-layer.ts`), cut by ownership and posed through
 three.js meshes into colour and motion (`studio/shot-rig-pieces.ts`); any other rig poses its cels' marks before the

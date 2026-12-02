@@ -39,6 +39,9 @@ const hashFile = (path: string) => createHash('sha256').update(readFileSync(path
 function bundleConfigFingerprint(project: string): string {
   const dir = resolve(project), host = join(dir, 'host'), spec = join(dir, 'host.json');
   return createHash('sha256').update(JSON.stringify({
+    // A project reached through a symlink resolves its imports from where the link points, so moving the link (or
+    // replacing it with a checkout) changes every import while each file webpack read stays as it was.
+    real: realpathSync(dir),
     entries: ['video.tsx', 'stills.tsx'].map((file) => existsSync(join(dir, file))),
     host: existsSync(host) ? realpathSync(host) : null,
     spec: existsSync(spec) ? hashFile(spec) : null,

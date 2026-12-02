@@ -67,11 +67,11 @@ export type PaintMedium = {
   liftResidue: PaintLiftResidue;
   wetting: PaintWetting;
   /**
-   * How a brush's load of it runs out along a stroke: `never` (a crayon, a pen's reservoir), or over `reachPx` of
-   * paper, a length rather than brush widths, so a fine line lasts as long as a broad pull. Whether it fades evenly or
+   * How a brush's load of it runs out along a stroke: `never` (a crayon, a pen's reservoir), or once it has laid
+   * `areaPx` square px of paint, so a hairline carries far and a broad pull runs dry. Whether it fades evenly or
    * streaks follows its lightening; a dry brush in it never runs out.
    */
-  unloading: { kind: 'never' } | { kind: 'runs-out'; reachPx: number };
+  unloading: { kind: 'never' } | { kind: 'runs-out'; areaPx: number };
   /** What it can do besides lay paint (PaintCapability), each named here, never read off the numbers above. */
   capabilities: readonly PaintCapability[];
 };
@@ -157,8 +157,8 @@ export const PAINT_MEDIA = {
     name: 'watercolour', color: { kind: 'glaze', hiding: 0.02 }, body: 1, lightening: { kind: 'water' }, granulation: 0.7, paperContact: { kind: 'valleys', dryBrush: { tooth: 0.85 } }, layering: { kind: 'mixes' }, dryingScatter: 0.1, pickup: 0.5,
     liftResidue: { kind: 'staining', films: 0.6 },
     wetting: { spread: 0.5, drying: 240, openTime: 0, rewetting: 0.35, defaultWater: 0.7, sheen: { shiny: 0.7, damp: 0.35 } },
-    // A wet brush holds a long stroke's worth, so it fades late.
-    unloading: { kind: 'runs-out', reachPx: 900 },
+    // A wet brush holds a long stroke's worth, so it fades late: a 40 px brush pulls 900 px.
+    unloading: { kind: 'runs-out', areaPx: 900 * 40 },
     capabilities: ['wet-history', 'wet-conditions', 'water', 'lift'],
   },
   // Tuned by eye (vid-109), not measured: a stroke mostly lays its own paint over wet paint, and a dark holds its hue
@@ -169,8 +169,8 @@ export const PAINT_MEDIA = {
     paperContact: { kind: 'valleys', dryBrush: { tooth: 0.85 } }, layering: { kind: 'mixes' }, dryingScatter: 0.4, pickup: 0.2, liftResidue: { kind: 'staining', films: 0.6 },
     // A first guess (vid-117): it barely travels, dries fast and re-dissolves once dry.
     wetting: { spread: 0.1, drying: 120, openTime: 0, rewetting: 0.9, defaultWater: 0.4, sheen: { shiny: 0.4, damp: 0.35 } },
-    // Thick paint is spent in a pull or two, tuned by eye on the oil look (vid-257).
-    unloading: { kind: 'runs-out', reachPx: 180 },
+    // Thick paint is spent in a pull or two, tuned by eye on the oil look (vid-257): a 40 px brush pulls 180 px.
+    unloading: { kind: 'runs-out', areaPx: 180 * 40 },
     capabilities: ['wet-history', 'wet-conditions', 'water', 'lift'],
   },
   // Tuned by eye (vid-109, vid-124), not measured: a firm hand skips the paper below 85% of its mean height; about

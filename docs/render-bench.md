@@ -40,7 +40,7 @@ each sheet, a span per entry (`entry <name>`, `decision` made or replayed) holdi
 `starting its wash`, `keeping a checkpoint`…, each with `encode` and `submit` ms), each readback a span over its
 `reduction` step with its `readback wait`. A step's GPU time comes from timestamp queries on its passes, where the
 adapter has them, noted on it once read back: `gpu` (first pass's start to last's end), `gpu busy` and `gpu passes`,
-or `gpu: untimed` (a copy-only step, or the query pool spent). Chrome rounds timestamps to 100 µs. `studio trace`
+`gpu busy: <label>` by pass label (copies run outside passes), or `gpu: untimed`. Chrome rounds timestamps to 100 µs. `studio trace`
 tables these by span name. A warm is detailed when the frame its shot loads in is. That's thousands of spans a solve:
 give it a few frames.
 

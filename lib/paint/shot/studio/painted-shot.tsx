@@ -13,6 +13,7 @@ import { useDelayRender } from 'remotion';
 import { paintSpanShownProblems } from '#lib/paint/animation/models/paint-span-moments.ts';
 import type { StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
 import type { BrushRef } from '#lib/paint/document/models/painting-document.ts';
+import { paintingRenderDrawings, paintingRenderDrawUntil, type PaintingRenderDrawings } from '#lib/paint/document/studio/painting-render-drawings.ts';
 import { paintingRenderPlacementsAdopted } from '#lib/paint/document/studio/painting-render-placements.ts';
 import type { PaintingBrushOf } from '#lib/paint/document/models/painting-deposit-compile.ts';
 import { paintingProblem, paintingProblemsError, paintingProblemText } from '#lib/paint/document/models/painting-problem.ts';
@@ -50,6 +51,12 @@ import { createPaintedShotRenderer, type PaintedShotRenderer } from './shot-rend
 import { createShotWatch, type ShotSolveProgress } from './shot-watch.ts';
 
 const resolvedStyles = new Map<string, ResolvedStampPaintStyle>();
+
+/**
+ * How many frames past the one drawing a shot looks through for the drawings to ask its render for: ten seconds at
+ * 60 fps; it asks for a few drawings at most, whatever their spacing.
+ */
+const SHOT_FRAMES_AHEAD = 600;
 
 /**
  * A brush by the style that names it, from the project's styles, each style resolved once. One function for every
@@ -240,6 +247,7 @@ type PaintedShotLoadContext = {
 function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCanvasElements[], names: readonly string[], context: PaintedShotLoadContext): PaintedShotScene {
   const { holder, pinsMoved, fps, sceneDur, lensMode, name, pictureDrawn, trace, effects, loadingIn } = context;
   let owner: StampPaintGpuOwner | null = null, renderer: PaintedShotRenderer | null = null, page: ShotPageWatch | null = null, disposed = false;
+  let drawings: PaintingRenderDrawings | null = null;
   // The span the shot's solves run under now (its warm, or the frame drawing), the spans of the solve running in it,
   // and whether it's traced in detail: the shot's work runs one task at a time, so each is its own.
   let solvesUnder: TraceRecorderSpan | null = null, solveTrace = UNTRACED_NESTING, detailing = false;
@@ -289,9 +297,12 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
     // Fetched beside the shot's own loading, and adopted before any painting compiles.
     const placements = paintingRenderPlacementsAdopted();
     placements.catch(() => {});
+    const drawingsListed = paintingRenderDrawings(paintedShotBrushOf);
     await phase(load, 'laid out', () => whenLaidOut(holder));
-    const { shot, layings } = await phase(load, 'compile', (span) => {
-      const compiled = withAmbientTraceSpan(span, () => compilePaintedShot(props, names, { htmlBehind: shotHtmlBehind(holder, canvases[0]) }));
+    const { shot, layings } = await phase(load, 'compile', async (span) => {
+      const htmlBehind = shotHtmlBehind(holder, canvases[0]), compile = () => withAmbientTraceSpan(span, () => compilePaintedShot(props, names, { htmlBehind }));
+      drawings = await drawingsListed;
+      const compiled = drawings ? await drawings.settled(compile) : compile();
       const laid = compiled.shot ? shotCanvasLayings(compiled.shot) : [];
       const placed = [
         ...shotCanvasFillProblems(holder, canvases, names), ...shotGlazeIsolationProblems(holder, canvases, names, laid),
@@ -318,7 +329,7 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
       const adopted = await placements;
       if (adopted) span.note({ placements: { value: adopted.placements, unit: 'placements' }, bytes: { value: adopted.bytes, unit: 'B' } });
     });
-    renderer = await phase(load, 'renderer', () => createPaintedShotRenderer(made, surfaces, shot, { brushOf: paintedShotBrushOf, costs, progress, effects }));
+    renderer = await phase(load, 'renderer', () => createPaintedShotRenderer(made, surfaces, shot, { brushOf: paintedShotBrushOf, costs, progress, effects, drawings }));
     if (!shot.warm) return;
     // Said in every render, not only a profiled one: a span written in frames warms far less than meant.
     for (const warning of sceneDur === null ? [] : shotWarmPastScene(shot.warm, sceneDur)) {
@@ -340,6 +351,11 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
   })());
   ready.then(() => load.end(), (error: Error) => load.fail(error));
   let drawn = 0;
+  /** The scene seconds of the frames after video frame `frame` (at `t`) this page's render draws: none when unknown. */
+  const framesAhead = (t: number, frame: number) => {
+    const until = paintingRenderDrawUntil();
+    return until === null ? [] : Array.from({ length: Math.max(0, Math.min(until - frame, SHOT_FRAMES_AHEAD)) }, (_, i) => t + (i + 1) / fps);
+  };
   /** The frame at `t` drawn once the shot's loaded, its pins laid at `pins`, its costs reported and traced. */
   const drawFrame = async (t: number, mode: LensMode, { frame, detail }: PaintedShotFrameTrace, pins: Parameters<PaintedShotRenderer['draw']>[2]) => {
     await ready;
@@ -350,7 +366,7 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
     solvesUnder = span;
     detailing = detail;
     try {
-      await unlessLost(renderer.draw(t, mode, pins));
+      await unlessLost(renderer.draw(t, mode, pins, framesAhead(t, frame)));
     } catch (error) {
       span.fail(error instanceof Error ? error : new Error(String(error)));
       throw error;

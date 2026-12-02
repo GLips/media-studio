@@ -60,6 +60,52 @@ export function setPaintingValueOverrides(overrides: PaintingValueOverrides): vo
   paintingValueOverrides = overrides;
 }
 
+/**
+ * Evaluations another process prepares (a render's Node side, painting-render-drawings.ts), which painting() adopts
+ * before it evaluates one itself: `adopt` gives the one prepared for source `name` at `values` (their key), if it's
+ * here; `serves` says whether a miss of source `name` at the values keyed `key` is worth awaiting (paintingEvaluationsAwaited).
+ */
+export type PaintingEvaluationsPrepared = {
+  readonly adopt: (name: string, values: PaintingPropertyRecord, key: string) => PaintingEvaluation | undefined;
+  readonly serves: (name: string, key: string) => boolean;
+};
+let evaluationsPrepared: PaintingEvaluationsPrepared | null = null;
+
+/** Sets where painting() finds evaluations prepared elsewhere; null for none. */
+export function setPaintingEvaluationsPrepared(prepared: PaintingEvaluationsPrepared | null): void {
+  evaluationsPrepared = prepared;
+}
+
+/** A source and values painting() was asked for, prepared nowhere yet, so the caller awaits them (paintingEvaluationsAwaited). */
+export type PaintingEvaluationAsked = { readonly source: string; readonly values: PaintingPropertyRecord };
+
+/** Thrown by painting() inside paintingEvaluationsAwaited for an evaluation to await: never seen outside it. */
+class PaintingEvaluationAwaited extends Error {
+  readonly asked: PaintingEvaluationAsked;
+  constructor(asked: PaintingEvaluationAsked) {
+    super(`painting: ${asked.source} is being prepared`);
+    this.asked = asked;
+  }
+}
+let awaitingEvaluations = false;
+
+/**
+ * `work`'s result, or the first evaluation it asked painting() for that's to be prepared elsewhere, unmade here: the
+ * caller awaits it and runs `work` again. `work` must be synchronous and repeatable, as reading a source is.
+ */
+export function paintingEvaluationsAwaited<T>(work: () => T): { readonly result: T } | { readonly asked: PaintingEvaluationAsked } {
+  const outer = awaitingEvaluations;
+  awaitingEvaluations = true;
+  try {
+    return { result: work() };
+  } catch (error) {
+    if (error instanceof PaintingEvaluationAwaited) return { asked: error.asked };
+    throw error;
+  } finally {
+    awaitingEvaluations = outer;
+  }
+}
+
 /** Each source's schema problems, found once. */
 const schemaProblemsOf = new WeakMap<object, readonly PaintingProblem[]>();
 /**
@@ -73,14 +119,14 @@ export const PAINTING_EVALUATIONS_KEPT = 64;
 export const PAINTING_EVALUATION_TRACE_KIND = 'painting-evaluation';
 /** Each source's evaluations, by its full values' key, in the order last asked for. */
 const evaluationsOf = new WeakMap<object, Map<string, PaintingEvaluation>>();
-/** How many evaluations painting() has made, and answered from its memo, since the module loaded. */
-const evaluationCounts = { made: 0, memoHits: 0 };
+/** How many evaluations painting() has made, adopted from elsewhere, and answered from its memo, since the module loaded. */
+const evaluationCounts = { made: 0, adopted: 0, memoHits: 0 };
 
 /**
- * painting()'s running counts: evaluations made, and answered from the memo. A cost report counts the change around a
- * synchronous read of sources, which nothing else evaluates during.
+ * painting()'s running counts: evaluations made, adopted (PaintingEvaluationsPrepared), and answered from the memo.
+ * A cost report counts the change around a synchronous read of sources, which nothing else evaluates during.
  */
-export const paintingEvaluationCounts = (): { readonly made: number; readonly memoHits: number } => ({ ...evaluationCounts });
+export const paintingEvaluationCounts = (): { readonly made: number; readonly adopted: number; readonly memoHits: number } => ({ ...evaluationCounts });
 
 /** The schema's and the values' problems, and the full values when there are none. */
 function sourceValues<S extends PropertySchema>(source: PaintingSourceModule<S>, given: Readonly<Partial<PaintingPropertyRecord>>) {
@@ -137,6 +183,12 @@ export function painting<S extends PropertySchema>(source: PaintingSourceModule<
     evaluations.set(key, kept);
     return kept;
   }
+  const adopted = evaluationsPrepared?.adopt(name, valuesChecked, key);
+  if (adopted) {
+    evaluationCounts.adopted++;
+    return keepEvaluation(evaluations, key, adopted);
+  }
+  if (awaitingEvaluations && evaluationsPrepared?.serves(name, key)) throw new PaintingEvaluationAwaited({ source: name, values: valuesChecked });
   evaluationCounts.made++;
   const { problems, evaluation } = tracedSync(`evaluating ${name}`, (span) => {
     const evaluated = evaluateAt(source, valuesChecked, false);
@@ -148,6 +200,11 @@ export function painting<S extends PropertySchema>(source: PaintingSourceModule<
     return evaluated;
   }, { kind: PAINTING_EVALUATION_TRACE_KIND });
   if (!evaluation) throw paintingProblemsError(name, problems);
+  return keepEvaluation(evaluations, key, evaluation);
+}
+
+/** `evaluation` kept among `evaluations` under `key`, the least recently asked for given up past PAINTING_EVALUATIONS_KEPT. */
+function keepEvaluation(evaluations: Map<string, PaintingEvaluation>, key: string, evaluation: PaintingEvaluation): PaintingEvaluation {
   evaluations.set(key, evaluation);
   // A Map iterates in insertion order and a hit re-inserts, so the first key is the least recently asked for.
   if (evaluations.size > PAINTING_EVALUATIONS_KEPT) evaluations.delete(evaluations.keys().next().value!);

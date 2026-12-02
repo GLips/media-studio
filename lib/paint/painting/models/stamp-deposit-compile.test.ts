@@ -52,7 +52,7 @@ test('a stroke runs out as its medium says: gouache unloads, crayon, flat colour
   assert.deepEqual(spent(pigment('gouache')), [0, 1]);
   assert.deepEqual(spent(pigment('gouache'), 'dry'), [1, 1]);
   assert.deepEqual(spent(pigment('crayon')), [1, 1]);
-  const [longCarry, freshDab] = spent(pigment('gouache'), undefined, { carryPx: 1000, liftDiameters: 0 });
+  const [longCarry, freshDab] = spent(pigment('gouache'), undefined, { chargeAreaPx: 1000 * D, liftDiameters: 0 });
   assert.ok(longCarry > 0.35 && longCarry < 0.41);
   assert.equal(freshDab, 1);
   assert.deepEqual(spent({ kind: 'flat' }), [1, 1]);

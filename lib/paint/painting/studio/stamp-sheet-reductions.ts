@@ -232,7 +232,7 @@ export function stampSheetReductions(device: StampPaintDevice, stage: StampStage
       put('flags', coreFlags(core));
       more(put);
     });
-    const pass = encoder.beginComputePass();
+    const pass = encoder.beginComputePass({ label: 'sheet reduction' });
     pass.setPipeline(chosen);
     // An automatic layout holds only the bindings its entry point reads: the box's latest reads no core, and only the totals read the open mask.
     const cored = kind !== 'boxLatest', opened = kind === 'totals';

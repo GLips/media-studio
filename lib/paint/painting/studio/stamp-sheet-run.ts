@@ -14,7 +14,7 @@ import type { StampPaintCostTally } from '../models/stamp-paint-costs.ts';
 import { stampPaintFieldEnds } from '../models/stamp-paint-field.ts';
 import type { CompiledStampDeposit } from '../models/stamp-paint-recipe-compile.ts';
 import {
-  stampSheetBegunOf, stampSheetClockStarted, stampSheetClosed, stampSheetDecided, stampSheetDecisionOf, stampSheetDrawn, stampSheetEntryFrom, stampSheetLanded,
+  stampSheetBegunOf, stampSheetClockStarted, stampSheetDeferredSetMissed, stampSheetSetDeferred, stampSheetSetsAfter, type StampSheetDeferredSet, type StampSheetSetDeferral, stampSheetClosed, stampSheetDecided, stampSheetDecisionOf, stampSheetDrawn, stampSheetEntryFrom, stampSheetLanded,
   stampSheetLandingAt, stampSheetLandingOf, stampSheetMaySetBy, stampSheetMomentAfter, stampSheetNeverSets, stampSheetPainted, stampSheetPrewetted, stampSheetRebased,
   stampSheetRegimeOf, stampSheetSceneOf, stampSheetSetKnown, stampSheetSolveStart, stampSheetStartsWet, stampSheetStateResized, stampSheetWashStart,
   type StampSheetBegun, type StampSheetDecision, type StampSheetLandingDecided, type StampSheetMoment, type StampSheetSolveState,
@@ -29,7 +29,7 @@ import { stampFloodHeldWetness, type StampDrying, type StampWashDrying, type Sta
 import type { StampPaintBrushes } from './stamp-deposit-bank.ts';
 import { clearStampTarget, type StampPaintDevice } from './stamp-paint-gpu.ts';
 import type { StampPaintGpuOwner } from './stamp-paint-gpu-owner.ts';
-import { holdStampSheetCheckpoint, keepStampSheetCheckpoint, restoreStampSheetCheckpoint, stampSheetCheckpointKept, type StampSheetPieceTarget } from './stamp-sheet-checkpoints.ts';
+import { forgetStampSheetCheckpoint, holdStampSheetCheckpoint, keepStampSheetCheckpoint, restoreStampSheetCheckpoint, stampSheetCheckpointKept, type StampSheetPieceTarget } from './stamp-sheet-checkpoints.ts';
 import { createStampSheetClips } from './stamp-sheet-clips.ts';
 import { createStampSheetEntryReport } from './stamp-sheet-entry-report.ts';
 import { decideStampSheetEntry } from './stamp-sheet-decide.ts';
@@ -37,6 +37,7 @@ import type { StampSheetSolveGpu } from './stamp-sheet-load.ts';
 import type { StampSheetCore } from './stamp-sheet-reductions.ts';
 import { createStampSheetSteps, type StampSheetPrepare, type StampSheetTimeBase } from './stamp-sheet-steps.ts';
 import { planStampWetStage, type StampWetBank, type StampWetDepositMoment, type StampWetStagePlan } from './stamp-wet-stages.ts';
+import { STAMP_WET_REACHED_FLOW_SPREAD } from './stamp-wet-flow.ts';
 
 /**
  * What a run lays through its loaded GPU work, its paper drying as `drying` says: its brushes, each deposit's water,
@@ -46,6 +47,7 @@ import { planStampWetStage, type StampWetBank, type StampWetDepositMoment, type 
 export type StampSheetRunInput = {
   program: StampSheetProgram; keys: readonly string[]; gpu: StampSheetSolveGpu; drying: StampDrying; brushes: StampPaintBrushes;
   waterOf: (deposit: CompiledStampDeposit) => number; costs: StampPaintCostTally | null; trace: TraceNesting; entryReports: boolean;
+  deferSets: StampSheetSetDeferral;
 };
 
 /**
@@ -61,7 +63,7 @@ const PHASE = { kind: 'sheet-phase' } as const;
 const pixelBoxMeets = (a: StampPixelBox | null, b: StampPixelBox) => !!a && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 /** A solve's run over its loaded GPU work, each entry a span over its parts and steps when `trace` traces. */
-export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevice, { program, keys, gpu, drying, brushes, waterOf, costs, trace, entryReports }: StampSheetRunInput) {
+export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevice, { program, keys, gpu, drying, brushes, waterOf, costs, trace, entryReports, deferSets }: StampSheetRunInput) {
   let state: StampSheetSolveState = stampSheetSolveStart(program.films.length, program.washes.length);
   const timeBase: StampSheetTimeBase = {
     base: () => state.base,
@@ -93,9 +95,21 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
   const settleUnder = (encoder: GPUCommandEncoder, box: StampPixelBox, at: number, except: number | null) => {
     for (const f of openFilms) if (f !== except && pixelBoxMeets(state.painted[f], box)) passes.settle(encoder, targets.film(f).view, gpu.layouts[f], box, at, drying);
   };
-  /** Whether everything landed since the last drying has set by `at`: read back only once it could have. */
+  /** Set reads answered not set unread, until `setReadsHeld` reads them; the warnings met meanwhile, told once they hold. */
+  let deferred: StampSheetDeferredSet[] = [], warningsMet: string[] = [];
+  /**
+   * Whether everything landed since the last drying has set by `at`: read back only once it could have, and taken as
+   * not set without waiting where `deferSets` says, the run going on unless `setReadsHeld` finds it had.
+   */
   const setBy = async (at: number) => {
     if (!stampSheetMaySetBy(state, at)) return false;
+    if (state.since && steps.deferring() && (deferSets === 'every' || (deferSets === 'sure' && stampSheetSetsAfter(state, at)))) {
+      const base = state.base;
+      deferred.push({ at, base, slot: await steps.deferLatestSetOver([state.since]) });
+      state = stampSheetSetDeferred(state, at);
+      costs?.count('set reads deferred');
+      return false;
+    }
     const latest = await steps.latestSetOver(state.since ? [state.since] : []);
     state = stampSheetSetKnown(state, latest);
     return at >= state.knownSetAt;
@@ -123,7 +137,7 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
       // Named, and so seeded, by the last deposit it dries, which no other drying holds: never by its film's place or
       // its count on the sheet, so a layer left out or added reseeds no other's.
       const film: StampWashDrying = { id: `${last.deposit.id}|dried`, deposits: own.map(({ entry }) => entries[entry].deposit), rim: washes[last.wash].rim, at, closes, wettest: closed.wettest };
-      const bank: StampWetBank = { device, landings, dryings: [film], boxOf: (deposit) => gpu.bank.get(deposit)?.box ?? null, wallOf: gpu.wallOf };
+      const bank: StampWetBank = { device, landings, dryings: [film], boxOf: (deposit) => gpu.bank.get(deposit)?.box ?? null, wallOf: gpu.wallOf, flowSpread: 1 };
       targets.swap(encoder, f);
       for (const stage of gpu.stages.drying) paintedInto(f, planStampWetStage(stage, bank).encode(encoder, { drying: film, seed: paintPigmentSeed(film.id) }));
     });
@@ -170,7 +184,7 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
     const reaching = gpu.proxiesOf(deposit).flatMap(({ film, proxy }) => {
       if (!pixelBoxMeets(state.painted[film], box)) return [];
       const found = { ...landing, medium: program.films[film].medium };
-      const bank: StampWetBank = { device, landings: new Map([[proxy, found]]), dryings: [], boxOf: () => box, wallOf: () => gpu.wallOf(deposit) };
+      const bank: StampWetBank = { device, landings: new Map([[proxy, found]]), dryings: [], boxOf: () => box, wallOf: () => gpu.wallOf(deposit), flowSpread: STAMP_WET_REACHED_FLOW_SPREAD };
       return [{ film, proxy, found, plans: gpu.stages.deposit.map((stage) => planStampWetStage(stage, bank)) }];
     });
     if (!reaching.length) return null;
@@ -205,7 +219,7 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
     const { box } = loaded, found: StampWetLanding = { ...landing, tau: at };
     if (box) settleUnder(encoder, box, at, film);
     targets.swap(encoder, film);
-    const bank: StampWetBank = { device, landings: new Map([[deposit, found]]), dryings: [], boxOf: () => box, wallOf: gpu.wallOf };
+    const bank: StampWetBank = { device, landings: new Map([[deposit, found]]), dryings: [], boxOf: () => box, wallOf: gpu.wallOf, flowSpread: 1 };
     const own = gpu.stages.deposit.map((stage) => planStampWetStage(stage, bank));
     const reached = box && reachInto(deposit, found, box);
     const wet = { landing: found, plans: { deposit: reached ? [...own, reached] : own, drying: [] }, seed: paintPigmentSeed(deposit.id), rimmed: stampDryingRimCoversLanding(deposit, landing) };
@@ -272,7 +286,7 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
     costs?.count(known ? 'decisions reused' : 'decisions made');
     const landsBeyond = beyond(landing.scene);
     if (landsBeyond !== null) return { lands: false, scene: landsBeyond, known: false, started: !!begun };
-    for (const warning of landing.warnings) costs?.warned(warning);
+    warningsMet.push(...landing.warnings);
     state = stampSheetDecided(state, landing);
     await steps.step(`landing ${name}`, (encoder) => {
       const gpuTau = timeBase.after(encoder, landing.tau);
@@ -303,6 +317,19 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
   return {
     steps,
     entry,
+    /**
+     * Whether every set read deferred since the last call answered not set, as the run took it: one readback. Where
+     * one had set, all since is unsound (a drying never closed), and nothing after it may be kept or remembered.
+     */
+    async setReadsHeld(): Promise<boolean> {
+      const asked = deferred, met = warningsMet, words = await steps.readDeferred();
+      deferred = [];
+      warningsMet = [];
+      const held = asked.every((read) => !stampSheetDeferredSetMissed(read, words[read.slot]));
+      // A missed run's warnings may come of a drying it never closed, and its solve again warns its own.
+      if (held) for (const warning of met) costs?.warned(warning);
+      return held;
+    },
     /** The solve's state now. */
     state: () => state,
     /** Ends the painting at the last τ: its last drying closed, then every film's open share settled. */
@@ -315,6 +342,8 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
     },
     /** Whether a checkpoint is kept after `k` entries. */
     kept: (k: number) => stampSheetCheckpointKept(owner, checkpointKey(k)),
+    /** Gives up the checkpoint after `k` entries, if one is kept: once every step that made or read it is submitted. */
+    forget: (k: number) => forgetStampSheetCheckpoint(owner, checkpointKey(k)),
     /** Holds the checkpoint after `k` entries from eviction until the returned release runs. Throws where none is kept. */
     hold: (k: number) => holdStampSheetCheckpoint(owner, checkpointKey(k)),
     /** Keeps the state after `k` entries as a checkpoint. */
