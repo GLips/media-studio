@@ -22,27 +22,26 @@ const frame = () => ({}) as GPUCommandEncoder;
 
 const made = (store: StampGpuCacheStore<null>, key: string, encoder: GPUCommandEncoder) => store.make(key, encoder, [ENTRY], null).textures[0];
 
-test('past its budget a cache gives up checkpoints, then the least recently used, never what the frame being encoded uses or what is held', () => {
-  const { device, destroyed } = recordingDevice(), cache = stampPaintGpuCache(device, 300);
+test('past its budget a cache gives up what a pass makes before what a solve makes, least recently used first, never what the frame being encoded uses or what is held', () => {
+  const { device, destroyed } = recordingDevice(), cache = stampPaintGpuCache(device, 200);
   const pictures = cache.store<null>('picture'), checkpoints = cache.store<null>('checkpoint'), targets = cache.store<null>('target');
   const a = frame(), b = frame(), c = frame();
   const checkpoint = made(checkpoints, 'wash 2', a), sky = made(pictures, 'sky', a), layer = made(targets, 'layer', a);
-  // Frame b takes the target again, then makes pictures: the checkpoint goes first, then the oldest picture.
+  // Frame b takes the target again, then makes pictures: its own count against nothing, so only the sky goes.
   targets.find('layer', b);
-  const heron = made(pictures, 'heron', b);
-  assert.deepEqual([...destroyed], [checkpoint]);
-  const reeds = made(pictures, 'reeds', b);
-  assert.deepEqual([...destroyed], [checkpoint, sky]);
-  // All that's left is frame b's: one more overruns the budget rather than give up what it's about to read.
+  const heron = made(pictures, 'heron', b), reeds = made(pictures, 'reeds', b);
+  assert.deepEqual([...destroyed], [sky]);
   const mist = made(pictures, 'mist', b);
-  assert.deepEqual([...destroyed], [checkpoint, sky]);
-  assert.deepEqual(cache.bytes(), { kept: 300, targets: 100 });
-  // Frame c, the heron held by a reader: the target and the reeds go, least recently used first.
+  assert.deepEqual([...destroyed], [sky]);
+  assert.deepEqual(cache.bytes(), { kept: 400, targets: 100 });
+  // Frame c, the heron held by a reader: the target and pictures go, least recently used first, before the checkpoint.
   const release = pictures.hold('heron')!;
   made(pictures, 'rain', c);
-  assert.deepEqual([...destroyed], [checkpoint, sky, layer, reeds]);
-  assert.ok(!destroyed.has(heron) && !destroyed.has(mist));
-  assert.deepEqual(cache.bytes(), { kept: 300, targets: 0 });
+  assert.deepEqual([...destroyed], [sky, layer, reeds, mist]);
+  assert.ok(!destroyed.has(heron) && !destroyed.has(checkpoint));
+  // Forgetting what a reader holds gives up nothing.
+  pictures.forget('heron');
+  assert.ok(!destroyed.has(heron));
   assert.equal(cache.evictions(), 4);
   release();
 });
@@ -53,10 +52,10 @@ test("a scope's target is held across frames until it ends, then ranks as just u
   const sky = made(pictures, 'sky', frame());
   // A solve loads with no encoder open, and holds its film while its steps run.
   const film = targets.take('sheet film', null, [ENTRY], null);
-  // A frame between its steps: the sky goes, the film stays, and the budget overruns.
+  // A frame between its steps: what the solve holds gives up none of what came before it.
   const b = frame(), heron = made(pictures, 'heron', b), reeds = made(pictures, 'reeds', b);
-  assert.deepEqual([...destroyed], [sky]);
-  assert.deepEqual(cache.bytes(), { kept: 200, targets: 100 });
+  assert.deepEqual([...destroyed], []);
+  assert.deepEqual(cache.bytes(), { kept: 300, targets: 100 });
   // The solve ends after the frame's pictures were made, so they go before its film.
   film.release();
   made(pictures, 'mist', frame());

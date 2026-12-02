@@ -13,9 +13,10 @@ import type { StampPaintDevice } from './stamp-paint-gpu.ts';
 
 /**
  * The most a device's cache holds once a frame's own entries and those held are counted out, bytes: a 1080p scene's
- * planes, films and the targets a frame and a solve work in.
+ * planes and pictures, and a rigged painting's films for both ends of a dissolve with the checkpoint each new pose
+ * resumes from (heron's root sheet: 1.1 GB of films, 0.6 GB a checkpoint).
  */
-export const STAMP_GPU_CACHE_BUDGET = 1536 * 1024 * 1024;
+export const STAMP_GPU_CACHE_BUDGET = 3 * 1024 * 1024 * 1024;
 
 /**
  * What makes an entry: a group's painted layer, a plane's picture, a picture blurred, an own sheet's edge, a strokes
@@ -83,10 +84,11 @@ const TEXEL_BYTES: Partial<Record<GPUTextureFormat, number>> = {
 };
 
 /**
- * The order the cache gives entries up in, cheapest to make again first: checkpoints, as a solve can always run again
- * from an earlier one; pictures and targets, laid or made in a pass; films last, as only a whole solve makes one.
+ * The order the cache gives entries up in, cheapest to make again first: pictures and targets, laid or made in a
+ * pass; then films and checkpoints, as only a solve makes one, least recently used first: a new pose resumes from a
+ * checkpoint the frames since its last one never touched.
  */
-const EVICTION_RANKS: Record<StampGpuCacheProducer, number> = { checkpoint: 0, picture: 1, blurred: 1, edge: 1, arrival: 1, target: 1, film: 2 };
+const EVICTION_RANKS: Record<StampGpuCacheProducer, number> = { picture: 0, blurred: 0, edge: 0, arrival: 0, target: 0, film: 1, checkpoint: 1 };
 const evictionRank = (entry: StampGpuCacheHeld) => EVICTION_RANKS[entry.producer];
 
 function textureBytes({ width, height, layers, format }: StampGpuCacheTexture): number {
@@ -118,14 +120,18 @@ export function stampPaintGpuCache(device: Pick<StampPaintDevice, 'createTexture
     else kept += bytes;
   };
   /**
-   * Gives up entries `encoder`'s frame doesn't use and nobody holds until `more` bytes fit (evictionRank's, then the
-   * least recently used), or none is left. With no encoder open, only what's held is spared.
+   * Gives up entries `encoder`'s frame doesn't use and nobody holds (evictionRank's, then the least recently used)
+   * until they and `more` bytes fit the budget. With no encoder open, only what's held is spared.
    */
   const room = (more: number, encoder: GPUCommandEncoder | null) => {
     const givable: StampGpuCacheHeld[] = [];
     for (const store of stores) for (const entry of store.values()) if ((encoder === null || entry.encoder !== encoder) && entry.holds === 0) givable.push(entry);
+    // What a solve holds while it works is no reason to give up what the frames before it finished: a sheet's own
+    // targets alone can outweigh the budget.
+    let spare = givable.reduce((sum, entry) => sum + entry.bytes, 0);
     for (const entry of givable.toSorted((a, b) => evictionRank(a) - evictionRank(b) || a.used - b.used)) {
-      if (kept + targets + more <= budget) return;
+      if (spare + more <= budget) return;
+      spare -= entry.bytes;
       entry.forget();
       evicted++;
       tallied(entry.producer, { evicted: 1 });

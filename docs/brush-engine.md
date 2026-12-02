@@ -176,7 +176,7 @@ infinite). A decision is made in two parts, its wash's start and its landing, an
 the same parts. A solve may stop at a prefix: `through` entries,
 or those landing by a scene second `at`, finished unless asked not to. An entry decided past `at` doesn't land, and a
 wash it started is undone from the checkpoint before it. Checkpoints (`stamp-sheet-checkpoints.ts`, the cache's
-producer `checkpoint`, given up first) keep every film over its paint box, the field's paper and rim, the clip
+producer `checkpoint`) keep every film over its paint box, the field's paper and rim, the clip
 coverages later entries read (`stamp-sheet-clips.ts`, one clip target holding one wash's at a time) and the CPU state,
 at spaced-apart wash starts through the first posed entry, and where a prefix stops, unfinished; a solve resumes from the
 latest its prefix has. One a rollback needs is held against eviction from the step keeping it, and a checkpoint
@@ -488,16 +488,15 @@ StampPainting alone: keys of placements, linear between them. A shot moves a gro
 
 **Planes on the GPU** (`stamp-paint-renderer.ts`, `stamp-paint-plane-passes.ts`). One owner holds a device
 (`stamp-paint-gpu-owner.ts`, built on the studio's `gpu-device-owner.ts`, whose one three.js renderer the three
-sources draw with): its images and one cache budget (`STAMP_GPU_CACHE_BUDGET`, 1.5 GiB), shared by films, pictures,
+sources draw with): its images and one cache budget (`STAMP_GPU_CACHE_BUDGET`, 3 GiB beyond what's in use), shared by films, pictures,
 blurred pictures and the passes' targets, whose bytes it reports apart (`bytes()`: kept, and in targets). A pass takes
 a target by name and shape for its frame's encoder (`owner.target`); work spanning encoders, a solve or the old
 renderer, takes it from a scope, which holds it until it ends (`scope.target`, given the encoder open as it's first
 taken, none at a load). A pass that reads what it last wrote, a shot's layer target clearing only its last box, keeps
 its targets in a store of its own (`shot-sheets-lay.ts`). Every encoder is made, filled and submitted in one
 synchronous run, so the cache knows the one open. Past the budget the cache gives up what the frame being encoded doesn't use and nobody holds,
-cheapest to make again first: checkpoints, then what a pass lays or works in (pictures, targets), then films, which
-only a whole solve makes again (a scene blending two key drawings needs both's films every frame); least recently
-used first within each, so a long render's sizes never pile up. A 1 × 1 blank a pass binds
+cheapest to make again first: what a pass lays or works in (pictures, targets), then films and checkpoints, which
+only a solve makes (a dissolve needs both ends' films every frame, a new pose its checkpoint); least recently used first within each, so a long render's sizes never pile up. A 1 × 1 blank a pass binds
 for nothing is the owner's for its life (`owner.blank`), and a crop's light measure is a texture of its own, freed
 once read. A surface is one output on it. One painted plane at rest, sharp and not glowing is drawn straight
 to the output, as a still always was. Otherwise each plane's picture is painted (paper, its groups, and each glowing
