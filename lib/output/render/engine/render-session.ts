@@ -18,6 +18,7 @@ import { blockoutSlug, projectSlug, replaySlug } from './project-bundle.ts';
 import { bundleStudioProject } from './studio-bundle.ts';
 import { refuseProjectPaintingErrors } from './render-preflight.ts';
 import { serveRenderDrawings } from './render-drawings.ts';
+import { openRenderDrawings } from './render-drawings-resident.ts';
 import { serveRenderPlacements, type RenderPlacements } from './render-placements.ts';
 import { paintCacheNamespace, servePaintCache } from './render-paint-cache.ts';
 import { serveRenderFrameSink, type RenderFrame } from './render-frame-sink.ts';
@@ -195,8 +196,10 @@ async function placeRenderPaintings(project: string, { trace }: RenderLedger, pa
  * `traceDetail`, the frames its renders trace in detail (--trace). `ledger`: one the command opened already (`studio
  * render`, for its history). `device`: the GPU unless given.
  */
-export async function openRenderSession(project: string, { workers, lens = 'fast', paintingValues, traceDetail, ledger: opened, device = 'gpu' }: {
+export async function openRenderSession(project: string, { workers, lens = 'fast', paintingValues, traceDetail, ledger: opened, device = 'gpu', drawings: drawingsFrom = 'own' }: {
   workers?: number; lens?: LensMode; paintingValues?: PaintingValuesProp; traceDetail?: TraceDetail; ledger?: RenderLedger; device?: RenderDevice;
+  /** `resident`: a command's, sharing the checkout's resident pool; a test or tool's own leaves none running after it. */
+  drawings?: 'resident' | 'own';
 } = {}) {
   if (workers !== undefined && !(Number.isInteger(workers) && workers > 0)) throw new Error(`--workers is ${workers}: give a whole number above 0`);
   // Only ever lower: raising a process's priority back takes root.
@@ -205,7 +208,7 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   // Placed beside the check: a render the check refuses exits, its workers with it.
   const placing = placeRenderPaintings(project, ledger, paintingValues);
   // Its workers load the video beside the check and the bundle, as the placements' do.
-  const preparing = paints ? serveRenderDrawings(project, { trace, ...(paintingValues && { paintingValues }) }) : null;
+  const preparing = paints ? (drawingsFrom === 'resident' ? openRenderDrawings : serveRenderDrawings)(project, { trace, ...(paintingValues && { paintingValues }) }) : null;
   // Opened beside the check too: naming its namespace reads the studio's code.
   const caching = paints ? trace.run('paint cache', async () => servePaintCache({ namespace: await paintCacheNamespace(STUDIO_ROOT) })) : null;
   const checking = traceClock();
@@ -214,8 +217,10 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   // The library's media server lives as long as the process, as the frame sink and the others do: none of them keeps
   // the process alive, decoders included, and a session is never closed.
   const libraryMediaRuntime = ManagedRuntime.make(libraryMediaServerLayer);
-  const placements = await placing, drawings = await preparing, paintCache = await caching, frameSink = await serveRenderFrameSink(), libraryMedia = await libraryMediaRuntime.runPromise(LibraryMediaServer.useSync(({ url }) => url));
+  const placements = await placing, paintCache = await caching, frameSink = await serveRenderFrameSink(), libraryMedia = await libraryMediaRuntime.runPromise(LibraryMediaServer.useSync(({ url }) => url));
   const serveUrl = await trace.run('bundle', () => bundleStudioProject(project)), soundFileOf = renderSoundFileOf({ bundle: serveUrl, libraryMedia });
+  // Awaited past the bundle: a resident pool started now listens in about the time the bundle's check takes.
+  const drawings = await preparing;
   const props = (p: Partial<VideoProps> = {}): VideoProps => ({
     captions: false, probe: false, blockouts: false, lens, libraryMedia, ...(paintingValues && { paintingValues }), ...(traceDetail && { traceDetail }), ...(placements && { stampPlacements: placements.url }), ...(drawings && { drawings: drawings.url }),
     ...(paintCache && { paintCache: paintCache.url }), ...p,
@@ -285,6 +290,7 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
       return { concurrency, heard: assetsInfo.assets.some(({ audioAndVideoAssets, inlineAudioAssets }) => audioAndVideoAssets.length + inlineAudioAssets.length > 0) };
     } finally {
       route?.close();
+      await drawings?.recordSpans();
     }
   }
 

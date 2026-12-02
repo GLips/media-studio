@@ -44,7 +44,7 @@ export async function openStudioRenderSession(projectArg: string, { workers, len
     return (await import('#lib/paint/document/engine/painting-value-overrides.ts')).readPaintingValueOverrides(project, text);
   };
   return openRenderSession(project, {
-    workers: workers === undefined ? undefined : Number(workers), lens: lens === undefined ? undefined : lensModeChecked(lens), ...(ledger && { ledger }), ...(device && { device }),
+    drawings: 'resident', workers: workers === undefined ? undefined : Number(workers), lens: lens === undefined ? undefined : lensModeChecked(lens), ...(ledger && { ledger }), ...(device && { device }),
     ...(paintings !== undefined && { paintingValues: await readOverrides(paintings) }), ...(trace !== undefined && { traceDetail: traceDetailOf(trace) }),
   });
 }

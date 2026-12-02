@@ -14,17 +14,28 @@ export type RenderDrawingsWork = { readonly project: string; readonly paintingVa
 /** What a worker is sent: a drawing to prepare, by the id its answer carries. */
 export type RenderDrawingsAsk = { readonly id: number; readonly ask: PaintingDrawingAsk };
 
-/** What a worker says: the sources it serves once loaded, then each drawing prepared or why it couldn't be. */
+/**
+ * The modules a worker loaded, as file URLs: each import (`[importer, imported]`), and the painting sources. Whatever
+ * its drawings depend on is among them, so a resident pool watches them to know when it's stale.
+ */
+export type RenderDrawingsModules = { readonly imports: readonly (readonly [string, string])[]; readonly paintings: readonly string[]; readonly preloaded: readonly string[] };
+
+/** What a worker says: the sources it serves and the modules it loaded, then each drawing prepared or why it couldn't be. */
 export type RenderDrawingsSaid =
-  | { readonly sources: readonly string[] }
+  | { readonly sources: readonly string[]; readonly modules: RenderDrawingsModules }
   | { readonly id: number; readonly buffer: ArrayBuffer; readonly evaluateMs: number; readonly compileMs: number; readonly packMs: number }
   | { readonly id: number; readonly error: string };
 
-const sourceUrls = new Set<string>();
+const sourceUrls = new Set<string>(), imports: (readonly [string, string])[] = [];
 // Registered before the video loads, after the tsx hooks, so it sees every module those load.
 await import('./tsx-test-hooks.ts');
 const { PAINTING_SOURCE_SUFFIX, paintingSourceName, setPaintingValueOverrides } = await import('#lib/paint/document/models/painting-source.ts');
 registerHooks({
+  resolve(specifier, context, nextResolve) {
+    const resolved = nextResolve(specifier, context);
+    if (context.parentURL) imports.push([context.parentURL, resolved.url]);
+    return resolved;
+  },
   load(url, context, nextLoad) {
     if (url.endsWith(PAINTING_SOURCE_SUFFIX)) sourceUrls.add(url);
     return nextLoad(url, context);
@@ -47,4 +58,6 @@ const say = (said: RenderDrawingsSaid, transfer: ArrayBuffer[] = []) => port.pos
 port.on('message', ({ id, ask }: RenderDrawingsAsk) => {
   preparer.prepare(ask).then((packed) => say({ id, ...packed }, [packed.buffer]), (error: Error) => say({ id, error: error.message }));
 });
-say({ sources: [...sources.keys()] });
+// Loaded before the hooks saw anything: this worker and the hooks' own module.
+const preloaded = [import.meta.url, new URL('tsx-test-hooks.ts', import.meta.url).href];
+say({ sources: [...sources.keys()], modules: { imports, paintings: [...sourceUrls], preloaded } });
