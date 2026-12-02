@@ -7,7 +7,7 @@
 // as a journal first (review/.journal.json), then file by file: a writer that dies midway leaves the journal, which the
 // next writer replays and every reader overlays, so no one sees half a batch.
 //
-// An older review/review.json is refused (ReviewFormatOutdated); `studio review convert` rewrites it as records.
+// An older review/review.json is refused (ReviewFormatOutdated); `node scripts/convert-review.ts` rewrites it as records.
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
@@ -98,7 +98,7 @@ const reviews = new Map<string, { revision: string; file: ReviewFile }>();
  */
 export function readReviewFile(projectDir: string): ReviewFile {
   const reviewDir = reviewDirOf(projectDir);
-  if (existsSync(join(reviewDir, 'review.json'))) throw new ReviewFormatOutdated(`${projectDir} keeps its review in review/review.json, from before a file per note`);
+  if (existsSync(join(reviewDir, 'review.json'))) throw new ReviewFormatOutdated(`${projectDir} keeps its review in review/review.json, from before a file per note: run node scripts/convert-review.ts`);
   const files = listReviewRecordFiles(reviewDir);
   const revision = shortHash(files.map((f) => `${f.path}=${f.key}`).join('\n'));
   const cached = reviews.get(projectDir);
@@ -213,53 +213,23 @@ export function readReviewChangedAt(projectDir: string): string | null {
   return listReviewRecordFiles(reviewDir).map((f) => statSync(join(reviewDir, f.path)).mtime.toISOString()).toSorted().at(-1) ?? null;
 }
 
-/** A review as one file, review/review.json, before records: numbered ids and a `rev` on everything. */
-type OneFileReview = {
-  threads: (Omit<ReviewThread, 'id' | 'anchor'> & { id: number; anchor: ReviewThread['anchor'] | { on: 'decision'; decision: number } })[];
-  decisions: (Omit<ReviewDecision, 'id'> & { id: number })[];
-  signoffs: ReviewSignoff[];
-  planHandover?: { at: string };
-};
-
-function withoutRev<T extends object>(record: T): T {
-  // SAFETY: only `rev` is dropped, which no record type declares.
-  return Object.fromEntries(Object.entries(record).filter(([key]) => key !== 'rev')) as T;
-}
-
-/** The one-file review as records: ids as strings, and no `rev`, which per-record files have no use for. */
-function reviewFileOfOneFile(old: OneFileReview): ReviewFile {
-  return {
-    revision: '',
-    threads: old.threads.map((t) => ({
-      ...withoutRev(t), id: String(t.id), entries: t.entries.map(withoutRev),
-      // SAFETY: only a decision anchor's `decision` was a number; every other anchor is already a ReviewAnchor.
-      anchor: t.anchor.on === 'decision' ? { ...t.anchor, decision: String(t.anchor.decision) } : t.anchor as ReviewThread['anchor'],
-    })),
-    decisions: old.decisions.map((d) => ({ ...withoutRev(d), id: String(d.id) })),
-    signoffs: old.signoffs.map(withoutRev),
-    ...(old.planHandover && { planHandover: old.planHandover }),
-  };
+/** Thrown when a whole review would land where records already are: it starts a review, never overwrites one. */
+export class ReviewRecordsExist extends Error {
+  override readonly name = 'ReviewRecordsExist';
 }
 
 /**
- * Rewrites the project's review/review.json as a file per record, under the review's lock and through the journal, so
- * a convert cut short finishes on the next run. `none` when there's no one-file review (converted already, or never
- * had one). Throws ReviewFormatOutdated when records exist beside it: which one is current is the reviewer's call.
+ * Writes `review` as the project's whole review, removing `removing` (paths under review/), under the lock and through
+ * the journal, so a write cut short finishes on the next one. For a review brought in from elsewhere
+ * (scripts/convert-review.ts); throws ReviewRecordsExist when the project already has records.
  */
-export function convertOneFileReview(projectDir: string): 'converted' | 'none' {
-  const reviewDir = reviewDirOf(projectDir), oneFile = join(reviewDir, 'review.json');
-  return withReviewStoreLock(join(reviewDir, '.review'), () => {
+export function writeReviewRecordsWhole(projectDir: string, review: ReviewFile, removing: readonly string[]): void {
+  const reviewDir = reviewDirOf(projectDir);
+  withReviewStoreLock(join(reviewDir, '.review'), () => {
     if (existsSync(join(reviewDir, REVIEW_JOURNAL))) playReviewJournal(reviewDir, readReviewJournal(reviewDir));
-    if (!existsSync(oneFile)) return 'none';
-    if (listReviewRecordFiles(reviewDir).length) {
-      throw new ReviewFormatOutdated(`${projectDir} has review/review.json and per-note files both: keep one, then convert again`);
-    }
-    // SAFETY: review.json was only ever written by the one-file store, in this shape.
-    const old = JSON.parse(readFileSync(oneFile, 'utf8')) as OneFileReview;
-    const records = reviewRecordsOf(reviewFileOfOneFile(old));
-    const journal: ReviewJournal = { writes: [...records].map(([path, text]) => ({ path, text })), deletes: ['review.json'] };
+    if (listReviewRecordFiles(reviewDir).length) throw new ReviewRecordsExist(`${projectDir} already has review records`);
+    const journal: ReviewJournal = { writes: [...reviewRecordsOf(review)].map(([path, text]) => ({ path, text })), deletes: [...removing] };
     replaceFileWhole(join(reviewDir, REVIEW_JOURNAL), JSON.stringify(journal));
     playReviewJournal(reviewDir, journal);
-    return 'converted';
   });
 }

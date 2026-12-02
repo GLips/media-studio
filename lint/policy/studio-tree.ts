@@ -53,6 +53,8 @@ export type StudioPosition =
    * fit), run by node or npm rather than `studio`, which is for authoring. Wiring only, with cli's import rights.
    */
   | { kind: 'harness' }
+  /** `scripts/`: throwaway one-off programs (a data migration), run with node and deleted once done. Wiring only, as harness. */
+  | { kind: 'script' }
   /**
    * The web app (web/src/). `web-server` is a `.server` module in web/src/infrastructure/, the app's door into
    * lib's engine code; everything else is `web-client`, since TanStack Start may put it in a browser chunk.
@@ -187,7 +189,7 @@ const WEB_SERVER_MODULE = /^web\/src\/infrastructure\/.+\.server\.tsx?$/;
  * Programs whose interface is the terminal, so a console call is their output, not a stray log: the CLI, the
  * harness, lint's own commands (check-arch.ts, lint.ts) and a project's tools. oxlint's no-console is off in them.
  */
-export const TERMINAL_PROGRAM_GLOBS: readonly string[] = ['cli/**', 'harness/**', 'lint/*.ts', 'work/projects/*/tools/**'];
+export const TERMINAL_PROGRAM_GLOBS: readonly string[] = ['cli/**', 'harness/**', 'scripts/**', 'lint/*.ts', 'work/projects/*/tools/**'];
 
 /**
  * Modules loaded by path for their default export, which is their contract: a CLI command (cli/studio.ts), a
@@ -228,6 +230,7 @@ export function classifyStudioPath(path: string, shared: DeclaredShared): Studio
   }
   if (top === 'cli') return { kind: 'cli' };
   if (top === 'harness') return { kind: 'harness' };
+  if (top === 'scripts') return { kind: 'script' };
   if (top === 'web') {
     if (parts.length === 2 && TOOL_CONFIG.test(second)) return { kind: 'root-config' };
     const place = second === 'src' ? webPlace(parts.slice(2)) : undefined;

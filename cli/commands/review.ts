@@ -21,6 +21,5 @@ export default defineCommand({
     ask: () => import('./review/ask.ts').then((m) => m.reviewAskCommand),
     decide: () => import('./review/decide.ts').then((m) => m.reviewDecideCommand),
     decisions: () => import('./review/decisions.ts').then((m) => m.reviewDecisionsCommand),
-    convert: () => import('./review/convert.ts').then((m) => m.reviewConvertCommand),
   },
 });
