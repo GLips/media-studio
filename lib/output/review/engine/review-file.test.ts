@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { Worker } from 'node:worker_threads';
 import { withStudioTemp } from '#lib/platform/temp/engine/studio-temp.ts';
-import { applyReviewOps, newReviewId, readReviewFile } from './review-file.ts';
+import { applyReviewOps, convertOneFileReview, newReviewId, readReviewFile, ReviewFormatOutdated } from './review-file.ts';
 
 /** A temp project as main's own, so nothing is kept elsewhere. */
 const mainAt = (dir: string) => ({ checkout: 'main', project: basename(dir), dir });
@@ -56,5 +56,31 @@ test('a batch a writer died midway through reads as whole, and the next writer f
     applyReviewOps(mainAt(projectDir), [{ op: 'thread.add', id: newReviewId(), kind: 'fix', anchor: { on: 'project' }, text: 'next' }], 'reviewer');
     assert.ok(!existsSync(join(projectDir, 'review', '.journal.json')));
     assert.deepEqual(readReviewFile(projectDir).threads.map((t) => t.state).toSorted(), ['open', 'resolved', 'resolved']);
+  });
+});
+
+test('a one-file review converts to records once, keeping its numbers, and is refused beside records already there', () => {
+  withStudioTemp('review-file-convert', (projectDir) => {
+    const oneFile = join(projectDir, 'review', 'review.json');
+    const at = '2026-11-20T10:00:00Z', entry = { author: 'reviewer', text: 'which bed?', at, rev: 3 };
+    const old = {
+      version: 1, revision: 4, nextId: 3,
+      threads: [{ id: 2, kind: 'question', state: 'open', rev: 3, anchor: { on: 'decision', decision: 1 }, entries: [entry] }],
+      decisions: [{ id: 1, topic: 'bed', question: '?', choose: 'one', state: 'open', rev: 2, at, candidates: [] }],
+      signoffs: [], planHandover: { at },
+    };
+    mkdirSync(join(projectDir, 'review'), { recursive: true });
+    writeFileSync(oneFile, JSON.stringify(old));
+    assert.throws(() => readReviewFile(projectDir), ReviewFormatOutdated);
+
+    assert.equal(convertOneFileReview(projectDir), 'converted');
+    const review = readReviewFile(projectDir);
+    assert.deepEqual(review.threads.map((t) => [t.id, t.anchor, 'rev' in t.entries[0]]), [['2', { on: 'decision', decision: '1' }, false]]);
+    assert.deepEqual([review.decisions[0].id, review.planHandover], ['1', { at }]);
+    assert.equal(convertOneFileReview(projectDir), 'none');
+
+    // A branch merge brought the one-file review back beside the records: neither is chosen for the reviewer.
+    writeFileSync(oneFile, JSON.stringify(old));
+    assert.throws(() => convertOneFileReview(projectDir), ReviewFormatOutdated);
   });
 });
