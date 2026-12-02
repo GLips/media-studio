@@ -148,7 +148,7 @@ export type TraceEvaluationRow = {
   readonly quantities: ReadonlyMap<string, { readonly value: number; readonly unit: string }>;
 };
 
-/** The span kinds a painting's evaluation is traced in: the evaluation, and its look's draws, rounds and canvas estimates. */
+/** The span kinds a painting's evaluation is traced in: the evaluation, and its look's draws and refinement rounds. */
 const EVALUATION_KIND = 'painting-evaluation', LOOK_KIND = 'look';
 
 /**

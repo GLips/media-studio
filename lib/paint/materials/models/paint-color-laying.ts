@@ -17,16 +17,7 @@ function laidLinear(color: `#${string}`, medium: PaintMediumName, under: PaintBa
   return paintBandsToLinearRgb(PAINT_BANDS, paintLayered(under, [film]));
 }
 
-const laid = new Map<string, `#${string}`>(), laying = new Map<string, `#${string}`>();
-
-/** What a full stroke of `color` dries to in `medium` over `under`: the colour a canvas estimate should expect. */
-export function paintColorLaid(color: `#${string}`, medium: PaintMediumName, under: `#${string}`): `#${string}` {
-  const key = `${medium}|${under}|${color}`, known = laid.get(key);
-  if (known) return known;
-  const made = paintLinearToHex(laidLinear(color, medium, PAINT_BANDS.reflectanceOf(paintHexToLinear(under))));
-  laid.set(key, made);
-  return made;
-}
+const laying = new Map<string, `#${string}`>();
 
 /**
  * The colour to write so a full stroke of it dries to `target` in `medium` over `under`, as near as the medium

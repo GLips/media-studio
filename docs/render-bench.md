@@ -68,7 +68,6 @@ The table a render prints at its end sums a pass's chunks into one line.
   0s, ran 13s, alone; machine load up to 5.6 on 18 cores`) adds whether a job shared the slot and the CPU load.
 - Paintings evaluated: each `evaluating <source>` with its look's passes (`look masses`) and refine rounds (`round
   forms`) beneath, their seconds and counts (`marks`, `pigment batches`, `layers`, `deposits`, `colours fitted`).
-  `canvas so far` is `lookCanvasSoFar`, the CPU's estimate a round refines against.
 - Solves: each `solve <plane>` with its counts (memo, film and decision hits and misses, `stamps compiled`, `steps
   encoded` against `submits`, `readbacks` and their bytes, evictions), then its CPU encoding and submitting and its
   waits: `checks` (once 32 steps' error checks are in flight) and `readbacks`. GPU busy and idle need `--trace

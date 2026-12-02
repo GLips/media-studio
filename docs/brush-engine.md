@@ -607,17 +607,21 @@ where a nearer part covers a farther one. `definePrimitiveSubject` (`subject-pri
 figure: each part's area is the samples where it is the nearest inside, traced with no smoothing so neighbours share
 their seam (`traceArea` on the figure's projection).
 
-The painters in `subject-painting/models/painters/` turn a lit subject, style binding and options into layers.
-Watercolour, gouache and line share material grouping, colour arithmetic, line strokes and normal-based light zones
-(`soft`, `cel`, `cel-full`). Materials wash together under stable subject/pass/target keys. Retint one part by giving
-it a separate material. Styles bind the look factories in `work/styles/<name>/subject-painter.ts`. Each painter
-declares its evidence and records layer origins for diagnostics. Watercolour and gouache place a separate cast-shadow
-draw on clear film before the figure card.
+The built-in painters in `subject-painting/models/painters/{watercolor,gouache,line}.ts` turn a lit subject, style
+bindings and options into layers. `subject-paint-plan.ts` groups parts by material. `subject-light-zones.ts` groups
+normals into soft, cel or cel-full zones. A part gets its colour from `subjectMaterialOf`; give it its own material to
+retint it independently. `subjectPaintKey` names the subject, pass and target, so hiding another part preserves the
+wash's identity. `subjectPainterLayers` records origins for diagnostics in `studio paint check`.
+
+`looks/models/painter-looks.ts` and `line-look.ts` expose painters as draws. Watercolour and gouache place their cast
+shadow on a separate clear sheet before the actor's figure card (`subjectFigureSheet`). Styles bind these looks in
+`work/styles/<name>/subject-painter.ts`. Test a painter on rectangles on a ball's surface, asserting keys, seeds and
+order (see `watercolor.test.ts`).
 
 A draw can call `lookCanvasSoFar(before, grid)` to sample straight sRGB and optical coverage at document coordinates.
 Bare samples are transparent black. The renderer solves the prefix at drawing size, measures on black and white and
 reads just the requested grid from the GPU. The factory resumes with those samples to choose its next marks.
-Empty prefixes need no solve. Node source checks can request the same measurements. During rendering the browser
+Plans that threshold a GPU readback can vary slightly between runs. Empty prefixes need no solve. Node source checks can request the same measurements. During rendering the browser
 plans device-dependent drawings, and Node workers prepare ordinary drawings.
 
 **shot** is what a scene puts on screen from evaluations: a plane shows a `LayerSelection` (`layersOf`, the

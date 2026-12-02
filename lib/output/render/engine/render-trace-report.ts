@@ -59,12 +59,12 @@ function quantityText(name: string, { value, unit }: { readonly value: number; r
   return `${name} ${Math.round(value)}`;
 }
 
-/** Each painting evaluated, its look's draws, rounds and canvas estimates beneath it; none when nothing was evaluated. */
+/** Each painting evaluated, its look's draws and refinement rounds beneath it; none when nothing was evaluated. */
 function evaluationLines(spans: readonly TraceSpan[]): string[] {
   const rows = traceEvaluations(spans);
   if (!rows.length) return [];
   return [
-    '', 'paintings evaluated, and their looks\' draws, rounds and canvas estimates (siblings alike folded):',
+    '', 'paintings evaluated, and their looks\' draws and refinement rounds (siblings alike folded):',
     `${'s'.padStart(8)}${'count'.padStart(7)}  name: what it counted`,
     ...rows.map((r) => `${s(r.seconds)}${String(r.count).padStart(7)}  ${'  '.repeat(r.depth)}${r.name}${r.quantities.size ? `: ${[...r.quantities].map(([name, q]) => quantityText(name, q)).join(', ')}` : ''}`),
   ];
