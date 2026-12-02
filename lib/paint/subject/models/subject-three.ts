@@ -262,10 +262,9 @@ function projectThreeVertices(posed: { positions: Float32Array; normals: Float32
   return { screen, depth, normals, frontSign, scenePositions };
 }
 
-/**
- * What the eye sees of `meshes`, each with its world matrix, through `camera` at the layout's samples: per sample the
- * nearest one's index (-1 for none), its view depth and its view-space normal (x right, y down, z toward the viewer).
- * A skinned mesh's bones are read at their matrixWorld, so update the scene's world matrices first.
+/** Sample frontmost mesh index (−1 on paper), camera depth and view normal at each layout point.
+ * Update world matrices before sampling skinned meshes. A registered subject also gets its surface and
+ * depthPxPerUnit, the conversion from camera depth to evidence pixels.
  */
 export function rasterThreeMeshes(meshes: readonly { readonly mesh: Mesh; readonly world: Matrix4; readonly piece?: string; readonly part?: string; readonly materialMap?: SubjectTriangleMaterial }[],
   camera: ShotCamera, layout: SubjectSampleLayout, subject?: { readonly id: string; readonly parts: readonly string[] }) {
@@ -290,7 +289,7 @@ export function rasterThreeMeshes(meshes: readonly { readonly mesh: Mesh; readon
       return triangles;
     }));
   }));
-  if (!subject) return { ...nearest, surface: undefined };
+  if (!subject) return { ...nearest, surface: undefined, depthPxPerUnit: undefined };
   const covered = Uint8Array.from(nearest.unit, u => Number(u >= 0)), scale = shotCameraFocalPx(camera) / (medianCoveredDepth(nearest.depth, covered) ?? 1);
   const partIndex = new Map(subject.parts.map((name, i) => [name, i]));
   const part = Int16Array.from(nearest.unit, u => partIndex.get(meshes[u]?.part ?? '') ?? -1);
@@ -307,7 +306,7 @@ export function rasterThreeMeshes(meshes: readonly { readonly mesh: Mesh; readon
       const hit = meshProjector.addressAt(p);
       return hit && partIndex.has(hit.part) ? hit : undefined;
     } } };
-  return { ...nearest, surface };
+  return { ...nearest, surface, depthPxPerUnit: scale };
 }
 
 /** Points along a projected polyline no further apart than a cell, split in the scene so perspective holds. */
