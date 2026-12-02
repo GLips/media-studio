@@ -53,21 +53,30 @@ async function checkInstant(owner: StampPaintGpuOwner): Promise<StampGateWashChe
   };
 }
 
+/** A deferred set reads solve, against one reading each: how many it deferred and missed, dryings closed, and whether the same. */
+type StampGateDeferredSets = { asked: number; missed: number; closes: number; same: boolean };
+const toldDeferredSets = ({ asked, missed, closes, same }: StampGateDeferredSets) =>
+  `${asked} deferred, ${missed} missed, ${closes} dryings closed, ${same ? 'the same decisions and film' : 'changed'}`;
+
 /**
- * The pool at `instant`, a drying closing before each clocked application and more water landing after, solved
- * deferring every set read: the first that should have closed is found missed and the sheet solved again, to the
- * decisions and film of a solve reading each. Under another head, so neither replays the other's decisions.
+ * Deferred set reads solve to a reading solve's decisions and film: on the pool's scale, a sure read deferred and
+ * holding, dryings closing after more water; at `instant`, every read deferred, the first that should have closed
+ * missed and the sheet solved again. Each under a head of its own, so none replays another's decisions.
  */
 async function checkDeferredSets(owner: StampPaintGpuOwner): Promise<StampGateWashCheck> {
-  const program = stampGateSheetProgram(STAMP_GATE_CLOCKED, { drying: 'instant', rules: false }), costs = createStampPaintCostTally();
-  const read = await stampGateSolvedFilms(owner, program, { deferSets: 'none' });
-  const deferred = await stampGateSolvedFilms(owner, { ...program, head: `${program.head}|deferring every set read` }, { deferSets: 'every', costs });
-  const counts = costs.take().counts, missed = counts.get('set deferrals missed') ?? 0, asked = counts.get('set reads deferred') ?? 0;
-  const closes = read.solved.decisions.filter(({ closes: { landing } }) => landing).length;
-  const same = stampGateFilmsEqual(read.films[0], deferred.films[0]) && JSON.stringify(read.solved.decisions) === JSON.stringify(deferred.solved.decisions);
+  const deferring = async (program: StampSheetProgram, deferSets: 'sure' | 'every'): Promise<StampGateDeferredSets> => {
+    const read = await stampGateSolvedFilms(owner, program, { deferSets: 'none' }), costs = createStampPaintCostTally();
+    const solved = await stampGateSolvedFilms(owner, { ...program, head: `${program.head}|deferring ${deferSets}` }, { deferSets, costs });
+    const counts = costs.take().counts, closes = read.solved.decisions.filter(({ closes: { start, landing } }) => start || landing).length;
+    const same = stampGateFilmsEqual(read.films[0], solved.films[0]) && JSON.stringify(read.solved.decisions) === JSON.stringify(solved.solved.decisions);
+    return { asked: counts.get('set reads deferred') ?? 0, missed: counts.get('set deferrals missed') ?? 0, closes, same };
+  };
+  const sure = await deferring(stampGateSheetProgram(STAMP_GATE_CLOCKED), 'sure');
+  const every = await deferring(stampGateSheetProgram(STAMP_GATE_CLOCKED, { drying: 'instant', rules: false }), 'every');
   return {
-    id: `${ID}: deferred set reads`, passed: closes > 0 && missed === 1 && asked > 0 && same,
-    detail: `${asked} set reads deferred, ${missed} missed, over ${closes} dryings closed; ${same ? 'the same decisions and film' : 'changed'} as reading each`,
+    id: `${ID}: deferred set reads`,
+    passed: sure.asked > 0 && sure.missed === 0 && sure.closes > 0 && sure.same && every.asked > 0 && every.missed === 1 && every.closes > 0 && every.same,
+    detail: `against reading each: on its scale, the sure deferred: ${toldDeferredSets(sure)}; at instant, every read deferred: ${toldDeferredSets(every)}`,
   };
 }
 

@@ -95,8 +95,8 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
   const settleUnder = (encoder: GPUCommandEncoder, box: StampPixelBox, at: number, except: number | null) => {
     for (const f of openFilms) if (f !== except && pixelBoxMeets(state.painted[f], box)) passes.settle(encoder, targets.film(f).view, gpu.layouts[f], box, at, drying);
   };
-  /** Set reads answered not set unread, until `setReadsHeld` reads them. */
-  let deferred: StampSheetDeferredSet[] = [];
+  /** Set reads answered not set unread, until `setReadsHeld` reads them; the warnings met meanwhile, told once they hold. */
+  let deferred: StampSheetDeferredSet[] = [], warningsMet: string[] = [];
   /**
    * Whether everything landed since the last drying has set by `at`: read back only once it could have, and taken as
    * not set without waiting where `deferSets` says, the run going on unless `setReadsHeld` finds it had.
@@ -286,7 +286,7 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
     costs?.count(known ? 'decisions reused' : 'decisions made');
     const landsBeyond = beyond(landing.scene);
     if (landsBeyond !== null) return { lands: false, scene: landsBeyond, known: false, started: !!begun };
-    for (const warning of landing.warnings) costs?.warned(warning);
+    warningsMet.push(...landing.warnings);
     state = stampSheetDecided(state, landing);
     await steps.step(`landing ${name}`, (encoder) => {
       const gpuTau = timeBase.after(encoder, landing.tau);
@@ -322,9 +322,13 @@ export function stampSheetRun(owner: StampPaintGpuOwner, device: StampPaintDevic
      * one had set, all since is unsound (a drying never closed), and nothing after it may be kept or remembered.
      */
     async setReadsHeld(): Promise<boolean> {
-      const asked = deferred, words = await steps.readDeferred();
+      const asked = deferred, met = warningsMet, words = await steps.readDeferred();
       deferred = [];
-      return asked.every((read) => !stampSheetDeferredSetMissed(read, words[read.slot]));
+      warningsMet = [];
+      const held = asked.every((read) => !stampSheetDeferredSetMissed(read, words[read.slot]));
+      // A missed run's warnings may come of a drying it never closed, and its solve again warns its own.
+      if (held) for (const warning of met) costs?.warned(warning);
+      return held;
     },
     /** The solve's state now. */
     state: () => state,

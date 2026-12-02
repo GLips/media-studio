@@ -97,7 +97,7 @@ export function solveStampSheet(owner: StampPaintGpuOwner, program: StampSheetPr
         return await solveLeased(owner, program, options, trace);
       } catch (error) {
         if (!(error instanceof StampSheetSetMissed)) throw error;
-        // Resumes from the last checkpoint confirmed, the decisions before it remembered.
+        // Resumes from the last checkpoint confirmed, the decisions before it remembered. Its costs count both tries.
         options.costs?.count('set deferrals missed');
         return solveLeased(owner, program, { ...options, deferSets: 'none' }, trace);
       }
@@ -261,7 +261,8 @@ async function runStampSheet(program: StampSheetProgram, run: StampSheetRun, pla
 }): Promise<{ stop: number; decisions: StampSheetDecision[] }> {
   const { entries } = program, { keys, limit, at } = plan, decisions = [...plan.decisions], { first } = stampSheetWashSpans(program);
   // Deferred set reads are confirmed once, where the run ends: a confirmation waits out the GPU as a read does, and
-  // checkpoints come as often as set reads. Until then its memos are held, and on a miss its checkpoints given up.
+  // heron keeps a checkpoint at nearly every wash, so confirming at each saved nothing. Until then its memos are held,
+  // and on a miss or a failure its checkpoints given up.
   const held: [string, StampSheetMemo][] = [], keptHere: number[] = [];
   const confirmed = async () => {
     if (!await run.setReadsHeld()) {
@@ -316,6 +317,11 @@ async function runStampSheet(program: StampSheetProgram, run: StampSheetRun, pla
   } catch (error) {
     // A refusal decided on paper a missed deferral left wet is no refusal: confirmed throws the miss instead.
     if (error instanceof StampSheetRefusal) await confirmed();
+    else {
+      // Submitted first, so no step held back still uses what's given up; its own failure is the error's.
+      await run.steps.settle().catch(() => {});
+      for (const k of keptHere) run.forget(k);
+    }
     throw error;
   }
 }
