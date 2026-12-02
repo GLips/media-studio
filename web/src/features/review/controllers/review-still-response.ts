@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from '@tanstack/react-start';
 import { fileResponse } from '#web/infrastructure/media-response.server.ts';
-import { homeProjectLocation, ProjectMediaGone, ProjectMediaNotFound, reviewedVersionOf, reviewStills } from '#web/infrastructure/studio-engine.server.ts';
+import { projectLocationOfRef, readProjectMediaOrFailure, reviewedVersionOf, reviewStills } from '#web/infrastructure/studio-engine.server.ts';
 
 /**
  * A Board still: `?path=<render>&render=<hash>&frame=<n>&fps=<fps>`, cut once per render and frame. Keyed by the
@@ -15,12 +15,7 @@ export const respondWithReviewStill = createServerOnlyFn(async (request: Request
   const respond = (still: string) => fileResponse(request, still, still.endsWith('.png') ? 'image/png' : 'image/jpeg');
   const made = reviewStills.cutOf(hash, frame);
   if (made) return respond(await made);
-  let media: string;
-  try {
-    media = reviewedVersionOf(homeProjectLocation(project), path, hash);
-  } catch (error) {
-    if (error instanceof ProjectMediaNotFound) return new Response(error.message, { status: error instanceof ProjectMediaGone ? 410 : 404 });
-    throw error;
-  }
+  const media = await readProjectMediaOrFailure(() => reviewedVersionOf(projectLocationOfRef(project), path, hash));
+  if (media instanceof Response) return media;
   return respond(await reviewStills.cut(media, hash, frame, fps));
 });
