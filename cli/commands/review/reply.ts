@@ -46,7 +46,7 @@ export const reviewReplyCommand = defineCommand({
     const loaded = rendered && loadRenderSnapshot(rendered.file), snapshot = loaded?.kind === 'snapshot' ? loaded.snapshot : undefined;
     // Kept by its hash before the reply names it, so the page finds it there however soon the file is rendered over.
     if (rendered && snapshot) archiveRender(dir, rendered.file, snapshot);
-    const applied = applyReviewOps(dir, [{
+    const applied = applyReviewOps(homeProjectLocation(project), [{
       op: 'thread.reply', id, text: args.text,
       ...(args.addressed && { transition: 'addressed' as const }), ...(args.question && { asks: true as const }), ...(commit && { commit }), ...(render && { render }),
     }], 'agent');

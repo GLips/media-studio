@@ -2,7 +2,7 @@
 // disk: its files with a picture of each, its review and when its plan last changed. What waits on whom is
 // worked out in models/review-dashboard.ts.
 import { existsSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { loadRenderSnapshot, renderFileStamp } from '#lib/output/render/engine/render-snapshot.ts';
 import { listCheckoutProjects } from '#lib/platform/project/engine/workspace-checkouts.ts';
 import type { ProjectArtifact } from '../models/review-artifact.ts';
@@ -58,9 +58,9 @@ export function summarizeReviewProjects(checkout: string, projects: readonly str
  * Hands the project's plan over for review (`studio review open --plan`): from now its unsigned scenes wait on the
  * reviewer. Throws for a project with no storyboard.ts, which has no plan to hand over.
  */
-export function handOverReviewPlan(projectDir: string): void {
-  if (planFactsOf(projectDir) === null) throw new Error(`${basename(projectDir)} has no storyboard.ts: there's no plan to hand over`);
-  const applied = applyReviewOps(projectDir, [{ op: 'plan.handover' }], 'agent');
+export function handOverReviewPlan(at: ProjectLocation): void {
+  if (planFactsOf(at.dir) === null) throw new Error(`${at.project} has no storyboard.ts: there's no plan to hand over`);
+  const applied = applyReviewOps(at, [{ op: 'plan.handover' }], 'agent');
   // A handover edits no thread, so nothing it reads can have changed under it.
-  if ('conflict' in applied) throw new Error(`${basename(projectDir)}'s plan handover conflicted: run it again`);
+  if ('conflict' in applied) throw new Error(`${at.project}'s plan handover conflicted: run it again`);
 }

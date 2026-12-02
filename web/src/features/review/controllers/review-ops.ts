@@ -11,7 +11,7 @@ import { ReviewOpsInput } from './review-op-schema.ts';
 export const applyReviewOpsFn = createServerFn({ method: 'POST' })
   .validator(Schema.toStandardSchemaV1(ReviewOpsInput))
   .handler(({ data }) => {
-    const applied = applyReviewOps(homeProjectLocation(data.project).dir, data.ops, 'reviewer');
+    const applied = applyReviewOps(homeProjectLocation(data.project), data.ops, 'reviewer');
     if ('conflict' in applied) {
       setResponseStatus(409);
       return applied;

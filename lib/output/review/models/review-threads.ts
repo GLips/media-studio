@@ -207,6 +207,20 @@ export function reviewReferencedHashes(file: ReviewFile): Set<string> {
   ]);
 }
 
+/** A file the review ties to: its path in the project and the hash of its bytes then. */
+export type ReviewFileRef = { path: string; hash: string };
+
+/** The files a thread (its note's and replies' renders), decision (its candidates') or sign-off (a render's) is about. */
+export function reviewRecordFileRefsOf(record: ReviewThread | ReviewDecision | ReviewSignoff): ReviewFileRef[] {
+  if ('entries' in record) {
+    const { anchor } = record;
+    const own = anchor.on === 'video' || anchor.on === 'still' ? [{ path: anchor.writtenOn.path, hash: anchor.writtenOn.hash }] : [];
+    return [...own, ...record.entries.flatMap((e) => (e.render ? [{ path: e.render.path, hash: e.render.hash }] : []))];
+  }
+  if ('candidates' in record) return record.candidates.flatMap((c) => (c.media ? [{ path: c.media.path, hash: c.media.hash }] : []));
+  return record.on === 'render' ? [{ path: record.path, hash: record.hash }] : [];
+}
+
 /** How long a `working` mark holds without a reply: long enough for a render, short enough that a dead agent's clears. */
 export const REVIEW_WORKING_STALE_MS = 30 * 60_000;
 

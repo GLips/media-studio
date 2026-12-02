@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { Worker } from 'node:worker_threads';
 import { withStudioTemp } from '#lib/platform/temp/engine/studio-temp.ts';
 import { applyReviewOps, newReviewId, readReviewFile } from './review-file.ts';
+
+/** A temp project as main's own, so nothing is kept elsewhere. */
+const mainAt = (dir: string) => ({ checkout: 'main', project: basename(dir), dir });
+
 
 // Each writer is a thread of its own, as the page's server and the CLI are processes of their own: the lock, not the
 // event loop, is what keeps them apart.
@@ -12,7 +16,7 @@ const WRITER = `
 const { workerData, parentPort } = require('node:worker_threads');
 import(workerData.module).then(({ applyReviewOps }) => {
   const { id, text, author } = workerData;
-  const applied = applyReviewOps(workerData.projectDir, [{ op: 'thread.add', id, kind: 'fix', anchor: { on: 'project' }, text }], author);
+  const applied = applyReviewOps({ checkout: 'main', project: 'p', dir: workerData.projectDir }, [{ op: 'thread.add', id, kind: 'fix', anchor: { on: 'project' }, text }], author);
   parentPort.postMessage(applied.changed);
 });
 `;
@@ -39,8 +43,8 @@ test('twenty writers at once, reviewer and agent, each land their note in a file
 test('a batch a writer died midway through reads as whole, and the next writer finishes it', () => {
   withStudioTemp('review-file-journal', (projectDir) => {
     const [a, b] = [newReviewId(), newReviewId()];
-    for (const id of [a, b]) applyReviewOps(projectDir, [{ op: 'thread.add', id, kind: 'fix', anchor: { on: 'project' }, text: id }], 'reviewer');
-    for (const id of [a, b]) applyReviewOps(projectDir, [{ op: 'thread.reply', id, text: 'done', transition: 'addressed' }], 'agent');
+    for (const id of [a, b]) applyReviewOps(mainAt(projectDir), [{ op: 'thread.add', id, kind: 'fix', anchor: { on: 'project' }, text: id }], 'reviewer');
+    for (const id of [a, b]) applyReviewOps(mainAt(projectDir), [{ op: 'thread.reply', id, text: 'done', transition: 'addressed' }], 'agent');
     const before = readReviewFile(projectDir);
 
     // The writer resolving both wrote its journal and a's file, then died before b's.
@@ -49,7 +53,7 @@ test('a batch a writer died midway through reads as whole, and the next writer f
     writeFileSync(join(projectDir, 'review', 'threads', `${a}.json`), resolved(a));
 
     assert.deepEqual(readReviewFile(projectDir).threads.map((t) => t.state), ['resolved', 'resolved']);
-    applyReviewOps(projectDir, [{ op: 'thread.add', id: newReviewId(), kind: 'fix', anchor: { on: 'project' }, text: 'next' }], 'reviewer');
+    applyReviewOps(mainAt(projectDir), [{ op: 'thread.add', id: newReviewId(), kind: 'fix', anchor: { on: 'project' }, text: 'next' }], 'reviewer');
     assert.ok(!existsSync(join(projectDir, 'review', '.journal.json')));
     assert.deepEqual(readReviewFile(projectDir).threads.map((t) => t.state).toSorted(), ['open', 'resolved', 'resolved']);
   });

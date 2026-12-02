@@ -137,7 +137,7 @@ export const reviewDecideCommand = defineCommand({
     const about = spec.scene === undefined && spec.line === undefined ? undefined : await reviewDecisionAboutOf(at, spec);
     const decision = { topic: spec.topic, question: spec.question, choose: spec.choose ?? 'one', ...(about && { about }), candidates };
     const { newReviewId } = await import('#lib/output/review/engine/review-file.ts');
-    const applied = applyReviewOps(dir, [{ op: 'decision.put', id: newReviewId(), decision }], 'agent');
+    const applied = applyReviewOps(at, [{ op: 'decision.put', id: newReviewId(), decision }], 'agent');
     if ('conflict' in applied) throw new Error('posting a decision never conflicts');
     console.log(`posted #${applied.changed[0]} ${spec.topic}: ${candidates.map((c) => `${c.key} ${c.label}`).join(', ')}`);
   },

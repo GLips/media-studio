@@ -6,8 +6,8 @@
 // Who may do what is checked here, not by the channel: the agent opens, starts on, replies, asks, marks addressed and
 // hands the plan over; only the reviewer resolves, reopens, deletes, picks, and signs off or takes a sign-off back.
 import {
-  emptyReviewFile, reviewIdIsNew, reviewIdIsWellFormed, reviewNoteVersionOf, type ReviewAnchor, type ReviewAuthor, type ReviewCandidate, type ReviewDecision,
-  type ReviewEntry, type ReviewEntryCommit, type ReviewEntryRender, type ReviewFile, type ReviewId, type ReviewSignoff, type ReviewThread, type ReviewThreadKind,
+  emptyReviewFile, reviewIdIsNew, reviewRecordFileRefsOf, reviewIdIsWellFormed, reviewNoteVersionOf, type ReviewAnchor, type ReviewAuthor, type ReviewCandidate, type ReviewDecision,
+  type ReviewEntry, type ReviewEntryCommit, type ReviewEntryRender, type ReviewFile, type ReviewFileRef, type ReviewId, type ReviewSignoff, type ReviewThread, type ReviewThreadKind,
   type ReviewWrittenOn,
 } from './review-threads.ts';
 
@@ -62,6 +62,23 @@ type Applying = ReviewOpsContext & {
   deletes: Set<string>;
   changed: Set<ReviewId>;
 };
+
+const fileRefKey = (ref: ReviewFileRef) => `${ref.hash}:${ref.path}`;
+
+/**
+ * The files a batch ties review state to: those of every thread and decision it changed and every sign-off it added.
+ * `firstTied` are those nothing in `before` named; the rest the review already depended on.
+ */
+export function reviewOpsFileTiesOf(before: ReviewFile, applied: ReviewOpsApplied): { tied: ReviewFileRef[]; firstTied: ReviewFileRef[] } {
+  const changed = new Set(applied.changed), { file } = applied;
+  const signed = new Set(before.signoffs.flatMap(reviewRecordFileRefsOf).map(fileRefKey));
+  const tied = new Map([
+    ...[...file.threads, ...file.decisions].filter((r) => changed.has(r.id)).flatMap(reviewRecordFileRefsOf),
+    ...file.signoffs.flatMap(reviewRecordFileRefsOf).filter((ref) => !signed.has(fileRefKey(ref))),
+  ].map((ref) => [fileRefKey(ref), ref]));
+  const known = new Set([...before.threads, ...before.decisions, ...before.signoffs].flatMap(reviewRecordFileRefsOf).map(fileRefKey));
+  return { tied: [...tied.values()], firstTied: [...tied.values()].filter((ref) => !known.has(fileRefKey(ref))) };
+}
 
 /**
  * Applies `ops` in order, all or none: a refusal throws ReviewOpRefused and a stale edit returns the conflict, either

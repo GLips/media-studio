@@ -20,6 +20,7 @@ import { REVIEW_FALLBACK_FPS, reviewFrameAt, type ReviewMediaKind, type ReviewSt
 import type { ReviewPlacementTarget } from '../models/review-placement.ts';
 import { reviewPathIsRender, type ReviewArtifact } from '../models/review-artifact.ts';
 import { projectReferenceLabelOf, readProjectMade } from './project-artifacts.ts';
+import { findKeptCopy, readCheckoutKeptFrom } from './checkout-keep.ts';
 import { listReviewRenderVersions } from './review-history.ts';
 import { ProjectMediaGone, projectMediaTypeOf, ProjectMediaNotFound, resolveProjectMedia, type ProjectLocation } from './project-media.ts';
 
@@ -42,18 +43,23 @@ function snapshotTimingOf({ timeline, frames, clock }: RenderSnapshot): { timing
 
 /**
  * The file on disk for `path` at the version `render` names (the file itself without one): the file while it still
- * is those bytes, else its archived copy. ProjectMediaGone once no copy is kept.
+ * is those bytes, else its archived copy, else a copy kept from a worktree (checkout-keep.ts), which also stands in
+ * when the file itself is gone. ProjectMediaGone once no copy is kept.
  */
 export function reviewedVersionOf(at: ProjectLocation, path: string, render: string | undefined): string {
+  const keptCopy = render === undefined ? undefined : findKeptCopy(at.dir, { path, hash: render });
+  if (!existsSync(join(at.dir, ...path.split('/'))) && keptCopy) return resolveProjectMedia(at, keptCopy);
   const current = resolveProjectMedia(at, path);
   if (render === undefined || renderFileStamp(current).hash === render) return current;
-  const kept = listReviewRenderVersions(at, path).find((v) => v.hash === render);
-  if (!kept) throw new ProjectMediaGone(`render ${render} of ${path} is no longer kept`);
-  return resolveProjectMedia(at, kept.file);
+  const archived = listReviewRenderVersions(at, path).find((v) => v.hash === render)?.file ?? keptCopy;
+  if (!archived) throw new ProjectMediaGone(`render ${render} of ${path} is no longer kept`);
+  return resolveProjectMedia(at, archived);
 }
 
 /** What threads are placed on when `media` (the file at `path` in its project) is open. */
-export function reviewPlacementTargetOf(media: string, path: string): ReviewPlacementTarget {
+export function reviewPlacementTargetOf(media: string, shownPath: string): ReviewPlacementTarget {
+  // A copy kept from a worktree carries the notes written on its original path.
+  const path = readCheckoutKeptFrom(media)?.path ?? shownPath;
   const kind = reviewedKindOf(media), { hash } = renderFileStamp(media);
   const loaded = kind === 'video' && reviewPathIsRender(path) ? loadRenderSnapshot(media) : undefined;
   // Without a snapshot there's no timing, so only notes written on these very bytes place, at their own frames, and

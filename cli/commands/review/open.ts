@@ -34,7 +34,8 @@ async function resolveStudioReviewTarget(target: string, plan: boolean): Promise
   if (project === '..' || rest.length) throw new Error(`${target} isn't a project under work/projects/`);
   if (plan) {
     const { handOverReviewPlan } = await import('#lib/output/review/engine/review-dashboard.ts');
-    handOverReviewPlan(join(STUDIO_PROJECTS_DIR, project));
+    const { homeProjectLocation } = await import('#lib/output/review/engine/project-media.ts');
+    handOverReviewPlan(homeProjectLocation(project));
     process.stderr.write(`handed ${project}'s plan over: its unsigned scenes now wait on the reviewer\n`);
     return { route: `/projects/${encodeURIComponent(project)}/plan`, project, artifacts: listProjectArtifactsIn(join(STUDIO_PROJECTS_DIR, project)) };
   }

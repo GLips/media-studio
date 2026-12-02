@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { withStudioTemp } from '#lib/platform/temp/engine/studio-temp.ts';
@@ -9,9 +9,13 @@ import { formatReviewWatchEvent } from '../models/review-watch-events.ts';
 import { applyReviewOps, newReviewId } from './review-file.ts';
 import { waitForReviewChange } from './review-watch.ts';
 
+/** A temp project as main's own, so nothing is kept elsewhere. */
+const mainAt = (dir: string) => ({ checkout: 'main', project: basename(dir), dir });
+
+
 const note = (projectDir: string, author: ReviewAuthor, text: string) => {
   const id = newReviewId();
-  applyReviewOps(projectDir, [{ op: 'thread.add', id, kind: 'fix', anchor: { on: 'project' }, text }], author);
+  applyReviewOps(mainAt(projectDir), [{ op: 'thread.add', id, kind: 'fix', anchor: { on: 'project' }, text }], author);
   return id;
 };
 
@@ -54,9 +58,9 @@ test('followed watches report each reviewer act once, across rounds, and a note 
     assert.deepEqual(await round(), [`#${soft} note · open`, `#${card} note · open`]);
 
     writeFileSync(join(projectDir, 'review', 'threads', `${branch.id}.json`), branch.text);
-    applyReviewOps(projectDir, [{ op: 'thread.reply', id: soft, text: 'harder now', transition: 'addressed' }], 'agent');
-    applyReviewOps(projectDir, [{ op: 'thread.reply', id: soft, text: 'still soft' }], 'reviewer');
-    applyReviewOps(projectDir, [{ op: 'thread.reply', id: card, text: '', transition: 'resolved' }], 'reviewer');
+    applyReviewOps(mainAt(projectDir), [{ op: 'thread.reply', id: soft, text: 'harder now', transition: 'addressed' }], 'agent');
+    applyReviewOps(mainAt(projectDir), [{ op: 'thread.reply', id: soft, text: 'still soft' }], 'reviewer');
+    applyReviewOps(mainAt(projectDir), [{ op: 'thread.reply', id: card, text: '', transition: 'resolved' }], 'reviewer');
     assert.deepEqual(await round(), [`#${branch.id} note · open`, `#${soft} reopen · reopened`, `#${card} resolve · resolved`]);
   });
 });

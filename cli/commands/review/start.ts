@@ -27,8 +27,9 @@ export const reviewStartCommand = defineCommand({
     const { basename } = await import('node:path');
     const { resolveStudioProject } = await import('#lib/platform/project/engine/studio-project.ts');
     const { applyReviewOps } = await import('#lib/output/review/engine/review-file.ts');
+    const { homeProjectLocation } = await import('#lib/output/review/engine/project-media.ts');
     const dir = resolveStudioProject(args.project);
-    const applied = applyReviewOps(dir, [{ op: 'thread.working', ids }], 'agent');
+    const applied = applyReviewOps(homeProjectLocation(basename(dir)), [{ op: 'thread.working', ids }], 'agent');
     if ('conflict' in applied) throw new Error(`#${applied.conflict.id} changed meanwhile: run it again`);
     console.log(`started on ${ids.map((id) => `#${id}`).join(', ')} in ${basename(dir)}`);
   },

@@ -14,10 +14,12 @@ import { join, resolve, sep } from 'node:path';
 import { archiveRender } from '#lib/output/render/engine/render-archive.ts';
 import { loadRenderSnapshot } from '#lib/output/render/engine/render-snapshot.ts';
 import { replaceFileWhole } from '#lib/platform/files/engine/replace-file-whole.ts';
-import { applyReviewOpsToFile, ReviewOpRefused, type ReviewOp, type ReviewOpsApplied, type ReviewOpsConflict, type ReviewRenderRef } from '../models/review-ops.ts';
+import { applyReviewOpsToFile, ReviewOpRefused, reviewOpsFileTiesOf, type ReviewOp, type ReviewOpsApplied, type ReviewOpsConflict, type ReviewRenderRef } from '../models/review-ops.ts';
 import {
   compareReviewThreadsByOpening, emptyReviewFile, REVIEW_ID_BYTES, reviewIdOfBytes, type ReviewAuthor, type ReviewDecision, type ReviewFile, type ReviewSignoff, type ReviewThread, type ReviewId, type ReviewWrittenOn,
 } from '../models/review-threads.ts';
+import { keepCheckoutFiles } from './checkout-keep.ts';
+import type { ProjectLocation } from './project-media.ts';
 import { withReviewStoreLock } from './review-store.ts';
 
 /** A new thread's or decision's id, for a command to open it with. */
@@ -178,10 +180,12 @@ function reviewJournalOf(before: ReviewFile, applied: ReviewOpsApplied): ReviewJ
 }
 
 /**
- * Applies `ops` as `author` to the newest review under its lock, all or none: a refusal throws ReviewOpRefused, a stale
- * edit returns the conflict and writes nothing. The result's file is the review as written, with its new revision.
+ * Applies `ops` as `author` to the newest review of the project `at` under its lock, all or none: a refusal throws
+ * ReviewOpRefused, a stale edit returns the conflict and writes nothing. The files the ops tie the review to are kept in
+ * main first, when `at` is a worktree's (checkout-keep.ts). The result's file is the review as written.
  */
-export function applyReviewOps(projectDir: string, ops: readonly ReviewOp[], author: ReviewAuthor): ReviewOpsApplied | ReviewOpsConflict {
+export function applyReviewOps(at: ProjectLocation, ops: readonly ReviewOp[], author: ReviewAuthor): ReviewOpsApplied | ReviewOpsConflict {
+  const projectDir = at.dir;
   for (const op of ops) {
     if (op.op !== 'decision.put') continue;
     for (const { media } of op.decision.candidates) {
@@ -194,6 +198,7 @@ export function applyReviewOps(projectDir: string, ops: readonly ReviewOp[], aut
     const current = readReviewFile(projectDir);
     const applied = applyReviewOpsToFile(current, ops, { author, now: new Date().toISOString(), writtenOnOf: (render) => writtenOnIn(projectDir, render) });
     if ('conflict' in applied) return applied;
+    keepCheckoutFiles(at, reviewOpsFileTiesOf(current, applied));
     const journal = reviewJournalOf(current, applied);
     // One file alone needs no journal: replacing it is already whole.
     if (journal.writes.length + journal.deletes.length > 1) replaceFileWhole(join(reviewDir, REVIEW_JOURNAL), JSON.stringify(journal));
