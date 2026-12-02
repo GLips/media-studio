@@ -32,11 +32,13 @@ const RENDER_DRAWING_WORKERS = 3;
  */
 const RENDER_DRAWINGS_KEPT_BYTES = 1 << 30;
 
-/**
- * Drawings remembered as a render's first, of each kind: its pages' first frames (two lanes' worth with room to spare),
- * and those they first asked ahead, which a page can ask only once its first drawing has come and compiled its shot.
- */
+/** Drawings remembered as a render's first frames': its pages' first, two lanes' worth with room to spare. */
 const RENDER_DRAWINGS_FIRST_ASKS = 4;
+/**
+ * Drawings remembered as a render's first asked ahead: two lanes' worth of a plane's next few. A page can ask them only
+ * once its first drawing has come and compiled its shot, so remembered they're prepared as the next render starts.
+ */
+const RENDER_DRAWINGS_FIRST_AHEAD = 8;
 
 /**
  * A render's prepared drawings: where its pages ask for them; `expect`, told the first frame it draws before its pages
@@ -252,10 +254,18 @@ export function openRenderDrawingsSession(pool: RenderDrawingsPool, store: Rende
         noted = true;
       }
       const key = paintingDrawingKey(ask.source, ask.values);
-      const firsts = starting && how !== 'compiled' ? starting[how] : null;
-      if (firsts && firsts.length < RENDER_DRAWINGS_FIRST_ASKS && ![...starting!.now, ...starting!.ahead].some((first) => paintingDrawingKey(first.source, first.values) === key)) {
-        firsts.push(ask);
-        noted = true;
+      const sameDrawing = (first: PaintingDrawingAsk) => paintingDrawingKey(first.source, first.values) === key;
+      if (starting && how !== 'compiled' && !starting.now.some(sameDrawing)) {
+        const ahead = starting.ahead.findIndex(sameDrawing);
+        if (how === 'now' && starting.now.length < RENDER_DRAWINGS_FIRST_ASKS) {
+          // One asked ahead, then by a frame (another lane's first), is a frame's first.
+          if (ahead !== -1) starting.ahead.splice(ahead, 1);
+          starting.now.push(ask);
+          noted = true;
+        } else if (how === 'ahead' && ahead === -1 && starting.ahead.length < RENDER_DRAWINGS_FIRST_AHEAD) {
+          starting.ahead.push(ask);
+          noted = true;
+        }
       }
       if (!noted || !starting) return;
       // A frame's own first: each is prepared in this order, ahead of what's asked ahead.
