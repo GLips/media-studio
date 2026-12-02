@@ -43,9 +43,9 @@ test("a worktree's own files count: its branch's changes, and renders main lacks
   put(wt, 'projects/new-one/out/y.png', 'y');
 
   const { checkouts } = scanWorkspaceActivity([checkoutAt(main, 'main'), checkoutAt(wt, 'vid-1')], new Date(0));
-  const byProject = Object.fromEntries(checkouts[0].projects.map((p) => [p.project, { onlyHere: p.onlyHere, files: p.files.map((f) => f.path).toSorted() }]));
+  const byProject = Object.fromEntries(checkouts[0].projects.map((p) => [p.project, { onlyHere: p.onlyHere, files: p.files.map((f) => `${f.path} ${f.change}`).toSorted() }]));
   assert.deepEqual(byProject, {
-    a: { onlyHere: false, files: ['assets/logo.png', 'out/fresh.png', 'out/redone.png'] },
-    'new-one': { onlyHere: true, files: ['out/y.png'] },
+    a: { onlyHere: false, files: ['assets/logo.png changed', 'out/fresh.png new', 'out/redone.png changed'] },
+    'new-one': { onlyHere: true, files: ['out/y.png new'] },
   });
 }));

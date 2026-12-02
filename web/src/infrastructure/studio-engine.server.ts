@@ -32,7 +32,7 @@ export { runInReviewCutQueue } from '#lib/output/review/engine/review-cut-queue.
 export { reviewPeaksFileOf } from '#lib/output/review/engine/review-peaks.ts';
 export { listReviewRenderVersions, type ReviewRenderVersion } from '#lib/output/review/engine/review-history.ts';
 export { summarizeReviewProjects, type ReviewProjectSummary } from '#lib/output/review/engine/review-dashboard.ts';
-export { readWorkspaceActivity, type WorkspaceActivity } from '#lib/output/review/engine/checkout-activity.ts';
+export { readWorkspaceActivity, type CheckoutActivityFile, type CheckoutProjectActivity, type WorkspaceActivity } from '#lib/output/review/engine/checkout-activity.ts';
 export { editProjectStoryboardText, type StoryboardTextEdit } from '#lib/timing/storyboard/engine/storyboard-source-edit.ts';
 export { editProjectStoryboardLines } from '#lib/timing/storyboard/engine/storyboard-lines-edit.ts';
 export { editProjectStoryboardSpeech } from '#lib/timing/storyboard/engine/storyboard-speech-edit.ts';

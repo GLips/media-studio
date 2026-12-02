@@ -35,6 +35,8 @@ const styles = stylex.create({
   icon: { display: 'flex', color: colors.dim },
   label: { minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
   count: { color: colors.caution, fontVariantNumeric: 'tabular-nums' },
+  end: { display: 'inline-flex', alignItems: 'center', gap: spacing.gap },
+  dim: { color: colors.dim },
   section: {
     display: 'flex', justifyContent: 'space-between', color: colors.dim, fontWeight: 600,
     paddingInline: spacing.gap, paddingBlockStart: spacing.row, paddingBlockEnd: spacing.tight,
@@ -127,14 +129,23 @@ type SidebarAnchorProps = AnchorHTMLAttributes<HTMLAnchorElement> & {
   readonly waiting?: number;
   /** The page showing now: lit, and announced as the current page. */
   readonly current?: boolean;
+  /** A dim fact before the count: a project's agents' worktrees. */
+  readonly meta?: ReactNode;
+  /** Dim throughout: an item that isn't wholly here yet, as a project only an agent's worktree holds. */
+  readonly dim?: boolean;
 };
 
-function SidebarAnchor({ icon, label, waiting = 0, current = false, ref, ...anchor }: SidebarAnchorProps) {
+function SidebarAnchor({ icon, label, waiting = 0, current = false, meta, dim = false, ref, ...anchor }: SidebarAnchorProps) {
   return (
-    <a ref={ref} {...anchor} aria-current={current ? 'page' : undefined} {...stylex.props(styles.item, icon !== undefined && styles.withIcon, current && styles.current)}>
+    <a ref={ref} {...anchor} aria-current={current ? 'page' : undefined} {...stylex.props(styles.item, icon !== undefined && styles.withIcon, current && styles.current, dim && styles.dim)}>
       {icon !== undefined && <span {...stylex.props(styles.icon)}>{icon}</span>}
       <span {...stylex.props(styles.label)}>{label}</span>
-      {waiting > 0 && <span {...stylex.props(styles.count)}>{waiting}</span>}
+      {(meta !== undefined || waiting > 0) && (
+        <span {...stylex.props(styles.end)}>
+          {meta}
+          {waiting > 0 && <span {...stylex.props(styles.count)}>{waiting}</span>}
+        </span>
+      )}
     </a>
   );
 }

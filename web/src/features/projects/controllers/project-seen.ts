@@ -97,3 +97,26 @@ export function useProjectLatestLook(project: string, now: number): ProjectFileI
   const since = seen.lookedBefore ?? firstLookOf(now);
   return (path, modified) => projectFileIsNew(modified, path, since, seen.opened);
 }
+
+const SEEN_SNAPSHOT_SEPARATOR = '\u0000';
+
+/**
+ * Which of each project's `files` the reviewer hasn't opened since they last changed, by project. For an agent's
+ * worktree files: no look-window, so one stays new to you, however old, until you open it, as nothing else of its
+ * marks it as waiting. Reads every project's seen-state at once, kept in step as any of them changes.
+ */
+export function useProjectFilesUnopened<F extends { path: string; modified: string }>(
+  projects: readonly { readonly project: string; readonly files: readonly F[] }[],
+): Map<string, F[]> {
+  // One string over every key, so the snapshot compares by value. JSON escapes U+0000, so it never splits a value.
+  const snapshot = useSyncExternalStore(
+    subscribeToProjectSeen,
+    () => projects.map(({ project }) => localStorage.getItem(keyOf(project)) ?? '').join(SEEN_SNAPSHOT_SEPARATOR),
+    () => '',
+  );
+  const raws = snapshot.split(SEEN_SNAPSHOT_SEPARATOR);
+  return new Map(projects.map(({ project, files }, i) => {
+    const { opened } = readProjectSeen(raws[i] || null);
+    return [project, files.filter((f) => f.modified > (opened[f.path] ?? ''))];
+  }));
+}

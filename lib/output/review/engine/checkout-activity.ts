@@ -14,12 +14,15 @@ import type { ProjectArtifact } from '../models/review-artifact.ts';
 import { listProjectArtifactsIn } from './project-artifacts.ts';
 import { readReviewWatchPresence } from './review-watch.ts';
 
+/** A worktree's own file: `new` when main has nothing at its path, `changed` when main holds other bytes there. */
+export type CheckoutActivityFile = ProjectArtifact & { change: 'new' | 'changed' };
+
 /**
  * One project in a worktree: `onlyHere` when main has no folder of its name; `files` are those main lacks or holds
  * other bytes of, newest first. `rendering` and `watching` say an agent is at work on it now.
  */
 export type CheckoutProjectActivity = {
-  project: string; onlyHere: boolean; files: ProjectArtifact[]; newest: string | null; rendering: boolean; watching: boolean;
+  project: string; onlyHere: boolean; files: CheckoutActivityFile[]; newest: string | null; rendering: boolean; watching: boolean;
 };
 
 /** A worktree's projects with anything main lacks, or an agent at work, the most recently active first. */
@@ -50,7 +53,9 @@ function isCheckoutOwnFile(changes: BranchChanges, project: string, here: string
 function projectActivityIn(checkout: WorkspaceCheckout, main: WorkspaceCheckout, changes: BranchChanges, project: string): CheckoutProjectActivity | null {
   const here = join(checkout.projectsDir, project), mainDir = join(main.projectsDir, project);
   const onlyHere = !existsSync(mainDir);
-  const files = listProjectArtifactsIn(here).filter((f) => isCheckoutOwnFile(changes, project, here, onlyHere ? null : mainDir, f.path));
+  const files = listProjectArtifactsIn(here).filter((f) => isCheckoutOwnFile(changes, project, here, onlyHere ? null : mainDir, f.path))
+    // Each artifact is freshly read here, so marking it in place touches nothing anyone else holds.
+    .map((f): CheckoutActivityFile => Object.assign(f, { change: !onlyHere && existsSync(join(mainDir, ...f.path.split('/'))) ? 'changed' as const : 'new' as const }));
   const rendering = readRenderProgress(here) !== null, watching = readReviewWatchPresence(here) !== undefined;
   if (!onlyHere && !files.length && !rendering && !watching) return null;
   return { project, onlyHere, files, newest: files[0]?.modified ?? null, rendering, watching };
