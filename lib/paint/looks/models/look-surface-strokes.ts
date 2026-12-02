@@ -24,15 +24,17 @@ export function lookSurfaceSlot(address: SubjectSurfaceAddress, pass: number, pi
   return JSON.stringify([address.subject, address.part, address.piece, address.side, pass, ...address.rest.map(v => Math.floor(v / step))]);
 }
 
-/** A bounded cache of completed independent birth plans. A canvas read that interrupts a birth leaves it unpublished. */
+/** Three completed birth plans per source and draw scope. A canvas read that interrupts a birth leaves it unpublished. */
 export function lookSurfaceBanks<T>() {
-  const sources = new WeakMap<object, Map<string, T>>();
+  const sources = new WeakMap<object, Map<string, Map<string, T>>>();
   return (drawings: LookDrawingAccess, indices: readonly number[], build: (subject: Subject, before: LookSheetSoFar, index: number) => T) => {
-    let saved = sources.get(drawings.source);
-    if (!saved) { saved = new Map(); sources.set(drawings.source, saved); }
+    let scopes = sources.get(drawings.source);
+    if (!scopes) { scopes = new Map(); sources.set(drawings.source, scopes); }
+    let saved = scopes.get(drawings.scope);
+    if (!saved) { saved = new Map(); scopes.set(drawings.scope, saved); }
     const banks = new Map<number, T>();
     for (const index of indices) {
-      const key = JSON.stringify([drawings.scope, drawings.indexed(index).token]);
+      const key = drawings.indexed(index).token;
       const value = saved.get(key) ?? drawings.at(index, (subject, before) => build(subject, before, index));
       if (saved.has(key)) saved.delete(key);
       saved.set(key, value);

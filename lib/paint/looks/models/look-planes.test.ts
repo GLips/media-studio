@@ -13,7 +13,7 @@ import { subjectVisible } from '#lib/paint/subject/models/subject-geometry.ts';
 import { defineSubject, findSubjectFrame } from '#lib/paint/subject/models/subject.ts';
 import { drawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import { lookPlanes, lookSheets, type LookPosedSubject } from './look-planes.ts';
-import { lookDraw, type LookStep } from './look-step.ts';
+import { lookDraw, type LookDrawingAccess, type LookStep } from './look-step.ts';
 import { defineLook } from './paint-look.ts';
 
 const brush = { style: 'watercolor', brush: 'ink' };
@@ -164,4 +164,15 @@ test('independent clipped-stroke births seek across empty caches and retry a los
     assert.ok([...shuffled.counts, ...sequential.counts].every(n => n <= limit));
     assert.equal(direct.reads, dial === 1 ? 0 : limit);
   }));
+});
+
+test('two sheets keep their own pair of birth plans', () => {
+  const poses = drawingSchedule({ fps: 12 }), before = { ...size, layers: [], medium: 'gouache' as const, paper };
+  const current = poses.at(9 / 12), subject = card(0), source = {};
+  const banks = lookSurfaceBanks<number>();
+  let count = 0;
+  const access = (scope: string): LookDrawingAccess => ({ current, source, scope, indexed: i => poses.indexed(current.time, i),
+    at: (i, use) => use(subject, before, poses.indexed(current.time, i)) });
+  for (const scope of ['coat', 'ink', 'coat', 'ink']) banks(access(scope), [7, 9], () => ++count);
+  assert.equal(count, 4);
 });

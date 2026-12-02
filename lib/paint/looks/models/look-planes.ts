@@ -53,12 +53,13 @@ export function lookSheets(
   const current = 'poses' in subject ? subject.at(subject.poses.at(time)) : subject;
   // A draw on two sheets is drawn once for each canvas it lands on: the same paper under the same layers draws once.
   const draws = new Map<string, PaintingDocument['layers']>();
-  function layersOfDraw(name: string, before: LookSheetSoFar, on: Subject, frame: number | undefined, drawings?: LookDrawingAccess) {
+  function layersOfDraw(name: string, before: LookSheetSoFar, on: Subject, frame: number | undefined, poseToken: RedrawToken | undefined, drawings?: LookDrawingAccess) {
     const step = named.get(name);
     if (step?.kind !== 'draw') throw new Error(`expected a draw at ${name}`);
-    const { redraw } = step.params, key = JSON.stringify([name, before.paper, before.medium, before.layers.map((layer) => layer.key), frame, drawings?.scope]);
+    const { redraw } = step.params, token = redraw && frame !== undefined ? redraw.at(frame).token : LOOK_HELD_TOKEN;
+    const key = JSON.stringify([name, before.paper, before.medium, before.layers.map((layer) => layer.key), poseToken, token, drawings?.scope]);
     const layers = draws.get(key) ?? tracedSync(`look ${name}`, (span) => {
-      const drawn = step.draw(on, redraw && frame !== undefined ? redraw.at(frame).token : LOOK_HELD_TOKEN, before, drawings);
+      const drawn = step.draw(on, token, before, drawings);
       span?.add('layers', drawn.length, 'layers');
       return drawn;
     }, { kind: LOOK_TRACE_KIND });
@@ -78,12 +79,12 @@ export function lookSheets(
           const moment = posed.poses.indexed(time, index), on = posed.at(moment);
           return onPaintingCanvasDrawing(posed.at, JSON.stringify([scope, moment.token]), () => {
             const upstream: LayerNode[] = [];
-            for (const id of place.sheet.slice(0, position)) upstream.push(...layersOfDraw(id, { ...size, layers: [...upstream], paper, medium }, on, moment.time));
+            for (const id of place.sheet.slice(0, position)) upstream.push(...layersOfDraw(id, { ...size, layers: [...upstream], paper, medium }, on, moment.time, moment.token));
             return use(on, { ...size, layers: upstream, paper, medium }, moment);
           });
         },
       };
-      const layers = layersOfDraw(draw, { ...size, layers: [...children], paper, medium }, current, at, access);
+      const layers = layersOfDraw(draw, { ...size, layers: [...children], paper, medium }, current, at, access?.current.token, access);
       laid.set(draw, layers);
       children.push(...layers);
     }
