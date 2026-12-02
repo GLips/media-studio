@@ -8,7 +8,7 @@ import type { WorkspaceCheckout } from '#lib/platform/project/engine/workspace-c
 import { scanWorkspaceActivity } from './checkout-activity.ts';
 
 const checkoutAt = (root: string, id: string): WorkspaceCheckout => ({
-  id, ticket: id === 'main' ? null : id, branch: id === 'main' ? 'refs/heads/main' : `refs/heads/tk/${id}`, root, projectsDir: join(root, 'projects'), isMain: id === 'main',
+  id, branch: id === 'main' ? 'refs/heads/main' : `refs/heads/tk/${id}`, root, projectsDir: join(root, 'projects'), isMain: id === 'main',
 });
 
 function put(root: string, path: string, bytes: string) {

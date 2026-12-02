@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { isolatedGitEnv } from '#lib/platform/git/engine/fixture-git.ts';
+import { studioUserCacheDir } from '#lib/platform/temp/engine/studio-user-cache.ts';
 import { parseGitWorktreeList, workspaceCheckoutsOf, type WorkspaceCheckout } from '../models/workspace-checkouts.ts';
 import { STUDIO_WORKSPACE_DIR } from './studio-project.ts';
 
@@ -20,13 +21,13 @@ const realOrSelf = (path: string) => (existsSync(path) ? realpathSync(path) : pa
 
 let listed: { at: number; checkouts: WorkspaceCheckout[] } | undefined;
 
-/** Main, then each live tk worktree, then this studio's own checkout if neither. None before `studio workspace init`. */
+/** Main, then every other live worktree by label. None before `studio workspace init`. */
 export function listWorkspaceCheckouts(): WorkspaceCheckout[] {
   const now = Date.now();
   if (listed && now - listed.at < WORKSPACE_CHECKOUTS_TTL_MS) return listed.checkouts;
   if (!existsSync(STUDIO_WORKSPACE_DIR)) return [];
   const output = execFileSync('git', ['worktree', 'list', '--porcelain', '-z'], { cwd: STUDIO_WORKSPACE_DIR, env: isolatedGitEnv(), encoding: 'utf8' });
-  const checkouts = workspaceCheckoutsOf(parseGitWorktreeList(output), STUDIO_WORKSPACE_DIR, realOrSelf).filter((c) => existsSync(c.projectsDir));
+  const checkouts = workspaceCheckoutsOf(parseGitWorktreeList(output), studioUserCacheDir('frozen')).filter((c) => existsSync(c.projectsDir));
   listed = { at: now, checkouts };
   return checkouts;
 }

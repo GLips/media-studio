@@ -23,7 +23,7 @@ export type CheckoutProjectActivity = {
 };
 
 /** A worktree's projects with anything main lacks, or an agent at work, the most recently active first. */
-export type WorkspaceCheckoutActivity = Pick<WorkspaceCheckout, 'id' | 'ticket' | 'branch'> & { projects: CheckoutProjectActivity[] };
+export type WorkspaceCheckoutActivity = Pick<WorkspaceCheckout, 'id' | 'branch'> & { projects: CheckoutProjectActivity[] };
 
 /** Every worktree's activity as of `scannedAt` (ISO), most recently active first; main itself is the baseline, never listed. */
 export type WorkspaceActivity = { scannedAt: string; checkouts: WorkspaceCheckoutActivity[] };
@@ -69,7 +69,7 @@ export function scanWorkspaceActivity(checkouts: readonly WorkspaceCheckout[], n
     const changes = readCheckoutBranchChanges(checkout, main);
     const projects = projectsIn(checkout).flatMap((p) => projectActivityIn(checkout, main, changes, p) ?? [])
       .toSorted((a, b) => (b.newest ?? '').localeCompare(a.newest ?? '') || a.project.localeCompare(b.project));
-    return projects.length ? [{ id: checkout.id, ticket: checkout.ticket, branch: checkout.branch, projects }] : [];
+    return projects.length ? [{ id: checkout.id, branch: checkout.branch, projects }] : [];
   });
   return { scannedAt: now.toISOString(), checkouts: active.toSorted((a, b) => newestActivityOf(b.projects).localeCompare(newestActivityOf(a.projects))) };
 }
