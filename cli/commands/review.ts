@@ -1,5 +1,5 @@
 // studio review: a project's review, in the studio app and from an agent's side. `open` shows the reviewer the
-// project's renders and stills; the rest are the agent's half of the loop over review/review.json: read the notes,
+// project's renders and stills; the rest are the agent's half of the loop over the project's review/: read the notes,
 // watch for new ones, say it has started on one, reply, ask, and post decisions for the reviewer to choose. Each verb
 // is in cli/commands/review/.
 import { defineCommand } from 'citty';
@@ -9,7 +9,7 @@ export default defineCommand({
   meta: {
     name: 'review',
     description: "Review a project with the reviewer: notes, replies and decisions.",
-    about: "The review lives in the project's review/review.json. The reviewer pins notes and picks between candidates in the studio app (open); an agent works them with watch, notes, start, reply, ask and decide. The studio-review skill has the loop.",
+    about: "The review lives in the project's review/, a file per note, decision and sign-off, so branches merge it without conflict. The reviewer pins notes and picks between candidates in the studio app (open); an agent works them with watch, notes, start, reply, ask and decide. The studio-review skill has the loop.",
   },
   setup: refuseOptionsBeforeSubcommand,
   subCommands: {

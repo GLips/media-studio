@@ -34,8 +34,8 @@ async function resolveStudioReviewTarget(target: string, plan: boolean): Promise
   if (project === '..' || rest.length) throw new Error(`${target} isn't a project under work/projects/`);
   if (plan) {
     const { handOverReviewPlan } = await import('#lib/output/review/engine/review-dashboard.ts');
-    const revision = handOverReviewPlan(join(STUDIO_PROJECTS_DIR, project));
-    process.stderr.write(`handed ${project}'s plan over: its unsigned scenes now wait on the reviewer (revision ${revision})\n`);
+    handOverReviewPlan(join(STUDIO_PROJECTS_DIR, project));
+    process.stderr.write(`handed ${project}'s plan over: its unsigned scenes now wait on the reviewer\n`);
     return { route: `/projects/${encodeURIComponent(project)}/plan`, project, artifacts: listProjectArtifactsIn(join(STUDIO_PROJECTS_DIR, project)) };
   }
   return { route: `/projects/${encodeURIComponent(project)}`, project, artifacts: listProjectArtifactsIn(join(STUDIO_PROJECTS_DIR, project)) };
@@ -52,7 +52,7 @@ export const reviewOpenCommand = defineCommand({
   meta: {
     name: 'open',
     description: "Open the studio app on a project, or on one of its renders or stills, for the reviewer.",
-    about: "A project lands on its page, a file on its review; --plan hands the plan over, which puts it in the reviewer's Awaiting list, and lands on it. The reviewer plays and frame-steps a render (keys as in an NLE; ? lists them), pins a note at a moment, a range or a point, draws on the frame, and sees the agent's replies land live; every change saves to review/review.json at once, with the frame as seen in review/frames/. A newer render loads by itself unless a note is being written; earlier renders are kept in out/.history/ to compare against. Makes no paid calls.",
+    about: "A project lands on its page, a file on its review; --plan hands the plan over, which puts it in the reviewer's Awaiting list, and lands on it. The reviewer plays and frame-steps a render (keys as in an NLE; ? lists them), pins a note at a moment, a range or a point, draws on the frame, and sees the agent's replies land live; every change saves to the project's review/ at once, with the frame as seen in review/frames/. A newer render loads by itself unless a note is being written; earlier renders are kept in out/.history/ to compare against. Makes no paid calls.",
   },
   args: reviewOpenArgs,
   async run({ args, rawArgs }) {

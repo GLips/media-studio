@@ -3,7 +3,7 @@ import * as stylex from '@stylexjs/stylex';
 import { formatForDisplay } from '@tanstack/react-hotkeys';
 import { useEffect, useState, type ReactNode } from 'react';
 import { type PlacedReviewThread, reviewThreadFrameOf, reviewThreadsInScope, sortReviewThreadsByPlace } from '#lib/output/review/models/review-placement.ts';
-import { countReviewThreadTones, reviewThreadTone, type ReviewAnchor, type ReviewThreadTone } from '#lib/output/review/models/review-threads.ts';
+import { countReviewThreadTones, reviewThreadTone, type ReviewAnchor, type ReviewId, type ReviewThreadTone } from '#lib/output/review/models/review-threads.ts';
 import { FadeScroll } from '#web/shared/ui/fade-scroll.tsx';
 import { Readout } from '#web/shared/ui/readout.tsx';
 import { colors, spacing } from '#web/shared/ui/theme.stylex.ts';
@@ -35,7 +35,7 @@ const LISTED_BY_FILTER: Readonly<Record<ReviewThreadFilterName, (t: PlacedReview
 };
 
 /** A row of the list: a note, or a deleted note's place offering Undo for a few seconds. */
-type ReviewThreadListItem = { kind: 'thread'; thread: PlacedReviewThread; at: number } | { kind: 'undo'; key: number; ids: readonly number[]; at: number };
+type ReviewThreadListItem = { kind: 'thread'; thread: PlacedReviewThread; at: number } | { kind: 'undo'; key: number; ids: readonly ReviewId[]; at: number };
 
 /** What the panel lists under its filter, worked out from its scope's threads alone. */
 export type ReviewThreadListing = {
@@ -67,7 +67,7 @@ export function reviewThreadListingOf({ threads, subject, search }: Pick<ReviewT
 const REVIEW_UNDO_KEYS = formatForDisplay('Mod+Z');
 
 /** `Deleted #12 · Undo ⌘Z`, or `Deleted 3 · Undo` for a batch: what went, and the way back. */
-function ReviewThreadUndoRow({ ids, onUndo }: { readonly ids: readonly number[]; readonly onUndo: () => void }) {
+function ReviewThreadUndoRow({ ids, onUndo }: { readonly ids: readonly ReviewId[]; readonly onUndo: () => void }) {
   return (
     <Group wrap="nowrap" {...stylex.props(styles.foldRow)}>
       <UnstyledButton onClick={onUndo} {...stylex.props(styles.fold)}>

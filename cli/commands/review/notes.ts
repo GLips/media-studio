@@ -13,9 +13,9 @@ const reviewNotesArgs = {
   state: { type: 'string', valueHint: 'open,reopened', description: `The states to list, of ${REVIEW_THREAD_STATES.join(', ')}; open and reopened by default` },
   on: { type: 'string', valueHint: 'video', description: `Only notes on one kind of thing: ${REVIEW_ANCHOR_KINDS.join(', ')}` },
   render: { type: 'string', valueHint: 'out/video.mp4', description: 'The render or still (its path in the project) to place notes on; the newest full render by default, with the reply slices laid into it' },
-  since: { type: 'string', valueHint: 'revision', description: 'Only notes changed after this review revision' },
+  since: { type: 'string', valueHint: '2026-12-02T10:00', description: 'Only notes and decisions changed after this time (ISO, local unless it names a zone)' },
   id: { type: 'string', valueHint: '12,14', description: 'Only these notes, as `watch --follow` names them, in whatever state: --state still narrows them' },
-  json: { type: 'boolean', description: 'Print { revision, threads, decisions, stale } as JSON, each thread with its placement and each stale plan scene with its changed fields, instead of markdown' },
+  json: { type: 'boolean', description: 'Print { threads, decisions, stale } as JSON, each thread with its placement and each stale plan scene with its changed fields, instead of markdown' },
 } as const satisfies ArgsDef;
 
 /** A comma list of `allowed` values, each checked. */
@@ -37,15 +37,17 @@ export const reviewNotesCommand = defineCommand({
   async run({ args, rawArgs }) {
     refuseUnknownCommandFlags(rawArgs, reviewNotesArgs);
     if (args.all && args.state) throw new Error('--all lists every state: leave out --state');
+    const { reviewIdIsWellFormed } = await import('#lib/output/review/models/review-threads.ts');
     const ids = args.id?.split(',').map((v) => {
-      const id = Number(v.trim().replace(/^#/, ''));
-      if (!(Number.isInteger(id) && id > 0)) throw new Error(`--id takes note ids like 12 or #12, not ${v}`);
+      const id = v.trim().replace(/^#/, '');
+      if (!reviewIdIsWellFormed(id)) throw new Error(`--id takes note ids like 12, #12 or k3x9q2, not ${v}`);
       return id;
     });
     const states = args.all || (ids && !args.state) ? [...REVIEW_THREAD_STATES] : listFlagOf('state', args.state ?? 'open,reopened', REVIEW_THREAD_STATES);
     const on = args.on === undefined ? undefined : listFlagOf('on', args.on, REVIEW_ANCHOR_KINDS);
-    const since = args.since === undefined ? 0 : Number(args.since);
-    if (!(Number.isInteger(since) && since >= 0)) throw new Error(`--since is a review revision, a whole number, not ${args.since}`);
+    const since = args.since === undefined ? undefined : new Date(args.since);
+    if (since && Number.isNaN(since.getTime())) throw new Error(`--since is a time, as 2026-12-02T10:00, not ${args.since}`);
+    const after = (at: string | undefined) => since === undefined || (at !== undefined && new Date(at) > since);
 
     const { basename } = await import('node:path');
     const { resolveStudioProject } = await import('#lib/platform/project/engine/studio-project.ts');
@@ -55,17 +57,16 @@ export const reviewNotesCommand = defineCommand({
     const dir = resolveStudioProject(args.project), at = homeProjectLocation(basename(dir));
     const file = readReviewFile(dir);
     const handoff = handoffs.openReviewHandoff(at, handoffs.reviewHandoffRenderOf(at, args.render));
-    const threads = await handoffs.placeReviewHandoff(handoff, file.threads.filter((t) => t.rev > since && (!on || on.includes(t.anchor.on)) && (!ids || ids.includes(t.id))));
-    const decisions = ids ? [] : file.decisions.filter((d) => d.rev > since && (since > 0 || d.state === 'open'));
+    const threads = await handoffs.placeReviewHandoff(handoff, file.threads.filter((t) => after(t.entries.map((e) => e.edited ?? e.at).toSorted().at(-1)) && (!on || on.includes(t.anchor.on)) && (!ids || ids.includes(t.id))));
+    const decisions = ids ? [] : file.decisions.filter((d) => (since ? after(d.decided?.at ?? d.at) : d.state === 'open'));
     const stale = !ids && (!on || on.includes('plan')) ? await handoffs.reviewHandoffStalePlan(at, file.signoffs) : [];
     if (args.json) {
-      console.log(JSON.stringify({ revision: file.revision, threads: threads.filter((t) => t.kind === 'keep' || states.includes(t.state)), decisions, stale }, null, 2));
+      console.log(JSON.stringify({ threads: threads.filter((t) => t.kind === 'keep' || states.includes(t.state)), decisions, stale }, null, 2));
       return;
     }
     const { formatReviewPlanStaleMarkdown } = await import('#lib/output/review/models/review-markdown.ts');
     process.stdout.write(handoffs.formatReviewHandoff(handoff, threads, decisions, states));
     const staleMarkdown = formatReviewPlanStaleMarkdown(stale);
     if (staleMarkdown) process.stdout.write(`\n${staleMarkdown}`);
-    console.log(`\nrevision ${file.revision}`);
   },
 });

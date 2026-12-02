@@ -1,12 +1,13 @@
 // review-op-schema.ts: the ops the review screen sends, decoded at the server's door so nothing but a well-formed op
-// reaches review/review.json. It spells out lib/output/review/models/review-ops.ts's ReviewOp for the ops a reviewer
+// reaches the project's review. It spells out lib/output/review/models/review-ops.ts's ReviewOp for the ops a reviewer
 // makes (an agent's `decision.put` comes only through the CLI); the type check at the bottom keeps the two in step.
 import { Schema, Struct } from 'effect';
 import type { ReviewOp } from '#lib/output/review/models/review-ops.ts';
 
 const Fraction = Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 1 })));
 const FrameNumber = Schema.Number.pipe(Schema.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)));
-const Id = Schema.Number.pipe(Schema.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)));
+/** A note's or decision's id: review-threads.ts's reviewIdIsWellFormed, one reviewIdOfBytes makes or one from before them. */
+const Id = Schema.String.pipe(Schema.check(Schema.isPattern(/^(?:[a-z][a-z0-9]{5}|[1-9]\d*)$/)));
 const Rung = Schema.Literals(['blocking', 'final']);
 
 const ReviewPointSchema = Schema.Struct({ x: Fraction, y: Fraction });
@@ -71,19 +72,19 @@ const ReviewAnchorSchema = Schema.Union([
 const Kind = Schema.Literals(['fix', 'question', 'keep']);
 const Transition = Schema.Literals(['addressed', 'resolved', 'reopened']);
 const ReviewEntrySchema = Schema.Struct({
-  author: Schema.Literals(['reviewer', 'agent']), text: Schema.String, at: Schema.String, rev: Schema.Number,
+  author: Schema.Literals(['reviewer', 'agent']), text: Schema.String, at: Schema.String, edited: Schema.optionalKey(Schema.String),
   commit: Schema.optionalKey(Schema.Struct({ engine: Schema.String, workspace: Schema.optionalKey(Schema.String) })),
   render: Schema.optionalKey(RenderRef), transition: Schema.optionalKey(Transition), asks: Schema.optionalKey(Schema.Literal(true)),
 });
 const ReviewThreadSchema = Schema.Struct({
-  id: Id, kind: Kind, state: Schema.Literals(['open', 'addressed', 'resolved', 'reopened']), rev: Schema.Number,
+  id: Id, kind: Kind, state: Schema.Literals(['open', 'addressed', 'resolved', 'reopened']),
   anchor: ReviewAnchorSchema, entries: Schema.mutable(Schema.Array(ReviewEntrySchema)),
 });
 
 const ReviewOpSchema = Schema.Union([
-  Schema.Struct({ op: Schema.Literal('thread.add'), kind: Kind, anchor: NewAnchorSchema, text: Schema.String, image: Schema.optionalKey(Schema.Uint8Array) }),
+  Schema.Struct({ op: Schema.Literal('thread.add'), id: Id, kind: Kind, anchor: NewAnchorSchema, text: Schema.String, image: Schema.optionalKey(Schema.Uint8Array) }),
   Schema.Struct({
-    op: Schema.Literal('thread.edit'), id: Id, ifRev: Schema.Number, text: Schema.optionalKey(Schema.String), kind: Schema.optionalKey(Kind),
+    op: Schema.Literal('thread.edit'), id: Id, ifNote: Schema.String, text: Schema.optionalKey(Schema.String), kind: Schema.optionalKey(Kind),
     anchor: Schema.optionalKey(NewAnchorPatch), image: Schema.optionalKey(Schema.Uint8Array),
   }),
   Schema.Struct({ op: Schema.Literal('thread.reply'), id: Id, text: Schema.String, transition: Schema.optionalKey(Schema.Literals(['resolved', 'reopened'])) }),

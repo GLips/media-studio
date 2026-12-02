@@ -79,8 +79,9 @@ export const reviewAskCommand = defineCommand({
       return args.still === undefined ? { on: 'project' } : { on: 'still', still: args.still };
     };
     const anchor = await handoffs.reviewAskAnchorOf(at, placeOfFlags());
-    const applied = applyReviewOps(dir, [{ op: 'thread.add', kind: 'question', anchor, text: args.text }], 'agent');
+    const { newReviewId } = await import('#lib/output/review/engine/review-file.ts');
+    const applied = applyReviewOps(dir, [{ op: 'thread.add', id: newReviewId(), kind: 'question', anchor, text: args.text }], 'agent');
     if ('conflict' in applied) throw new Error('a new question never conflicts');
-    console.log(`asked #${applied.changed[0]} (revision ${applied.file.revision})`);
+    console.log(`asked #${applied.changed[0]}`);
   },
 });

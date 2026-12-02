@@ -18,14 +18,15 @@ export const reviewReplyCommand = defineCommand({
   meta: {
     name: 'reply',
     description: "Reply to a note as the agent: talk, hand back a fix with its render, or ask the reviewer back.",
-    about: "The reviewer's page shows it within a second, under the note as its thread. A plain reply suits any note at any time (a plan, a clarification, an answer) and leaves its state alone. --addressed marks it fixed, for the reviewer to verify: give --commit and --render so they can see where. --question asks them instead, and the note waits on them. Only the reviewer resolves or reopens a note, and a `keep` note has nothing to address. Prints the review's revision.",
+    about: "The reviewer's page shows it within a second, under the note as its thread. A plain reply suits any note at any time (a plan, a clarification, an answer) and leaves its state alone. --addressed marks it fixed, for the reviewer to verify: give --commit and --render so they can see where. --question asks them instead, and the note waits on them. Only the reviewer resolves or reopens a note, and a `keep` note has nothing to address.",
   },
   args: reviewReplyArgs,
   async run({ args, rawArgs }) {
     refuseUnknownCommandFlags(rawArgs, reviewReplyArgs);
     if (args.addressed && args.question) throw new Error('a reply either marks the note addressed or asks: give --addressed or --question');
-    const id = Number(args.id.replace(/^#/, ''));
-    if (!(Number.isInteger(id) && id > 0)) throw new Error(`${args.id} isn't a note's id: notes and watch print them as #12`);
+    const { reviewIdIsWellFormed } = await import('#lib/output/review/models/review-threads.ts');
+    const id = args.id.replace(/^#/, '');
+    if (!reviewIdIsWellFormed(id)) throw new Error(`${args.id} isn't a note's id: notes and watch print them as #12 or #k3x9q2`);
 
     const { realpathSync } = await import('node:fs');
     const { basename } = await import('node:path');
@@ -51,7 +52,7 @@ export const reviewReplyCommand = defineCommand({
     }], 'agent');
     // A reply never conflicts; only an edit of a note changed since it was read does.
     if ('conflict' in applied) throw new Error(`#${id} changed while replying: run it again`);
-    console.log(`replied to #${id}${args.addressed ? ', addressed' : ''}${args.question ? ', asking' : ''} (revision ${applied.file.revision})`);
+    console.log(`replied to #${id}${args.addressed ? ', addressed' : ''}${args.question ? ', asking' : ''}`);
     const verdict = snapshot && formatRenderSpliceVerdict(dir, snapshot);
     if (verdict) console.log(verdict);
   },

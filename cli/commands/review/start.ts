@@ -13,16 +13,16 @@ export const reviewStartCommand = defineCommand({
   meta: {
     name: 'start',
     description: 'Tell the reviewer you have started on notes: each shows as being worked on until you reply to it.',
-    about: "Run it as you start on a note or hand it to a subagent, before the work, so the reviewer's page shows a spinner on it within a second. Your next reply on the note (studio review reply, with or without --addressed or --question) clears it. A mark with no reply for 30 minutes clears itself, so a long fix runs start again to keep it. Prints the review's revision.",
+    about: "Run it as you start on a note or hand it to a subagent, before the work, so the reviewer's page shows a spinner on it within a second. Your next reply on the note (studio review reply, with or without --addressed or --question) clears it. A mark with no reply for 30 minutes clears itself, so a long fix runs start again to keep it.",
   },
   args: reviewStartArgs,
   async run({ args, rawArgs }) {
     refuseUnknownCommandFlags(rawArgs, reviewStartArgs);
     // citty's `_` holds every positional, the project and the first ids among them: the rest are further ids.
     const words = [...args.ids.split(','), ...args._.slice(2).flatMap((s) => s.split(','))].map((s) => s.trim()).filter(Boolean);
-    const ids = [...new Set(words.map((s) => Number(s.replace(/^#/, ''))))];
-    const bad = ids.find((id) => !(Number.isInteger(id) && id > 0));
-    if (!ids.length || bad !== undefined) throw new Error(`${args.ids} isn't a list of notes' ids: notes and watch print them as #12`);
+    const { reviewIdIsWellFormed } = await import('#lib/output/review/models/review-threads.ts');
+    const ids = [...new Set(words.map((s) => s.replace(/^#/, '')))];
+    if (!ids.length || ids.some((id) => !reviewIdIsWellFormed(id))) throw new Error(`${args.ids} isn't a list of notes' ids: notes and watch print them as #12 or #k3x9q2`);
 
     const { basename } = await import('node:path');
     const { resolveStudioProject } = await import('#lib/platform/project/engine/studio-project.ts');
@@ -30,6 +30,6 @@ export const reviewStartCommand = defineCommand({
     const dir = resolveStudioProject(args.project);
     const applied = applyReviewOps(dir, [{ op: 'thread.working', ids }], 'agent');
     if ('conflict' in applied) throw new Error(`#${applied.conflict.id} changed meanwhile: run it again`);
-    console.log(`started on ${ids.map((id) => `#${id}`).join(', ')} in ${basename(dir)} (revision ${applied.file.revision})`);
+    console.log(`started on ${ids.map((id) => `#${id}`).join(', ')} in ${basename(dir)}`);
   },
 });

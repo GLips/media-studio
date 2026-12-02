@@ -19,7 +19,7 @@ export const applyReviewOpsFn = createServerFn({ method: 'POST' })
     return { revision: applied.file.revision, changed: applied.changed };
   });
 
-/** The project's review/review.json as it is, unplaced: each screen places its threads on what it shows. */
+/** The project's review as it is, unplaced: each screen places its threads on what it shows. */
 export const readReviewFileFn = createServerFn({ method: 'GET' })
   .validator(Schema.toStandardSchemaV1(Schema.Struct({ project: Schema.String })))
   .handler(({ data }) => readReviewFile(homeProjectLocation(data.project).dir));

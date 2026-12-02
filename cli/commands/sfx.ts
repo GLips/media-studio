@@ -99,9 +99,10 @@ const gen = defineCommand({
     const { reviewCandidateOf } = await import('#lib/output/review/engine/review-handoff.ts');
     const { homeProjectLocation } = await import('#lib/output/review/engine/project-media.ts');
     const at = homeProjectLocation(basename(project));
+    const { newReviewId } = await import('#lib/output/review/engine/review-file.ts');
     const topic = `sfx-${basename(out, '.wav')}`;
     const candidates = made.map((take, i) => reviewCandidateOf(at, String.fromCharCode(97 + i), { path: take.wav, label: `take ${take.take}`, meta: { model: args.model, plan: take.plan } }));
-    const applied = applyReviewOps(project, [{ op: 'decision.put', decision: { topic, question: `Which take of "${args.prompt}"?`, choose: 'one', candidates } }], 'agent');
+    const applied = applyReviewOps(project, [{ op: 'decision.put', id: newReviewId(), decision: { topic, question: `Which take of "${args.prompt}"?`, choose: 'one', candidates } }], 'agent');
     if ('conflict' in applied) throw new Error('posting a decision never conflicts');
     console.log(`posted #${applied.changed[0]} ${topic}: ${candidates.map((c) => `${c.key} ${c.label}`).join(', ')}`);
   },

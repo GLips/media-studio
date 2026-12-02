@@ -14,7 +14,7 @@ export const DecisionSearch = Schema.Struct({
   /** `picks` shows only the picked candidates. */
   filter: optionalSearchParam(Schema.Literal('picks')),
   /** The thread in focus. */
-  note: optionalSearchParam(Schema.Number.pipe(Schema.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)))),
+  note: optionalSearchParam(Schema.String),
 });
 export type DecisionSearch = typeof DecisionSearch.Type;
 

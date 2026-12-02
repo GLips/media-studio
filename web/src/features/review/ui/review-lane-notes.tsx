@@ -2,7 +2,7 @@ import { Box, Group, Text, Tooltip, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useEffect, useRef, useState } from 'react';
 import type { PlacedReviewThread } from '#lib/output/review/models/review-placement.ts';
-import { REVIEW_THREAD_TONES, reviewThreadTone } from '#lib/output/review/models/review-threads.ts';
+import { REVIEW_THREAD_TONES, reviewThreadTone, type ReviewId } from '#lib/output/review/models/review-threads.ts';
 import { REVIEW_READOUT_CHAR_PX, reviewTimelineFramePx, reviewTimelineSpan, type ReviewTimelineView } from '#lib/output/review/models/review-timeline-geometry.ts';
 import { colors, fonts, radius, spacing, typography } from '#web/shared/ui/theme.stylex.ts';
 import { useReviewScreen } from './review-screen-context.tsx';
@@ -145,9 +145,9 @@ function ReviewNoteSummaryLine({ note }: { readonly note: Pick<ReviewTimelineNot
 }
 
 /** The ids of notes that just took an agent's reply, pulsing for a second as the thread's row flashes. */
-function useReviewNotesPulsing(notes: readonly ReviewTimelineNote[]): ReadonlySet<number> {
-  const seen = useRef<Map<number, number> | null>(null);
-  const [pulsing, setPulsing] = useState<ReadonlySet<number>>(new Set());
+function useReviewNotesPulsing(notes: readonly ReviewTimelineNote[]): ReadonlySet<ReviewId> {
+  const seen = useRef<Map<ReviewId, number> | null>(null);
+  const [pulsing, setPulsing] = useState<ReadonlySet<ReviewId>>(new Set());
   useEffect(() => {
     const before = seen.current;
     seen.current = new Map(notes.map((n) => [n.id, n.entries.length]));

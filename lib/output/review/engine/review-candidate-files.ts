@@ -1,4 +1,4 @@
-// review-candidate-files.ts: the one part of a decision the page can't read off review/review.json: which candidates'
+// review-candidate-files.ts: the one part of a decision the page can't read off the review: which candidates'
 // files moved on since they were posted. The decision, its threads and the topic menu the page derives from the file
 // itself (models/review-decisions.ts). Costs a stat per candidate file while nothing changes.
 import { renderFileStamp } from '#lib/output/render/engine/render-snapshot.ts';

@@ -72,7 +72,7 @@ export type ReviewOps = ReturnType<typeof useReviewOps>;
  * The review revision to read the file at: the pulse's, held while a batch of the reviewer's ops is in flight. A newer
  * revision (an agent's reply) read meanwhile lacks the batch, and its note would blink out until the batch lands.
  */
-export function useReviewFileRevision(project: string, revision: number): number {
+export function useReviewFileRevision(project: string, revision: string): string {
   const sending = useIsMutating({ mutationKey: reviewOpsMutationKey(project) }) > 0;
   const [held, setHeld] = useState(revision);
   if (!sending && held !== revision) setHeld(revision);

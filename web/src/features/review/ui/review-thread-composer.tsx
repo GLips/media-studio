@@ -1,3 +1,4 @@
+import { REVIEW_ID_BYTES, reviewIdOfBytes } from '#lib/output/review/models/review-threads.ts';
 import { Box, Button, Group, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useHotkeys } from '@tanstack/react-hotkeys';
@@ -139,7 +140,7 @@ export function ReviewThreadComposer({ docked }: { readonly docked: 'head' | 'fo
     draft.discard();
     fieldRef.current?.blur();
     const image = await encoding;
-    await ops.apply([{ op: 'thread.add', kind, anchor, text, ...(image && { image }) }]);
+    await ops.apply([{ op: 'thread.add', id: reviewIdOfBytes(crypto.getRandomValues(new Uint8Array(REVIEW_ID_BYTES))), kind, anchor, text, ...(image && { image }) }]);
   };
   // While drawing there's no pin to type at yet: once drawing is done, the pin is new to the field and takes the cursor.
   useReviewComposerHotkeys(composerRef, fieldRef, !media?.drawing && draft.isOpen && Object.keys(draft.anchor).length ? draft.anchor : null, {

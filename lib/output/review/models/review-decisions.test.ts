@@ -16,7 +16,7 @@ const order = reviewStoryOrderOf(storyboard);
 
 let nextId = 1;
 const decision = (topic: string, about?: ReviewDecisionAbout, state: ReviewDecision['state'] = 'open'): ReviewDecision => ({
-  id: nextId++, topic, question: '?', choose: 'one', state, rev: 1, at: '2026-11-22T12:00:00Z', candidates: [], ...(about && { about }),
+  id: String(nextId), topic, question: '?', choose: 'one', state, at: `2026-11-22T12:${String(nextId++).padStart(2, '0')}:00Z`, candidates: [], ...(about && { about }),
 });
 const topics = (decisions: readonly ReviewDecision[]) => decisions.map((d) => d.topic);
 

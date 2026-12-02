@@ -14,7 +14,7 @@ import type { ProjectArtifact } from '../models/review-artifact.ts';
 import { projectPulseBeatOf, type ProjectPulseFacts } from '../models/project-pulse.ts';
 import { listProjectArtifactsIn } from './project-artifacts.ts';
 import { resolveProjectLocation, resolveProjectMedia, type ProjectLocation } from './project-media.ts';
-import { readReviewFile } from './review-file.ts';
+import { readReviewFileOrEmpty } from './review-file.ts';
 import { readReviewWatchPresence } from './review-watch.ts';
 
 /** A reviewable file as it is on disk now: a new hash is a new render. */
@@ -42,7 +42,7 @@ export function readProjectPulse(at: ProjectLocation): ProjectPulse {
   const { dir } = at;
   const agent = readReviewWatchPresence(dir), rendering = readRenderProgress(dir);
   return {
-    revision: readReviewFile(dir).revision,
+    revision: readReviewFileOrEmpty(dir).revision,
     files: listProjectArtifactsIn(dir).map((artifact): ProjectPulseFile => Object.assign(artifact, { hash: renderFileStamp(resolveProjectMedia(at, artifact.path)).hash })),
     plan: planPulseOf(dir),
     ...(agent && { agent }), ...(rendering && { rendering }),

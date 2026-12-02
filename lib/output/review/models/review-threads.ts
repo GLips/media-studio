@@ -1,14 +1,13 @@
-// review-threads.ts: review/review.json, the one file a project's review lives in: its threads (notes on a render, a
-// still, the plan, a decision or the whole project, each with its replies), the decisions an agent posts for the
-// reviewer to choose, and the reviewer's sign-offs.
+// review-threads.ts: a project's review: its threads (notes on a render, a still, the plan, a decision or the whole
+// project, each with its replies), the decisions an agent posts for the reviewer to choose, and the reviewer's
+// sign-offs. On disk each is a file of its own under review/ (engine/review-file.ts), so notes left in two git
+// branches merge without conflict; ReviewFile is them gathered.
 //
-// The file changes only through ops (review-ops.ts), each bumping `revision`, so the page and an agent's `watch` learn
-// of a change by one number. Where a thread shows on a render is worked out on read (review-placement.ts), never stored.
+// It changes only through ops (review-ops.ts). Where a thread shows on a render is worked out on read
+// (review-placement.ts), never stored.
 import type { SceneRung } from '#lib/timing/timeline/models/scene-rung.ts';
 import type { ReviewMediaKind } from './review-context.ts';
 import type { ReviewMoment } from './review-moment.ts';
-
-export const REVIEW_FILE_VERSION = 1;
 
 /** Set by the channel, never by the op: the page writes as the reviewer, the CLI as the agent. */
 export type ReviewAuthor = 'reviewer' | 'agent';
@@ -16,12 +15,20 @@ export type ReviewThreadState = 'open' | 'addressed' | 'resolved' | 'reopened';
 /** `keep` is a standing constraint: listed with every hand-off, but never work for the agent to address. */
 export type ReviewThreadKind = 'fix' | 'question' | 'keep';
 
+/**
+ * A thread's or decision's id, shared by both, so `#12` names one thing. Reviews older than per-record files hold
+ * numbered ones (`12`); new ones are six random letters and digits, starting with a letter (`k3x9q2`), so two branches
+ * never pick the same.
+ */
+export type ReviewId = string;
+
 export type ReviewFile = {
-  version: typeof REVIEW_FILE_VERSION;
-  /** +1 per applied op: what `watch` keeps its cursor by and the page polls. */
-  revision: number;
-  /** Short ids, shared by threads and decisions, so `#12` names one thing. */
-  nextId: number;
+  /**
+   * A digest of the records as on disk: it changes with every write, so the page polls it and keys its reads on it.
+   * Compared, never ordered or parsed.
+   */
+  revision: string;
+  /** In the order they were opened. */
   threads: ReviewThread[];
   decisions: ReviewDecision[];
   signoffs: ReviewSignoff[];
@@ -30,13 +37,11 @@ export type ReviewFile = {
 };
 
 export type ReviewThread = {
-  id: number;
+  id: ReviewId;
   kind: ReviewThreadKind;
   state: ReviewThreadState;
-  /** The file revision this thread last changed at. */
-  rev: number;
   anchor: ReviewAnchor;
-  /** entries[0] is the note itself; its `rev` is when its text, kind or anchor last changed. */
+  /** entries[0] is the note itself; its `edited` is when its text, kind or anchor last changed. */
   entries: ReviewEntry[];
   /**
    * When the agent said it started on the thread (`studio review start`), so the reviewer sees it being worked on.
@@ -52,7 +57,8 @@ export type ReviewEntry = {
   author: ReviewAuthor;
   text: string;
   at: string;
-  rev: number;
+  /** On the note itself (entries[0]) once its text, kind or anchor changed after `at`: when (ISO). */
+  edited?: string;
   commit?: ReviewEntryCommit;
   /**
    * The render the agent says shows the fix, by its path and the hash of its bytes then. A slice (render --scene) is
@@ -95,7 +101,7 @@ export type ReviewAnchor =
   | { on: 'still'; writtenOn: ReviewWrittenOn; point?: ReviewPoint; marks?: ReviewMark[]; cell?: string; image?: string }
   | ReviewPlanAnchor
   /** `at`: seconds into a sound or video candidate on the decision's shared transport, where the note was written. */
-  | { on: 'decision'; decision: number; candidate?: string; at?: number }
+  | { on: 'decision'; decision: ReviewId; candidate?: string; at?: number }
   | { on: 'project' };
 
 /** Which part of the plan a note is on: a brief section, a scene row's cell, one of its lines, or a left-out item. */
@@ -137,12 +143,12 @@ export const reviewCandidateIsTimed = ({ media, library }: ReviewCandidate) => l
 export type ReviewDecisionAbout = { scene: string; line?: string };
 
 export type ReviewDecision = {
-  id: number;
+  id: ReviewId;
   topic: string;
   question: string;
   choose: 'one' | 'many';
   state: 'open' | 'decided';
-  rev: number;
+  /** When it was first posted (ISO); a re-post keeps it. */
   at: string;
   /** What in the story it's for, so the decisions queue walks them in story order and shows the line it's about. */
   about?: ReviewDecisionAbout;
@@ -155,18 +161,39 @@ export type ReviewDecision = {
  * A plan sign-off is per scene and holds the scene's storyboardSceneHash, so an edited scene reads as stale while the
  * others stay signed, and its fields' texts as signed (reviewPlanSceneTexts), so a stale scene shows what changed.
  */
-export type ReviewSignoff = (
+export type ReviewSignoff =
   | { on: 'plan'; scene: string; hash: string; texts: Record<string, string>; at: string }
-  | { on: 'render'; path: string; hash: string; rung?: SceneRung; at: string }
-) & {
-  /** The file revision it was given at, stamped by the op, so `watch` wakes on it. */
-  rev: number;
-};
+  | { on: 'render'; path: string; hash: string; rung?: SceneRung; at: string };
 
-/** A sign-off as a client sends it: the op stamps its revision. */
-export type NewReviewSignoff = ReviewSignoff extends infer S ? S extends ReviewSignoff ? Omit<S, 'rev'> : never : never;
+export const emptyReviewFile = (): ReviewFile => ({ revision: '', threads: [], decisions: [], signoffs: [] });
 
-export const emptyReviewFile = (): ReviewFile => ({ version: REVIEW_FILE_VERSION, revision: 0, nextId: 1, threads: [], decisions: [], signoffs: [] });
+/** A new id is six of these, the first a letter: never all digits, so it can't be read as an older review's number. */
+const REVIEW_ID_LETTERS = 'abcdefghijklmnopqrstuvwxyz', REVIEW_ID_CHARS = `${REVIEW_ID_LETTERS}0123456789`;
+const NEW_REVIEW_ID = /^[a-z][a-z0-9]{5}$/;
+
+/** How many random bytes a new id is made of, one per character. */
+export const REVIEW_ID_BYTES = 6;
+
+/**
+ * A new thread's or decision's id from REVIEW_ID_BYTES random bytes: random, so two branches' reviews merge without two
+ * things named alike. The caller draws the bytes (newReviewId in the engine), keeping this pure.
+ */
+export function reviewIdOfBytes(bytes: Uint8Array): ReviewId {
+  return [...bytes].map((b, i) => (i === 0 ? REVIEW_ID_LETTERS[b % 26] : REVIEW_ID_CHARS[b % 36])).join('');
+}
+
+/** Whether `id` is one reviewIdOfBytes could have made: what a client may name a thing it opens. */
+export const reviewIdIsNew = (id: string) => NEW_REVIEW_ID.test(id);
+
+/** Whether `id` names a thread or decision in any review, old numbered ones included: what a command may refer to. */
+export const reviewIdIsWellFormed = (id: string) => NEW_REVIEW_ID.test(id) || /^[1-9]\d*$/.test(id);
+
+/** When the note itself (entries[0]) last changed: what an edit names to say which version it was written over. */
+export const reviewNoteVersionOf = (thread: Pick<ReviewThread, 'entries'>) => thread.entries[0].edited ?? thread.entries[0].at;
+
+/** Threads in the order they were opened, ties by id: the order every list falls back on. */
+export const compareReviewThreadsByOpening = (a: Pick<ReviewThread, 'id' | 'entries'>, b: Pick<ReviewThread, 'id' | 'entries'>) =>
+  a.entries[0].at.localeCompare(b.entries[0].at) || a.id.localeCompare(b.id, undefined, { numeric: true });
 
 /**
  * Every render hash the review points at: the renders notes were written on, the renders replies say show a fix, and

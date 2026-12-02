@@ -10,9 +10,8 @@ test('handing the plan over records when, and a project with no storyboard.ts ha
   await withStudioTemp('review-handover', async (projectDir) => {
     assert.throws(() => handOverReviewPlan(projectDir), /no storyboard\.ts/);
     writeFileSync(join(projectDir, 'storyboard.ts'), 'export const storyboard = {};\n');
-    const revision = handOverReviewPlan(projectDir);
+    handOverReviewPlan(projectDir);
     const review = readReviewFile(projectDir);
-    assert.equal(review.revision, revision);
     assert.ok(review.planHandover && !Number.isNaN(Date.parse(review.planHandover.at)));
   });
 });

@@ -1,7 +1,7 @@
 // project-seen.ts: what the reviewer has seen of a project's files, kept in this browser's localStorage, so the latest
 // view can mark what's new: when they last looked at it (`lookedAt`) and when they last opened each file. A file is new
 // when it changed after both (projectFileIsNew). Per browser on purpose: it's one reviewer's reading position, not the
-// project's state, and review/review.json stays the agents' and reviewer's shared record.
+// project's state, and the project's review stays the agents' and reviewer's shared record.
 import { Result, Schema } from 'effect';
 import { useEffect, useSyncExternalStore } from 'react';
 

@@ -1,13 +1,14 @@
-// review-ops.ts: every change to review/review.json, as an op. The page and the CLI both send ops, and the engine
-// applies them to the newest file under its lock (lib/output/review/engine/review-file.ts), so two writers never
-// clobber each other: ops name threads by id and re-apply cleanly onto whatever landed first. The one true conflict is
-// an edit to a note someone else edited since it was loaded.
+// review-ops.ts: every change to a project's review, as an op. The page and the CLI both send ops, and the engine
+// applies them to the newest records under its lock (lib/output/review/engine/review-file.ts), so two writers never
+// clobber each other: ops name threads by id and re-apply onto whatever landed first. The one true conflict is an edit
+// to a note edited since it was loaded. An op opening a thread or decision carries its id, so the page's guess agrees.
 //
 // Who may do what is checked here, not by the channel: the agent opens, starts on, replies, asks, marks addressed and
 // hands the plan over; only the reviewer resolves, reopens, deletes, picks, and signs off or takes a sign-off back.
 import {
-  emptyReviewFile, type ReviewAnchor, type ReviewAuthor, type ReviewCandidate, type ReviewDecision, type ReviewEntry, type ReviewEntryCommit,
-  type ReviewEntryRender, type ReviewFile, type NewReviewSignoff, type ReviewSignoff, type ReviewThread, type ReviewThreadKind, type ReviewWrittenOn,
+  emptyReviewFile, reviewIdIsNew, reviewIdIsWellFormed, reviewNoteVersionOf, type ReviewAnchor, type ReviewAuthor, type ReviewCandidate, type ReviewDecision,
+  type ReviewEntry, type ReviewEntryCommit, type ReviewEntryRender, type ReviewFile, type ReviewId, type ReviewSignoff, type ReviewThread, type ReviewThreadKind,
+  type ReviewWrittenOn,
 } from './review-threads.ts';
 
 /** The render a new note is on, before the engine adds the commit its snapshot records. */
@@ -20,33 +21,33 @@ export type NewAnchor = UnstampedAnchor<ReviewAnchor>;
 export type NewDecision = Pick<ReviewDecision, 'topic' | 'question' | 'choose' | 'about'> & { candidates: Omit<ReviewCandidate, 'verdict'>[] };
 
 /**
- * One change. `image` is the frame as composed in the browser, JPEG or PNG. `thread.edit`'s `ifRev` is the file
- * revision the editor loaded the note at: it conflicts only when the note itself (text, kind, anchor) changed after
- * that, so a reply landing meanwhile doesn't.
+ * One change. `image` is the frame as composed in the browser. `thread.add`'s `id` is one reviewIdOfBytes made, on the client.
+ * `thread.edit`'s `ifNote` is the note's version (reviewNoteVersionOf) the editor loaded: it conflicts only when the
+ * note itself changed after that, not on a reply. `decision.put`'s `id` is used unless it re-posts an open topic.
  */
 export type ReviewOp =
-  | { op: 'thread.add'; kind: ReviewThreadKind; anchor: NewAnchor; text: string; image?: Uint8Array }
-  | { op: 'thread.edit'; id: number; ifRev: number; text?: string; kind?: ReviewThreadKind; anchor?: Partial<NewAnchor>; image?: Uint8Array }
+  | { op: 'thread.add'; id: ReviewId; kind: ReviewThreadKind; anchor: NewAnchor; text: string; image?: Uint8Array }
+  | { op: 'thread.edit'; id: ReviewId; ifNote: string; text?: string; kind?: ReviewThreadKind; anchor?: Partial<NewAnchor>; image?: Uint8Array }
   | {
-    op: 'thread.reply'; id: number; text: string; transition?: ReviewEntry['transition']; asks?: true; commit?: ReviewEntryCommit;
+    op: 'thread.reply'; id: ReviewId; text: string; transition?: ReviewEntry['transition']; asks?: true; commit?: ReviewEntryCommit;
     render?: ReviewEntryRender;
   }
-  | { op: 'thread.resolveAddressed'; ids: number[] }
-  | { op: 'thread.working'; ids: number[] }
-  | { op: 'thread.takeBack'; id: number }
-  | { op: 'thread.delete'; id: number }
+  | { op: 'thread.resolveAddressed'; ids: ReviewId[] }
+  | { op: 'thread.working'; ids: ReviewId[] }
+  | { op: 'thread.takeBack'; id: ReviewId }
+  | { op: 'thread.delete'; id: ReviewId }
   | { op: 'thread.restore'; thread: ReviewThread; image?: Uint8Array }
-  | { op: 'decision.put'; decision: NewDecision }
-  | { op: 'decision.verdict'; id: number; candidate: string; verdict: 'pick' | 'reject' | null }
-  | { op: 'decision.close'; id: number }
-  | { op: 'signoff'; signoff: NewReviewSignoff }
+  | { op: 'decision.put'; id: ReviewId; decision: NewDecision }
+  | { op: 'decision.verdict'; id: ReviewId; candidate: string; verdict: 'pick' | 'reject' | null }
+  | { op: 'decision.close'; id: ReviewId }
+  | { op: 'signoff'; signoff: ReviewSignoff }
   | { op: 'signoff.takeBack'; scene: string }
   | { op: 'plan.handover' };
 
-/** The file after the ops, and the frame images to write and delete (project-relative) with it. `changed` holds ids. */
-export type ReviewOpsApplied = { file: ReviewFile; writes: { path: string; bytes: Uint8Array }[]; deletes: string[]; changed: number[] };
+/** The review after the ops, and the frame images to write and delete (project-relative) with it. `changed` holds ids. */
+export type ReviewOpsApplied = { file: ReviewFile; writes: { path: string; bytes: Uint8Array }[]; deletes: string[]; changed: ReviewId[] };
 /** A stale `thread.edit`: nothing was applied, and `conflict` is the note as it stands. */
-export type ReviewOpsConflict = { conflict: ReviewThread; revision: number };
+export type ReviewOpsConflict = { conflict: ReviewThread };
 
 export type ReviewOpsContext = { author: ReviewAuthor; now: string; writtenOnOf: (render: ReviewRenderRef) => ReviewWrittenOn };
 
@@ -57,23 +58,20 @@ export class ReviewOpRefused extends Error {
 
 type Applying = ReviewOpsContext & {
   file: ReviewFile;
-  rev: number;
   writes: Map<string, Uint8Array>;
   deletes: Set<string>;
-  changed: Set<number>;
+  changed: Set<ReviewId>;
 };
 
 /**
- * Applies `ops` in order, each one revision, all or none: a refusal throws ReviewOpRefused and a stale edit returns
- * the conflict, either leaving `file` as it was.
+ * Applies `ops` in order, all or none: a refusal throws ReviewOpRefused and a stale edit returns the conflict, either
+ * leaving `file` as it was. The result's `revision` is the input's: the store digests what it writes.
  */
 export function applyReviewOpsToFile(file: ReviewFile, ops: readonly ReviewOp[], context: ReviewOpsContext): ReviewOpsApplied | ReviewOpsConflict {
-  const at: Applying = { ...context, file: structuredClone(file), rev: file.revision, writes: new Map(), deletes: new Set(), changed: new Set() };
+  const at: Applying = { ...context, file: structuredClone(file), writes: new Map(), deletes: new Set(), changed: new Set() };
   for (const op of ops) {
-    at.rev += 1;
     const conflict = applyReviewOp(at, op);
-    if (conflict) return { conflict: file.threads.find((t) => t.id === conflict.id) ?? conflict, revision: file.revision };
-    at.file.revision = at.rev;
+    if (conflict) return { conflict: file.threads.find((t) => t.id === conflict.id) ?? conflict };
   }
   return { file: at.file, writes: [...at.writes].map(([path, bytes]) => ({ path, bytes })), deletes: [...at.deletes], changed: [...at.changed] };
 }
@@ -89,7 +87,7 @@ function applyReviewOp(at: Applying, op: ReviewOp): ReviewThread | undefined {
     case 'thread.takeBack': takeBackReviewTransition(at, op.id); break;
     case 'thread.delete': deleteReviewThread(at, op.id); break;
     case 'thread.restore': restoreReviewThread(at, op.thread, op.image); break;
-    case 'decision.put': putReviewDecision(at, op.decision); break;
+    case 'decision.put': putReviewDecision(at, op.id, op.decision); break;
     case 'decision.verdict': setReviewVerdict(at, op); break;
     case 'decision.close': closeReviewDecision(at, op.id); break;
     case 'signoff': signOffReview(at, op.signoff); break;
@@ -102,18 +100,18 @@ function applyReviewOp(at: Applying, op: ReviewOp): ReviewThread | undefined {
 const refuse = (sentence: string): never => { throw new ReviewOpRefused(sentence); };
 const reviewerOnly = (at: Applying, what: string) => { if (at.author !== 'reviewer') refuse(`only the reviewer ${what}`); };
 
-function threadOf(at: Applying, id: number): ReviewThread {
+function threadOf(at: Applying, id: ReviewId): ReviewThread {
   return at.file.threads.find((t) => t.id === id) ?? refuse(`there's no thread #${id}`);
 }
 
-function openDecisionOf(at: Applying, id: number): ReviewDecision {
+function openDecisionOf(at: Applying, id: ReviewId): ReviewDecision {
   const decision = at.file.decisions.find((d) => d.id === id) ?? refuse(`there's no decision #${id}`);
   return decision.state === 'open' ? decision : refuse(`decision #${id} is ${decision.state}`);
 }
 
 // A PNG starts with \x89PNG; the browser sends PNG only for a transparent render, JPEG otherwise.
 const isPng = (bytes: Uint8Array) => bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
-const frameImagePathOf = (id: number, bytes: Uint8Array) => `review/frames/${id}.${isPng(bytes) ? 'png' : 'jpg'}`;
+const frameImagePathOf = (id: ReviewId, bytes: Uint8Array) => `review/frames/${id}.${isPng(bytes) ? 'png' : 'jpg'}`;
 
 function writeFrameImage(at: Applying, path: string, bytes: Uint8Array) {
   at.deletes.delete(path);
@@ -137,19 +135,24 @@ function stampedAnchorOf(at: Applying, anchor: NewAnchor, image: string | undefi
 }
 
 function touch(at: Applying, thread: ReviewThread) {
-  thread.rev = at.rev;
   at.changed.add(thread.id);
+}
+
+/** Refuses a new id a client sent that isn't one reviewIdOfBytes makes, or that something in the review already has. */
+function refuseTakenId(at: Applying, id: ReviewId) {
+  if (!reviewIdIsNew(id)) refuse(`${id} isn't a new review id (six letters and digits, a letter first)`);
+  if (at.file.threads.some((t) => t.id === id) || at.file.decisions.some((d) => d.id === id)) refuse(`#${id} is taken`);
 }
 
 function addReviewThread(at: Applying, op: Extract<ReviewOp, { op: 'thread.add' }>) {
   if (!op.text.trim()) refuse('a note needs text');
-  const id = at.file.nextId;
+  const { id } = op;
+  refuseTakenId(at, id);
   const image = op.image && frameImagePathOf(id, op.image);
   // An agent opens a thread only to ask something, so it starts waiting on the reviewer.
-  const entry: ReviewEntry = { author: at.author, text: op.text, at: at.now, rev: at.rev, ...(at.author === 'agent' && { asks: true as const }) };
-  const thread: ReviewThread = { id, kind: op.kind, state: 'open', rev: at.rev, anchor: stampedAnchorOf(at, op.anchor, image), entries: [entry] };
+  const entry: ReviewEntry = { author: at.author, text: op.text, at: at.now, ...(at.author === 'agent' && { asks: true as const }) };
+  const thread: ReviewThread = { id, kind: op.kind, state: 'open', anchor: stampedAnchorOf(at, op.anchor, image), entries: [entry] };
   if (op.image && image) writeFrameImage(at, image, op.image);
-  at.file.nextId = id + 1;
   at.file.threads.push(thread);
   at.changed.add(id);
 }
@@ -157,7 +160,7 @@ function addReviewThread(at: Applying, op: Extract<ReviewOp, { op: 'thread.add' 
 function editReviewThread(at: Applying, op: Extract<ReviewOp, { op: 'thread.edit' }>): ReviewThread | undefined {
   const thread = threadOf(at, op.id), note = thread.entries[0];
   if (note.author !== at.author) refuse(`only its author edits #${op.id}; reply to it instead`);
-  if (note.rev > op.ifRev) return thread;
+  if (reviewNoteVersionOf(thread) !== op.ifNote) return thread;
   if (op.text !== undefined) {
     if (!op.text.trim()) refuse('a note needs text');
     note.text = op.text;
@@ -178,7 +181,7 @@ function editReviewThread(at: Applying, op: Extract<ReviewOp, { op: 'thread.edit
     if (before !== image) deleteFrameImage(at, before);
     writeFrameImage(at, image, op.image);
   }
-  note.rev = at.rev;
+  note.edited = at.now;
   touch(at, thread);
   return undefined;
 }
@@ -203,7 +206,7 @@ function replyToReviewThread(at: Applying, op: Extract<ReviewOp, { op: 'thread.r
   if (!op.text.trim() && !transition) refuse('a reply needs text');
   if (op.render) refuseReplyRender(op.render);
   thread.entries.push({
-    author: at.author, text: op.text, at: at.now, rev: at.rev,
+    author: at.author, text: op.text, at: at.now,
     ...(op.commit && { commit: op.commit }), ...(op.render && { render: op.render }), ...(transition && { transition }), ...(op.asks && { asks: true as const }),
   });
   if (transition) thread.state = transition;
@@ -213,7 +216,7 @@ function replyToReviewThread(at: Applying, op: Extract<ReviewOp, { op: 'thread.r
 }
 
 /** The agent says it has started on `ids`: marked until its next reply on each, or until the mark goes stale. */
-function markReviewThreadsWorking(at: Applying, ids: readonly number[]) {
+function markReviewThreadsWorking(at: Applying, ids: readonly ReviewId[]) {
   if (at.author !== 'agent') refuse('only the agent starts on a note');
   for (const id of ids) {
     const thread = threadOf(at, id);
@@ -236,11 +239,11 @@ function refuseReplyRender({ path, hash }: ReviewEntryRender) {
 }
 
 /** Resolves those of `ids` still addressed: the rest moved on since the reviewer looked, so they're left as they are. */
-function resolveAddressedReviewThreads(at: Applying, ids: readonly number[]) {
+function resolveAddressedReviewThreads(at: Applying, ids: readonly ReviewId[]) {
   reviewerOnly(at, 'resolves notes');
   for (const thread of at.file.threads) {
     if (!ids.includes(thread.id) || thread.state !== 'addressed') continue;
-    thread.entries.push({ author: at.author, text: '', at: at.now, rev: at.rev, transition: 'resolved' });
+    thread.entries.push({ author: at.author, text: '', at: at.now, transition: 'resolved' });
     thread.state = 'resolved';
     touch(at, thread);
   }
@@ -250,7 +253,7 @@ function resolveAddressedReviewThreads(at: Applying, ids: readonly number[]) {
  * Undoes the reviewer's bare resolve or reopen, the thread's last entry: the entry goes and the state is the one the
  * entries before it left. Anything said since (an agent's reply) means the moment has passed, and nothing changes.
  */
-function takeBackReviewTransition(at: Applying, id: number) {
+function takeBackReviewTransition(at: Applying, id: ReviewId) {
   reviewerOnly(at, 'takes back a resolve or reopen');
   const thread = threadOf(at, id);
   const last = thread.entries.at(-1);
@@ -261,7 +264,7 @@ function takeBackReviewTransition(at: Applying, id: number) {
 }
 
 // Deleting a thread that's gone, or restoring one that's back, does nothing: two tabs can send the same.
-function deleteReviewThread(at: Applying, id: number) {
+function deleteReviewThread(at: Applying, id: ReviewId) {
   reviewerOnly(at, 'deletes notes');
   const thread = at.file.threads.find((t) => t.id === id);
   if (!thread) return;
@@ -284,10 +287,10 @@ function restoredAnchorOf(at: Applying, thread: ReviewThread, bytes: Uint8Array 
 function restoreReviewThread(at: Applying, thread: ReviewThread, bytes: Uint8Array | undefined) {
   reviewerOnly(at, 'restores notes');
   if (at.file.threads.some((t) => t.id === thread.id)) return;
+  if (!reviewIdIsWellFormed(thread.id)) refuse(`${thread.id} isn't a review id`);
   // A restored reply's render pins its hash in the archive (reviewReferencedHashes), so it's held to a reply's rules.
   for (const { render } of thread.entries) if (render) refuseReplyRender(render);
-  at.file.threads.push({ ...thread, anchor: restoredAnchorOf(at, thread, bytes), rev: at.rev });
-  at.file.nextId = Math.max(at.file.nextId, thread.id + 1);
+  at.file.threads.push({ ...thread, anchor: restoredAnchorOf(at, thread, bytes) });
   at.changed.add(thread.id);
 }
 
@@ -295,7 +298,7 @@ function restoreReviewThread(at: Applying, thread: ReviewThread, bytes: Uint8Arr
  * Posts a decision, or re-posts the open one on its topic: its candidates replaced, keeping the verdict on any the
  * reviewer already judged that come back unchanged.
  */
-function putReviewDecision(at: Applying, decision: NewDecision) {
+function putReviewDecision(at: Applying, newId: ReviewId, decision: NewDecision) {
   const keys = decision.candidates.map((c) => c.key);
   if (keys.length < 2) refuse('a decision needs two candidates or more');
   if (new Set(keys).size !== keys.length) refuse(`each candidate needs its own key: ${keys.join(', ')}`);
@@ -309,13 +312,11 @@ function putReviewDecision(at: Applying, decision: NewDecision) {
   // A round posted without its place keeps the one its topic last had, so it stays where it was in the reviewer's pass.
   const about = decision.about ?? at.file.decisions.findLast((d) => d.topic === decision.topic)?.about;
   const fields = { topic: decision.topic, question: decision.question, choose: decision.choose, ...(about && { about }), candidates };
-  const id = open?.id ?? at.file.nextId;
-  const posted: ReviewDecision = { id, ...fields, state: 'open', rev: at.rev, at: open?.at ?? at.now };
+  if (!open) refuseTakenId(at, newId);
+  const id = open?.id ?? newId;
+  const posted: ReviewDecision = { id, ...fields, state: 'open', at: open?.at ?? at.now };
   if (open) at.file.decisions = at.file.decisions.map((d) => (d === open ? posted : d));
-  else {
-    at.file.nextId = id + 1;
-    at.file.decisions.push(posted);
-  }
+  else at.file.decisions.push(posted);
   at.changed.add(id);
 }
 
@@ -327,26 +328,24 @@ function setReviewVerdict(at: Applying, op: Extract<ReviewOp, { op: 'decision.ve
   if (op.verdict === 'pick' && decision.choose === 'one') for (const c of decision.candidates) if (c.verdict === 'pick') delete c.verdict;
   if (op.verdict) candidate.verdict = op.verdict;
   else delete candidate.verdict;
-  decision.rev = at.rev;
   at.changed.add(decision.id);
 }
 
-function closeReviewDecision(at: Applying, id: number) {
+function closeReviewDecision(at: Applying, id: ReviewId) {
   reviewerOnly(at, 'signs off a decision');
   const decision = openDecisionOf(at, id);
   const picks = decision.candidates.filter((c) => c.verdict === 'pick').map((c) => c.key);
   if (decision.choose === 'one' && picks.length === 0) refuse(`decision #${id} asks for one: pick a candidate before signing off`);
   decision.state = 'decided';
   decision.decided = { picks, at: at.now };
-  decision.rev = at.rev;
   at.changed.add(id);
 }
 
 /** A sign-off replaces the last on the same thing: a plan scene, or a render's path. */
-function signOffReview(at: Applying, signoff: NewReviewSignoff) {
+function signOffReview(at: Applying, signoff: ReviewSignoff) {
   reviewerOnly(at, 'signs off');
   const same = (s: ReviewSignoff) => (s.on === 'plan' ? signoff.on === 'plan' && s.scene === signoff.scene : signoff.on === 'render' && s.path === signoff.path);
-  at.file.signoffs = [...at.file.signoffs.filter((s) => !same(s)), { ...signoff, rev: at.rev }];
+  at.file.signoffs = [...at.file.signoffs.filter((s) => !same(s)), signoff];
 }
 
 // Taking back a scene that isn't signed does nothing: two tabs can send the same.
@@ -365,7 +364,7 @@ function handOverReviewPlan(at: Applying) {
  * applies; null when it will. The decisions screen asks before it sends, and disables what would be refused.
  */
 export function reviewDecisionRefusalOf(decision: ReviewDecision, ops: readonly ReviewOp[]): string | null {
-  const file: ReviewFile = { ...emptyReviewFile(), revision: decision.rev, nextId: decision.id + 1, decisions: [decision] };
+  const file: ReviewFile = { ...emptyReviewFile(), decisions: [decision] };
   try {
     applyReviewOpsToFile(file, ops, { author: 'reviewer', now: decision.at, writtenOnOf: (render) => render });
     return null;

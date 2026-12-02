@@ -1,6 +1,6 @@
 // review-artifact.ts: the shapes the review screen reads, which lib/output/review/engine/ fills from disk and the app draws:
 // a project's reviewable files, and everything about one of them. Pure: the naming rule for a transparent pair lives
-// here, so the engine and the screen agree on it. A file's threads are read apart, from review/review.json.
+// here, so the engine and the screen agree on it. A file's threads are read apart, from its review (review-file.ts).
 import type { MotionTracks } from '#lib/picture/measurement/models/motion-tracks.ts';
 import type { RenderVoice } from '#lib/timing/voice/models/render-voice.ts';
 import type { ReviewTiming } from './review-moment.ts';
