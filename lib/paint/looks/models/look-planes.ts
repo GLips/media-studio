@@ -1,4 +1,4 @@
-import { PaintingCanvasNeeded } from '#lib/paint/document/models/painting-canvas.ts';
+import { onPaintingCanvasDrawing, PaintingCanvasNeeded } from '#lib/paint/document/models/painting-canvas.ts';
 import { tracedSync } from '#lib/platform/trace/models/trace-recorder.ts';
 import type { LayerNode, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
@@ -10,7 +10,7 @@ import { scheduledSource, type PlaneProps } from '#lib/paint/shot/models/shot-pr
 import { subjectFigureSheet } from '#lib/paint/subject-painting/models/subject-figure-card.ts';
 import type { Subject } from '#lib/paint/subject/models/subject.ts';
 import { drawingSchedule, type DrawingSchedule, type RedrawToken, type ScheduledDrawing } from '#lib/timing/drawings/models/drawing-schedule.ts';
-import { checkLookGraph, LOOK_TRACE_KIND, type LookPlace, type LookRedraw, type LookSheetSoFar, type LookStep } from './look-step.ts';
+import { checkLookGraph, LOOK_TRACE_KIND, type LookDrawingAccess, type LookPlace, type LookRedraw, type LookSheetSoFar, type LookStep } from './look-step.ts';
 
 /** A layer whose step redraws on its own schedule. */
 type LookSheetRedraw = { readonly key: string; readonly redraw: LookRedraw };
@@ -27,6 +27,15 @@ export type LookPosedSubject = { readonly poses: DrawingSchedule; readonly at: (
 /** The token a draw with no redraw schedule, or one painted with no moment, deals its marks by: one drawing held throughout. */
 const LOOK_HELD_TOKEN: RedrawToken = drawingSchedule('held').at(0).token;
 
+const drawSources = new WeakMap<LookGraph, WeakMap<LookPosedSubject, object>>();
+function sourceOf(look: LookGraph, posed: LookPosedSubject) {
+  let sources = drawSources.get(look);
+  if (!sources) { sources = new WeakMap(); drawSources.set(look, sources); }
+  const source = sources.get(posed) ?? {};
+  sources.set(posed, source);
+  return source;
+}
+
 type SheetPlace = Extract<LookPlace, { readonly sheet: readonly string[] }>;
 const isSheetPlace = (step: LookStep | undefined): step is SheetPlace => step?.kind === 'place' && 'sheet' in step;
 
@@ -36,18 +45,20 @@ const isSheetPlace = (step: LookStep | undefined): step is SheetPlace => step?.k
  * image placement is the shot's to draw (lookPlanes), so a look showing one has no still.
  */
 export function lookSheets(
-  look: LookGraph, subject: Subject, size: Pick<PaintingDocument, 'widthPx' | 'heightPx'>, { at }: { readonly at?: number } = {},
+  look: LookGraph, subject: Subject | LookPosedSubject, size: Pick<PaintingDocument, 'widthPx' | 'heightPx'>, { at }: { readonly at?: number } = {},
 ): { name: string; document: PaintingDocument; redraws: LookSheetRedraw[] }[] {
   checkLookGraph(look.steps, look.show);
   const named = new Map(look.steps.map((step) => [step.name, step]));
+  const posed = 'poses' in subject ? subject : undefined, time = at ?? 0;
+  const current = 'poses' in subject ? subject.at(subject.poses.at(time)) : subject;
   // A draw on two sheets is drawn once for each canvas it lands on: the same paper under the same layers draws once.
   const draws = new Map<string, PaintingDocument['layers']>();
-  function layersOfDraw(name: string, before: LookSheetSoFar) {
+  function layersOfDraw(name: string, before: LookSheetSoFar, on: Subject, frame: number | undefined, drawings?: LookDrawingAccess) {
     const step = named.get(name);
     if (step?.kind !== 'draw') throw new Error(`expected a draw at ${name}`);
-    const { redraw } = step.params, key = JSON.stringify([name, before.paper, before.layers.map((layer) => layer.key)]);
+    const { redraw } = step.params, key = JSON.stringify([name, before.paper, before.medium, before.layers.map((layer) => layer.key), frame, drawings?.scope]);
     const layers = draws.get(key) ?? tracedSync(`look ${name}`, (span) => {
-      const drawn = step.draw(subject, redraw && at !== undefined ? redraw.at(at).token : LOOK_HELD_TOKEN, before);
+      const drawn = step.draw(on, redraw && frame !== undefined ? redraw.at(frame).token : LOOK_HELD_TOKEN, before, drawings);
       span?.add('layers', drawn.length, 'layers');
       return drawn;
     }, { kind: LOOK_TRACE_KIND });
@@ -59,12 +70,24 @@ export function lookSheets(
     if (!isSheetPlace(place)) throw new Error(`'${name}' places an image, which a shot draws: place the look with lookPlanes`);
     const { paper, medium } = place;
     const children: LayerNode[] = [], laid = new Map<string, readonly LayerNode[]>();
-    for (const draw of place.sheet) {
-      const layers = layersOfDraw(draw, { ...size, layers: [...children], paper, medium });
+    for (const [position, draw] of place.sheet.entries()) {
+      const scope = JSON.stringify([name, draw, size.widthPx, size.heightPx]);
+      const access: LookDrawingAccess | undefined = posed && {
+        current: posed.poses.at(time), indexed: index => posed.poses.indexed(time, index), source: sourceOf(look, posed), scope,
+        at(index, use) {
+          const moment = posed.poses.indexed(time, index), on = posed.at(moment);
+          return onPaintingCanvasDrawing(posed.at, JSON.stringify([scope, moment.token]), () => {
+            const upstream: LayerNode[] = [];
+            for (const id of place.sheet.slice(0, position)) upstream.push(...layersOfDraw(id, { ...size, layers: [...upstream], paper, medium }, on, moment.time));
+            return use(on, { ...size, layers: upstream, paper, medium }, moment);
+          });
+        },
+      };
+      const layers = layersOfDraw(draw, { ...size, layers: [...children], paper, medium }, current, at, access);
       laid.set(draw, layers);
       children.push(...layers);
     }
-    const sheet: LayerNode = place.card === 'none' ? { key: name, children } : subjectFigureSheet(subject, children, { paper, key: name });
+    const sheet: LayerNode = place.card === 'none' ? { key: name, children } : subjectFigureSheet(current, children, { paper, key: name });
     const redraws = place.sheet.flatMap((id) => {
       const step = named.get(id);
       const redraw = step?.kind === 'draw' && step.params.redraw;
@@ -75,14 +98,13 @@ export function lookSheets(
 }
 
 /** The subject in the pose frame `frame` shows, each pose projected once. */
-function posedSubjectAt({ poses, at }: LookPosedSubject): (frame: number) => Subject {
+function cachedPoses({ poses, at }: LookPosedSubject): LookPosedSubject {
   const subjects = new Map<RedrawToken, Subject>();
-  return (frame) => {
-    const drawing = poses.at(frame);
+  return { poses, at(drawing) {
     const known = subjects.get(drawing.token) ?? at(drawing);
     subjects.set(drawing.token, known);
     return known;
-  };
+  } };
 }
 
 /**
@@ -106,13 +128,13 @@ function lookSheetFigure(look: LookGraph, place: SheetPlace, subject: Subject | 
     }
   }
   // Nothing is evicted, so a schedule redrawing every frame keeps a sheet (and a projected pose) per frame for the scene.
-  const subjectAt = 'poses' in subject ? posedSubjectAt(subject) : () => subject;
+  const subjectAt = 'poses' in subject ? cachedPoses(subject) : subject;
   const evaluations = new Map<string, { evaluation: PaintingEvaluation; redraws: LookSheetRedraw[] }>();
   const evaluationAt = (frame: number) => {
     const key = JSON.stringify([posed?.poses.at(frame).token ?? null, ...schedules.map((schedule) => schedule.at(frame).token)]);
     const known = evaluations.get(key);
     if (known) return known;
-    const [{ document, redraws }] = lookSheets(sheet, subjectAt(frame), size, { at: frame });
+    const [{ document, redraws }] = lookSheets(sheet, subjectAt, size, { at: frame });
     const made = { evaluation: painting({ default: () => document }), redraws };
     evaluations.set(key, made);
     return made;

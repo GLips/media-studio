@@ -1,0 +1,42 @@
+import type { LookDrawingAccess, LookSheetSoFar } from './look-step.ts';
+import type { Subject } from '#lib/paint/subject/models/subject.ts';
+import { hashRandom } from '#lib/picture/motion/models/random.ts';
+import type { SubjectSurfaceAddress } from '#lib/paint/subject/models/subject-evidence.ts';
+
+/** Independent birth drawings for a phase-local index. Each material slot selects one of at most two births. */
+export function lookSurfaceBirths(index: number, renewal: number) {
+  if (!Number.isSafeInteger(index) || index < 0 || !Number.isFinite(renewal) || renewal < 0 || renewal > 1) throw new Error('surface strokes need a nonnegative drawing index and renewal in [0, 1]');
+  if (renewal === 1) return { indices: [], forSlot: () => index };
+  if (renewal === 0) return { indices: [0], forSlot: () => 0 };
+  const unit = 2 ** 32, rate = BigInt(Math.min(unit - 1, Math.max(1, Math.round(renewal * unit))));
+  const scale = BigInt(unit), clock = BigInt(index) * rate, low = clock / scale, fraction = Number(clock % scale) / unit;
+  const birth = (generation: bigint) => generation ? Number((generation - 1n) * scale / rate + 1n) : 0;
+  const older = birth(low), newer = fraction ? birth(low + 1n) : older;
+  return { indices: older === newer ? [older] : [older, newer], forSlot: (slot: string) => hashRandom(slot) + fraction >= 1 ? newer : older };
+}
+
+/** A fixed neutral-space cell per piece, side and pass. Pitch is a fraction of the piece's neutral extent. */
+export function lookSurfaceSlot(address: SubjectSurfaceAddress, pass: number, pitch: number) {
+  const step = address.extent * pitch;
+  if (!(step > 0)) throw new Error('a surface slot needs a positive pitch and piece extent');
+  return JSON.stringify([address.subject, address.part, address.piece, address.side, pass, ...address.rest.map(v => Math.floor(v / step))]);
+}
+
+/** A bounded cache of completed independent birth plans. A canvas read that interrupts a birth leaves it unpublished. */
+export function lookSurfaceBanks<T>() {
+  const sources = new WeakMap<object, Map<string, T>>();
+  return (drawings: LookDrawingAccess, indices: readonly number[], build: (subject: Subject, before: LookSheetSoFar, index: number) => T) => {
+    let saved = sources.get(drawings.source);
+    if (!saved) { saved = new Map(); sources.set(drawings.source, saved); }
+    const banks = new Map<number, T>();
+    for (const index of indices) {
+      const key = JSON.stringify([drawings.scope, drawings.indexed(index).token]);
+      const value = saved.get(key) ?? drawings.at(index, (subject, before) => build(subject, before, index));
+      if (saved.has(key)) saved.delete(key);
+      saved.set(key, value);
+      if (saved.size > 3) saved.delete(saved.keys().next().value!);
+      banks.set(index, value);
+    }
+    return banks;
+  };
+}

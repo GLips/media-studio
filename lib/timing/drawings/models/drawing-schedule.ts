@@ -13,6 +13,8 @@ export type ScheduledDrawing = { readonly index: number; readonly time: number; 
 /** A source's drawings, seekable in any order by scene time in seconds. */
 export type DrawingSchedule = {
   readonly at: (t: number) => ScheduledDrawing;
+  /** Canonical sample of a drawing in the phase containing `t`, including the start of a live exposure. */
+  readonly indexed: (t: number, index: number) => ScheduledDrawing;
   /** A held frame keeps its pose through the shutter. A live pose follows the exposure. */
   readonly poseAt: (frame: number, exposure: number) => number;
   /** Return the scene time that far back in drawings, or -Infinity before an initially held drawing. */
@@ -52,6 +54,11 @@ export function drawingSchedule(initial: DrawingCadence, cuts: readonly DrawingP
     at(t) {
       const phase = phaseAt(t), index = phase.indexAt(t);
       return { index, time: phase.live ? t : phase.timeOf(index), token: `${phase.key}/${index}` };
+    },
+    indexed(t, index) {
+      const phase = phaseAt(t), time = phase.timeOf(index);
+      if (!Number.isSafeInteger(index) || index < 0 || (!phase.rate && index !== 0) || phaseAt(time) !== phase) throw new Error('drawing index falls outside its phase');
+      return { index, time, token: `${phase.key}/${index}` };
     },
     poseAt(frame, exposure) {
       const phase = phaseAt(frame);

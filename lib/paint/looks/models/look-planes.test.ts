@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { LayerNode, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import { withPaintingCanvases } from '#lib/paint/document/models/painting-canvas.ts';
 import { stampRasterOf } from '#lib/paint/painting/models/stamp-raster.ts';
+import { lookSurfaceBanks, lookSurfaceBirths } from './look-surface-strokes.ts';
 import { lookCanvasSoFar } from './look-refine.ts';
 import { sourceDrawings } from '#lib/paint/shot/models/shot-props.ts';
 import { trail } from '#lib/paint/shot/models/shot-trail.ts';
@@ -115,4 +116,52 @@ test('a completed figure on one plane cannot supply the other plane’s first ca
     return source.source({ frame: 0, at: 0 }).painting.document.layers[0].children?.at(-1)?.key;
   })), async ({ document }) => stampRasterOf(grid, document.layers[0].key === 'first' ? [1, 0, 0] : [0, 0, 1]));
   assert.deepEqual(result, ['red', 'blue']);
+});
+
+test('independent clipped-stroke births seek across empty caches and retry a lost canvas read', async () => {
+  const poses = drawingSchedule({ fps: 1 }, [{ at: 70, cadence: { fps: 2 } }]);
+  const subject = { poses, at: ({ index }: { index: number }) => card(index) };
+  const grid = { x0: 0, y0: 0, cell: 1, rows: 1, columns: 1 };
+  const run = async (renewal: number, order: readonly number[], interrupt = false) => {
+    const banks = lookSurfaceBanks<string>(), counts: number[] = [], outputs: string[][] = [];
+    let completed = 0, targets = 0, reads = 0;
+    const prefix = lookDraw('under', 'record the source pose', { redraw: poses }, (_subject, _params, token) => [{ key: token.replace('/', '.'), washes: [] }]);
+    const stroke = lookDraw('marks', 'read independent birth canvases', {}, (_subject, _settings, _token, _before, access) => {
+      assert.ok(access);
+      const selected = lookSurfaceBirths(access.current.index, renewal);
+      const sources = banks(access, selected.indices, (_on, before, index) => {
+        lookCanvasSoFar(before, grid);
+        completed++;
+        return JSON.stringify([index, before.layers[0].key]);
+      });
+      targets++;
+      const output = ['slate', 'brass', 'rim'].map(slot => sources.get(selected.forSlot(slot)) ?? access.current.token);
+      return output.map((key, i) => ({ key: `${i}-${key}`, washes: [] }));
+    });
+    const graph = defineLook({ name: 'births', palettes: ['local'], sampling: { fps: 1 }, steps: [prefix, stroke,
+      { name: 'shown', kind: 'place', sheet: ['under', 'marks'], paper, medium: 'gouache', card: 'none' }], show: ['shown'] }, {});
+    const draw = (t: number) => withPaintingCanvases(runDrawing => runDrawing(() => lookSheets(graph, subject, size, { at: t })), async () => {
+      reads++;
+      if (interrupt) { interrupt = false; throw new Error('dropped prefix'); }
+      return stampRasterOf(grid);
+    });
+    if (interrupt) await assert.rejects(draw(order[0]), /dropped prefix/);
+    for (const t of order) {
+      const start = completed + targets;
+      // oxlint-disable-next-line no-await-in-loop -- seek order and completed cache entries are the subject of the check
+      const [sheet] = await draw(t);
+      counts.push(completed + targets - start);
+      outputs.push(sheet.document.layers[0].children!.slice(1).map(layer => layer.key));
+    }
+    return { counts, outputs, reads };
+  };
+  await Promise.all([[0, 2], [0.5, 3], [1, 1]].map(async ([dial, limit]) => {
+    const [direct, shuffled, sequential] = await Promise.all([run(dial, [9], dial !== 1), run(dial, [60, 9, 71, 9]),
+      run(dial, Array.from({ length: 10 }, (_, i) => i))]);
+    assert.equal(direct.counts[0], limit);
+    assert.deepEqual(shuffled.outputs[1], direct.outputs[0]);
+    assert.deepEqual(shuffled.outputs[3], sequential.outputs[9]);
+    assert.ok([...shuffled.counts, ...sequential.counts].every(n => n <= limit));
+    assert.equal(direct.reads, dial === 1 ? 0 : limit);
+  }));
 });

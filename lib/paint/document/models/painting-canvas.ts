@@ -20,7 +20,7 @@ type Sampled = { readonly source: object; readonly values: string; readonly site
 let scope: { answers: Sampled[]; drawing: Drawing } | undefined;
 
 /** Scope reads to one pure factory and property set. A different drawing can never adopt its samples. */
-export function onPaintingCanvasDrawing<T>(source: { readonly default: (values: never) => PaintingDocument }, values: string, draw: () => T): T {
+export function onPaintingCanvasDrawing<T>(source: { readonly default: (values: never) => PaintingDocument } | ((drawing: never) => void), values: string, draw: () => T): T {
   if (!scope) return draw();
   const context = scope, outer = context.drawing;
   context.drawing = { source, values, site: `${outer.site}/${outer.calls++}`, calls: 0, next: 0 };

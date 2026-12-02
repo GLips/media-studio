@@ -104,7 +104,7 @@ export {
 export { createLineLook, createPencilLook } from '#lib/paint/looks/models/line-look.ts';
 export { createGouacheLook, createWatercolorLook } from '#lib/paint/looks/models/painter-looks.ts';
 export { deriveLook, defineLook, printLook, type LookAddition, type PaintLook } from '#lib/paint/looks/models/paint-look.ts';
-export { lookDraw, type LookRedraw, type LookSheetSoFar, type LookStep, type LookPlace, type LookProcess } from '#lib/paint/looks/models/look-step.ts';
+export { lookDraw, type LookDrawingAccess, type LookRedraw, type LookSheetSoFar, type LookStep, type LookPlace, type LookProcess } from '#lib/paint/looks/models/look-step.ts';
 export {
   lookCanvasSoFar, lookPigmentLayers, lookRefineDraw, lookRefineLayer, lookRefineStrokes, lookStillReference,
   type LookPigmentMark, type LookRefinePass, type LookRefineSettings, type LookRefineStroke,
@@ -112,6 +112,7 @@ export {
 // A look's own passes and rounds, traced under the painting's evaluation as `studio trace` reads them.
 export { addToAmbientTraceSpan, tracedSync } from '#lib/platform/trace/models/trace-recorder.ts';
 export { stampRasterAt, stampRasterBlur, stampRasterIndex, stampRasterOf, type StampRaster } from '#lib/paint/painting/models/stamp-raster.ts';
+export { lookSurfaceBanks, lookSurfaceBirths, lookSurfaceSlot } from '#lib/paint/looks/models/look-surface-strokes.ts';
 export { lookPlanes, lookSheets, type LookPosedSubject } from '#lib/paint/looks/models/look-planes.ts';
 export { defineLookCatalog, type LookCatalog, type LookDescription, type LookPaletteOf, type LookSampling } from '#lib/paint/looks/models/look-catalog.ts';
 export {
