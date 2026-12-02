@@ -61,7 +61,11 @@ function stampSheetMemoRank(memo: StampSheetMemo): number {
 /** Remembers `memo` under `key`; one `learned` here, not read from the disk, is given to it after the solve. */
 function rememberStampSheet(key: string, memo: StampSheetMemo, learned = true) {
   remembered.set(key, memo);
-  if (remembered.size > STAMP_SHEET_REMEMBERED) remembered.delete(remembered.keys().next().value!);
+  // Forgotten an eighth at a time: deleting the oldest key alone each time rescans the Map's deleted slots to find it.
+  if (remembered.size > STAMP_SHEET_REMEMBERED) {
+    const oldest = remembered.keys();
+    for (let n = remembered.size - (STAMP_SHEET_REMEMBERED * 7) / 8; n > 0; n--) remembered.delete(oldest.next().value!);
+  }
   if (learned && stampSheetDiskCached()) unsent.push([key, stampSheetMemoRank(memo), memo]);
 }
 
