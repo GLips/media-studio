@@ -323,7 +323,10 @@ export type StampBrushColorDynamics = {
   pressure: { hue: number; saturation: number; lightness: number; secondary: number };
 };
 
-/** Partly mixed light paint on the hairs. Counts span the nominal width; shares are fractions of deposited pigment. */
+/**
+ * Partly mixed light paint on the hairs. `bristles` counts lanes across the nominal width (a positive integer).
+ * `strength` and `ridge` each take a 0..1 share of deposited pigment.
+ */
 export type StampBrushColorVariation = { bristles: number; strength: number; ridge: number };
 
 /**

@@ -62,6 +62,14 @@ export const stampPlacementsKept = (): StampKeptHeld => kept.held();
 
 /** `geometry` placed by `brush` at `diameter`, seeded by `seed`: remembered by their content, or placed now. */
 export function placeStampDeposit(geometry: StampPlacingGeometry, brush: StampBrush, diameter: number, seed: string): StampDepositPlacement {
+  const variation = brush.colorVariation;
+  if (variation) {
+    if (!Number.isInteger(variation.bristles) || variation.bristles <= 0) throw new Error(`stamp paint: ${brush.name} colorVariation.bristles must be a positive integer`);
+    for (const key of ['strength', 'ridge'] as const) {
+      const value = variation[key];
+      if (!(Number.isFinite(value) && value >= 0 && value <= 1)) throw new Error(`stamp paint: ${brush.name} colorVariation.${key} must be finite and in 0..1`);
+    }
+  }
   // A measured profile is its key's: its samples, thousands of numbers, would be the key's bulk.
   const keyed = brush.profile.kind === 'measured' ? { ...brush, profile: brush.profile.key } : brush;
   const brushKey = stampContentKey(keyed), geometryKey = stampContentKey(geometry);
