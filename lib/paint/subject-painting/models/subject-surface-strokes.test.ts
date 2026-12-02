@@ -6,7 +6,7 @@ import { painting } from '#lib/paint/document/models/painting-source.ts';
 import { paintingTestBrushOf } from '#lib/paint/document/models/painting-test-brush.ts';
 import { stampRingsDistance } from '#lib/paint/painting/models/stamp-region.ts';
 import type { SubjectSurfaceAddress, SurfaceEvidence } from '#lib/paint/subject/models/subject-evidence.ts';
-import { bindSubjectSurfaceStroke, projectSubjectSurfaceStroke } from './subject-surface-strokes.ts';
+import { bindSubjectSurfaceStroke, projectSubjectSurfaceStroke, subjectFlatPaintClip } from './subject-surface-strokes.ts';
 
 const width = 80, height = 32;
 function card(cover: 'clear' | 'strip' | 'fold' | 'crossing'): SurfaceEvidence {
@@ -45,6 +45,15 @@ test('seams preserve a loaded stroke, a thin occluder clips its middle, and a sa
     const next = projectSubjectSurfaceStroke({ ...record }, surface);
     assert.ok(next.kind === 'visible' && next.application.clips?.[0] === clip);
   }
+  const bare = subjectFlatPaintClip(card('clear'));
+  assert.ok(bare?.region.kind === 'polygon');
+  assert.ok(stampRingsDistance(bare.region.rings, 30, 16) < 0);
+  const mixed = card('clear');
+  for (let k = 0; k < mixed.part.length; k++) if (k % width < 30) mixed.part[k] = -1;
+  const flat = subjectFlatPaintClip(mixed);
+  assert.ok(flat?.region.kind === 'polygon');
+  const flatRings = flat.region.rings;
+  assert.deepEqual([15, 31, width + 1].map(x => stampRingsDistance(flatRings, x, 16) > 0), [true, false, true]);
   const keep = { region: { kind: 'polygon' as const, rings: [[{ x: 0, y: 0 }, { x: 60, y: 0 }, { x: 25, y: 32 }]] } };
   const clipped = bindSubjectSurfaceStroke({ ...line, clips: [keep] }, clear, { x: 15, y: 16 });
   assert.ok(clipped);
