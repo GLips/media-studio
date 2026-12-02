@@ -185,7 +185,7 @@ export function createShotPaintedPlanes(owner: StampPaintGpuOwner, { shot, effec
   const fromStage = { ma: 1, mb: 0, kx: -margin, ky: -margin }, toStage = { ma: 1, mb: 0, kx: margin, ky: margin };
   // A variant isn't here: a mask reads an instanced plane through its items.
   const paintedOf = new Map(shot.planes.flatMap((plane) => (plane.kind === 'painted' ? [[plane.id, plane] as const] : [])));
-  const laysKept = new WeakMap<PaintingSelectionCompiled, StampSheetsLays>(), restKept = new WeakMap<PaintingSelectionCompiled, ShotRigsAtRest>(), pictures = createStampPlanePictures(owner, { stage, arena });
+  const laysKept = new WeakMap<PaintingSelectionCompiled, StampSheetsLays>(), restKept = new WeakMap<PaintingSelectionCompiled, Map<string, ShotRigsAtRest>>(), pictures = createStampPlanePictures(owner, { stage, arena });
   const retainedSums = owner.cache.store<StampPictureNote>('picture');
   const dissolve = createShotDissolve(owner, { stage, arena }), effectPass = createShotEffectPass(owner, { stage, arena, costs });
   /** `compiled`'s sheets' lays on the shot's stage, made once a compile. */
@@ -199,12 +199,13 @@ export function createShotPaintedPlanes(owner: StampPaintGpuOwner, { shot, effec
   }
 
   /**
-   * The rigs found over `compiled`'s paint and their rest cels: its rigs' cels as all its paint makes them, unposed,
-   * whatever a timed prefix has painted. Made once a compile, as no pose or moment changes them; `films` are the rest
-   * solve's when it ran just now, else none.
+   * `plane`'s rigs found over `compiled`'s paint and their rest cels: its rigs' cels as all its paint makes them,
+   * unposed, whatever a timed prefix has painted. Made once a compile and plane (planes showing one source share a
+   * compile, not rigs), as no pose or moment changes them; `films` are the rest solve's when it ran just now.
    */
-  async function restOf(compiled: PaintingSelectionCompiled, rigs: readonly CompiledShotRig[]): Promise<{ atRest: ShotRigsAtRest; films: readonly StampSheetFilmKept[] }> {
-    const known = restKept.get(compiled);
+  async function restOf(compiled: PaintingSelectionCompiled, plane: string, rigs: readonly CompiledShotRig[]): Promise<{ atRest: ShotRigsAtRest; films: readonly StampSheetFilmKept[] }> {
+    const kept = restKept.get(compiled) ?? new Map<string, ShotRigsAtRest>(), known = kept.get(plane);
+    restKept.set(compiled, kept);
     if (known) return { atRest: known, films: [] };
     const trace = costs?.trace() ?? UNTRACED_NESTING;
     let restCels = new Map<string, ShotRigRestCels>(), films: StampSheetFilmKept[] = [];
@@ -220,7 +221,7 @@ export function createShotPaintedPlanes(owner: StampPaintGpuOwner, { shot, effec
     }
     const found = rigs.map((rig) => shotRigFound(rig, shotRigGroupPivot(rig, motion), rig.parts.map(({ cels: [cel] }) => ({ cel, ...restCels.get(rig.occurrence)!.get(cel)! }))));
     const atRest = { restCels, found };
-    restKept.set(compiled, atRest);
+    kept.set(plane, atRest);
     return { atRest, films };
   }
 
@@ -233,7 +234,7 @@ export function createShotPaintedPlanes(owner: StampPaintGpuOwner, { shot, effec
     // Its digests timed in it (the tally's `digest`): a compile kept from before hashes nothing.
     const compiled = await trace.within('compile', async () => compilePaintingSelection(selection.painting, brushOf, { ...selection, costs }), SOLVE_PART);
     const lays = await trace.within('lays', () => laysOf(compiled), SOLVE_PART), at = selection.at, rigs = [...shot.rigs.values()].filter((rig) => rig.plane === plane.id);
-    const { atRest: { restCels, found }, films: restFilms } = await restOf(compiled, rigs);
+    const { atRest: { restCels, found }, films: restFilms } = await restOf(compiled, plane.id, rigs);
     const frameRigs: ShotFrameRigs = { found, read }, solvedPoses = shotPlanePosesAt(plane, motion, frameRigs, frameAt, false);
     const { solved, release } = await trace.within('leased solve', () => solvePaintingSheetFilms(owner, compiled, { poses: solvedPoses, costs, ...(at !== undefined && { at }) }), SOLVE_PART);
     // Rest films nothing reads again, given up rather than left to crowd out the checkpoint a new pose resumes from.
