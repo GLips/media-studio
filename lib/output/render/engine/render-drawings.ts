@@ -1,17 +1,24 @@
 // render-drawings.ts: a render's drawings prepared in Node, ahead of the pages that paint them. A page evaluating and
-// compiling a drawing itself spends ~5 s of its own thread on the oil card's, while its GPU waits; here workers do
-// it (faster, and beside the paint), and the page adopts each prepared drawing as one buffer
-// (painting-render-drawings.ts). A page asks for the drawing its frame needs now, and for those its next frames will.
-// Node only.
+// compiling the oil card's drawing itself spends ~5 s of its own thread while its GPU waits; here workers do it, and
+// the page adopts each as one buffer (painting-render-drawings.ts). A page asks for its frame's drawing now, and for
+// its next frames' ahead.
+//
+// A render starting where one of the project's started before prepares what that one first asked for, with the
+// selections its pages compiled, before any page asks. Only asks are remembered, never what they made, so a changed
+// project or studio costs a wasted preparation at worst. Node only.
 
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { dirname, join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { Worker } from 'node:worker_threads';
-import { paintingDrawingKey, type PaintingDrawingAsk } from '#lib/paint/document/models/painting-drawing-transfer.ts';
+import { paintingDrawingKey, type PaintingDrawingAsk, type PaintingDrawingsListed, type PaintingSelectionAsk } from '#lib/paint/document/models/painting-drawing-transfer.ts';
 import type { PaintingValuesProp } from '#lib/picture/video/models/composition-props.ts';
 import { listenOnRenderLoopback } from '#lib/platform/browser/engine/render-loopback.ts';
 import { traceClock, type TraceCollector } from '#lib/platform/trace/engine/trace-collector.ts';
 import type { RenderDrawingsAsk, RenderDrawingsSaid, RenderDrawingsWork } from './render-drawings-worker.ts';
+import { paintCacheDir } from './render-paint-cache.ts';
 
 /**
  * Workers preparing drawings at once: a page asks for its next few while one paints, and the browsers' start, the
@@ -24,8 +31,36 @@ const RENDER_DRAWING_WORKERS = 3;
  */
 const RENDER_DRAWINGS_KEPT_BYTES = 1 << 30;
 
-/** A render's prepared drawings: where its pages ask for them. */
-export type RenderDrawings = { readonly url: string };
+/** Drawings remembered as a render's first: its pages' first frames, two lanes' worth with room to spare. */
+const RENDER_DRAWINGS_FIRST_ASKS = 4;
+
+/**
+ * A render's prepared drawings: where its pages ask for them, and `expect`, told the first frame it draws before its
+ * pages load, which prepares what a render from that frame first asked for before.
+ */
+export type RenderDrawings = { readonly url: string; readonly expect: (frame: number) => void };
+
+/** What renders of one project at one set of painting values first asked for, by the frame each started at. */
+type RenderDrawingsFirstAsks = Record<string, readonly PaintingDrawingAsk[]>;
+
+/**
+ * Where `project`'s first asks at `paintingValues` are kept: beside the solved paint, so a render started cold
+ * (a fresh STUDIO_PAINT_CACHE, as the bench's rows are) remembers nothing either.
+ */
+function renderDrawingsFirstAsksFile(project: string, paintingValues: PaintingValuesProp | undefined): string {
+  const named = createHash('sha256').update(`${project}\u0000${JSON.stringify(paintingValues ?? null)}`).digest('hex').slice(0, 16);
+  return join(paintCacheDir(), 'drawing-asks', `${named}.json`);
+}
+
+function readRenderDrawingsFirstAsks(file: string): RenderDrawingsFirstAsks {
+  try {
+    // SAFETY: written only by this module, as RenderDrawingsFirstAsks.
+    return JSON.parse(readFileSync(file, 'utf8')) as RenderDrawingsFirstAsks;
+  } catch {
+    // None yet, or a torn write: remembering nothing costs only the head start.
+    return {};
+  }
+}
 
 type DrawingJob = { readonly ask: PaintingDrawingAsk; readonly ahead: boolean; readonly settle: (said: RenderDrawingsSaid) => void };
 type PreparedDrawing = { readonly done: Promise<ArrayBuffer>; bytes: number };
@@ -34,11 +69,12 @@ type PreparedDrawing = { readonly done: Promise<ArrayBuffer>; bytes: number };
 const drawingJobKey = ({ source, values, selections }: PaintingDrawingAsk) => `${paintingDrawingKey(source, values)}\u0000${JSON.stringify(selections)}`;
 
 /**
- * Starts `project`'s drawing workers at `paintingValues` and serves what they prepare: `GET /sources` names the
- * painting sources they serve; `POST` takes a PaintingDrawingAsk and answers it packed, `?ahead` queueing it behind
- * every ask a frame waits on, `?hurry` moving one asked ahead to the front. Each preparation is recorded in `trace`.
+ * Serves what `project`'s drawing workers prepare at `paintingValues`, each preparation traced: `GET` lists the sources
+ * and first selections; `POST` answers a PaintingDrawingAsk packed, `?ahead` behind every ask a frame waits on,
+ * `?hurry` moving one asked ahead to the front, `?compiled` only noting what a page compiled.
  */
 export async function serveRenderDrawings(project: string, { paintingValues, trace }: { paintingValues?: PaintingValuesProp; trace: TraceCollector }): Promise<RenderDrawings> {
+  const remembered = renderDrawingsFirstAsksFile(project, paintingValues), firstAsks = readRenderDrawingsFirstAsks(remembered);
   const work: RenderDrawingsWork = { project, ...(paintingValues && { paintingValues }) }, queue: DrawingJob[] = [], idle: Worker[] = [];
   const asked = new Map<number, { readonly job: DrawingJob; readonly start: number }>();
   let nextId = 0;
@@ -129,13 +165,38 @@ export async function serveRenderDrawings(project: string, { paintingValues, tra
     return entry.done;
   };
 
+  /** The frame this render starts at, its pages' first asks so far, and the selections each source's asks last carried. */
+  let starting: { readonly frame: number; readonly asks: PaintingDrawingAsk[] } | null = null;
+  const selectionsOf = new Map<string, readonly PaintingSelectionAsk[]>();
+  /** Notes `ask`: its selections as its source's, and, among this render's first, its drawing; rewrites the file on news. */
+  const noteAsk = (ask: PaintingDrawingAsk, ahead: boolean) => {
+    let news = false;
+    if (ask.selections.length && JSON.stringify(selectionsOf.get(ask.source)) !== JSON.stringify(ask.selections)) {
+      selectionsOf.set(ask.source, ask.selections);
+      news = true;
+    }
+    const key = paintingDrawingKey(ask.source, ask.values);
+    if (starting && !ahead && starting.asks.length < RENDER_DRAWINGS_FIRST_ASKS && !starting.asks.some((first) => paintingDrawingKey(first.source, first.values) === key)) {
+      starting.asks.push(ask);
+      news = true;
+    }
+    if (!news || !starting) return;
+    firstAsks[starting.frame] = starting.asks.map((first) => ({ ...first, selections: selectionsOf.get(first.source) ?? first.selections }));
+    mkdirSync(dirname(remembered), { recursive: true });
+    writeFileSync(remembered, JSON.stringify(firstAsks));
+  };
+  /** What a page starts with: the sources served, and the selections to ask of each, as this render first asks. */
+  const listed = (served: ReadonlySet<string>): PaintingDrawingsListed => ({
+    sources: [...served], selections: Object.fromEntries((starting ? firstAsks[starting.frame] ?? [] : []).map(({ source, selections }) => [source, selections])),
+  });
+
   const server = createServer((request, response) => {
     const headers = { 'access-control-allow-origin': '*', 'cache-control': 'no-store' };
     void (async () => {
       try {
         const served = await sources;
         if (request.method === 'GET') {
-          response.writeHead(200, { ...headers, 'content-type': 'application/json' }).end(JSON.stringify([...served]));
+          response.writeHead(200, { ...headers, 'content-type': 'application/json' }).end(JSON.stringify(listed(served)));
           return;
         }
         // SAFETY: a render's pages post PaintingDrawingAsks (painting-render-drawings.ts), and nothing else reaches this loopback port.
@@ -145,11 +206,17 @@ export async function serveRenderDrawings(project: string, { paintingValues, tra
           return;
         }
         const query = new URL(request.url ?? '/', 'http://loopback').searchParams;
+        if (query.has('compiled')) {
+          noteAsk(ask, true);
+          response.writeHead(204, headers).end();
+          return;
+        }
         if (query.has('hurry')) {
           hurry(ask);
           response.writeHead(204, headers).end();
           return;
         }
+        noteAsk(ask, query.has('ahead'));
         const buffer = await prepared(ask, query.has('ahead'));
         response.writeHead(200, { ...headers, 'content-type': 'application/octet-stream', 'content-length': buffer.byteLength }).end(Buffer.from(buffer));
       } catch (error) {
@@ -158,5 +225,15 @@ export async function serveRenderDrawings(project: string, { paintingValues, tra
     })();
   });
   const port = await listenOnRenderLoopback(server);
-  return { url: `http://127.0.0.1:${port}/drawings` };
+  return {
+    url: `http://127.0.0.1:${port}/drawings`,
+    expect(frame) {
+      // The first frame drawn names the render; a later pass, or a lane's next chunk, starts nothing new.
+      if (starting) return;
+      starting = { frame, asks: [] };
+      const known = firstAsks[frame] ?? [];
+      for (const ask of known) selectionsOf.set(ask.source, ask.selections);
+      void sources.then((served) => known.filter(({ source }) => served.has(source)).map((ask) => prepared(ask, true).catch(() => {})), () => {});
+    },
+  };
 }

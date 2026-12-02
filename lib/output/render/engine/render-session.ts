@@ -269,6 +269,7 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
     const { width, onFrame, onArtifact, onPageLine, take } = draw;
     const compose = 'compose' in draw ? draw.compose : (b: HeadlessBrowser) => selectVideo(draw.inputProps, b);
     const route = take ? frameSink.open(take) : null, drawn = { ...draw.inputProps, drawUntil: Math.max(...frames) };
+    if (!('picture' in draw.inputProps) || draw.inputProps.picture !== false) drawings?.expect(frames[0]);
     const inputProps = route ? { ...drawn, frameSink: route.url } : drawn;
     try {
       const composition = await (watch.trace ? trace.run('composition select', () => compose(browser), { parent: watch.trace.parent }) : compose(browser)), concurrency = Math.min('compose' in draw ? draw.tabs : (draw.tabs ?? workersFor(composition, draw.inputProps)), frames.length);

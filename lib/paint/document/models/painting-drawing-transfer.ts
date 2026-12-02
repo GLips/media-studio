@@ -19,6 +19,9 @@ export type PaintingSelectionAsk = { readonly layers?: readonly NodeKey[]; reado
 /** A drawing asked for: source `source` (paintingSourceName) at checked `values`, and the selections of it to compile. */
 export type PaintingDrawingAsk = { readonly source: string; readonly values: PaintingPropertyRecord; readonly selections: readonly PaintingSelectionAsk[] };
 
+/** What a render's drawings list for a page: the sources served, and the selections to ask of each at first. */
+export type PaintingDrawingsListed = { readonly sources: readonly string[]; readonly selections: Readonly<Record<string, readonly PaintingSelectionAsk[]>> };
+
 /** A drawing as prepared: its evaluation's parts, and each asked selection compiled, in the ask's order. */
 export type PaintingDrawingPrepared = {
   readonly document: PaintingDocument;

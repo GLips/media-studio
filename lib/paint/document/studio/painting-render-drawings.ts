@@ -9,7 +9,7 @@ import { adoptPaintingSelection } from '../models/painting-document-compile.ts';
 import type { PaintingBrushOf } from '../models/painting-deposit-compile.ts';
 import {
   paintingDrawingKey, paintingSelectionAskOf, paintingSelectionAskOptions, unpackPaintingDrawing, type PaintingDrawingAsk, type PaintingDrawingPrepared,
-  type PaintingSelectionAsk,
+  type PaintingDrawingsListed, type PaintingSelectionAsk,
 } from '../models/painting-drawing-transfer.ts';
 import type { PaintingSelectionCompileOptions } from '../models/painting-document-compile.ts';
 import { paintingEvaluationsAwaited, setPaintingEvaluationsPrepared, type PaintingEvaluation, type PaintingEvaluationAsked } from '../models/painting-source.ts';
@@ -59,13 +59,16 @@ let drawings: Promise<PaintingRenderDrawings | null> | null = null;
 async function openPaintingRenderDrawings(from: string, brushOf: PaintingBrushOf): Promise<PaintingRenderDrawings> {
   const listed = await fetch(from);
   if (!listed.ok) throw new Error(`the render's drawings couldn't be listed (${listed.status}): ${await listed.text()}`);
-  // SAFETY: render-drawings.ts lists the sources it serves as a JSON array of names.
-  const served = new Set(await listed.json() as string[]);
+  // SAFETY: render-drawings.ts lists what it serves as PaintingDrawingsListed.
+  const { sources, selections: firstSelections } = await listed.json() as PaintingDrawingsListed;
+  const served = new Set(sources);
   const fetched = new Map<string, Promise<{ readonly selections: readonly PaintingSelectionAsk[]; readonly prepared: PaintingDrawingPrepared } | null>>();
   const done = new Map<string, { readonly selections: readonly PaintingSelectionAsk[]; readonly prepared: PaintingDrawingPrepared }>();
   /** Drawings asked for and never adopted: a page reads them itself rather than ask again. */
   const unadoptable = new Set<string>();
-  const selectionsOf = new Map<string, readonly PaintingSelectionAsk[]>();
+  // Seeded with what the render's pages compiled the last time it started here, so the first ask matches what the
+  // render prepared ahead of it; a frame compiling others replaces them.
+  const selectionsOf = new Map<string, readonly PaintingSelectionAsk[]>(Object.entries(firstSelections));
   /** Drawings asked for ahead and not yet answered, by key: their asks, to hurry one a frame comes to want. */
   const askedAhead = new Map<string, PaintingDrawingAsk>();
 
@@ -147,7 +150,12 @@ async function openPaintingRenderDrawings(from: string, brushOf: PaintingBrushOf
       if ('asked' in tried) void fetchDrawing(tried.asked, true);
     },
     compiling(evaluation, selections) {
-      selectionsOf.set(evaluation.source, selections.map(paintingSelectionAskOf));
+      const asked = selections.map(paintingSelectionAskOf);
+      if (JSON.stringify(selectionsOf.get(evaluation.source)) === JSON.stringify(asked)) return;
+      selectionsOf.set(evaluation.source, asked);
+      // Told to the render too, which remembers them for the next render starting here.
+      const told: PaintingDrawingAsk = { source: evaluation.source, values: evaluation.values, selections: asked };
+      void fetch(`${from}?compiled`, { method: 'POST', body: JSON.stringify(told) }).catch(() => {});
     },
   };
 }
