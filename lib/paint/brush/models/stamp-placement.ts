@@ -8,11 +8,11 @@
 
 import { lerp } from '#lib/picture/motion/models/motion.ts';
 import { randomSeedFromKey } from '#lib/picture/motion/models/random.ts';
-import type { StampBrushColorDynamics, StampBrushUnloading, StampBrushStamping, StampBrushTip } from './stamp-brush.ts';
+import type { StampBrushColorVariation, StampBrushColorDynamics, StampBrushUnloading, StampBrushStamping, StampBrushTip } from './stamp-brush.ts';
 import {
   drawStampSlots, stampDrawsRecord, stampFadeShare, stampOwnShare, stampOwnSize, stampOwnTurn, stampPressureShare, stampResponseCurve, stampStepCount, stampStepShare, stampStepTurn, type StampContext,
 } from './stamp-dynamics.ts';
-import { createStampMarksWriter, STAMP_MARK_FIELDS, STAMP_TINT_FIELDS, type FrozenStampMarks, type StampMarksWriter } from './stamp-mark-rows.ts';
+import { createStampMarksWriter, STAMP_MARK, STAMP_MARK_FIELDS, STAMP_TINT_FIELDS, type FrozenStampMarks, type StampMarksWriter } from './stamp-mark-rows.ts';
 
 /**
  * A stroke's point in painting pixels. `pressure` 0..1 defaults to 1. `lift`: no stamp lands since the point
@@ -33,7 +33,7 @@ export type StampPlacement = { x: number; y: number; diameter?: number; rotation
  */
 // Placement reads no image, so a brush places alike whatever its images are bound to, a bristle tip bound or not.
 export type StampPlacementBrush = Omit<StampBrushStamping<unknown>, 'tip'> & {
-  tip: Pick<StampBrushTip<unknown>, 'roundness' | 'sampling' | 'pixels'>; color?: StampBrushColorDynamics; load?: StampBrushUnloading;
+  tip: Pick<StampBrushTip<unknown>, 'roundness' | 'sampling' | 'pixels'>; color?: StampBrushColorDynamics; load?: StampBrushUnloading; colorVariation?: StampBrushColorVariation;
 };
 
 /** A placement's seed: the 32-bit root its stamps' streams are keyed from (stampPlacementSeed, stampSeedPart). */
@@ -110,11 +110,11 @@ type StampPlace = {
    * A loaded brush's (StampBrushUnloading): the load left, the share of its diameter laid, its bristles' turn across the
    * stroke, the stroke's offset among them and the stamp's offset across the stroke's line, px.
    */
-  load: number; swell: number; acrossTurn: number; bristles: number; acrossPx: number;
+  load: number; swell: number; acrossTurn: number; bristles: number; acrossPx: number; along: number; colorSeed: number; colorDiameter: number;
 };
 
 /** A place's numbers before it's filled: an authored stamp's, and a stroke's of a brush that never unloads. */
-const freshPlace = (): StampPlace => ({ x: 0, y: 0, size: 0, full: 0, turn: 0, taperOpacity: 1, fade: 1, grainTurn: 0, load: 1, swell: 1, acrossTurn: 0, bristles: 0, acrossPx: 0 });
+const freshPlace = (): StampPlace => ({ x: 0, y: 0, size: 0, full: 0, turn: 0, taperOpacity: 1, fade: 1, grainTurn: 0, load: 1, swell: 1, acrossTurn: 0, bristles: 0, acrossPx: 0, along: 0, colorSeed: 0, colorDiameter: 0 });
 
 /**
  * What a loaded stroke draws once, from its own stream: which side of it runs dry first (its bristles' turn, a half
@@ -163,6 +163,12 @@ function writeStamp(into: StampMarksWriter, place: StampPlace, stamp: StampConte
   r[o + 16] = place.acrossTurn;
   // Counted in this stamp's own diameter, as the GPU counts its texels across it.
   r[o + 17] = brush.load && r[o + 2] > 0 ? place.bristles + (place.acrossPx / r[o + 2]) * brush.load.bristles : 0;
+  if (brush.colorVariation) {
+    r[o + STAMP_MARK.along] = place.along;
+    r[o + STAMP_MARK.across] = place.acrossPx / place.full;
+    r[o + STAMP_MARK.colorSeed] = place.colorSeed;
+    r[o + STAMP_MARK.colorDiameter] = place.colorDiameter;
+  }
   const { color } = brush, tints = into.tints;
   if (color && tints) {
     // Linear in the draws, so their mean gives the mean tint.
@@ -211,7 +217,7 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
   const { countGrowth, distribution } = brush.scatter;
   const startTurn = depositTurn(brush, deposit), stream = createStampStream();
   const { taper, dynamics, load } = brush, last = path.length - 1;
-  const loading = load && strokeLoading(deposit), driftStream = createStampStream();
+  const loading = (load || brush.colorVariation) && strokeLoading(deposit), driftStream = createStampStream();
   // Pixels along the path to where each point's subpath starts, and diameters to where it ends: a lifted brush dips
   // again, so each subpath unloads on its own.
   const subpathStart = path.map(() => 0), subpathEnd = path.map(() => travelled);
@@ -282,6 +288,8 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
       const left = Math.max(0, 1 - along / load.reachPx), lifted = load.lift > 0 ? Math.min(1, Math.max(0, remaining) / load.lift) : 1;
       place.load = left * lifted * (1 - load.drift * (1 - left) * loadDrift(deposit, diameters, driftStream));
       place.swell = 1 + load.swell * left;
+    }
+    if (loading) {
       place.acrossTurn = context.heading + Math.PI / 2 + loading.side;
       place.bristles = loading.bristles;
     }
@@ -303,6 +311,11 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
       place.fade = fade;
       place.grainTurn = grainTurn;
       place.acrossPx = (place.x - x) * acrossX + (place.y - y) * acrossY;
+      if (brush.colorVariation && loading) {
+        place.along = diameters + ((place.x - x) * cos + (place.y - y) * sin) / unit;
+        place.colorDiameter = loading.side === 0 ? unit : -unit;
+        place.colorSeed = seed % 65521;
+      }
       writeStamp(into, place, context, brush, startTurn);
     }
   };
@@ -348,6 +361,11 @@ export function placeAuthoredStamps(at: readonly StampPlacement[], brush: StampP
     place.size = (placement.diameter ?? diameter) * stampStepShare(brush.dynamics, 'size', context);
     place.full = placement.diameter ?? diameter;
     place.turn = placement.rotation ?? 0;
+    if (brush.colorVariation) {
+      place.acrossTurn = place.turn + Math.PI / 2;
+      place.colorDiameter = place.full;
+      place.colorSeed = stampStreamKey(seed, STAMP_STREAMS.load, i) % 65521;
+    }
     writeStamp(into, place, context, brush, startTurn);
   });
 }

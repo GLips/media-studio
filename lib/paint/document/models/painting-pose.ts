@@ -201,6 +201,7 @@ function mappedStamps(marks: FrozenStampMarks, by: PaintingMap): FrozenStampMark
     r[o + M.rotation] = mirrored ? turn - r[o + M.rotation] : r[o + M.rotation] + turn;
     r[o + M.grainTurn] = mirrored ? turn - r[o + M.grainTurn] : r[o + M.grainTurn] + turn;
     r[o + M.acrossTurn] = mirrored ? turn - r[o + M.acrossTurn] : r[o + M.acrossTurn] + turn;
+    r[o + M.colorDiameter] *= mirrored ? -scale : scale;
     if (mirrored) r[o + M.flips] = r[o + M.flips] ^ 2;
   }
   if (marks.tints) into.tints!.set(marks.tints);

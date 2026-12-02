@@ -7,6 +7,7 @@
 import { PAINT_MEDIA } from '#lib/paint/materials/models/paint-medium.ts';
 import type { StampSheetClock } from '#lib/paint/painting/models/stamp-sheet-program.ts';
 import type { AnyApplication, Layer, MediumName, Wash } from './painting-document.ts';
+import type { PaintingBrushOf } from './painting-deposit-compile.ts';
 import { paintingLayerSlots, type PaintingPigmentSlots } from './painting-pigment-slots.ts';
 import type { PaintingLayerPlace, PaintingSheet, PaintingTree } from './painting-tree.ts';
 
@@ -130,12 +131,12 @@ function paintingSheetOwnerChain(tree: PaintingTree, sheet: PaintingSheet): numb
  * of them when left out): a plane painting some of a sheet's layers paints them as a painting of their own. Expects a
  * document whose washes, clocks and mixes are checked.
  */
-export function paintingSheetOrders(tree: PaintingTree, selected?: ReadonlySet<number>): PaintingSheetOrder[] {
+export function paintingSheetOrders(tree: PaintingTree, selected?: ReadonlySet<number>, brushOf?: PaintingBrushOf): PaintingSheetOrder[] {
   return tree.sheets.map((sheet) => {
     const layers: PaintingSheetLayer[] = [], unclocked: PaintingSheetEntry[] = [], clocked: PaintingSheetEntry[] = [], starts: number[] = [];
     tree.layers.forEach((place, ordinal) => {
       if (place.sheet !== sheet || (selected && !selected.has(ordinal))) return;
-      const layer = layers.push({ layer: ordinal, medium: place.medium, slots: paintingLayerSlots(place.node, PAINT_MEDIA[place.medium]) }) - 1;
+      const layer = layers.push({ layer: ordinal, medium: place.medium, slots: paintingLayerSlots(place.node, PAINT_MEDIA[place.medium], brushOf) }) - 1;
       const chain = paintingSheetChain(tree, sheet, place);
       paintingWashOrderTimes(place.node).forEach(({ start, times }, wash) => {
         if (start !== null && times.length > 0) starts.push(start);

@@ -28,7 +28,7 @@ export type StampPaintStyle = {
    * The brushes it paints with, by the style's own names for them (`wash`, `blotch`), each a brush in one of its packs,
    * of its pack's media unless it states its own (a dry brush in a watercolour pack).
    */
-  brushes: Readonly<Record<string, { pack: string; brush: string; media?: StampBrushMedia }>>;
+  brushes: Readonly<Record<string, { pack: string; brush: string; media?: StampBrushMedia } & Pick<StampBrush, 'colorVariation'>>>;
   /** Named colours, `#rrggbb`. */
   palette: Readonly<Record<string, StampPaintColor>>;
   /**
@@ -114,10 +114,10 @@ export type StampPaintStyleBrush = { readonly brush: StampStyleBrush } | { reado
  * its pack found for it (refused, saying why and what measures it, when none is stored at its key now).
  */
 export function stampPaintStyleBrushes(name: string, style: StampPaintStyle, packs: Readonly<Record<string, ProfiledStampPaintPack>>): Map<string, StampPaintStyleBrush> {
-  return new Map(Object.entries(style.brushes).map(([key, { pack, brush, media }]): [string, StampPaintStyleBrush] => {
+  return new Map(Object.entries(style.brushes).map(([key, { pack, brush, media, colorVariation }]): [string, StampPaintStyleBrush] => {
     if (!packs[pack]) return [key, { missing: `its pack ${pack} isn't among ${name}'s imported packs` }];
     const found = resolveStampPaintPackBrush(packs[pack], brush);
-    return [key, found ? { brush: { ...found.brush, media: media ?? style.packs[pack].media } } : { missing: `${pack}'s manifest has no brush ${JSON.stringify(brush)}` }];
+    return [key, found ? { brush: { ...found.brush, ...(colorVariation && { colorVariation }), media: media ?? style.packs[pack].media } } : { missing: `${pack}'s manifest has no brush ${JSON.stringify(brush)}` }];
   }));
 }
 

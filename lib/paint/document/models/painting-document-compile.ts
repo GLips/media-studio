@@ -254,7 +254,7 @@ function compileSelectedLayers(
   if (unplannable.length) throw paintingProblemsError(evaluation.source, paintingProblemsWithOrigins(evaluation.document, unplannable));
   // Entries share clip outlines by the thousand; nothing is written to a document or its compile while this one runs.
   const scope = createStampCanonicalScope();
-  const sheets = paintingSheetOrders(tree, selected).flatMap((order, s): PaintingSheetCompiled[] => (s > 0 && order.layers.length === 0
+  const sheets = paintingSheetOrders(tree, selected, brushOf).flatMap((order, s): PaintingSheetCompiled[] => (s > 0 && order.layers.length === 0
     ? []
     : [{ sheet: order.sheet, layers: order.layers.map(({ layer }) => layer), ownerChain: order.ownerChain, program: compilePaintingSheet(evaluation, order, brushOf, { tokens, costs, scope }) }]));
   const steps = tree.nodes.flatMap((place): StampSheetCompositeStep[] => {

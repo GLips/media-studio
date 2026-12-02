@@ -26,7 +26,7 @@ import type { StampPaintGpuOwner, StampPaintImageKind } from './stamp-paint-gpu-
 import { stampWetScales, type StampWetScale } from './stamp-wet-field.ts';
 
 /** A brush's layer with its images on the GPU, and its load when it's a main brush that unloads. */
-export type StampBoundLayer = StampBrushLayer<StampPaintImage> & Pick<StampBrush, 'load'>;
+export type StampBoundLayer = StampBrushLayer<StampPaintImage> & Pick<StampBrush, 'load' | 'colorVariation'>;
 
 /** How a layer's stamps are laid (stampMarksPlan), an `ordered` one's bins' table in its marks' bin buffer. */
 export type StampLoadedPlan = Exclude<StampAccumulationPlan, { kind: 'ordered' }> | { kind: 'ordered'; bins: number };

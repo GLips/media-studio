@@ -30,6 +30,30 @@ fn grained(a: f32, raw: f32, mean: f32, p: Grain, share: f32) -> f32 {
   return grainCut(a, grainPaint(1.0 - raw, p.shape.z, p.shape.w, p.aboutMean == 1u, mean), p.shape.x * share, p.blend, p.layer == 1u);
 }`;
 
+// Each overlapping stamp evaluates the same ribbon: arc length plus distance along the tangent,
+// signed distance across its centreline, and the stroke seed. A pose carries the basis with the mark.
+const BRISTLE_COLOR_WGSL = /* wgsl */ `
+fn ribbon(local: vec2f, normal: vec2f, field: vec4f) -> vec3f {
+  let diameter = select(1.0, field.w, field.w != 0.0);
+  return vec3f(field.x + dot(local, vec2f(normal.y, -normal.x)) / diameter,
+               field.y + dot(local, normal) / abs(diameter), field.z);
+}
+fn hair(k: i32, seed: u32) -> f32 {
+  var h = bitcast<u32>(k) * 0x9e3779b9u + seed;
+  h = (h ^ (h >> 16u)) * 0x85ebca6bu;
+  return f32((h ^ (h >> 13u)) & 65535u) / 65535.0;
+}
+fn bristleLight(p: vec3f, settings: vec4f) -> f32 {
+  let seed = u32(round(p.z));
+  let phase = hair(0, seed) * 6.283185;
+  let wave = sin(2.2 * p.x + phase);
+  let lane = p.y * settings.x + 0.35 * wave;
+  let k = i32(floor(lane));
+  let hairs = mix(hair(k, seed), hair(k + 1, seed), smoothstep(0.0, 1.0, fract(lane)));
+  let ridge = (p.y - 0.32) * 15.0 + 0.25 * wave;
+  return clamp(settings.y * hairs * (0.8 + 0.2 * sin(p.x * 3.1 + p.y * 7.0 + phase)) + settings.z * exp(-ridge * ridge), 0.0, 1.0);
+}`;
+
 const STAMP_TURNED_WGSL = /* wgsl */ `
 fn turned(v: vec2f, angle: f32) -> vec2f {
   let s = sin(angle);
@@ -45,7 +69,7 @@ const STAMP_EDGE_SLIVER = (1 / 64).toFixed(6);
 export const STAMP_DRAW = gpuUniformLayout('StampDraw', [
   ['resolution', 'vec2f'], ['roundness', 'f32'], ['rolling', 'u32'], ['grain', gpuUniformStruct(STAMP_GRAIN)], ['diameter', 'f32'], ['zoom', 'f32'],
   ['movement', 'f32'], ['hull', { vec4fArray: STAMP_TIP_HULL_SIDES / 2 }], ['span', 'f32'], ['towardFull', 'u32'], ['center', 'vec2f'], ['noise', 'f32'], ['pressed', 'vec4f'],
-  ['fullContact', 'f32'], ['loading', 'vec4f'],
+  ['fullContact', 'f32'], ['loading', 'vec4f'], ['bristleColor', 'vec4f'],
 ]);
 export const stampDrawWgsl = (stage: StampStage) => /* wgsl */ `
 ${stampStageWgsl(stage)}
@@ -61,15 +85,16 @@ ${STAMP_DRAW.wgsl}
 @group(0) @binding(5) var contact: texture_2d<f32>;
 // u.loading: a loaded brush's bristles across its width, how unevenly they run dry, how far one side leads and how far
 // its film thins (StampBrushUnloading), all 0 for a brush that never unloads.
-struct Corner { @builtin(position) position: vec4f, @location(0) tipUv: vec2f, @location(1) alpha: f32, @location(2) @interpolate(flat) tipGrad: vec4f, @location(3) grainUv: vec2f, @location(4) tint: vec4f, @location(5) toward: f32, @location(6) grainDepth: f32, @location(7) noiseAt: vec2f, @location(8) @interpolate(flat) seed: u32, @location(9) @interpolate(flat) pressure: f32, @location(10) @interpolate(flat) grow: f32, @location(11) @interpolate(flat) grainGrad: vec4f, @location(12) across: vec2f, @location(13) @interpolate(flat) load: f32 }
+struct Corner { @builtin(position) position: vec4f, @location(0) tipUv: vec2f, @location(1) alpha: f32, @location(2) @interpolate(flat) tipGrad: vec4f, @location(3) grainUv: vec2f, @location(4) tint: vec4f, @location(5) toward: f32, @location(6) grainDepth: f32, @location(7) noiseAt: vec2f, @location(8) @interpolate(flat) seed: u32, @location(9) @interpolate(flat) pressure: f32, @location(10) @interpolate(flat) grow: f32, @location(11) @interpolate(flat) grainGrad: vec4f, @location(12) across: vec2f, @location(13) @interpolate(flat) load: f32, @location(14) ribbon: vec3f }
 struct Covered { @location(0) mask: vec4f, @location(1) cap: vec4f }
 struct Stamp { @location(0) mask: vec4f, @location(1) cap: vec4f, @location(2) tintA: vec4f, @location(3) tintB: vec4f }
 ${STAMP_GRAIN_WGSL}
 ${STAMP_TURNED_WGSL}
+${BRISTLE_COLOR_WGSL}
 // \`placed\`: where the stamp was placed (xy), which seeds its noise and places its rolling grain, so a stamp a pose moved
 // keeps its tip's, and a copy round a wrapping sheet's seam lays as its stamp does; then a loaded brush's load left (z)
 // and its bristles' turn across the stroke (w). \`bristle\`: where the stamp lies among them.
-@vertex fn place(@builtin(vertex_index) i: u32, @location(0) stamp: vec4f, @location(1) more: vec4f, @location(2) tint: vec4f, @location(3) last: vec4f, @location(4) placed: vec4f, @location(5) bristle: f32) -> Corner {
+@vertex fn place(@builtin(vertex_index) i: u32, @location(0) stamp: vec4f, @location(1) more: vec4f, @location(2) tint: vec4f, @location(3) last: vec4f, @location(4) placed: vec4f, @location(5) bristle: f32, @location(6) field: vec4f) -> Corner {
   let rest = placed.xy;
   let pair = u.hull[i / 2u];
   let corner = select(pair.xy, pair.zw, (i & 1u) == 1u);
@@ -101,7 +126,7 @@ ${STAMP_TURNED_WGSL}
   let grow = select(1.0, stamp.z / u.pressed.w, u.pressed.w > 0.0);
   // Affine in the corner, as \`local\` is, so it interpolates exactly: diameters across the stroke, and bristles.
   let across = dot(local, vec2f(cos(placed.w), sin(placed.w))) / stamp.z;
-  return Corner(vec4f(at.x, -at.y, 0.0, 1.0), uv, select(more.x, more.x * opacity, full), tipGrad, grainUv, tint, select(opacity, 1.0, full), last.z, uv * stamp.z * u.span, stampNoiseSeed(rest), last.w, grow, grainGrad, vec2f(across, across * u.loading.x + bristle), placed.z);
+  return Corner(vec4f(at.x, -at.y, 0.0, 1.0), uv, select(more.x, more.x * opacity, full), tipGrad, grainUv, tint, select(opacity, 1.0, full), last.z, uv * stamp.z * u.span, stampNoiseSeed(rest), last.w, grow, grainGrad, vec2f(across, across * u.loading.x + bristle), placed.z, ribbon(local, vec2f(cos(placed.w), sin(placed.w)), field));
 }
 // The share of its paint a loaded brush's stamp keeps here (loadKept), 1 for any other.
 fn kept(corner: Corner) -> f32 { return loadKept(corner.load, corner.across.x, corner.across.y, u.loading.y, u.loading.z); }
@@ -133,7 +158,9 @@ fn covered(corner: Corner) -> vec2f {
 @fragment fn coverTinted(corner: Corner) -> Stamp {
   let a = covered(corner);
   let keep = kept(corner);
-  return Stamp(vec4f(vec3f(corner.toward * keep), a.x), a.yyxx, vec4f(corner.tint.xyz * a.x, a.x), vec4f(corner.tint.w * a.x, film(corner, keep) * a.x, 0.0, a.x));
+  var light = 0.0;
+  if (u.bristleColor.x > 0.0) { light = bristleLight(corner.ribbon, u.bristleColor); }
+  return Stamp(vec4f(vec3f(corner.toward * keep), a.x), a.yyxx, vec4f(corner.tint.xyz * a.x, a.x), vec4f(corner.tint.w * a.x, film(corner, keep) * a.x, light * a.x, a.x));
 }
 // 1 past the stamp's pressure wherever it lays paint, kept by max, so 0 is where no stamp laid any and a stamp at
 // pressure 0 still shows (StampPaintCompositor's reads.press).
@@ -155,7 +182,7 @@ export const STAMP_ORDERED_DRAW = gpuUniformLayout('OrderedDraw', [
   ['grain', gpuUniformStruct(STAMP_GRAIN)], ['roundness', 'f32'], ['rolling', 'u32'], ['diameter', 'f32'], ['zoom', 'f32'], ['movement', 'f32'],
   // `first`: the layer's first stamp's first float in its bound slice; `tint`: its first tint's index there.
   ['span', 'f32'], ['first', 'u32'], ['count', 'u32'], ['tint', 'u32'], ['bins', 'u32'], ['tilesX', 'u32'], ['accumulation', 'i32'], ['center', 'vec2f'], ['noise', 'f32'], ['pressed', 'vec4f'],
-  ['loading', 'vec4f'],
+  ['loading', 'vec4f'], ['bristleColor', 'vec4f'],
 ]);
 export const stampOrderedDrawWgsl = (stage: StampStage) => /* wgsl */ `
 ${stampStageWgsl(stage)}
@@ -173,6 +200,7 @@ ${STAMP_ORDERED_DRAW.wgsl}
 @group(0) @binding(8) var contact: texture_2d<f32>;
 ${STAMP_GRAIN_WGSL}
 ${STAMP_TURNED_WGSL}
+${BRISTLE_COLOR_WGSL}
 ${STAMP_ACCUMULATION_LAY_WGSL}
 struct Laid { built: f32, tintA: vec4f, tintB: vec4f }
 // \`p\`: a texel's centre on the stage, binned as stamps are (binOrderedStamps).
@@ -223,8 +251,13 @@ fn laidInOrder(p: vec2f, tinted: bool) -> Laid {
     // laid in order (stampAccumulationPlan), whose blend weighs a tint by the stamp's paint.
     if (tinted) {
       let t = tints[u.tint + i];
+      var light = 0.0;
+      if (u.bristleColor.x > 0.0) {
+        let field = vec4f(stamps[at + 17u], stamps[at + 18u], stamps[at + 19u], stamps[at + 20u]);
+        light = bristleLight(ribbon(local, vec2f(cos(stamps[at + 15u]), sin(stamps[at + 15u])), field), u.bristleColor);
+      }
       laid.tintA = vec4f(t.xyz * paint, paint) + laid.tintA * (1.0 - paint);
-      laid.tintB = vec4f(t.w * paint, loadFilm(stamps[at + 14u], keep, u.loading.w) * paint, 0.0, paint) + laid.tintB * (1.0 - paint);
+      laid.tintB = vec4f(t.w * paint, loadFilm(stamps[at + 14u], keep, u.loading.w) * paint, light * paint, paint) + laid.tintB * (1.0 - paint);
     }
   }
   return laid;

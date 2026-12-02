@@ -18,10 +18,12 @@ export const STAMP_MARK = {
    * turn its bristles lie across the stroke at; and where its place falls among them, the stroke's own offset added.
    */
   load: 15, acrossTurn: 16, bristle: 17,
+  /** Bristle colour coordinates at the stamp centre, in nominal diameters, its seed and signed diameter (handedness). */
+  along: 18, across: 19, colorSeed: 20, colorDiameter: 21,
 } as const;
 
 /** Numbers in a stamp's row. */
-export const STAMP_MARK_FIELDS = 18;
+export const STAMP_MARK_FIELDS = 22;
 
 /** Where each of a tint's numbers lies in its row (StampTint). */
 export const STAMP_TINT = { hue: 0, saturation: 1, lightness: 2, secondary: 3 } as const;

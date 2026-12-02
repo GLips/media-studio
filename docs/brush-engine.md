@@ -29,20 +29,15 @@ brush
 Kubelka–Munk (`paint-kubelka-munk.ts`), pigments, the mixture a painter makes on the palette, the medium that carries
 it, the paper it meets (`paint-paper.ts`), and a deposit's material, a colour or a mixture (`paint-material.ts`).
 
-**brush** is what a brush is and how a hand lays it, and knows no app. `stamp-brush.ts` is the brush (`StampBrush`: a
-tip, spacing, dynamics keyed by target and sensor, scatter, rotation, grain, dual, edges, accumulation, load). Its tip is an
-image or a bristle tip (`stamp-bristle-tip.ts`), drawn at the diameter a deposit paints at: `bindStampBrushImages`
-binds either at that diameter, and each renderer caches what it draws by key. `stamp-placement.ts` places its stamps
-along a stroke by one rule (`writeStamp`), streaming each as a packed row (`stamp-mark-rows.ts`: `FrozenStampMarks`,
-from which the renderer writes its instance floats) and drawing from a numeric stream per stamp, reading dynamics
-through `stamp-dynamics.ts` (each step's and stamp's context, what each sensor reads from it, each response); a new sensor or target is an entry in `StampTargetSensors`,
-its parameters (`StampSensorParams`) and its signal there. `stamp-stroke-hand.ts` is the hand: the pressure and speed
-a painter moves along an authored stroke. `coverage-formulas.ts` is the one registry of every blend, grain
-adjustment, pooling and accumulation, and their WGSL: a brush's modes and the maths they paint by are one table.
-A wet brush's stroke unloads as its medium's `unloading` says (`stampBrushIn`); a dry brush, flat colour, a fill or
-a dab never does. Placement writes each stamp's
-load left and its bristles' turn across the stroke, and the deposit pass (`loadKept`, `loadFilm`) dries bristles into
-streaks and thins the film, which it lays in the tint targets' spare channel for every compositor to read.
+**brush** defines a tool and its hand. A `StampBrush` in `stamp-brush.ts` carries a sampled or procedural bristle
+tip, grain, spacing, scatter, dynamics, accumulation, edges and optional dual. `bindStampBrushImages` binds images
+and draws bristle tips at the deposit diameter. `stamp-placement.ts` writes seeded stamp rows (`FrozenStampMarks`)
+for the GPU. Sensors and their response curves live in `stamp-dynamics.ts`, hand pressure and speed in
+`stamp-stroke-hand.ts`, and coverage formulas and their WGSL in `coverage-formulas.ts`.
+Wet strokes spend their medium's load along the path. `loadKept` parts the bristles and `loadFilm` thins the paint.
+A brush or style role can set `colorVariation: { bristles, strength, ridge }`. The count spans the stroke's width.
+The two shares mix light pigment into the lanes and one edge. Both accumulation paths evaluate the field in posed
+stroke coordinates and pass its coverage-weighted mixture to deposition through the second tint target.
 
 **painting** is the engine. `stamp-paint-recipe.ts` writes the painting a scene paints against its environment (its
 paper and mixing; a resolved style is one): groups, each of passages, each a tree of applications

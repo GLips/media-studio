@@ -22,6 +22,7 @@ import type { PaintMaterial } from '#lib/paint/materials/models/paint-material.t
 import { compileStampPigmentPaint } from '#lib/paint/painting/models/stamp-pigment-paint.ts';
 import type { StampRegion } from '#lib/paint/painting/models/stamp-region.ts';
 import { STAMP_GATE_IMAGES, stampGateBox, stampGateBrush, stampGatePolygon, type StampGatePainting } from './stamp-gate-paintings.ts';
+import { stampGateBristleColorCase } from './stamp-gate-bristle-color.ts';
 import { stampGateDryBrushCase } from './stamp-gate-dry-brush.ts';
 import { stampGateLiftColourCase } from './stamp-gate-lift-colour.ts';
 import { STAMP_GATE_BACKRUN_EDGE, STAMP_GATE_BLOOM_DROP, STAMP_GATE_RIM_PUDDLE, STAMP_GATE_WET_DROP } from './stamp-gate-water-marks.ts';
@@ -267,6 +268,7 @@ function washCases(): StampGateWashCase[] {
     stampGateLiftColourCase('wash/lift-paler-gouache-dry', 'gouache', true),
     stampGateLiftColourCase('wash/lift-paler-crayon', 'crayon', false),
     // A dry brush and a wet one in each wet medium, read against the paper's grain.
+    stampGateBristleColorCase(),
     stampGateDryBrushCase('wash/dry-brush', 'watercolour'),
     stampGateDryBrushCase('wash/dry-brush-gouache', 'gouache'),
     {

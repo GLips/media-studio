@@ -39,10 +39,10 @@ export type StampDepositPlacement = { stamps: FrozenStampMarks; dualStamps: Froz
 export const STAMP_PLACEMENTS_KEPT_BYTES = 2048 * 2 ** 20;
 
 /**
- * What a kept stamp holds, in bytes, roughly: its row and tint (76), and its share of an ordered layer's bins, kept as
+ * What a kept stamp holds, in bytes, roughly: its row and occasional tint, and its share of an ordered layer's bins, kept as
  * long as it is (stamp-mark-load.ts).
  */
-export const STAMP_KEPT_BYTES = 84;
+export const STAMP_KEPT_BYTES = STAMP_MARK_FIELDS * Float32Array.BYTES_PER_ELEMENT + 12;
 
 /** What a placement holds, in bytes, roughly: its stamps, a flood's outline, and its key. */
 const POINT_BYTES = 64, ENTRY_BYTES = 1024;
