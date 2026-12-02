@@ -21,18 +21,18 @@ registerHooks({
   },
 });
 
-const { randomUUID } = await import('node:crypto');
-const { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } = await import('node:fs');
+const { randomUUID, timingSafeEqual } = await import('node:crypto');
+const { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } = await import('node:fs');
 const { createServer } = await import('node:http');
 const { join } = await import('node:path');
 const { text } = await import('node:stream/consumers');
 const { fileURLToPath } = await import('node:url');
 const { listenOnRenderLoopback } = await import('#lib/platform/browser/engine/render-loopback.ts');
 const { runningStudioProcesses, studioProcessRunning, thisStudioProcess } = await import('#lib/platform/process/engine/studio-process.ts');
-const { STUDIO_ROOT } = await import('#lib/platform/project/engine/studio-project.ts');
+const { STUDIO_ROOT, STUDIO_STYLES_DIR } = await import('#lib/platform/project/engine/studio-project.ts');
 const { answerRenderDrawingsAsk, openRenderDrawingsSession, readRenderDrawingsFirstAsks, renderDrawingsFirstAsksFile, renderDrawingsNow, startRenderDrawingsPool } = await import('./render-drawings.ts');
-const { RENDER_DRAWINGS_DAEMON_STALE, renderDrawingsDaemonDir } = await import('./render-drawings-resident.ts');
-const { projectPaintingFilesListed, renderDrawingsFilesChangedSince, renderDrawingsWatchedFiles } = await import('./render-drawings-watch.ts');
+const { RENDER_DRAWINGS_DAEMON_STALE, RENDER_DRAWINGS_DAEMON_TOKEN_HEADER, renderDrawingsDaemonDir } = await import('./render-drawings-resident.ts');
+const { renderDrawingsFilesChangedSince, renderDrawingsFilesListed, renderDrawingsWatchedFiles } = await import('./render-drawings-watch.ts');
 
 /** How long it waits, no render it served running and nothing asked, before it exits: ten minutes. */
 const RENDER_DRAWINGS_DAEMON_IDLE_MS = 10 * 60 * 1000;
@@ -42,32 +42,42 @@ const RENDER_DRAWINGS_DAEMON_SWEEP_MS = 30 * 1000;
 const RENDER_DRAWINGS_DAEMON_POOLS = 2;
 
 type DaemonPool = {
-  readonly key: string; readonly project: string; readonly pool: RenderDrawingsPool; readonly started: number; readonly paintings: readonly string[];
+  readonly key: string; readonly project: string; readonly pool: RenderDrawingsPool; readonly started: number; readonly listed: readonly string[];
   readonly sessions: Set<DaemonSession>;
 };
 type DaemonSession = { readonly id: string; readonly render: StudioProcessIdentity; readonly pool: DaemonPool; readonly session: RenderDrawingsSession; readonly spans: RenderDrawingsSpan[] };
 
 const dir = renderDrawingsDaemonDir(), lockFile = join(dir, 'daemon.lock'), listeningFile = join(dir, 'daemon.json'), me = thisStudioProcess(), started = renderDrawingsNow();
+// Asked of every session opened: a session runs a project's code, so only what reads daemon.json may open one.
+const token = randomUUID(), tokenTold = (told: string | string[] | undefined) =>
+  typeof told === 'string' && told.length === token.length && timingSafeEqual(Buffer.from(told), Buffer.from(token));
 mkdirSync(dir, { recursive: true });
 
-/** Takes the checkout's lock, unless a running pool holds it: then this one isn't needed. */
+/**
+ * Takes the checkout's lock, unless a running pool holds it: then this one isn't needed. A dead holder's lock is
+ * removed and taken afresh, so two pools finding it dead can't both take it.
+ */
 function takeLock(): boolean {
-  try {
-    writeFileSync(lockFile, JSON.stringify(me), { flag: 'wx' });
-    return true;
-  } catch {
-    const holder = (() => {
-      try {
-        // SAFETY: written only by takeLock, as a StudioProcessIdentity; a torn one is a holder gone mid-write.
-        return JSON.parse(readFileSync(lockFile, 'utf8')) as StudioProcessIdentity;
-      } catch {
-        return null;
-      }
-    })();
-    if (holder && studioProcessRunning(holder)) return false;
-    writeFileSync(lockFile, JSON.stringify(me));
-    return true;
+  for (let tries = 0; tries < 2; tries++) {
+    try {
+      writeFileSync(lockFile, JSON.stringify(me), { flag: 'wx' });
+      return true;
+    } catch {
+      const holder = (() => {
+        try {
+          // SAFETY: written only by takeLock, as a StudioProcessIdentity.
+          return JSON.parse(readFileSync(lockFile, 'utf8')) as StudioProcessIdentity;
+        } catch {
+          return null;
+        }
+      })();
+      // Unreadable and young, it's a holder between creating the file and writing it.
+      const young = renderDrawingsNow() - (statSync(lockFile, { throwIfNoEntry: false })?.mtimeMs ?? 0) < 2000;
+      if ((holder && studioProcessRunning(holder)) || (!holder && young)) return false;
+      rmSync(lockFile, { force: true });
+    }
   }
+  return false;
 }
 /** Stops saying it listens and gives the lock back, if they're still its own: a new pool may start. */
 function stepAside() {
@@ -90,12 +100,15 @@ const firstAsks = new Map<string, RenderDrawingsFirstAsksStore>();
 const firstAsksIn = (file: string) => firstAsks.get(file) ?? firstAsks.set(file, readRenderDrawingsFirstAsks(file)).get(file)!;
 let lastAsked = renderDrawingsNow(), steppingAside = false;
 
-/** Whether `pool` was loaded before a file its drawings depend on changed, or before a painting was added or removed. */
+/**
+ * Whether `pool` should be replaced: a worker of its died, or it was loaded before a file its drawings depend on
+ * changed, or before a painting or a style's file was added or removed.
+ */
 async function poolStale(pool: DaemonPool): Promise<boolean> {
-  // A pool whose workers failed to load serves nothing: it's replaced.
   const loaded = await Promise.race([pool.pool.modules, Promise.resolve(null)]).catch(() => 'failed' as const);
-  if (loaded === 'failed') return true;
-  if (JSON.stringify(projectPaintingFilesListed(pool.project)) !== JSON.stringify(pool.paintings)) return true;
+  if (loaded === 'failed' || !pool.pool.whole()) return true;
+  const listed = renderDrawingsFilesListed(pool.project, STUDIO_STYLES_DIR);
+  if (JSON.stringify(listed) !== JSON.stringify(pool.listed) || renderDrawingsFilesChangedSince(listed, pool.started)) return true;
   // Still loading, it reads what's on disk now.
   return loaded !== null && renderDrawingsFilesChangedSince(renderDrawingsWatchedFiles(loaded, STUDIO_ROOT), pool.started);
 }
@@ -115,7 +128,7 @@ async function poolFor({ project, paintingValues, cacheDir }: RenderDrawingsDaem
   }
   if (kept) retire(kept);
   const pool: DaemonPool = {
-    key, project, started: renderDrawingsNow(), paintings: projectPaintingFilesListed(project), sessions: new Set(),
+    key, project, started: renderDrawingsNow(), listed: renderDrawingsFilesListed(project, STUDIO_STYLES_DIR), sessions: new Set(),
     pool: startRenderDrawingsPool({ project, ...(paintingValues && { paintingValues }) }, (span) => {
       for (const session of pool.sessions) session.spans.push(span);
     }),
@@ -148,6 +161,10 @@ const server = createServer((request, response) => {
   const [, kind, id, what] = new URL(request.url ?? '/', 'http://loopback').pathname.split('/');
   void (async () => {
     if (kind === 'sessions' && id === undefined && request.method === 'POST') {
+      if (!tokenTold(request.headers[RENDER_DRAWINGS_DAEMON_TOKEN_HEADER])) {
+        response.writeHead(403).end('open a session with the token in daemon.json');
+        return;
+      }
       if (steppingAside || renderDrawingsFilesChangedSince(ownFiles, started)) {
         steppingAside = true;
         stepAside();
@@ -187,7 +204,7 @@ process.once('exit', () => {
   stepAside();
 });
 for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => process.exit(0));
-const listening: RenderDrawingsDaemonListening = { process: me, port };
+const listening: RenderDrawingsDaemonListening = { process: me, port, token };
 writeFileSync(`${listeningFile}.${me.pid}`, JSON.stringify(listening));
 renameSync(`${listeningFile}.${me.pid}`, listeningFile);
 process.stdout.write(`drawings pool ${me.pid} listening on ${port}, for ${STUDIO_ROOT}\n`);

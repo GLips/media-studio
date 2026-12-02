@@ -6,8 +6,8 @@
 
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, openSync, readFileSync, realpathSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, mkdirSync, openSync, readFileSync, realpathSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { PaintingValuesProp } from '#lib/picture/video/models/composition-props.ts';
 import { studioProcessRunning, thisStudioProcess, type StudioProcessIdentity } from '#lib/platform/process/engine/studio-process.ts';
@@ -23,8 +23,14 @@ const RENDER_DRAWINGS_DAEMON_START_MS = 5000;
 /** Where this checkout's pool says where it listens: one pool a checkout, each running its own code. */
 export const renderDrawingsDaemonDir = () => studioUserCacheDir('render-drawings', createHash('sha256').update(realpathSync(STUDIO_ROOT)).digest('hex').slice(0, 16));
 
-/** What a listening pool writes, `daemon.json` in its folder: its process, and its loopback port. */
-export type RenderDrawingsDaemonListening = { readonly process: StudioProcessIdentity; readonly port: number };
+/** What a listening pool writes, `daemon.json` in its folder: its process, its loopback port, and the token a session opens with. */
+export type RenderDrawingsDaemonListening = { readonly process: StudioProcessIdentity; readonly port: number; readonly token: string };
+
+/** The header a render opens a session with, holding daemon.json's token. */
+export const RENDER_DRAWINGS_DAEMON_TOKEN_HEADER = 'x-studio-drawings-token';
+
+/** How long a render waits on the pool to open its session, and to hand over its spans, before going without. */
+const RENDER_DRAWINGS_DAEMON_OPEN_MS = 5000, RENDER_DRAWINGS_DAEMON_SPANS_MS = 1000;
 
 /** What a render opens a session with: its project, painting values, solved-paint folder, and its own process. */
 export type RenderDrawingsDaemonOpen = { readonly project: string; readonly paintingValues?: PaintingValuesProp; readonly cacheDir: string; readonly render: StudioProcessIdentity };
@@ -53,6 +59,7 @@ async function startRenderDrawingsDaemon(): Promise<RenderDrawingsDaemonListenin
   const { STUDIO_GPU_LEASE_TICKET: _lease, ...env } = process.env;
   const child = spawn(process.execPath, [new URL('render-drawings-daemon.ts', import.meta.url).pathname], { detached: true, stdio: ['ignore', log, log], env });
   child.unref();
+  closeSync(log);
   for (const until = performance.now() + RENDER_DRAWINGS_DAEMON_START_MS; performance.now() < until;) {
     // oxlint-disable-next-line no-await-in-loop -- polling for the pool to say it listens
     await sleep(50);
@@ -74,7 +81,9 @@ async function openRenderDrawingsDaemonSession(open: RenderDrawingsDaemonOpen): 
     }
     const origin = `http://127.0.0.1:${listening.port}`;
     // oxlint-disable-next-line no-await-in-loop -- the next try opens with the pool the last one started
-    const response = await fetch(`${origin}/sessions`, { method: 'POST', body: JSON.stringify(open) });
+    const response = await fetch(`${origin}/sessions`, {
+      method: 'POST', body: JSON.stringify(open), headers: { [RENDER_DRAWINGS_DAEMON_TOKEN_HEADER]: listening.token }, signal: AbortSignal.timeout(RENDER_DRAWINGS_DAEMON_OPEN_MS),
+    });
     // A pool whose code changed has stepped aside (it no longer says it listens); the next try starts today's.
     if (response.status === RENDER_DRAWINGS_DAEMON_STALE && tries === 0) continue;
     // oxlint-disable-next-line no-await-in-loop -- read once, on the try that ends the loop
@@ -92,7 +101,7 @@ async function openRenderDrawingsDaemonSession(open: RenderDrawingsDaemonOpen): 
 export async function openRenderDrawings(project: string, { paintingValues, trace }: { paintingValues?: PaintingValuesProp; trace: TraceCollector }): Promise<RenderDrawings> {
   const start = traceClock();
   try {
-    const open: RenderDrawingsDaemonOpen = { project, ...(paintingValues && { paintingValues }), cacheDir: paintCacheDir(), render: thisStudioProcess() };
+    const open: RenderDrawingsDaemonOpen = { project: resolve(project), ...(paintingValues && { paintingValues }), cacheDir: paintCacheDir(), render: thisStudioProcess() };
     const { origin, opened, started } = await openRenderDrawingsDaemonSession(open);
     trace.record('drawings pool', { start, end: traceClock(), attributes: { pool: started ? 'started' : 'resident' } });
     const session = `${origin}/sessions/${opened.session}`;
@@ -101,7 +110,7 @@ export async function openRenderDrawings(project: string, { paintingValues, trac
       // A pool gone mid-render loses only its head start and its spans: each page evaluates its own.
       expect: (frame) => void fetch(`${session}/expect?frame=${frame}`, { method: 'POST' }).catch(() => {}),
       async recordSpans() {
-        const response = await fetch(`${session}/spans`).catch(() => null);
+        const response = await fetch(`${session}/spans`, { signal: AbortSignal.timeout(RENDER_DRAWINGS_DAEMON_SPANS_MS) }).catch(() => null);
         // SAFETY: render-drawings-daemon.ts answers a session's spans as RenderDrawingsSpans.
         for (const span of response?.ok ? await response.json() as RenderDrawingsSpan[] : []) recordRenderDrawingsSpan(trace, span);
       },

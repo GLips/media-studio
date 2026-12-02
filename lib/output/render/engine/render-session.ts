@@ -17,6 +17,7 @@ import { ManagedRuntime } from 'effect';
 import { blockoutSlug, projectSlug, replaySlug } from './project-bundle.ts';
 import { bundleStudioProject } from './studio-bundle.ts';
 import { refuseProjectPaintingErrors } from './render-preflight.ts';
+import { serveRenderDrawings } from './render-drawings.ts';
 import { openRenderDrawings } from './render-drawings-resident.ts';
 import { serveRenderPlacements, type RenderPlacements } from './render-placements.ts';
 import { paintCacheNamespace, servePaintCache } from './render-paint-cache.ts';
@@ -195,8 +196,10 @@ async function placeRenderPaintings(project: string, { trace }: RenderLedger, pa
  * `traceDetail`, the frames its renders trace in detail (--trace). `ledger`: one the command opened already (`studio
  * render`, for its history). `device`: the GPU unless given.
  */
-export async function openRenderSession(project: string, { workers, lens = 'fast', paintingValues, traceDetail, ledger: opened, device = 'gpu' }: {
+export async function openRenderSession(project: string, { workers, lens = 'fast', paintingValues, traceDetail, ledger: opened, device = 'gpu', drawings: drawingsFrom = 'own' }: {
   workers?: number; lens?: LensMode; paintingValues?: PaintingValuesProp; traceDetail?: TraceDetail; ledger?: RenderLedger; device?: RenderDevice;
+  /** `resident`: a command's, sharing the checkout's resident pool; a test or tool's own leaves none running after it. */
+  drawings?: 'resident' | 'own';
 } = {}) {
   if (workers !== undefined && !(Number.isInteger(workers) && workers > 0)) throw new Error(`--workers is ${workers}: give a whole number above 0`);
   // Only ever lower: raising a process's priority back takes root.
@@ -205,7 +208,7 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   // Placed beside the check: a render the check refuses exits, its workers with it.
   const placing = placeRenderPaintings(project, ledger, paintingValues);
   // Its workers load the video beside the check and the bundle, as the placements' do.
-  const preparing = paints ? openRenderDrawings(project, { trace, ...(paintingValues && { paintingValues }) }) : null;
+  const preparing = paints ? (drawingsFrom === 'resident' ? openRenderDrawings : serveRenderDrawings)(project, { trace, ...(paintingValues && { paintingValues }) }) : null;
   // Opened beside the check too: naming its namespace reads the studio's code.
   const caching = paints ? trace.run('paint cache', async () => servePaintCache({ namespace: await paintCacheNamespace(STUDIO_ROOT) })) : null;
   const checking = traceClock();

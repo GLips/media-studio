@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { withStudioTemp } from '#lib/platform/temp/engine/studio-temp.ts';
-import { projectPaintingFilesListed, renderDrawingsFilesChangedSince, renderDrawingsWatchedFiles } from './render-drawings-watch.ts';
+import { renderDrawingsFilesChangedSince, renderDrawingsFilesListed, renderDrawingsWatchedFiles } from './render-drawings-watch.ts';
 
 const file = (path: string) => {
   mkdirSync(join(path, '..'), { recursive: true });
@@ -22,7 +22,7 @@ test('a pool goes stale on what its paintings import and the studio, not on a sc
   file(join(root, 'package-lock.json'));
   const watched = renderDrawingsWatchedFiles({
     imports: [[url(video), url(scene)], [url(scene), url(painting)], [url(painting), url(palette)], [url(painting), url(studio)], [url(studio), url(installed)]],
-    paintings: [url(painting)],
+    paintings: [url(painting)], preloaded: [],
   }, root);
   assert.deepEqual(watched, [join(root, 'lib', 'paint', 'x.ts'), join(root, 'package-lock.json'), palette, painting].toSorted());
 
@@ -33,5 +33,6 @@ test('a pool goes stale on what its paintings import and the studio, not on a sc
   assert.equal(renderDrawingsFilesChangedSince(watched, loaded), false, 'a scene edited keeps it warm');
   utimesSync(palette, later, later);
   assert.equal(renderDrawingsFilesChangedSince(watched, loaded), true, 'a module its painting imports edited makes it stale');
-  assert.deepEqual(projectPaintingFilesListed(project), [painting]);
+  const style = file(join(root, 'work', 'styles', 'oil', 'style.ts'));
+  assert.deepEqual(renderDrawingsFilesListed(project, join(root, 'work', 'styles')), [painting, style].toSorted());
 }));

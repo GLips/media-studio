@@ -18,7 +18,7 @@ export type RenderDrawingsAsk = { readonly id: number; readonly ask: PaintingDra
  * The modules a worker loaded, as file URLs: each import (`[importer, imported]`), and the painting sources. Whatever
  * its drawings depend on is among them, so a resident pool watches them to know when it's stale.
  */
-export type RenderDrawingsModules = { readonly imports: readonly (readonly [string, string])[]; readonly paintings: readonly string[] };
+export type RenderDrawingsModules = { readonly imports: readonly (readonly [string, string])[]; readonly paintings: readonly string[]; readonly preloaded: readonly string[] };
 
 /** What a worker says: the sources it serves and the modules it loaded, then each drawing prepared or why it couldn't be. */
 export type RenderDrawingsSaid =
@@ -58,4 +58,6 @@ const say = (said: RenderDrawingsSaid, transfer: ArrayBuffer[] = []) => port.pos
 port.on('message', ({ id, ask }: RenderDrawingsAsk) => {
   preparer.prepare(ask).then((packed) => say({ id, ...packed }, [packed.buffer]), (error: Error) => say({ id, error: error.message }));
 });
-say({ sources: [...sources.keys()], modules: { imports, paintings: [...sourceUrls] } });
+// Loaded before the hooks saw anything: this worker and the hooks' own module.
+const preloaded = [import.meta.url, new URL('tsx-test-hooks.ts', import.meta.url).href];
+say({ sources: [...sources.keys()], modules: { imports, paintings: [...sourceUrls], preloaded } });

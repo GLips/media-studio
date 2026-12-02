@@ -1,9 +1,10 @@
 // render-drawings-watch.ts: what a resident drawings pool (render-drawings-daemon.ts) depends on, and whether any of
-// it changed. Its workers loaded the project's whole video, but a drawing depends only on the studio's code and its
-// painting's own imports: a scene edited leaves the pool warm, a painting or the studio edited replaces it. Node only.
+// it changed. Its workers loaded the project's whole video, but a drawing depends only on the studio's code, its
+// painting's own imports and the workspace's styles (read as files, not imported, as a drawing compiles): a scene
+// edited leaves the pool warm, any of those edited replaces it. Node only.
 
-import { readdirSync, statSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PAINTING_SOURCE_SUFFIX } from '#lib/paint/document/models/painting-source.ts';
 import type { RenderDrawingsModules } from './render-drawings-worker.ts';
@@ -25,7 +26,7 @@ export function renderDrawingsWatchedFiles(modules: RenderDrawingsModules, studi
     pending.push(...(importsOf.get(url) ?? []));
   }
   const lib = join(studioRoot, 'lib') + sep;
-  const studio = modules.imports.flat().filter((url) => filePath(url)?.startsWith(lib));
+  const studio = [...modules.imports.flat(), ...modules.preloaded].filter((url) => filePath(url)?.startsWith(lib));
   const files = [...reached, ...studio].map(filePath).filter((path): path is string => path !== null && !installed(path));
   return [...new Set([...files, join(studioRoot, 'package-lock.json')])].toSorted();
 }
@@ -34,12 +35,13 @@ export function renderDrawingsWatchedFiles(modules: RenderDrawingsModules, studi
 export const renderDrawingsFilesChangedSince = (files: readonly string[], since: number): boolean =>
   files.some((file) => (statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? Infinity) > since);
 
+const listed = (dir: string, keep: (file: string) => boolean) => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }) : [])
+  .filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name))
+  .filter((file) => keep(file) && !relative(dir, file).split(sep).some((part) => part === 'node_modules' || part === 'out' || part.startsWith('.')));
+
 /**
- * The painting sources in `project`'s folder, wherever they sit, as a list a pool compares: a painting added is one its
- * workers never loaded, so it would go unserved until they're replaced.
+ * The painting sources in `project`'s folder, wherever they sit, and every file of the workspace's styles in
+ * `stylesDir`, as a list a pool compares and watches: a painting or a brush pack added is one its workers never read.
  */
-export function projectPaintingFilesListed(project: string): string[] {
-  return readdirSync(project, { recursive: true, encoding: 'utf8' })
-    .filter((file) => file.endsWith(PAINTING_SOURCE_SUFFIX) && !file.split(sep).some((part) => part === 'node_modules' || part === 'out' || part.startsWith('.')))
-    .map((file) => join(project, file)).toSorted();
-}
+export const renderDrawingsFilesListed = (project: string, stylesDir: string): string[] =>
+  [...listed(project, (file) => file.endsWith(PAINTING_SOURCE_SUFFIX)), ...listed(stylesDir, () => true)].toSorted();

@@ -65,6 +65,8 @@ export type RenderDrawingsPool = {
   readonly prepared: (ask: PaintingDrawingAsk, ahead: boolean) => Promise<ArrayBuffer>;
   /** Moves `ask`, if it's queued, before every other: a frame waits on it now. */
   readonly hurry: (ask: PaintingDrawingAsk) => void;
+  /** Whether every worker it started still runs: one that died is never replaced, so a pool short of one is. */
+  readonly whole: () => boolean;
   /** Ends its workers; whatever they held fails, and each page asking evaluates its own. */
   readonly close: () => Promise<void>;
 };
@@ -115,7 +117,11 @@ export function startRenderDrawingsPool(work: RenderDrawingsWork, record: (span:
     });
     // A worker dying after it loaded (out of memory on a drawing, say) fails what it held and leaves the pool: each
     // page asking is told, and evaluates its own, rather than wait on an answer that never comes.
+    let dead = false;
+    // Once: a worker that throws emits 'error', then 'exit'.
     const died = (error: Error) => {
+      if (dead) return;
+      dead = true;
       failed(error);
       if (idle.includes(worker)) idle.splice(idle.indexOf(worker), 1);
       living--;
@@ -184,7 +190,7 @@ export function startRenderDrawingsPool(work: RenderDrawingsWork, record: (span:
     dispatch();
     return entry.done;
   };
-  return { sources, modules, prepared, hurry, close: async () => void (await Promise.all(workers.map((worker) => worker.terminate()))) };
+  return { sources, modules, prepared, hurry, whole: () => living === RENDER_DRAWING_WORKERS, close: async () => void (await Promise.all(workers.map((worker) => worker.terminate()))) };
 }
 
 /** What renders of one project at one set of painting values first asked for, by the frame each started at. */
