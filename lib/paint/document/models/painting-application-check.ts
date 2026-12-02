@@ -7,7 +7,7 @@ import { paintMediumCan, type PaintCapability, type PaintMedium } from '#lib/pai
 import { stampFillGuidesProblem, stampFillReachProblem, stampFillStrokesProblem } from '#lib/paint/painting/models/stamp-fill-strokes.ts';
 import type { StampBox } from '#lib/paint/painting/models/stamp-region.ts';
 import { STAMP_BLOOM_LEAST_SIGMA, STAMP_BLOOM_SURPLUS, stampBloomSigma } from '#lib/paint/painting/models/stamp-wet-bloom.ts';
-import type { AnyApplication, BrushRef, FillGeometry, Footprint, PaintCharge, StampsGeometry, StrokeGeometry } from './painting-document.ts';
+import type { AnyApplication, BrushRef, Clip, FillGeometry, Footprint, PaintCharge, StampsGeometry, StrokeGeometry } from './painting-document.ts';
 import { paintingGeometryBox, paintingLargestDiameter, paintingPointsBox, paintingRegionBox } from './painting-footprint.ts';
 import { checkPaintingMix } from './painting-mix-check.ts';
 import { isPaintingFinitePoint, isPaintingList, isPaintingPositive, isPaintingShare, paintingField, type PaintingProblemList } from './painting-problem.ts';
@@ -180,6 +180,9 @@ function checkBloom(list: PaintingProblemList, owner: string, application: AnyAp
   else if (!(charge.water > STAMP_BLOOM_SURPLUS.least)) list.error(owner, 'effect', `won't bloom: its water ${charge.water} can't rise ${STAMP_BLOOM_SURPLUS.least} over the paper's`, box);
 }
 
+// A document may use one silhouette on thousands of deposits. Invalid clips still report every affected owner.
+const validClips = new WeakMap<PaintingProblemList, WeakSet<Clip>>();
+
 /**
  * Problems in `application`, named `owner`, in `setting`. Its key, `at` and `on`'s reachability are the wash's to
  * check, which knows its order and its clock.
@@ -205,9 +208,14 @@ export function checkPaintingApplication(list: PaintingProblemList, owner: strin
   }
   application.clips?.forEach((clip, i) => {
     // A clip's bleed is geometry, its edge ramped past its line, so a dry wash takes one as a wet one does.
+    let checked = validClips.get(list);
+    if (checked?.has(clip)) return;
+    if (!checked) { checked = new WeakSet(); validClips.set(list, checked); }
+    const before = list.problems.length;
     checkPaintingEdgedRegion(list, owner, `clips[${i}]`, clip, null);
     const anchor: string | undefined = clip.anchor;
     if (anchor !== undefined && anchor !== 'paper') list.error(owner, `clips[${i}].anchor`, `'${anchor}' isn't 'paper'`, box);
+    if (list.problems.length === before) checked.add(clip);
   });
   application.reserves?.forEach((footprint, i) => checkPaintingFootprint(list, owner, `reserves[${i}]`, footprint, setting.styles));
   application.resists?.forEach(({ footprints, amount }, i) => {
