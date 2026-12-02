@@ -9,7 +9,7 @@ import { keepFilesInMain } from './checkout-keep.ts';
 import { reviewedVersionOf, reviewPlacementTargetOf } from './review-artifact.ts';
 
 const STILL = 'out/stills/poster.png';
-const checkout = { id: 'codex/model-charcoal', branch: 'refs/heads/codex/model-charcoal' };
+const checkout = { id: 'codex/model-charcoal', branch: 'codex/model-charcoal' };
 
 /** A worktree project and main's, side by side, with one still in the worktree. */
 function withProjects(step: (worktree: string, main: string, ref: { path: string; hash: string }) => void) {

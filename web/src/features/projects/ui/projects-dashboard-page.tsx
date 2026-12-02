@@ -63,10 +63,13 @@ function awaitingProjectRunsOf(projects: readonly ProjectAwaiting[], worktrees: 
  */
 function AwaitingProjectRows({ run, now }: { readonly run: AwaitingProjectRun; readonly now: number }) {
   const { project, main, worktrees } = run;
-  const summary = main?.summary, rows = main?.rows ?? [];
   // A project main doesn't hold yet opens in the first worktree that does.
   const ref = main === null ? worktrees[0].ref : project;
   const [expanded, setExpanded] = useState(false);
+  const rows = [
+    ...worktrees.map((worktree) => <WorktreeAwaitingRow key={worktree.ref} worktree={worktree} now={now} />),
+    ...(main ? main.rows.map((row) => <ProjectPlace key={projectPlaceKeyOf(row)} summary={main.summary} row={row} now={now} />) : []),
+  ];
   // One row more than the cap shows itself rather than a `1 more` row in its place.
   const folds = rows.length > AWAITING_ROWS_PER_PROJECT + 1;
   const shown = folds && !expanded ? rows.slice(0, AWAITING_ROWS_PER_PROJECT) : rows;
@@ -78,8 +81,7 @@ function AwaitingProjectRows({ run, now }: { readonly run: AwaitingProjectRun; r
           <AnchorLink to="/projects/$project" params={{ project: ref }} underline="hover" {...stylex.props(styles.project)}>{projectDateSplitOf(project).rest}</AnchorLink>
         </HotkeyTooltip>
       </ProjectRowGroupLabel>
-      {worktrees.map((worktree) => <WorktreeAwaitingRow key={worktree.ref} worktree={worktree} now={now} />)}
-      {summary && shown.map((row) => <ProjectPlace key={projectPlaceKeyOf(row)} summary={summary} row={row} now={now} />)}
+      {shown}
       {folds && (
         <ProjectRowButton
           expanded={expanded} onToggle={() => setExpanded((was) => !was)}

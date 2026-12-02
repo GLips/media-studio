@@ -1,7 +1,7 @@
-import { Box, Button, Group, Text } from '@mantine/core';
+import { Box, Button, Group, Menu, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
-import { createLink } from '@tanstack/react-router';
-import { ExternalLink } from 'lucide-react';
+import { createLink, useNavigate } from '@tanstack/react-router';
+import { ChevronDown, ExternalLink } from 'lucide-react';
 import type { AnchorHTMLAttributes, ReactNode, Ref } from 'react';
 import { parseProjectRef } from '#lib/platform/project/models/project-ref.ts';
 import { CheckoutGlyph } from '#web/shared/ui/checkout-tag.tsx';
@@ -54,17 +54,44 @@ type ProjectWorktreeSwitcherProps = {
   readonly worktrees: readonly ProjectWorktree[];
 };
 
-/** Main, then each worktree by its label with what it holds that main doesn't; the one you're on is lit. */
+/** Worktrees named in the switcher itself; the rest wait in its `N more` menu, so the title row keeps its tools. */
+const SWITCHER_WORKTREES_SHOWN = 2;
+
+const worktreeNewsOf = ({ activity }: ProjectWorktree) => (activity.files.length > 0 ? worktreeChangeWordsOf(activity.files, activity.onlyHere) : null);
+
+/**
+ * Main, then the worktree you're on and the next few by label, each with what it holds that main doesn't; the one
+ * you're on is lit. Any more are one menu away.
+ */
 export function ProjectWorktreeSwitcher({ at, main, worktrees }: ProjectWorktreeSwitcherProps) {
+  const navigate = useNavigate();
+  const here = worktrees.filter((w) => w.ref === at), others = worktrees.filter((w) => w.ref !== at);
+  const named = [...here, ...others].slice(0, Math.max(SWITCHER_WORKTREES_SHOWN, here.length));
+  const more = others.filter((w) => !named.includes(w));
   return (
     <Box component="nav" aria-label="Worktrees" {...stylex.props(styles.switcher)}>
       {main !== null && <SwitcherLink to="/projects/$project" params={{ project: main }} current={at === main}>Main</SwitcherLink>}
-      {worktrees.map(({ label, ref, activity }) => (
-        <SwitcherLink key={ref} to="/projects/$project" params={{ project: ref }} current={at === ref}>
-          <CheckoutGlyph />{label}
-          {activity.files.length > 0 && <Text component="span" inherit {...stylex.props(styles.news)}>{worktreeChangeWordsOf(activity.files, activity.onlyHere)}</Text>}
+      {named.map((worktree) => (
+        <SwitcherLink key={worktree.ref} to="/projects/$project" params={{ project: worktree.ref }} current={at === worktree.ref}>
+          <CheckoutGlyph />{worktree.label}
+          {worktreeNewsOf(worktree) !== null && <Text component="span" inherit {...stylex.props(styles.news)}>{worktreeNewsOf(worktree)}</Text>}
         </SwitcherLink>
       ))}
+      {more.length > 0 && (
+        <Menu position="bottom-end">
+          <Menu.Target>
+            <UnstyledButton {...stylex.props(styles.entry)}><Text component="span" size="sm" inherit>{more.length} more</Text><ChevronDown size={12} /></UnstyledButton>
+          </Menu.Target>
+          <Menu.Dropdown>
+            {more.map((worktree) => (
+              <Menu.Item key={worktree.ref} leftSection={<CheckoutGlyph />} rightSection={<Text component="span" size="sm" {...stylex.props(styles.news)}>{worktreeNewsOf(worktree)}</Text>}
+                onClick={() => void navigate({ to: '/projects/$project', params: { project: worktree.ref } })}>
+                {worktree.label}
+              </Menu.Item>
+            ))}
+          </Menu.Dropdown>
+        </Menu>
+      )}
     </Box>
   );
 }

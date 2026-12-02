@@ -12,17 +12,19 @@ const NAMED_FILES = 3;
 
 const fileNameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
-/** What a worktree's row says it holds: its first few files by name, and their folder when they share one. */
+/**
+ * What a worktree's row says it holds: its first few files by name, then where they are: their one folder, or the
+ * newest's and how many others, so a row never fills with the same long folder three times.
+ */
 function worktreeFilesDetailOf(label: string, files: readonly CheckoutActivityFile[], onlyHere: boolean): string {
-  const folders = new Set(files.map((f) => projectFileFolderOf(f.path)));
-  const shared = folders.size === 1 ? [...folders][0] : null;
-  const nameOf = (path: string) => (shared === null ? path : fileNameOf(path));
-  const named = files.slice(0, NAMED_FILES).map((f) => nameOf(f.path));
+  const folders = [...new Set(files.map((f) => projectFileFolderOf(f.path)))];
+  const named = files.slice(0, NAMED_FILES).map((f) => fileNameOf(f.path));
   const rest = files.length - named.length;
   const list = rest > 0 ? `${named.join(', ')} and ${rest} more` : named.join(', ');
-  const where = shared ? ` in ${shared}` : '';
+  const [first = ''] = folders;
+  const where = folders.length === 1 ? (first && ` in ${first}`) : ` in ${first || '/'} and ${folders.length - 1} other folder${folders.length === 2 ? '' : 's'}`;
   if (onlyHere) return `Only in ${label} so far: ${list}${where}`;
-  if (files.length === 1 && files[0].change === 'changed') return `${nameOf(files[0].path)} differs from main's`;
+  if (files.length === 1 && files[0].change === 'changed') return `${files[0].path} differs from main's`;
   return `${list}${where}`;
 }
 

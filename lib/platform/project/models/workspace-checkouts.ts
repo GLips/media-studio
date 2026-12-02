@@ -26,7 +26,8 @@ export function parseGitWorktreeList(output: string): GitWorktreeEntry[] {
   }
   return records.filter((lines) => lines.length > 0).map((lines) => {
     const field = (name: string) => lines.find((line) => line === name || line.startsWith(`${name} `));
-    const branch = field('branch')?.slice('branch '.length) ?? null;
+    // Git names the ref whole; a branch reads, and checks out, by its short name.
+    const branch = field('branch')?.slice('branch '.length).replace(/^refs\/heads\//, '') ?? null;
     return { path: field('worktree')?.slice('worktree '.length) ?? '', branch, detached: field('detached') !== undefined, prunable: field('prunable') !== undefined };
   });
 }
@@ -37,10 +38,10 @@ const checkoutOf = (entry: GitWorktreeEntry, id: string, isMain: boolean): Works
 
 const parentFolderOf = (path: string) => path.split('/').filter(Boolean).at(-2) ?? path;
 
-/** `refs/heads/tk/vid-257` → `vid-257`, `refs/heads/codex/x` → `codex/x`; a detached worktree by its studio's folder. */
+/** `tk/vid-257` → `vid-257`, `codex/x` → `codex/x`; a detached worktree by its studio's folder. */
 function workspaceCheckoutLabelOf(entry: GitWorktreeEntry): string {
   if (entry.branch === null) return parentFolderOf(entry.path);
-  return entry.branch.replace(/^refs\/heads\//, '').replace(/^tk\//, '');
+  return entry.branch.replace(/^tk\//, '');
 }
 
 /**
