@@ -18,7 +18,7 @@ import {
   traceSubjectMaskEdgeRuns, traceSubjectMaskRings, type SubjectRasterTriangles,
 } from './subject-three-raster.ts';
 import { posedThreeVertices, restThreeVertices, type BoneWorld } from './subject-three-vertices.ts';
-import { subjectThreeProjector, type SubjectTrianglePiece } from './subject-three-projector.ts';
+import { subjectThreeProjector, type SubjectTriangleMaterial, type SubjectTrianglePiece } from './subject-three-projector.ts';
 import { subjectFrameStatusOf, type SubjectFrameBasis, type SubjectFrameStatus } from './subject-frame.ts';
 import {
   checkSubject, type SubjectFeatureInput, type SubjectFrameInput, type SubjectInput, type SubjectLineKind, type SubjectMaterialInput, type Subject,
@@ -264,11 +264,11 @@ function projectThreeVertices(posed: { positions: Float32Array; normals: Float32
  * nearest one's index (-1 for none), its view depth and its view-space normal (x right, y down, z toward the viewer).
  * A skinned mesh's bones are read at their matrixWorld, so update the scene's world matrices first.
  */
-export function rasterThreeMeshes(meshes: readonly { readonly mesh: Mesh; readonly world: Matrix4; readonly piece?: string; readonly part?: string }[],
+export function rasterThreeMeshes(meshes: readonly { readonly mesh: Mesh; readonly world: Matrix4; readonly piece?: string; readonly part?: string; readonly materialMap?: SubjectTriangleMaterial }[],
   camera: ShotCamera, layout: SubjectSampleLayout, subject?: { readonly id: string; readonly parts: readonly string[] }) {
   const pieces: SubjectTrianglePiece[] = [];
   let nextFace = 0;
-  const nearest = nearestSubjectRaster(layout, meshes.map(({ mesh, world, piece, part }) => {
+  const nearest = nearestSubjectRaster(layout, meshes.map(({ mesh, world, piece, part, materialMap }) => {
     if (isInstanced(mesh)) throw new Error(`${mesh.name || 'a mesh'} is instanced ${mesh.count} times, and the raster draws each mesh once`);
     const posed = posedThreeVertices(mesh, world, (bone) => bone.matrixWorld);
     const projected = projectThreeVertices(posed, world, camera);
@@ -278,7 +278,8 @@ export function rasterThreeMeshes(meshes: readonly { readonly mesh: Mesh; readon
     return rasterSubjectUnit(layout, ranges.map(({ start, count, material }) => {
       const triangles = Object.assign(rangeTriangles(mesh.geometry, start, count, material), projected, { rest, firstFace: subject && nextFace });
       nextFace += Math.floor(count / 3);
-      if (subject && rest) pieces.push({ id: trianglePieceId(piece ?? mesh.uuid, start, triangles.corners, mesh.geometry), part: part ?? '', rest, triangles });
+      if (materialMap && (ranges.length !== 1 || start !== 0)) throw new Error('a material map addresses an entire mesh from its first triangle');
+      if (subject && rest) pieces.push({ id: materialMap ? (piece ?? mesh.uuid) : trianglePieceId(piece ?? mesh.uuid, start, triangles.corners, mesh.geometry), part: part ?? '', rest, triangles, material: materialMap });
       return triangles;
     }));
   }));
@@ -287,6 +288,12 @@ export function rasterThreeMeshes(meshes: readonly { readonly mesh: Mesh; readon
   const partIndex = new Map(subject.parts.map((name, i) => [name, i]));
   const part = Int16Array.from(nearest.unit, u => partIndex.get(meshes[u]?.part ?? '') ?? -1);
   const meshProjector = subjectThreeProjector(subject.id, layout, pieces, scale, nearest.face);
+  for (let k = 0; k < part.length; k++) {
+    if (!meshes[nearest.unit[k]]?.materialMap) continue;
+    const address = meshProjector.addressAt({ x: layout.x0 + k % layout.columns * layout.cell, y: layout.y0 + Math.floor(k / layout.columns) * layout.cell });
+    if (address) nearest.rest.set(address.rest, 3 * k);
+    else part[k] = -1;
+  }
   const surface: SurfaceEvidence = { convention: 'view-x-right-y-down-z-toward-viewer', layout, coverage: subjectMaskSignedDistance(layout, covered),
     normals: nearest.normals, restPosition: nearest.rest, part, depth: Float32Array.from(nearest.depth, z => Number.isFinite(z) ? z * scale : 0),
     projector: { project: meshProjector.project, addressAt: p => {

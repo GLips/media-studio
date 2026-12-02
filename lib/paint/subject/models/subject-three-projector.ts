@@ -4,11 +4,19 @@ import type { SubjectSampleLayout, SubjectSurfaceAddress, SubjectSurfaceProjecto
 import type { SubjectRasterTriangles } from './subject-three-raster.ts';
 
 type Vector = [number, number, number];
+/** For rebuilt single-material geometry, map a triangle contact into the producer's stable material space and back.
+ * The corner is the triangle's offset in the index buffer, followed by the second and third vertex weights.
+ */
+export type SubjectTriangleMaterial = {
+  readonly bind: (corner: number, b: number, c: number) => Pick<SubjectSurfaceAddress, 'rest' | 'extent' | 'coordinates'> | undefined;
+  readonly locate: (address: SubjectSurfaceAddress) => readonly [number, number, number] | undefined;
+};
 export type SubjectTrianglePiece = {
   readonly id: string;
   readonly part: string;
   readonly triangles: SubjectRasterTriangles;
   readonly rest: Float32Array;
+  readonly material?: SubjectTriangleMaterial;
 };
 type Face = { piece: SubjectTrianglePiece; corner: number; cross: number; side: 1 | -1 };
 type Weights = { b: number; c: number; depth: number };
@@ -83,6 +91,10 @@ export function subjectThreeProjector(subject: string, layout: SubjectSampleLayo
     }
     if (!nearest) return undefined;
     const { face: { piece, corner, side }, hit: { b, c } } = nearest;
+    if (piece.material) {
+      const place = piece.material.bind(corner, b, c);
+      return place && { subject, part: piece.part, piece: piece.id, side, ...place };
+    }
     const [i, j, k] = piece.triangles.corners.subarray(corner, corner + 3), rest: Vector = [0, 0, 0];
     for (let axis = 0; axis < 3; axis++) rest[axis] = (1 - b - c) * piece.rest[3 * i + axis] + b * piece.rest[3 * j + axis] + c * piece.rest[3 * k + axis];
     const extent = extents.get(piece.rest) ?? restExtent(piece.rest);
@@ -92,7 +104,9 @@ export function subjectThreeProjector(subject: string, layout: SubjectSampleLayo
   return { addressAt, project: address => {
     const piece = byId.get(address.piece);
     if (!piece || address.subject !== subject || piece.part !== address.part) return undefined;
-    const [corner, b, c] = address.coordinates, a = 1 - b - c, { screen, depth, corners } = piece.triangles;
+    const site = piece.material ? piece.material.locate(address) : address.coordinates;
+    if (!site) return undefined;
+    const [corner, b, c] = site, a = 1 - b - c, { screen, depth, corners } = piece.triangles;
     if (!Number.isInteger(corner) || corner < 0 || corner + 2 >= corners.length || !Number.isFinite(a)) return undefined;
     const face = faceOf(piece, corner), i = corners[corner], j = corners[corner + 1], k = corners[corner + 2];
     const za = a * depth[i], zb = b * depth[j], zc = c * depth[k], z = za + zb + zc;
