@@ -54,10 +54,16 @@ export function keepStampSheetFilm(
   return { key: filmKey, box };
 }
 
+/** A film still resident on this device under its solve key and ordinal. */
+export function findStampSheetFilm(owner: StampPaintGpuOwner, key: string, f: number): StampSheetFilmKept | null {
+  const filmKey = `${key}|film${f}`, note = stampSheetFilmStore(owner).peek(filmKey);
+  return note ? { key: filmKey, box: note.box } : null;
+}
+
 /** The `films` films kept under `key` (keepStampSheetFilms'), or null unless every one still is. */
 export function keptStampSheetFilms(owner: StampPaintGpuOwner, key: string, films: number): StampSheetFilmKept[] | null {
-  const store = stampSheetFilmStore(owner), kept = Array.from({ length: films }, (_, f) => ({ key: `${key}|film${f}`, note: store.peek(`${key}|film${f}`) }));
-  return kept.every(({ note }) => note) ? kept.map(({ key: filmKey, note }) => ({ key: filmKey, box: note!.box })) : null;
+  const kept = Array.from({ length: films }, (_, f) => findStampSheetFilm(owner, key, f));
+  return kept.every(film => film !== null) ? kept : null;
 }
 
 /**

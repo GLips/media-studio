@@ -20,9 +20,9 @@ import { stampDrying } from '../models/stamp-wetness.ts';
 import { bindStampPaintBrushes } from './stamp-deposit-bank.ts';
 import { stampSheetCompositorFor } from './stamp-paint-compositor-for.ts';
 import type { StampPaintGpuOwner } from './stamp-paint-gpu-owner.ts';
-import { solveStampSheetDryStream, stampSheetDryStream } from './stamp-sheet-dry-stream.ts';
+import { solveStampSheetDryStream, stampDryFilmPrefix, stampSheetDryStream } from './stamp-sheet-dry-stream.ts';
 import { stampSheetDiskCached, stampSheetDiskKeepMemos, stampSheetDiskMemos } from './stamp-sheet-disk.ts';
-import { keepStampSheetFilms, keptStampSheetFilms, type StampSheetFilmKept } from './stamp-sheet-films.ts';
+import { holdStampSheetFilms, keepStampSheetFilms, keptStampSheetFilms, type StampSheetFilmKept } from './stamp-sheet-films.ts';
 import { loadStampSheetSolve } from './stamp-sheet-load.ts';
 import { stampSheetRun, type StampSheetRun } from './stamp-sheet-run.ts';
 import { withStampSolveLease } from './stamp-solve-lease.ts';
@@ -153,33 +153,40 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
   // A whole dry sheet is painted as one stream; any other runs entry by entry. A stream asks the disk nothing: it
   // keeps no films, and replaying a stream's decisions costs what painting it does.
   const chosen = stampSheetCompositorFor(planned);
-  const streamed = !keyed.kept && limit === all && at === undefined && !entryReports && chosen.wet
+  const streamed = !keyed.kept && limit === all && !entryReports && chosen.wet
     && stampSheetDryStream(planned, chosen.media);
   const fromDisk = !keyed.kept && !streamed && stampSheetDiskCached();
   const { known, kept } = fromDisk ? await trace.within('reading the disk', () => solvedOnDisk(owner, keyed, { limit, at, entryReports, films: planned.films.length }), SOLVE_PHASE) : keyed;
-  costs?.count(kept ? 'film hits' : 'film misses', planned.films.length);
+  const prefix = streamed ? stampDryFilmPrefix(owner, planned, keys, known.decisions.length) : null;
+  const hits = kept?.length ?? prefix?.films.length ?? 0;
+  costs?.count('film hits', hits);
+  costs?.count('film misses', planned.films.length - hits);
   span?.add('known prefix', known.decisions.length, 'entries');
   if (kept) return { key: keys[known.stop!], through: known.stop!, finished, films: kept, decisions: known.decisions };
 
-  const program = plan.painted();
-  const choice = stampSheetCompositorFor(program);
+  if (prefix?.films.length === planned.films.length && prefix.from === all) {
+    return { key: keys[all], through: all, finished, films: prefix.films, decisions: known.decisions };
+  }
+  const whole = plan.painted(), choice = stampSheetCompositorFor(whole);
+  const program = prefix?.from ? { ...whole, entries: whole.entries.slice(prefix.from) } : whole;
   if (!choice.wet) throw new Error('stamp sheet: a sheet solve paints in pigment, its films each in a medium');
   const posed = program.entries.map(({ deposit }) => deposit);
   const brushedMasks = stampBrushedMasksUnder([...posed.map(({ mask }) => mask), ...program.washes.map(({ prewet }) => prewet?.held)]);
-  const brushes = await trace.within('binding brushes', () => bindStampPaintBrushes(owner, { deposits: posed, marks: brushedMasks.flatMap(({ marks }) => marks), paper: program.paper }), SOLVE_PHASE);
-  const scope = owner.scope();
+  const release = holdStampSheetFilms(owner, prefix?.films ?? []), scope = owner.scope();
   try {
+    const brushes = await trace.within('binding brushes', () => bindStampPaintBrushes(owner, { deposits: posed, marks: brushedMasks.flatMap(({ marks }) => marks), paper: program.paper }), SOLVE_PHASE);
     const gpu = await trace.within('loading', () => owner.checked('loading a sheet solve', () => loadStampSheetSolve(owner, scope, {
       program, stage: plan.stage, compositor: choice.compositorOn(scope.device), media: choice.media, brushes, brushedMasks, filmTargets: streamed ? 'none' : 'each',
     })), SOLVE_PHASE);
-    if (streamed) {
-      const { films, decisions } = await solveStampSheetDryStream(owner, program, gpu, filmKey(all), { trace, costs: costs ?? null });
+    if (prefix) {
+      const { films, decisions } = await solveStampSheetDryStream(owner, program, gpu, prefix, { trace, costs: costs ?? null });
       // Remembered as a run remembers them, a later solve finding these films by the prefix its decisions are known to;
       // never given to the disk, which a stream never asks.
-      for (const [k, decision] of decisions.entries()) rememberStampSheet(keys[k + 1], { decision }, false);
-      costs?.solved({ program: program.name, from: entries[0]?.name ?? 'no entry', entries: all });
-      span?.add('entries run', all, 'entries');
-      return { key: keys[all], through: all, finished, films, decisions };
+      for (const [k, decision] of decisions.entries()) rememberStampSheet(keys[prefix.from + k + 1], { decision }, false);
+      costs?.solved({ program: program.name, from: entries[prefix.from]?.name ?? 'no entry', entries: decisions.length });
+      span?.add('resumed from', prefix.from, 'entries');
+      span?.add('entries run', decisions.length, 'entries');
+      return { key: keys[all], through: all, finished, films, decisions: [...known.decisions.slice(0, prefix.from), ...decisions] };
     }
     // `never` dries nothing on the sheet, its unclocked run included.
     const drying = { ...stampDrying(program.water.wetting, program.paper), ...(program.clock.kind === 'never' && { rate: 0 }) };
@@ -208,6 +215,7 @@ async function solveLeased(owner: StampPaintGpuOwner, planned: StampSheetProgram
     // A solve that threw may hold steps back, their check open: submitted and closed before its scope goes.
     owner.releaseQueueWork();
     scope.destroy();
+    release();
   }
 }
 
