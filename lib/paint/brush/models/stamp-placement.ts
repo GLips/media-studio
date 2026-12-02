@@ -288,7 +288,7 @@ export function placeStrokeStamps(path: readonly StampStrokePoint[], brush: Stam
     if (load && loading) {
       // Travel spends the charge. The film thins and the bristles break where that charge runs low (loadKept).
       const along = stepArc - subpathStart[point], left = Math.max(0, 1 - along / load.reachPx);
-      // A brush without an authored release retains the medium's historical broken-bristle tail.
+      // Omitting liftDiameters fades the remaining charge over the medium's lift distance.
       const lifted = lift === undefined && load.lift > 0 ? Math.min(1, remaining / load.lift) : 1;
       place.load = left * lifted * (1 - load.drift * (1 - left) * loadDrift(deposit, diameters, driftStream));
       place.swell = 1 + load.swell * left;

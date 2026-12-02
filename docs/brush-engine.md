@@ -34,10 +34,16 @@ tip, grain, spacing, scatter, dynamics, accumulation, edges and optional dual. `
 and draws bristle tips at the deposit diameter. `stamp-placement.ts` writes seeded stamp rows (`FrozenStampMarks`)
 for the GPU. Sensors and their response curves live in `stamp-dynamics.ts`, hand pressure and speed in
 `stamp-stroke-hand.ts`, and coverage formulas and their WGSL in `coverage-formulas.ts`.
-Brushes and style roles can set `colorVariation: { bristles, strength, ridge }` for lanes of light pigment and a
-loaded edge in posed stroke coordinates. Wet strokes spend their medium's charge by distance. Override its reach
-with `handling.carryPx`. `handling.liftDiameters` eases contact over each subpath's end. Zero holds through the cap.
-Omitting lift retains the medium's release.
+Brushes and style roles can set `colorVariation: { bristles, strength, ridge }` for pigment lanes and a loaded ridge
+in posed stroke coordinates. Wet pigment strokes follow their medium's unloading law. `handling.carryPx` overrides
+reach and lets dry pigment brushes unload. Flat colour, fills, dabs, water and lifts never unload.
+`handling.liftDiameters` eases contact at each subpath's end. Zero holds the cap. Omitting it fades the remaining
+charge over the medium's lift distance.
+
+`smallStamp` integrates a 4 × 4 tip grid for tips up to 2 px on their longer axis. Each cell contributes by pixel
+overlap with its screen-aligned box, normalized to preserve its area. Fixed and ordered draws integrate paint, and
+water integrates pressed tip contact. From 2 px to `STAMP_FILTER_SPAN` (3 px) the filter blends into gradient
+sampling. CPU and GPU bounds include half a pixel on each screen axis.
 
 **painting** is the engine. `stamp-paint-recipe.ts` writes the painting a scene paints against its environment (its
 paper and mixing; a resolved style is one): groups, each of passages, each a tree of applications

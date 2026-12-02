@@ -263,12 +263,12 @@ function washCases(): StampGateWashCase[] {
     },
     // Against the same paint that doesn't flow, so neither moves nor rims.
     { id: 'wash/rim', property: 'rimmed', subject: washPainting('watercolour', null, puddles), without: washPainting('watercolour', null, puddles, true) },
-    // Crayon sets as it lands, so its lifts are only ever of set wax.
     stampGateLiftColourCase('wash/lift-paler-gouache-wet', 'gouache', false),
     stampGateLiftColourCase('wash/lift-paler-gouache-dry', 'gouache', true),
+    // Crayon sets as it lands, so its lifts are only ever of set wax.
     stampGateLiftColourCase('wash/lift-paler-crayon', 'crayon', false),
-    // A dry brush and a wet one in each wet medium, read against the paper's grain.
     stampGateBristleColorCase(),
+    // A dry brush and a wet one in each wet medium, read against the paper's grain.
     stampGateDryBrushCase('wash/dry-brush', 'watercolour'),
     stampGateDryBrushCase('wash/dry-brush-gouache', 'gouache'),
     {

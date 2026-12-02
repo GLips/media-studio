@@ -295,7 +295,7 @@ export function createStampDepositDrawing(device: StampPaintDevice, { stage, com
 
   /**
    * Lays `deposit`'s main stamps in `box` into `view` by `pipeline`, laid by max: a wash deposit's touch (touchOf, its
-   * water's contact, which reads no grain) or a dry one's pressure (pressOf).
+   * pressed tip contact integrated over the pixel for a small stamp) or a dry one's pressure (pressOf).
    */
   function layMaxStamps(encoder: GPUCommandEncoder, pipeline: GPURenderPipeline, view: GPUTextureView, deposit: CompiledStampDeposit, loaded: StampLoadedDeposit, box: StampPixelBox, loadOp: GPULoadOp = 'clear') {
     const count = deposit.stamps.length;

@@ -22,8 +22,8 @@ const brushesIn = new WeakMap<StampBrush, WeakMap<PaintMedium, StampBrush>>();
 
 /**
  * `brush` as a deposit in `medium` (null for flat colour) carries it: a painting stroke runs out as the medium's
- * `unloading` says, evenly where water thins it, in streaks where white does. Flat colour, a dry brush, a fill, a dab,
- * water and a lift never do.
+ * `unloading` says, evenly where water thins it, in streaks where white does. A dry brush unloads only at its stated
+ * carry distance. Flat colour, fills, dabs, water and lifts never unload.
  */
 function stampBrushIn(brush: StampBrush, medium: PaintMedium | null, paintingStroke: boolean): StampBrush {
   const variation = brush.colorVariation;
