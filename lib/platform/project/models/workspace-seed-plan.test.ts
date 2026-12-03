@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { planWorkspaceSeed } from './workspace-seed-plan.ts';
+import { planWorkspaceProjectSeed, planWorkspaceSeed } from './workspace-seed-plan.ts';
 
 const holds = (...paths: string[]) => (path: string) => paths.includes(path);
 
@@ -25,4 +25,13 @@ test('render outputs and tool caches stay behind, and a cloned folder carries wh
 test('a path the worktree already has is kept as it is', () => {
   const plan = planWorkspaceSeed(['projects/a/generated/'], holds('projects', 'projects/a', 'projects/a/generated'));
   assert.deepEqual(plan, { clone: [], skipped: [{ path: 'projects/a/generated', reason: 'already there' }] });
+});
+
+test("the library's media waits for a fetched project, which brings its own made files and its items' media", () => {
+  const ignored = ['library/media/', 'projects/a/captures/', 'projects/a/out/', 'projects/b/music/'];
+  const seed = planWorkspaceSeed(ignored, holds('projects', 'library'));
+  assert.deepEqual(seed.clone, []);
+  assert.deepEqual(seed.skipped.map(({ path }) => path), ['library/media', 'projects/a/captures', 'projects/a/out', 'projects/b/music']);
+  const fetch = planWorkspaceProjectSeed(ignored, 'a', ['used', 'offline'], (path) => path !== 'library/media/offline', holds('projects', 'projects/a', 'library'));
+  assert.deepEqual(fetch.clone, ['library/media/used', 'projects/a/captures']);
 });

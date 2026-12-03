@@ -1,7 +1,7 @@
 // checkout-activity.ts: what agents have made in their work/ worktrees that main doesn't hold, for the dashboard. A
 // tracked file counts when the worktree's branch changed it since leaving main, so main moving on doesn't read as the
 // agent's work. An untracked one (a render in out/) counts when main has no file at its path or other bytes there:
-// a worktree is seeded with clones of main's made files (workspace-seed.ts), so mtime alone would count every clone.
+// a worktree is seeded with clones of main's made files (workspace-worktree.ts), so mtime alone would count every clone.
 //
 // One scan serves every tab: it's held for WORKSPACE_ACTIVITY_TTL_MS. Hashes are cached by mtime (renderFileStamp), so
 // a later scan costs a stat per file until one changes.

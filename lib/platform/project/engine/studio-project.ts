@@ -6,6 +6,7 @@ import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ProjectDeclaration } from '../models/capability.ts';
+import { listWorkspaceProjectsInGit } from './workspace-worktree.ts';
 
 export const STUDIO_ROOT = resolve(import.meta.dirname, '../../../..');
 /**
@@ -24,22 +25,39 @@ export function listStudioProjects(): string[] {
 }
 
 /**
- * The absolute directory a project argument names, tried in order: a folder in work/projects/ by its full name, by its
- * slug (the name after the `yyyy-mm-` prefix), by a unique part of its name, and last a path from the working directory.
+ * The projects among `names` that `arg` names, tried in order: by full name, by slug (the name after the `yyyy-mm-`
+ * prefix), then every name holding it. One is a match; none or several, not.
+ */
+export function studioProjectNamesMatching(arg: string, names: readonly string[]): string[] {
+  if (names.includes(arg)) return [arg];
+  const bySlug = names.filter((n) => n.replace(/^\d{4}-\d{2}-/, '') === arg);
+  return bySlug.length === 1 ? bySlug : names.filter((n) => n.includes(arg));
+}
+
+/** The projects work/ holds in git that this checkout's sparse work/ hasn't fetched; none in a full one. */
+function unfetchedStudioProjects(): string[] {
+  if (!existsSync(join(STUDIO_WORKSPACE_DIR, '.git'))) return [];
+  const here = new Set(listStudioProjects());
+  return listWorkspaceProjectsInGit(STUDIO_WORKSPACE_DIR).filter((name) => !here.has(name));
+}
+
+/**
+ * The absolute directory a project argument names: a folder in work/projects/ as studioProjectNamesMatching finds it,
+ * else a path from the working directory. One this checkout's work/ hasn't fetched is refused, naming the command that
+ * fetches it.
  */
 export function resolveStudioProject(arg: string): string {
   const names = listStudioProjects();
-  if (names.includes(arg)) return join(STUDIO_PROJECTS_DIR, arg);
-  const bySlug = names.filter((n) => n.replace(/^\d{4}-\d{2}-/, '') === arg);
-  if (bySlug.length === 1) return join(STUDIO_PROJECTS_DIR, bySlug[0]);
-  const matches = names.filter((n) => n.includes(arg));
+  const matches = studioProjectNamesMatching(arg, names);
   if (matches.length === 1) return join(STUDIO_PROJECTS_DIR, matches[0]);
   const path = resolve(arg);
   if (existsSync(path) && statSync(path).isDirectory()) return path;
   const listed = (list: string[]) => list.map((n) => `\n  ${n}`).join('');
-  throw new Error(matches.length
-    ? `"${arg}" matches more than one project:${listed(matches)}`
-    : `no project matches "${arg}", and it isn't a folder. ${names.length ? `The projects are:${listed(names)}` : 'There are no projects in work/projects/ yet: `studio new` starts one'}`);
+  if (matches.length) throw new Error(`"${arg}" matches more than one project:${listed(matches)}`);
+  const unfetched = studioProjectNamesMatching(arg, unfetchedStudioProjects());
+  if (unfetched.length === 1) throw new Error(`${unfetched[0]} isn't in this checkout's work/: \`studio workspace add ${unfetched[0]}\` fetches it`);
+  if (unfetched.length) throw new Error(`"${arg}" matches projects this checkout's work/ hasn't fetched:${listed(unfetched)}\n\`studio workspace add <project>\` fetches one`);
+  throw new Error(`no project matches "${arg}", and it isn't a folder. ${names.length ? `The projects are:${listed(names)}` : 'There are no projects in work/projects/ yet: `studio new` starts one'}`);
 }
 
 /** Like resolveStudioProject, but the project must have `file` (e.g. video.tsx) to be of use to the command. */
