@@ -8,8 +8,9 @@ import type { SubjectRestPiece, SubjectSurfaceAddress, SurfaceEvidence } from '#
 import { randomSeedFromKey, seededRandom } from '#lib/picture/motion/models/random.ts';
 
 /**
- * How a part is glazed: `cut` into panes of about `area` rest units² each, `whole` (one pane per facet, as a face
- * pane that expressions are painted on), or `painted` onto the pane around it, never leaded (detail too small to cut).
+ * How a part is glazed: `cut` into panes of about `area` rest units² each, `whole` (one pane for all of it, however
+ * many meshes and corners it spans, as a face pane that expressions are painted on), or `painted` onto the pane around
+ * it, never leaded (detail too small to cut).
  */
 export type LookPaneRule = { readonly kind: 'cut'; readonly area: number } | { readonly kind: 'whole' } | { readonly kind: 'painted' };
 
@@ -137,12 +138,12 @@ function nearestSeed(seeds: Float64Array, x: number, y: number, z: number) {
   return best;
 }
 
-function cutPiece(subject: string, piece: SubjectRestPiece, rule: Exclude<LookPaneRule, { kind: 'painted' }>, settings: LookPaneCutSettings): PieceCut {
+function cutPiece(subject: string, piece: SubjectRestPiece, area: number, settings: LookPaneCutSettings): PieceCut {
   const { count, normals, areas } = restTriangles(piece);
   const { facetOf, members } = facetsOf(piece, normals, areas, count, settings.creaseDeg ?? 40);
   const facets = members.map((triangles, facet): FacetCut => {
-    const area = triangles.reduce((sum, t) => sum + areas[t], 0);
-    const n = rule.kind === 'whole' || !area ? 1 : Math.max(1, Math.round(area / rule.area));
+    const facetArea = triangles.reduce((sum, t) => sum + areas[t], 0);
+    const n = Math.max(1, Math.round(facetArea / area));
     const seeds = facetSeeds(piece, triangles, areas, n, seededRandom(JSON.stringify([settings.seed, subject, piece.piece, facet])));
     const panes = Array.from({ length: n }, (_, s): LookSurfacePane => {
       const key = JSON.stringify([subject, piece.part, piece.piece, facet, s]);
@@ -167,13 +168,17 @@ export function lookSurfacePaneCut(surface: SurfaceEvidence, settings: LookPaneC
   return (address) => {
     const rule = settings.rule(address.part);
     if (rule.kind === 'painted') return { kind: 'painted', part: address.part };
-    if (rule.kind === 'cut' && !(rule.area > 0 && Number.isFinite(rule.area))) throw new Error(`pane cut of ${address.part}: a pane area is positive and finite`);
+    if (rule.kind === 'whole') {
+      const key = JSON.stringify([address.subject, address.part]);
+      return { kind: 'pane', key, part: address.part, seed: randomSeedFromKey(`${settings.seed}|${key}`) };
+    }
+    if (!(rule.area > 0 && Number.isFinite(rule.area))) throw new Error(`pane cut of ${address.part}: a pane area is positive and finite`);
     const key = JSON.stringify([address.subject, address.piece]);
     let cut = known.get(key);
     if (!cut) {
       const piece = rest.get(address.piece);
       if (!piece) throw new Error(`pane cut: ${address.subject}'s piece ${address.piece} (${address.part}) has no rest triangles; its projector's restSurface leaves it out, so rule it painted`);
-      cut = cutPiece(address.subject, piece, rule, settings);
+      cut = cutPiece(address.subject, piece, rule.area, settings);
       known.set(key, cut);
     }
     const triangle = address.coordinates[0] / 3;

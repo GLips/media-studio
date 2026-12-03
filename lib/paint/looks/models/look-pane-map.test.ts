@@ -65,6 +65,14 @@ test('a region ruled glass is glass of its own, cut along its edge from the pane
   assert.equal(beneath.size, band.length);
 });
 
+test('a part ruled whole is one pane over all its meshes and corners, as a face pane', () => {
+  const subject = figure(-1.2), whole: LookPaneCutSettings = { ...cut, rule: part => (part === 'body' ? { kind: 'whole' } : cut.rule(part)) };
+  const map = lookPaneMap(subject, { ...rules, paneOf: lookSurfacePaneCut(subject.surface!, whole) });
+  checkLookLeading(map, rules, 'whole body');
+  // The box shows its front, side and top, and the band's mesh sits over them: one pane all the same.
+  assert.equal(bodyPanes(map).size, 1);
+});
+
 test('detail ruled painted is painted onto the pane around it, with no lead of its own', () => {
   const map = mapOf(0);
   assert.equal(findSubjectPart(figure(0), 'button')?.visibility.kind, 'visible');
