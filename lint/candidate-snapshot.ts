@@ -53,18 +53,36 @@ function allSnapshotPaths({ root, snapshot, gitEnv }: SnapshotRepository): strin
     .filter((path) => lstatSync(join(root, path), { throwIfNoEntry: false }) !== undefined);
 }
 
+/**
+ * The projects a sparse work/ hasn't fetched (`studio workspace add` fetches one): git holds each of their files but
+ * leaves it out of the working tree, marked skip-worktree.
+ */
+function projectsNotFetched({ root, gitEnv }: SnapshotRepository): Set<string> {
+  const fetched = new Set<string>(), left = new Set<string>();
+  for (const entry of gitPaths(root, gitEnv, ['ls-files', '-z', '-t', '--cached', '--', 'projects/'])) {
+    const [, name] = entry.slice(2).split('/');
+    (entry.startsWith('S ') ? left : fetched).add(name);
+  }
+  return new Set([...left].filter((name) => !fetched.has(name)));
+}
+
+/**
+ * The projects no gate reads: each frozen one, each this checkout hasn't fetched (its baseline entries set aside, not
+ * stale), and with a selection, every project it leaves out. A commit's tree is read whole.
+ */
 function uncheckedProjects(repo: MountedSnapshot, paths: readonly string[]): Set<string> {
-  const frozen = frozenProjectsInPaths(paths);
+  const unchecked = frozenProjectsInPaths(paths);
   const selected = repo.snapshot.kind === 'worktree' && repo.snapshot.projects;
-  const markers = Array.from(selected ? selected.filter((name) => frozen.has(name)) : frozen, (name) => `projects/${name}/${FROZEN_PROJECT_RECORD}`);
+  const markers = Array.from(selected ? selected.filter((name) => unchecked.has(name)) : unchecked, (name) => `projects/${name}/${FROZEN_PROJECT_RECORD}`);
   readSnapshotTexts(repo, markers).forEach((text, index) => parseFrozenProjectRecord(text, markers[index]));
+  if (repo.snapshot.kind !== 'commit') for (const name of projectsNotFetched(repo)) unchecked.add(name);
   if (selected) {
     for (const path of paths) {
       const [, name] = path.split('/');
-      if (path.startsWith('projects/') && !selected.includes(name)) frozen.add(name);
+      if (path.startsWith('projects/') && !selected.includes(name)) unchecked.add(name);
     }
   }
-  return frozen;
+  return unchecked;
 }
 
 export function uncheckedProjectsOfSnapshot(repo: MountedSnapshot): Set<string> {
