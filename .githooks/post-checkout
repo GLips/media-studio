@@ -30,6 +30,8 @@ const { addSparseWorkspaceWorktree } = await import(process.argv[1] + '/lib/plat
 console.error('studio: seeded ' + addSparseWorkspaceWorktree(process.argv[1]).clone.length + ' made paths into work/');
 " "$top"; then
   echo "studio: work/ is a sparse worktree of $main/work on $branch, holding no project: studio workspace add <project> fetches one" >&2
+elif [ -e "$top/work" ]; then
+  echo "studio: work/ isn't fully seeded; finish it with: studio workspace seed" >&2
 else
   echo "studio: no work/ for this worktree; make one with: studio workspace init" >&2
 fi
