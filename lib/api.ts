@@ -112,6 +112,7 @@ export {
 // A look's own passes and rounds, traced under the painting's evaluation as `studio trace` reads them.
 export { addToAmbientTraceSpan, tracedSync } from '#lib/platform/trace/models/trace-recorder.ts';
 export { stampRasterAt, stampRasterBlur, stampRasterIndex, stampRasterOf, type StampRaster } from '#lib/paint/painting/models/stamp-raster.ts';
+export { lookQuietLay } from '#lib/paint/looks/models/look-stroke-field.ts';
 export { lookPictureSurface, lookSurfaceSites, type LookSurfaceFill, type LookSurfaceSite } from '#lib/paint/looks/models/look-surface-sites.ts';
 export type { LookSurfaceFootprint } from '#lib/paint/looks/models/look-surface-footprints.ts';
 export { lookSurfaceBanks, lookSurfaceBirths, lookSurfaceSlot } from '#lib/paint/looks/models/look-surface-strokes.ts';
