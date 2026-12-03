@@ -4,7 +4,8 @@
 // Everything the rays deal (angles, inks, widths, lengths) comes from the redraw token, and where they stand from the
 // subject: one token holds the same rays while the actor moves, and a new one redraws them.
 
-import type { BrushRef, DirectApplication, Hex, LayerKey, LayerNode, Subpath } from '#lib/paint/document/models/painting-document.ts';
+import type { DirectApplication, Hex, LayerKey, LayerNode, Subpath } from '#lib/paint/document/models/painting-document.ts';
+import type { BrushRef } from '#lib/paint/brush/models/stamp-brush.ts';
 import { stampBoxGrown, stampPolygonInside, stampRingArea, stampRingsDistance, type StampBox, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 import { subjectAreaBox, type SubjectArea } from '#lib/paint/subject/models/subject-geometry.ts';
 import type { Subject } from '#lib/paint/subject/models/subject.ts';

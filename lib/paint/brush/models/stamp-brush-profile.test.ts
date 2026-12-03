@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { STAMP_BRUSH_UNMEASURED, stampLinearDynamics, type StampBrush, type StampBrushMeasuredProfile } from './stamp-brush.ts';
 import {
   STAMP_BRUSH_PROFILE_PROTOCOL, stampBrushEdgeOffsetMean, stampBrushEdgeReach, stampBrushEvenEdge, stampBrushMeasuredProfile, stampBrushProfileSettingsHash,
+  stampBrushSizedDiameter,
 } from './stamp-brush-profile.ts';
 
 const plain: StampBrush = {
@@ -42,4 +43,18 @@ test("a brush's profile is keyed by how it paints, not by the kit its images are
   const elsewhere: StampBrush = { ...plain, tip: { image: { kit: 'renamed', pack: 'vvds', file: 'tips/round.png' }, roundness: 1, sampling: 'isotropic' } };
   assert.equal(stampBrushProfileSettingsHash(elsewhere), stampBrushProfileSettingsHash(plain));
   assert.notEqual(stampBrushProfileSettingsHash({ ...plain, spacing: 0.2 }), stampBrushProfileSettingsHash(plain));
+});
+
+test('a swapped brush paints at the diameter that draws the width the stated one did, or says it cannot reach it', () => {
+  const thin: StampBrush = { ...plain, name: 'Thin', profile: { ...profile, samples: [
+    { diameter: 8, edge: stampBrushEvenEdge(2), edgeNoise: 0, support }, { diameter: 16, edge: stampBrushEvenEdge(6), edgeNoise: 0, support },
+  ] } };
+  const brushes: Record<string, StampBrush> = { round: { ...plain, profile }, thin };
+  const brushOf = ({ brush }: { brush: string }) => brushes[brush];
+  const swapped = { kit: 'k', brush: 'thin', sizedAs: { kit: 'k', brush: 'round' } };
+  // Round reads 10 px wide at 12 px; Thin reads 10 px at 14.
+  assert.deepEqual(stampBrushSizedDiameter(swapped, 12, brushOf), { diameter: 14 });
+  assert.deepEqual(stampBrushSizedDiameter({ kit: 'k', brush: 'thin' }, 12, brushOf), { diameter: 12 });
+  const beyond = stampBrushSizedDiameter(swapped, 16, brushOf);
+  assert.match('message' in beyond ? beyond.message : '', /k's thin can't draw the 14\.0 px k's round draws at 16 px: it reads 4\.0 to 12\.0 px wide/);
 });

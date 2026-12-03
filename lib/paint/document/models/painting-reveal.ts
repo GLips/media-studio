@@ -7,7 +7,7 @@
 
 import { STAMP_MARK_FIELDS } from '#lib/paint/brush/models/stamp-mark-rows.ts';
 import { PAINT_SIMILARITY_IDENTITY, paintSimilarityInverse, type PaintSimilarity } from '#lib/paint/animation/models/paint-similarity.ts';
-import { stampBrushMeasuredProfile, stampBrushVisibleWidth } from '#lib/paint/brush/models/stamp-brush-profile.ts';
+import { stampBrushMeasuredProfile, stampBrushSizedDiameterOrThrow, stampBrushVisibleWidth } from '#lib/paint/brush/models/stamp-brush-profile.ts';
 import { PAINT_MEDIA } from '#lib/paint/materials/models/paint-medium.ts';
 import { stampPolylineDistance } from '#lib/paint/painting/models/stamp-area-boundaries.ts';
 import { stampDepositWater } from '#lib/paint/painting/models/stamp-paint-action.ts';
@@ -153,14 +153,14 @@ export function paintingRevealBandPx(
     }
   }
   const { charge } = application, own = PAINT_MEDIA[medium];
-  const capped = charge.kind === 'paint' && charge.maxSpreadPx !== undefined ? paintingCappedMedium(own, charge.maxSpreadPx, application.diameterPx) : own;
+  const capped = charge.kind === 'paint' && charge.maxSpreadPx !== undefined ? paintingCappedMedium(own, charge.maxSpreadPx, stampBrushSizedDiameterOrThrow(application.brush, application.diameterPx, brushOf)) : own;
   const carried = wet ? stampSheetWetReach(sheetMedia.map((name) => PAINT_MEDIA[name]), deposit, capped, stampDepositWater(deposit, capped)) : 0;
   return Math.ceil(2 * (farthest + stampMarksReach(deposit) + carried));
 }
 
 /**
- * How wide stroke `application` reads, px, which sizes a strokes reveal's band: its brush's visible width (as `studio
- * brushes describe` prints it) at `diameterPx` times its points' largest `scale`, plus its hand's wobble either side.
+ * How wide stroke `application` reads, px, which sizes a strokes reveal's band: its brush's visible width (`studio
+ * brushes describe`) at its sized diameter times its points' largest `scale`, plus its hand's wobble either side.
  * Refuses a brush without a measured profile. A painting source can't resolve a brush, so a test holds its bands to
  * this.
  */
@@ -168,6 +168,7 @@ export function paintingStrokeVisibleWidthPx(application: AnyApplication & { rea
   const brush = brushOf(application.brush);
   let scale = 0;
   for (const path of application.subpaths) for (const point of path) scale = Math.max(scale, point.scale ?? 1);
-  const wobble = 2 * ((application.hand?.wobble?.position ?? 0) + (application.hand?.wobble?.wander ?? 0)) * application.diameterPx;
-  return stampBrushVisibleWidth(stampBrushMeasuredProfile(brush), application.diameterPx * scale, brush.name) + wobble;
+  const diameter = stampBrushSizedDiameterOrThrow(application.brush, application.diameterPx, brushOf);
+  const wobble = 2 * ((application.hand?.wobble?.position ?? 0) + (application.hand?.wobble?.wander ?? 0)) * diameter;
+  return stampBrushVisibleWidth(stampBrushMeasuredProfile(brush), diameter * scale, brush.name) + wobble;
 }

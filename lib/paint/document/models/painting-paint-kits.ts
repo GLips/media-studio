@@ -4,12 +4,11 @@
 // a check without one leaves brushes and assets to the compiler. Inside a project the catalogue holds only the kits
 // its project.ts names, and of each only the images its bundle serves.
 
-import { stampBrushDiameterProblem } from '#lib/paint/brush/models/stamp-brush-profile.ts';
-import type { StampBrush, StampBrushAsset, StampBrushMedia } from '#lib/paint/brush/models/stamp-brush.ts';
+import { stampBrushDiameterProblem, stampBrushSizedDiameter } from '#lib/paint/brush/models/stamp-brush-profile.ts';
+import type { BrushRef, StampBrush, StampBrushAsset, StampBrushMedia } from '#lib/paint/brush/models/stamp-brush.ts';
 import {
   readBundledStampPaintPacks, paintKitBrushes, paintKitImages, paintKitPaper, type BundledPaintKits, type PaintKitBrush,
 } from '#lib/paint/paint-kit/models/paint-kit.ts';
-import type { BrushRef } from './painting-document.ts';
 
 /**
  * One kit as a document is checked against it: its brushes by its own names, each with its media and profile; those
@@ -79,11 +78,13 @@ export function paintingKitBrush(kits: PaintingKitCatalogue | undefined, brush: 
 export const paintingBrushMedia = (kits: PaintingKitCatalogue | undefined, brush: BrushRef): StampBrushMedia | undefined => paintingKitBrush(kits, brush)?.media;
 
 /**
- * Why a fill can't plan its strokes by `brush` (named `ref`) at `diameterPx`, at the field at fault: a fill, flooded
- * or stroked, reads its brush's measured profile, which planning refuses by (stampBrushDiameterProblem).
+ * Why a fill can't plan its strokes by `ref`'s brush at `diameterPx` (sized as a swapped brush paints it,
+ * stampBrushSizedDiameter), at the field at fault: a fill, flooded or stroked, reads its brush's measured profile,
+ * which planning refuses by (stampBrushDiameterProblem).
  */
-export function paintingFillBrushProblem(ref: BrushRef, brush: StampBrush, diameterPx: number): { readonly field: 'brush' | 'diameterPx'; readonly message: string } | null {
-  const problem = stampBrushDiameterProblem(brush, diameterPx);
+export function paintingFillBrushProblem(ref: BrushRef, diameterPx: number, brushOf: (ref: BrushRef) => StampBrush): { readonly field: 'brush' | 'diameterPx'; readonly message: string } | null {
+  const sizing = stampBrushSizedDiameter(ref, diameterPx, brushOf);
+  const problem = 'message' in sizing ? sizing : stampBrushDiameterProblem(brushOf(ref), sizing.diameter);
   if (problem === null) return null;
   return {
     field: problem.field === 'diameter' ? 'diameterPx' : 'brush',

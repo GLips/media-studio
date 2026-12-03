@@ -101,9 +101,15 @@ export { compileCueScore, type CueScore } from '#lib/timing/character-cues/model
 export {
   drawingSchedule, redrawSeed, type DrawingCadence, type DrawingPhase, type DrawingSchedule, type RedrawToken, type ScheduledDrawing,
 } from '#lib/timing/drawings/models/drawing-schedule.ts';
-export { createLineTechnique, createPencilTechnique } from '#lib/paint/techniques/models/line-technique.ts';
-export { createGouacheTechnique, createWatercolorTechnique } from '#lib/paint/techniques/models/painter-techniques.ts';
-export { deriveTechnique, defineTechnique, printTechnique, type TechniqueAddition, type PaintTechnique } from '#lib/paint/techniques/models/paint-technique.ts';
+export { inkLineTechnique, pencilLineTechnique } from '#lib/paint/techniques/models/line-technique.ts';
+export {
+  gouachePainterTechnique, watercolorDetailBrushRole, watercolorMarkBrushRole, watercolorPainterTechnique, watercolorTextureBrushRole, watercolorWetBrushRole,
+} from '#lib/paint/techniques/models/painter-techniques.ts';
+export {
+  bindTechnique, deriveTechnique, defineTechnique, printTechnique, type BoundTechnique, type PaintTechnique, type TechniqueAddition, type TechniqueBinding,
+  type TechniqueBindingChoice, type TechniqueDefinition,
+} from '#lib/paint/techniques/models/paint-technique.ts';
+export { defineBrushRole, fillBrushRole, lineBrushRole, STANDARD_BRUSH_ROLES, type BrushRole } from '#lib/paint/brush/models/brush-role.ts';
 export {
   techniqueDraw, type TechniqueDrawingAccess, type TechniqueOutsideImage, type TechniqueRedraw, type TechniqueSheetSoFar, type TechniqueStep, type TechniquePlace, type TechniqueProcess,
 } from '#lib/paint/techniques/models/technique-step.ts';
@@ -175,8 +181,8 @@ export { paintMoment, type PaintMoment, type StampGroupFrameState, type StampPai
 export type { StampMaterialKeys } from '#lib/paint/painting/models/stamp-material-keys.ts';
 export type { StampStrokePoint, StampPlacement } from '#lib/paint/brush/models/stamp-placement.ts';
 export { STAMP_PRESSURE_PROFILES, type StampPressureCurve, type StampPressureProfileName, type StampStrokeHand } from '#lib/paint/brush/models/stamp-stroke-hand.ts';
-export { type StampBlend, type StampBrush, type StampBrushMedia } from '#lib/paint/brush/models/stamp-brush.ts';
-export type { ResolvedPaintKit } from '#lib/paint/paint-kit/models/paint-kit.ts';
+export { type BrushRef, type StampBlend, type StampBrush, type StampBrushMedia } from '#lib/paint/brush/models/stamp-brush.ts';
+export type { PaintKit, Paper, ResolvedPaintKit } from '#lib/paint/paint-kit/models/paint-kit.ts';
 // Figure shapes (plan 1's shape sources): a figure's named parts, silhouette, interior lines and anchors, as regions and
 // paths a painting fills, clips and pins with, from posed 3D primitives, named 2D construction or SVG path data.
 export { paintFigurePartPieces, paintFigurePartRegion, type PaintFigurePart, type PaintFigureShapes, type PaintFigureSilhouette } from '#lib/paint/animation/models/figure/paint-figure-shapes.ts';
@@ -214,7 +220,7 @@ export { subjectShowingOnly } from '#lib/paint/subject/models/subject-showing-on
 export type { SubjectPigment, WatercolorSubjectBinding, WatercolorSubjectBrushes, WatercolorSubjectOptions } from '#lib/paint/subject-painting/models/painters/watercolor.ts';
 export type { GouacheSubjectBinding, GouacheSubjectBrushes, GouacheSubjectOptions } from '#lib/paint/subject-painting/models/painters/gouache.ts';
 export type { SubjectLightTreatment } from '#lib/paint/subject-painting/models/painters/subject-light-zones.ts';
-export type { LineSubjectBrushes, LineSubjectOptions } from '#lib/paint/subject-painting/models/painters/line.ts';
+export type { LineSubjectOptions } from '#lib/paint/subject-painting/models/painters/line.ts';
 export { hasSubjectTag, SUBJECT_WELL_KNOWN_TAGS, type SubjectWellKnownTag } from '#lib/paint/subject/models/subject-tags.ts';
 // Painted motion (plan 1): nodes over a compiled painting's groups, with pins and how their marks live (a live node
 // registers its poser), clips played through clocks written as parts, evaluated per frame into StampPainting's `frame`.
@@ -277,7 +283,7 @@ export type { PaintedThreeShadows } from '#lib/paint/three-layers/studio/painted
 // Painting sources (the paint skill): a `*.painting.ts` factory returns a PaintingDocument. Its everyday types are
 // here; the rest are in lib/paint/document/models/painting-document.ts. A scene evaluates it and selects its layers.
 export type {
-  Application, BrushRef, Charge, DirectApplication, Footprint, LayerNode, Mix, PaintingDocument, Paper, Region, Subpath,
+  Application, Charge, DirectApplication, Footprint, LayerNode, Mix, PaintingDocument, Region, Subpath,
 } from '#lib/paint/document/models/painting-document.ts';
 export { checkPaintingSource, painting, type PaintingEvaluation, type PaintingFactory, type PaintingSourceModule } from '#lib/paint/document/models/painting-source.ts';
 export type { PropertySchema, PropertySpec, PropertyValues } from '#lib/paint/document/models/painting-properties.ts';

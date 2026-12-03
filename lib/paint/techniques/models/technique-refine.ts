@@ -5,7 +5,8 @@
 // Every drawing is painted alone: the canvas so far is what this drawing's earlier draws laid, never the last frame.
 
 import { paintingCanvas } from '#lib/paint/document/models/painting-canvas.ts';
-import type { BrushRef, Clip, DirectApplication, Hex, LayerNode } from '#lib/paint/document/models/painting-document.ts';
+import type { Clip, DirectApplication, Hex, LayerNode } from '#lib/paint/document/models/painting-document.ts';
+import type { BrushRef } from '#lib/paint/brush/models/stamp-brush.ts';
 import { paintColorLaying } from '#lib/paint/materials/models/paint-color-laying.ts';
 import { stampRasterBlur, stampRasterIndex, stampRasterOf, type StampRaster } from '#lib/paint/painting/models/stamp-raster.ts';
 import { hashRandom, seededRandom } from '#lib/picture/motion/models/random.ts';

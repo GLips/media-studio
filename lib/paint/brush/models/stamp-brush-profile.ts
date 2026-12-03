@@ -9,7 +9,7 @@
 // Negative space: no pressure axis, as a fill's edges are firm, and no CPU twin of the renderer's accumulation.
 
 import type {
-  StampBrush, StampBrushAsset, StampBrushEdgeSample, StampBrushLayer, StampBrushMeasuredProfile, StampBrushProfile, StampBrushSupportSample, StampTipSupport,
+  BrushRef, StampBrush, StampBrushAsset, StampBrushEdgeSample, StampBrushLayer, StampBrushMeasuredProfile, StampBrushProfile, StampBrushSupportSample, StampTipSupport,
 } from './stamp-brush.ts';
 
 /**
@@ -178,6 +178,56 @@ export function stampBrushEdgeOffsetMean(profile: StampBrushMeasuredProfile, dia
 /** How wide a firm stroke at `diameter` reads, px: twice its mean visible offset, as `studio brushes describe` prints it. */
 export const stampBrushVisibleWidth = (profile: StampBrushMeasuredProfile, diameter: number, brush: string): number =>
   2 * stampBrushEdgeOffsetMean(profile, diameter, brush);
+
+/**
+ * The diameter at which `profile`'s brush reads `width` px wide (stampBrushVisibleWidth), px, or null when no diameter
+ * it's measured at does. Exact: the width is linear in the diameter between samples.
+ */
+export function stampBrushDiameterForVisibleWidth(profile: StampBrushMeasuredProfile, width: number, brush: string): number | null {
+  const { samples } = profile, widths = samples.map(({ diameter }) => stampBrushVisibleWidth(profile, diameter, brush));
+  for (let i = 0; i < samples.length; i++) {
+    if (widths[i] === width) return samples[i].diameter;
+    const before = widths[i - 1];
+    if (i > 0 && (before - width) * (widths[i] - width) < 0) {
+      const lo = samples[i - 1].diameter;
+      return lo + ((width - before) / (widths[i] - before)) * (samples[i].diameter - lo);
+    }
+  }
+  return null;
+}
+
+/** A diameter a brush paints at, or why it can't, at the field at fault (as stampBrushDiameterProblem's). */
+export type StampBrushSizing = { readonly diameter: number } | { readonly field: 'brush' | 'diameter'; readonly message: string };
+
+/**
+ * The diameter `ref` paints at when a deposit states `diameterPx`: as stated, unless a binding swapped it in for
+ * another brush (`sizedAs`), when it's the diameter at which `ref` reads as wide as that brush did at `diameterPx`.
+ * Else why not, in words that name both brushes: either lacks a profile, or `ref` can't reach the width.
+ */
+export function stampBrushSizedDiameter(ref: BrushRef, diameterPx: number, brushOf: (ref: BrushRef) => StampBrush): StampBrushSizing {
+  const { sizedAs } = ref;
+  if (!sizedAs) return { diameter: diameterPx };
+  const stated = brushOf(sizedAs), statedProblem = stampBrushDiameterProblem(stated, diameterPx);
+  const statedName = `${sizedAs.kit}'s ${sizedAs.brush}`, name = `${ref.kit}'s ${ref.brush}`;
+  if (statedProblem) return { ...statedProblem, message: `${name} is sized as ${statedName}, which ${statedProblem.message}` };
+  const profile = measuredOrWhy(brushOf(ref).profile);
+  if (typeof profile === 'string') return { field: 'brush', message: `${name} ${profile}` };
+  const width = stampBrushVisibleWidth(stampBrushMeasuredProfile(stated), diameterPx, statedName);
+  const diameter = stampBrushDiameterForVisibleWidth(profile, width, name);
+  if (diameter !== null) return { diameter };
+  const { min, max } = stampBrushProfileRange(profile), reads = (at: number) => stampBrushVisibleWidth(profile, at, name).toFixed(1);
+  return {
+    field: 'brush',
+    message: `${name} can't draw the ${width.toFixed(1)} px ${statedName} draws at ${diameterPx} px: it reads ${reads(min)} to ${reads(max)} px wide; bind it with keepDiameter to paint at the stated diameter`,
+  };
+}
+
+/** stampBrushSizedDiameter's diameter; throws why there's none. */
+export function stampBrushSizedDiameterOrThrow(ref: BrushRef, diameterPx: number, brushOf: (ref: BrushRef) => StampBrush): number {
+  const sizing = stampBrushSizedDiameter(ref, diameterPx, brushOf);
+  if ('message' in sizing) throw new Error(`stamp brush: ${sizing.message}`);
+  return sizing.diameter;
+}
 
 /** A layer's tip support at the samples either side of a diameter: a bound takes the larger of the two. */
 export type StampTipSupportAround = readonly [StampTipSupport, StampTipSupport];

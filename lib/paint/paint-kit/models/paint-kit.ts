@@ -5,7 +5,8 @@
 // Negative space: a kit sets no per-brush defaults (diameter, opacity, material). A recipe states them on each
 // deposit until a kit shows which ones repeat.
 
-import { stampBrushImages, type StampBrush, type StampBrushAsset, type StampBrushMedia } from '#lib/paint/brush/models/stamp-brush.ts';
+import { stampBrushImages, type BrushRef, type StampBrush, type StampBrushAsset, type StampBrushMedia } from '#lib/paint/brush/models/stamp-brush.ts';
+import type { StandardBrushRoleKey } from '#lib/paint/brush/models/brush-role.ts';
 import type { PaintMedium } from '#lib/paint/materials/models/paint-medium.ts';
 import type { PaintPigmentAppearance } from '#lib/paint/materials/models/paint-pigment.ts';
 import type { StampPaintPaper } from '#lib/paint/painting/models/stamp-paint-recipe-types.ts';
@@ -17,8 +18,26 @@ import {
 } from '#lib/paint/brush-packs/models/stamp-paint-pack.ts';
 import { stampBrushProbeMediumKey, stampBrushProbePaint, type StampBrushProbeMedium } from '#lib/paint/brush-packs/models/stamp-brush-profile-probes.ts';
 
-/** A kit's paint-kit.ts: `export default { … } satisfies PaintKit`. */
+/**
+ * A paper: its colour, or a photograph (`image`, laid under the painting); a grain fixed to the canvas for tooth
+ * (`scale` its width over the painting's, `depth` 0..1 how hard it cuts paint); `absorbency` 0..1: a flooded wash dries
+ * in medium.drying ÷ (0.5 + absorbency) model seconds. Images are whole assets, so a borrowed paper keeps its pack.
+ */
+export type Paper = {
+  readonly color: StampPaintColor;
+  readonly image?: StampBrushAsset;
+  readonly grain?: { readonly image: StampBrushAsset; readonly scale: number; readonly depth: number };
+  readonly absorbency: number;
+};
+
+/**
+ * A paint kit: its parts are brushes by role, a paper, the medium and pigments it paints in, and a palette. A kit's
+ * paint-kit.ts is `export default { … } satisfies PaintKit`; a variant is a plain spread,
+ * `{ ...watercolorKit, paper: hotPress }`, which a technique binds as it would the kit.
+ */
 export type PaintKit = {
+  /** Its folder's name in work/paint-kits/; a variant keeps the name of the kit it spreads. */
+  name: string;
   /**
    * The packs its brushes come from, by their folder in brushes/. `source` says where the pack was bought, so a
    * machine that lacks its assets knows where to get it; `media` whether its brushes are wet or dry, which Photoshop's don't say.
@@ -29,18 +48,15 @@ export type PaintKit = {
    * of its pack's media unless it states its own (a dry brush in a watercolour pack).
    */
   brushes: Readonly<Record<string, { pack: string; brush: string; media?: StampBrushMedia } & Pick<StampBrush, 'colorVariation' | 'handling'>>>;
+  /**
+   * The brush it paints each role with (brush-role.ts), by role key: one of its own brushes or another kit's, whole.
+   * It supplies the standard roles, so it runs any technique that needs only those; a technique's own roles it may add.
+   */
+  roles: Readonly<Record<StandardBrushRoleKey, BrushRef>> & Readonly<Record<string, BrushRef>>;
   /** Named colours, `#rrggbb`. */
   palette: Readonly<Record<string, StampPaintColor>>;
-  /**
-   * What it paints on: the paper's colour, or a photograph of it (`image`, laid under the painting in its place); and,
-   * for tooth every deposit shows, a grain fixed to the canvas. Both are images in one of its packs; `scale` is the
-   * grain's width over the painting's and `depth` (0..1) how strongly it cuts into paint.
-   */
-  paper: {
-    color: StampPaintColor;
-    image?: Omit<StampBrushAsset, 'kit'>;
-    grain?: { image: Omit<StampBrushAsset, 'kit'>; scale: number; depth: number };
-  };
+  /** What it paints on. A kit in work/paint-kits/ takes its paper's images from its own packs. */
+  paper: Paper;
   /**
    * Whether it paints in pigment, mixed and dried with Kubelka–Munk, rather than flat colour blended as Photoshop
    * blends it: the `medium` it paints in, and the pigments its paintings mix by name, each keyed by its id.
@@ -141,14 +157,15 @@ export function resolvePaintKit<S extends PaintKit>(name: string, kit: S, packs:
   };
 }
 
-/** What `kit`, named `name`, paints on, its images its own packs'. */
+/**
+ * What `kit`, named `name`, paints on. Throws on an image in another kit's packs: the bundle serves a kit's own images
+ * alone, so a kit in work/paint-kits/ papers itself from its own packs (a variant in code may borrow any).
+ */
 export function paintKitPaper(name: string, kit: PaintKit): StampPaintPaper {
   const { color, image, grain } = kit.paper;
-  return {
-    color,
-    ...(image && { image: { kit: name, ...image } }),
-    ...(grain && { grain: { ...grain, image: { kit: name, ...grain.image } } }),
-  };
+  const foreign = [image, grain?.image].find((asset) => asset && asset.kit !== name);
+  if (foreign) throw new Error(`stamp paint: ${name}'s paper names ${foreign.kit}'s image ${foreign.pack}/${foreign.file}; paper a kit from its own packs`);
+  return { color, ...(image && { image }), ...(grain && { grain }) };
 }
 
 /**

@@ -4,12 +4,12 @@
 // page binds paint to its brush objects by identity. Warning: a brush as a medium unloads it (stampBrushIn) crosses as
 // a copy, so a page binds it once a drawing, not once a render: ~0.05 s each for the oil card.
 
-import type { StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
+import type { BrushRef, StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
 import type { RedrawToken } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import { packGraph, unpackGraph, type GraphTransferContainer, type PackedGraph } from '#lib/platform/transfer/models/graph-transfer.ts';
 import type { PaintingBrushOf } from './painting-deposit-compile.ts';
 import type { PaintingSelectionCompiled, PaintingSelectionCompileOptions } from './painting-document-compile.ts';
-import type { BrushRef, NodeKey, PaintingDocument } from './painting-document.ts';
+import type { NodeKey, PaintingDocument } from './painting-document.ts';
 import type { PaintingProblem } from './painting-problem.ts';
 import { paintingValuesKey, type PaintingPropertyRecord } from './painting-properties.ts';
 import type { PaintingTree } from './painting-tree.ts';

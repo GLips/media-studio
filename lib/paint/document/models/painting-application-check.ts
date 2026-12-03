@@ -7,7 +7,9 @@ import { paintMediumCan, type PaintCapability, type PaintMedium } from '#lib/pai
 import { stampFillGuidesProblem, stampFillReachProblem, stampFillStrokesProblem } from '#lib/paint/painting/models/stamp-fill-strokes.ts';
 import type { StampBox } from '#lib/paint/painting/models/stamp-region.ts';
 import { STAMP_BLOOM_LEAST_SIGMA, STAMP_BLOOM_SURPLUS, stampBloomSigma } from '#lib/paint/painting/models/stamp-wet-bloom.ts';
-import type { AnyApplication, BrushRef, Clip, FillGeometry, Footprint, PaintCharge, StampsGeometry, StrokeGeometry } from './painting-document.ts';
+import type { AnyApplication, Clip, FillGeometry, Footprint, PaintCharge, StampsGeometry, StrokeGeometry } from './painting-document.ts';
+import type { BrushRef } from '#lib/paint/brush/models/stamp-brush.ts';
+import { stampBrushSizedDiameter } from '#lib/paint/brush/models/stamp-brush-profile.ts';
 import { paintingGeometryBox, paintingLargestDiameter, paintingPointsBox, paintingRegionBox } from './painting-footprint.ts';
 import { checkPaintingMix } from './painting-mix-check.ts';
 import { isPaintingFinitePoint, isPaintingList, isPaintingPositive, isPaintingShare, paintingField, type PaintingProblemList } from './painting-problem.ts';
@@ -34,17 +36,35 @@ function checkBrush(list: PaintingProblemList, owner: string, field: string, bru
   }
   const kit = kits?.kits.get(brush.kit);
   if (kits && !kit) list.error(owner, paintingField(field, 'kit'), paintingKitMissing(kits, brush.kit), box);
+  if (brush.sizedAs) checkBrush(list, owner, paintingField(field, 'sizedAs'), brush.sizedAs, kits, box);
   if (!kit || kit.brushes.has(brush.brush)) return;
   const unread = kit.unread.get(brush.brush);
   if (unread !== undefined) list.error(owner, paintingField(field, 'brush'), `${brush.kit}'s ${brush.brush} can't be read: ${unread}`, box);
   else list.error(owner, paintingField(field, 'brush'), `${brush.kit} has no brush ${brush.brush}: its brushes are ${[...kit.brushes.keys(), ...kit.unread.keys()].join(', ')}`, box);
 }
 
+/**
+ * The diameter `marks`' brush paints at (stampBrushSizedDiameter), or null once it's reported why there's none. Without
+ * kits to measure by, or with a brush checkBrush reports, it's the stated diameter.
+ */
+function checkSizedDiameter(list: PaintingProblemList, owner: string, field: string, marks: { readonly brush: BrushRef; readonly diameterPx: number }, kits: PaintingKitCatalogue | undefined, box?: StampBox): number | null {
+  const { brush, diameterPx } = marks;
+  const sizedAs = brush?.sizedAs, own = paintingKitBrush(kits, brush), stated = sizedAs && paintingKitBrush(kits, sizedAs);
+  if (!sizedAs || !own || !stated || !isPaintingPositive(diameterPx)) return diameterPx;
+  const sizing = stampBrushSizedDiameter(brush, diameterPx, (ref) => (ref === sizedAs ? stated : own));
+  if (!('message' in sizing)) return sizing.diameter;
+  list.error(owner, paintingField(field, sizing.field === 'diameter' ? 'diameterPx' : 'brush'), sizing.message, box);
+  return null;
+}
+
 /** A fill's brush held to the diameters its measured profile spans, which the fill plans by (paintingFillBrushProblem). */
 function checkFillBrush(list: PaintingProblemList, owner: string, fill: FillGeometry & { readonly brush: BrushRef; readonly diameterPx: number }, kits: PaintingKitCatalogue | undefined, box?: StampBox): void {
   const brush = paintingKitBrush(kits, fill.brush);
+  // A brush the catalogue lacks is checkBrush's to report, and one it can't size checkSizedDiameter's.
   if (!brush || !isPaintingPositive(fill.diameterPx)) return;
-  const problem = paintingFillBrushProblem(fill.brush, brush, fill.diameterPx);
+  const { sizedAs } = fill.brush, stated = sizedAs && paintingKitBrush(kits, sizedAs);
+  if (sizedAs && !stated) return;
+  const problem = paintingFillBrushProblem(fill.brush, fill.diameterPx, (ref) => (ref === sizedAs && stated ? stated : brush));
   if (problem) list.error(owner, problem.field, problem.message, box);
 }
 
@@ -123,6 +143,7 @@ export function checkPaintingFootprint(list: PaintingProblemList, owner: string,
   const box = paintingGeometryBox(footprint, footprint.diameterPx);
   if (!isPaintingPositive(footprint.diameterPx)) list.error(owner, paintingField(field, 'diameterPx'), `${footprint.diameterPx} isn't above 0`, box);
   checkBrush(list, owner, paintingField(field, 'brush'), footprint.brush, kits, box);
+  checkSizedDiameter(list, owner, field, footprint, kits, box);
   checkMarks(list, owner, field, footprint, box);
 }
 
@@ -161,7 +182,7 @@ function checkCharge(list: PaintingProblemList, owner: string, application: AnyA
   } else list.error(owner, 'charge', `a charge is paint, water or lift, not ${kind ?? 'missing'}`, box);
 }
 
-function checkBloom(list: PaintingProblemList, owner: string, application: AnyApplication, setting: PaintingApplicationSetting, box?: StampBox): void {
+function checkBloom(list: PaintingProblemList, owner: string, application: AnyApplication, diameterPx: number, setting: PaintingApplicationSetting, box?: StampBox): void {
   const effect: string | undefined = 'effect' in application ? application.effect : undefined;
   if (effect === undefined) return;
   if (effect !== 'bloom') {
@@ -174,7 +195,7 @@ function checkBloom(list: PaintingProblemList, owner: string, application: AnyAp
     return;
   }
   const { medium } = setting, { spread } = medium.wetting;
-  const largest = stampBloomSigma(spread, paintingLargestDiameter(application, application.diameterPx), 1);
+  const largest = stampBloomSigma(spread, paintingLargestDiameter(application, diameterPx), 1);
   if (!(spread > 0)) list.error(owner, 'effect', `won't bloom: ${medium.name}'s water doesn't spread`, box);
   else if (largest < STAMP_BLOOM_LEAST_SIGMA) list.error(owner, 'effect', `won't bloom: ${medium.name} spreads ${spread} d, so its largest bloom is ${Number(largest.toFixed(2))} px`, box);
   else if (!(charge.water > STAMP_BLOOM_SURPLUS.least)) list.error(owner, 'effect', `won't bloom: its water ${charge.water} can't rise ${STAMP_BLOOM_SURPLUS.least} over the paper's`, box);
@@ -198,9 +219,10 @@ export function checkPaintingApplication(list: PaintingProblemList, owner: strin
   else checkMarks(list, owner, '', application, box);
   if (!isPaintingPositive(application.diameterPx)) list.error(owner, 'diameterPx', `${application.diameterPx} isn't above 0`, box);
   checkBrush(list, owner, 'brush', application.brush, setting.kits, box);
-  if (application.kind === 'fill') checkFillBrush(list, owner, application, setting.kits, box);
+  const diameter = checkSizedDiameter(list, owner, '', application, setting.kits, box);
+  if (application.kind === 'fill' && diameter !== null) checkFillBrush(list, owner, application, setting.kits, box);
   checkCharge(list, owner, application, setting, box);
-  checkBloom(list, owner, application, setting, box);
+  checkBloom(list, owner, application, diameter ?? application.diameterPx, setting, box);
   const on: string | undefined = 'on' in application ? application.on : undefined;
   if (on !== undefined) {
     const problem = setting.direct ? `on ${WET_HISTORY_NEEDED}` : capabilityProblem(setting.medium, 'wet-conditions') ?? (['wet', 'damp', 'dry'].includes(on) ? null : `'${on}' isn't wet, damp or dry`);

@@ -2,7 +2,7 @@
 
 Use `scheduledSource(source, score.drawings)`. Look cues start drawings immediately. Palette cues preserve pose and token. Without a score, `drawingSchedule({fps: 12})` draws on twos at 24 fps. `drawingSchedule('held', [{at: cue, cadence: 'held'}])` holds until a cue, then redraws once. Omit the cut to hold throughout.
 
-A derived look can redraw just the contour with `replace: { contour: c => c.with({ redraw: score.drawings }) }`. Its other steps keep their marks.
+A derived technique can redraw just the contour with `replace: { contour: c => c.with({ redraw: score.drawings }) }`. Its other steps keep their marks.
 
 
 Paint that changes on screen: a wash painted as you watch, finished paint revealed along a path, a property moving

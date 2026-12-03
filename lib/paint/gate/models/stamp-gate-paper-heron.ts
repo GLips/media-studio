@@ -6,7 +6,9 @@
 
 import { paintSimilarityOf, type PaintSimilarity } from '#lib/paint/animation/models/paint-similarity.ts';
 import meadow from '#lib/paint/document/models/meadow.painting.ts';
-import type { BrushRef, Hex, Layer, LayerNode, Mix, Paper, PaintingDocument, Region, Wetness } from '#lib/paint/document/models/painting-document.ts';
+import type { Hex, Layer, LayerNode, Mix, PaintingDocument, Region, Wetness } from '#lib/paint/document/models/painting-document.ts';
+import type { Paper } from '#lib/paint/paint-kit/models/paint-kit.ts';
+import type { BrushRef } from '#lib/paint/brush/models/stamp-brush.ts';
 import { paintingSimilarityPose, type PaintingPoses } from '#lib/paint/document/models/painting-pose.ts';
 import type { PaintingSourceModule } from '#lib/paint/document/models/painting-source.ts';
 import { WATERCOLOUR_PIGMENTS } from '#lib/paint/materials/models/paint-watercolour-pigments.ts';

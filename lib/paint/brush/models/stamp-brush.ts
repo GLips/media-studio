@@ -15,6 +15,13 @@ import { drawStampBristleTip, STAMP_BRISTLE_CONTACT_RANGE, stampBristleTipSpan, 
  */
 export type StampBrushAsset = { kit: string; pack: string; file: string };
 
+/**
+ * A brush by its kit's own name for it (the paint skill's brush table). It paints in any medium. `sizedAs` names the
+ * brush a deposit's diameter was stated for, when a technique's binding swapped this one in for it: the deposit paints
+ * at the diameter that gives this brush the same visible width (stampBrushSizedDiameter).
+ */
+export type BrushRef = { readonly kit: string; readonly brush: string; readonly sizedAs?: { readonly kit: string; readonly brush: string } };
+
 export type StampBlend = 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'colorBurn';
 
 /**

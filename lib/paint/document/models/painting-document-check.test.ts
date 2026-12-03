@@ -4,7 +4,8 @@ import { WATERCOLOUR_PIGMENTS } from '#lib/paint/materials/models/paint-watercol
 import * as meadow from './meadow.painting.ts';
 import type { StampWrap } from '#lib/paint/painting/models/stamp-stage.ts';
 import { checkPaintingDocument, paintingWrappedGrainHeightProblem } from './painting-document-check.ts';
-import type { Application, BrushRef, EdgedRegion, Field, Hex, Layer, LayerNode, Mix, PaintingDocument, Ring, SheetCard, Subpath, Wash } from './painting-document.ts';
+import type { Application, EdgedRegion, Field, Hex, Layer, LayerNode, Mix, PaintingDocument, Ring, SheetCard, Subpath, Wash } from './painting-document.ts';
+import type { BrushRef } from '#lib/paint/brush/models/stamp-brush.ts';
 import type { PaintingProblem } from './painting-problem.ts';
 import { checkPaintingSource, type PaintingSourceModule } from './painting-source.ts';
 import type { PaintingKitCatalogue } from './painting-paint-kits.ts';

@@ -3,5 +3,7 @@
   "lib/paint/gate": "The private gate paints a pack's brushes with their profiles, checked against the medium their paint kit probes in.",
   "lib/paint/studies": "A study paints in a paint kit, resolved with its medium and pigments.",
   "lib/paint/document": "A document's brushes and paper assets are checked against the paint kits that serve them.",
-  "lib/paint/shot": "A shot paints its documents with the paint kits' brushes, from the assets the paint kits serve."
+  "lib/paint/shot": "A shot paints its documents with the paint kits' brushes, from the assets the paint kits serve.",
+  "lib/paint/subject-painting": "A subject painter lays its card and shadow on the paper its kit supplies.",
+  "lib/paint/techniques": "A technique binds to a paint kit: its brushes by role, paper, medium and pigments."
 }

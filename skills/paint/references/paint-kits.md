@@ -1,6 +1,6 @@
 # Painting paint kits
 
-A painted look comes from a **private paint kit**: a pack of brushes someone bought, with its palette and paper. The
+A technique paints in a **private paint kit**: a pack of brushes someone bought, with its palette and paper. The
 licence covers the buyer's copy, so a paint kit lives only in the workspace, `$(studio home)/work/paint-kits/<name>/`, never in
 the studio. Any project can paint with it, and a project can use several.
 
@@ -11,7 +11,7 @@ the studio's React code can draw (SVG strokes, masks, three.js) or importing a p
 
 ```
 work/paint-kits/<name>/
-  paint-kit.ts               the paint kit: its packs, brushes by its own names, palette and paper
+  paint-kit.ts               the paint kit: its packs, brushes by its own names, brushes by role, palette and paper
   <name>.md              how to paint in it: which brushes do what, the pack's workflow, what didn't carry over
   fidelity-grades.json   each brush graded against its source app's own render
   fidelity.ts            a note per brush on how and why it differs
@@ -49,12 +49,17 @@ named paint kit is checked, and a pack not imported, a file gone or a brush its 
    import type { PaintKit } from '#lib/paint/paint-kit/models/paint-kit.ts';
 
    export default {
+     name: 'vvds-watercolor',
      packs: { vvds: { source: 'VVDS Realistic Watercolor Studio, bought on Creative Market (E13434.zip)', media: 'wet' } },
-     brushes: { wash: { pack: 'vvds', brush: 'Wet Wash' }, blotch: { pack: 'vvds', brush: 'Blotch 03' } },
+     brushes: { wash: { pack: 'vvds', brush: 'Wet Wash' }, liner: { pack: 'vvds', brush: 'Liner 02' } },
+     roles: { line: { kit: 'vvds-watercolor', brush: 'liner' }, fill: { kit: 'vvds-watercolor', brush: 'wash' } },
      palette: { sky: '#8fb3d9', earth: '#7a5c3e' },
-     paper: { color: '#f4efe4' },
+     paper: { color: '#f4efe4', absorbency: 0.4 },
    } satisfies PaintKit;
    ```
+
+   `name` is the folder's. `roles` names the brush for each role a technique needs: `line` (contours, hatching) and
+   `fill` (planes, washes) always, a technique's own as you like. Another kit's brush means the project names it too.
 
    A pack's `source` says where it was bought, which is what a missing-pack error shows. Its `media` (`wet` or `dry`;
    Photoshop's brushes don't say) is what a fill defaults to: a wet brush floods, a dry one strokes. A brush whose

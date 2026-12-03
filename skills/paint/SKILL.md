@@ -37,7 +37,7 @@ Moving, fading, revealing and posing finished paint costs a frame; a new propert
 3. **Write the source** in the scene's folder. A first painting:
    [first-painting.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/first-painting.md); how water, `on`,
    layers and sheets behave: [painting-model.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/painting-model.md).
-   A character, a 3D model's too, is painted by a look, whose marks may leave its edge: start from the nearest in
+   A character, a 3D model's too, is painted by a technique, whose marks may leave its edge: start from the nearest in
    [subject-painting.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/subject-painting.md). Only artwork a model
    wears (a label) is a texture.
 4. **Check, solve, look.** `studio paint check <source>` until clean; `--solve` until every landing time is the one

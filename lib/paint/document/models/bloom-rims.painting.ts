@@ -4,7 +4,9 @@
 // left to right.
 
 import { WATERCOLOUR_PIGMENTS } from '#lib/paint/materials/models/paint-watercolour-pigments.ts';
-import type { Application, BrushRef, Mix, PaintingDocument, Paper, Wash } from '#lib/paint/document/models/painting-document.ts';
+import type { Application, Mix, PaintingDocument, Wash } from '#lib/paint/document/models/painting-document.ts';
+import type { Paper } from '#lib/paint/paint-kit/models/paint-kit.ts';
+import type { BrushRef } from '#lib/paint/brush/models/stamp-brush.ts';
 
 const W = 640, H = 420, CELL_W = W / 3, CELL_H = H / 3;
 /** Each row's wash `rim`, top to bottom. */

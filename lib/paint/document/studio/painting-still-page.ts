@@ -7,7 +7,7 @@
 import { withPaintingCanvases } from '../models/painting-canvas.ts';
 import { paintingCanvasReader } from './painting-canvas-reader.ts';
 import * as paintingSource from '@painting-source';
-import type { StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
+import type { BrushRef, StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
 import { stampPaintPackAssetUrl } from '#lib/paint/brush-packs/models/stamp-paint-pack-urls.ts';
 import { linearToSrgb } from '#lib/paint/materials/models/paint-spectrum.ts';
 import { createStampPaintCostTally } from '#lib/paint/painting/models/stamp-paint-costs.ts';
@@ -17,7 +17,6 @@ import { createStampPaintSurface } from '#lib/paint/painting/studio/stamp-paint-
 import { drawStampSheetsStill, type StampSheetsPicture } from '#lib/paint/painting/studio/stamp-sheet-composite.ts';
 import { paintingWrappedGrainHeightProblem } from '../models/painting-document-check.ts';
 import { compilePaintingSelection } from '../models/painting-document-compile.ts';
-import type { BrushRef } from '../models/painting-document.ts';
 import { paintingValuesFromText } from '../models/painting-properties.ts';
 import { layersOf } from '../models/painting-selection.ts';
 import { paintingSolveCostsLine, paintingSolveLines } from '../models/painting-solve-report.ts';

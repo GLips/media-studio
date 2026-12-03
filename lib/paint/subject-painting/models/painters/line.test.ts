@@ -46,10 +46,10 @@ const baseInFront = (): SurfaceEvidence => {
   return { convention: 'view-x-right-y-down-z-toward-viewer', layout: { x0: 0, y0: 0, cell, columns, rows }, coverage: new Float32Array(columns * rows).fill(1), normals, depth, part: new Int16Array(columns * rows).fill(-1), restPosition: new Float32Array(3 * columns * rows) };
 };
 
-const brushes = { ink: { kit: 'watercolor', brush: 'ink' }, pencil: { kit: 'watercolor', brush: 'pencil' } } as const;
+const brush = { kit: 'watercolor', brush: 'ink' };
 /** Every pass, back to front, as the line look's three draws lay them. */
 const paintLines = (subject: SubjectWithEvidence<never>, options: Partial<LineSubjectOptions> = {}): LayerNode[] => (['fill', 'contour', 'features'] as const)
-  .flatMap((pass) => paintLineSubject(subject, brushes, pass, Object.assign({}, LINE_SUBJECT_DEFAULTS, options)));
+  .flatMap((pass) => paintLineSubject(subject, brush, pass, Object.assign({}, LINE_SUBJECT_DEFAULTS, options)));
 
 const applicationsOf = (layers: readonly LayerNode[]): AnyApplication[] =>
   layers.flatMap((node) => ('children' in node && node.children ? applicationsOf(node.children) : (node.washes ?? []).flatMap(({ applications }) => applications)));

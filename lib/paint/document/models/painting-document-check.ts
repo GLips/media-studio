@@ -12,7 +12,8 @@ import { stampRevealProblems } from '#lib/paint/painting/models/stamp-reveal.ts'
 import { STAMP_WRAPS, stampStage, stampStageTile, stampTileRoundWrap, stampWrapsAcross, type StampWrap } from '#lib/paint/painting/models/stamp-stage.ts';
 import { checkPaintingApplication, checkPaintingFootprint, type PaintingApplicationSetting } from './painting-application-check.ts';
 import { PAINTING_MAX_SIDE } from './painting-document.ts';
-import type { AnyApplication, DryingScale, Key, LayerNode, MediumName, PaintingDocument, Paper, Reveal, SheetCard, Wash } from './painting-document.ts';
+import type { AnyApplication, DryingScale, Key, LayerNode, MediumName, PaintingDocument, Reveal, SheetCard, Wash } from './painting-document.ts';
+import type { Paper } from '#lib/paint/paint-kit/models/paint-kit.ts';
 import { paintingBoxUnion, paintingGeometryBox, paintingNodeBox, paintingWashBox } from './painting-footprint.ts';
 import {
   isPaintingHexColor, isPaintingList, isPaintingPositive, isPaintingShare, paintingApplicationOwner, paintingField, paintingProblem, PaintingProblemList, type PaintingProblem,

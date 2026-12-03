@@ -614,9 +614,10 @@ normals into soft, cel or cel-full zones. A part gets its colour from `subjectMa
 retint it independently. `subjectPaintKey` names the subject, pass and target, so hiding another part preserves the
 wash's identity. `subjectPainterLayers` records origins for diagnostics in `studio paint check`.
 
-`looks/models/painter-techniques.ts` and `line-technique.ts` expose painters as draws. Watercolour and gouache place their cast
-shadow on a separate clear sheet before the actor's figure card (`subjectFigureSheet`). Paint kits bind these looks in
-`work/paint-kits/<name>/subject-painter.ts`. Test a painter on rectangles on a ball's surface, asserting keys, seeds and
+`techniques/models/painter-techniques.ts` and `line-technique.ts` expose painters as techniques. Watercolour and gouache
+cast their shadow on a clear sheet before the actor's figure card (`subjectFigureSheet`). A technique
+`needs` brush roles (`brush-role.ts`); `bindTechnique` hands it a kit's `roles`, refusing one neither kit nor scene
+supplies. A swapped brush carries `sizedAs`, sized to the default's visible width (`stampBrushSizedDiameter`). Test a painter on rectangles on a ball's surface, asserting keys, seeds and
 order (see `watercolor.test.ts`).
 
 A draw can call `techniqueCanvasSoFar(before, grid)` to sample straight sRGB and optical coverage at document coordinates.

@@ -3,9 +3,10 @@
 // lighter features kept as paper. Then the light, read from the subject's normals against its key (`soft`, `cel` or
 // `cel-full`), far parts deeper, a mottle, the features, the eyes and a light ink line where materials meet. Where a
 // wash meets the silhouette it bleeds into the paper (`bleed`), so the figure ends in a soft wet edge. Its cast shadow
-// is a function of its own. A binding (createWatercolorTechnique's) gives the brushes and pigments.
+// is a function of its own. A binding (watercolorPainterTechnique's, from its kit's roles) gives the brushes and pigments.
 
-import type { Application, BrushRef, Clip, DirectApplication, Edge, EdgedRegion, Footprint, LayerNode, Mix, MixPart, Region } from '#lib/paint/document/models/painting-document.ts';
+import type { Application, Clip, DirectApplication, Edge, EdgedRegion, Footprint, LayerNode, Mix, MixPart, Region } from '#lib/paint/document/models/painting-document.ts';
+import type { BrushRef } from '#lib/paint/brush/models/stamp-brush.ts';
 import { subjectAreasUnion } from '#lib/paint/subject/models/subject-area-union.ts';
 import { subjectAreaBox } from '#lib/paint/subject/models/subject-geometry.ts';
 import type { Subject, SubjectHex, SubjectLineKind, SubjectMaterial } from '#lib/paint/subject/models/subject.ts';

@@ -8,9 +8,13 @@ import { trail } from '#lib/paint/shot/models/shot-trail.ts';
 import { subjectVisible } from '#lib/paint/subject/models/subject-geometry.ts';
 import { defineSubject } from '#lib/paint/subject/models/subject.ts';
 import { sourceDrawings } from '#lib/paint/shot/models/shot-props.ts';
-import { createLineTechnique, createPencilTechnique } from './line-technique.ts';
+import { fillBrushRole, lineBrushRole, defineBrushRole } from '#lib/paint/brush/models/brush-role.ts';
+import { PAINT_MEDIA } from '#lib/paint/materials/models/paint-medium.ts';
+import type { PaintKit } from '#lib/paint/paint-kit/models/paint-kit.ts';
+import { inkLineTechnique, pencilLineTechnique } from './line-technique.ts';
+import { gouachePainterTechnique } from './painter-techniques.ts';
 import { techniquePlanes, techniqueSheets } from './technique-planes.ts';
-import { defineTechnique, deriveTechnique, printTechnique } from './paint-technique.ts';
+import { bindTechnique, defineTechnique, deriveTechnique, printTechnique, type BoundTechnique } from './paint-technique.ts';
 import { techniqueDraw, type TechniqueStep } from './technique-step.ts';
 
 const silhouette = subjectVisible({ rings: [[{ x: 10, y: 10 }, { x: 170, y: 10 }, { x: 170, y: 170 }, { x: 10, y: 170 }]] } as const);
@@ -22,10 +26,15 @@ const tile = defineSubject({
   }) }],
 });
 const brush = { kit: 'watercolor', brush: 'ink' };
-const line = createLineTechnique({ ink: brush, pencil: brush });
-const blue = deriveTechnique(line, { name: 'blue', replace: { contour: c => c.with({ lineColor: '#2455bb' }) } });
+const kit: PaintKit = {
+  name: 'watercolor', packs: {}, brushes: {}, roles: { [lineBrushRole.key]: brush, [fillBrushRole.key]: { kit: 'watercolor', brush: 'wash' } },
+  palette: {}, paper: { color: '#fffdf7', absorbency: 0.5 }, paint: { medium: PAINT_MEDIA.watercolour, pigments: {} },
+};
+const inkLine = deriveTechnique(inkLineTechnique, { defaultKit: kit });
+const line = bindTechnique(inkLine);
+const blue = bindTechnique(deriveTechnique(inkLine, { name: 'blue', replace: { contour: c => c.with({ lineColor: '#2455bb' }) } }));
 
-function evaluation(technique: typeof line) {
+function evaluation(technique: BoundTechnique) {
   const [plane] = techniquePlanes(technique, tile, { widthPx: 180, heightPx: 180 }, name => ({ id: name, depth: 1 }));
   const figure = plane.source;
   assert.ok(typeof figure === 'object' && 'kind' in figure && figure.kind === 'figure');
@@ -46,7 +55,7 @@ test('a blue contour changes only outline paint on the actor sheet', () => {
 });
 
 test('an empty named derivation reuses every chained sheet solve key', () => {
-  function keys(technique: typeof line) {
+  function keys(technique: BoundTechnique) {
     const { sheets } = compilePaintingSelection(evaluation(technique), paintingTestBrushOf);
     return sheets.flatMap(({ program }) => {
       let key = stampSheetHeadKey(program.head);
@@ -55,31 +64,31 @@ test('an empty named derivation reuses every chained sheet solve key', () => {
   }
   const base = keys(line);
   assert.ok(base.length >= 3);
-  assert.deepEqual(keys(deriveTechnique(line, { name: 'another-name' })), base);
+  assert.deepEqual(keys(bindTechnique(deriveTechnique(inkLine, { name: 'another-name' }))), base);
   assert.notDeepEqual(keys(blue), base);
 });
 
 test('a knob edits both widths and a later replacement inherits the result', () => {
-  const thin = line.with({ inkWeight: 0.6 });
-  const edited = deriveTechnique(thin, { replace: { contour: c => c.with({ lineColor: '#2455bb' }) } });
+  const thin = inkLine.with({ inkWeight: 0.6 });
+  const edited = bindTechnique(deriveTechnique(thin, { replace: { contour: c => c.with({ lineColor: '#2455bb' }) } }));
   assert.match(printTechnique(edited), /contour .*"lineWeight":0.6,.*"lineColor":"#2455bb"/);
   assert.match(printTechnique(edited), /features .*"lineWeight":0.6,.*"lineColor":"#1c1a19"/);
   assert.match(printTechnique(edited), /sheet \[fill, contour, features\]/);
   assert.match(printTechnique(line), /contour .*"lineWeight":1/);
-  const conflicting = defineTechnique(line, { pen: line.knobs.inkWeight, nib: line.knobs.inkWeight });
+  const conflicting = inkLine.withKnobs({ pen: inkLine.knobs.inkWeight, nib: inkLine.knobs.inkWeight });
   assert.throws(() => conflicting.with({ pen: 1, nib: 1 }), /conflicting writes to contour.lineWeight/);
 });
 
 test('a private replacement publishes its own settings and evidence requirements', () => {
-  const relit = deriveTechnique(line, { replace: { fill: () => techniqueDraw('fill', 'lit paper', { opacity: 1 }, () => [], ['illumination']) } });
-  const faint = deriveTechnique(relit, { replace: { fill: f => f.with({ opacity: 0.3 }) } });
+  const relit = deriveTechnique(inkLine, { replace: { fill: () => techniqueDraw('fill', 'lit paper', { opacity: 1 }, () => [], ['illumination']) } });
+  const faint = bindTechnique(deriveTechnique(relit, { replace: { fill: f => f.with({ opacity: 0.3 }) } }));
   assert.match(printTechnique(faint), /lit paper.*"opacity":0.3/);
   assert.throws(() => techniquePlanes(faint, tile, { widthPx: 180, heightPx: 180 }, id => ({ id, depth: 1 })), /fill reads illumination evidence/);
-  assert.throws(() => deriveTechnique(line, { replace: { contour: () => techniqueDraw('contour', 'fixed nib', {}, () => []) } }), /inkWeight.*contour.lineWeight/);
+  assert.throws(() => bindTechnique(deriveTechnique(inkLine, { replace: { contour: () => techniqueDraw('contour', 'fixed nib', {}, () => []) } })), /inkWeight.*contour.lineWeight/);
 });
 
 test('graph diagnostics identify the broken connection before painting', () => {
-  const graph = (steps: readonly TechniqueStep[], show: readonly string[] = []) => defineTechnique({ ...line, steps, show }, {});
+  const graph = (steps: readonly TechniqueStep[], show: readonly string[] = []) => bindTechnique(defineTechnique({ ...inkLine, plan: () => ({ steps, show }) }));
   assert.throws(() => graph([...line.steps, ...line.steps]), /duplicate technique step 'fill'/);
   assert.throws(() => graph(line.steps, ['missing']), /show reads unknown step 'missing'/);
   assert.throws(() => graph(line.steps, ['contour']), /show reads 'contour' \(draw\), expected place/);
@@ -88,7 +97,7 @@ test('graph diagnostics identify the broken connection before painting', () => {
 
 test('a contour redraw at a cue keeps sibling layers and resolves identically on reverse seeks', () => {
   const schedule = drawingSchedule({ fps: 12 }, [{ at: 0.05, cadence: 'held' }]);
-  const boiling = deriveTechnique(line, { replace: { contour: c => c.with({ redraw: schedule }) } });
+  const boiling = bindTechnique(deriveTechnique(inkLine, { replace: { contour: c => c.with({ redraw: schedule }) } }));
   const [plane] = techniquePlanes(boiling, tile, { widthPx: 180, heightPx: 180 }, id => ({ id, depth: 1 }));
   const figure = plane.source;
   assert.ok(typeof figure !== 'function' && figure.kind === 'figure');
@@ -103,7 +112,7 @@ test('a contour redraw at a cue keeps sibling layers and resolves identically on
 
 test('a boiling pencil redraws its contour alone, its construction guides under it keeping their marks', () => {
   const schedule = drawingSchedule({ fps: 12 });
-  const boiling = deriveTechnique(createPencilTechnique({ ink: brush, pencil: brush }), { replace: { contour: c => c.with({ redraw: schedule }) } });
+  const boiling = bindTechnique(deriveTechnique(pencilLineTechnique, { replace: { contour: c => c.with({ redraw: schedule }) } }), { kit });
   const [plane] = techniquePlanes(boiling, tile, { widthPx: 180, heightPx: 180 }, id => ({ id, depth: 1 }));
   const figure = plane.source;
   assert.ok(typeof figure !== 'function' && figure.kind === 'figure' && typeof figure.source === 'function');
@@ -121,10 +130,10 @@ test('an added sheet on no card stands behind the actor and deals its draw by th
       charge: { kind: 'paint', mix: { parts: [{ pigment: '#e5007e', amount: 1 }], strength: 1 } },
     }] }],
   }]);
-  const punch = deriveTechnique(line, { name: 'punch', add: [
+  const punch = bindTechnique(deriveTechnique(inkLine, { name: 'punch', add: () => [
     { step: dealt },
     { step: { name: 'burst', kind: 'place', sheet: ['rays'], paper: { color: '#ffffff', absorbency: 0.5 }, medium: 'watercolour', card: 'none' }, to: 'show', before: 'actor' },
-  ] });
+  ] }));
   assert.match(printTechnique(punch), /burst {2}place {2}sheet \[rays\] on no card/);
   assert.deepEqual(punch.show, ['burst', 'actor']);
   const sheets = (at: number) => techniqueSheets(punch, tile, { widthPx: 180, heightPx: 180 }, { at });
@@ -139,7 +148,38 @@ test('an added sheet on no card stands behind the actor and deals its draw by th
   const { source } = plane, painted = (t: number) => JSON.stringify(source({ frame: t, at: t }).painting.document);
   assert.equal(painted(0.5), painted(0));
   assert.notEqual(painted(1), painted(0));
-  assert.throws(() => deriveTechnique(line, { add: [{ step: dealt, to: 'actor.sheet', after: 'missing' }] }), /'missing' isn't in actor.sheet/);
-  assert.throws(() => deriveTechnique(line, { add: [{ step: dealt, to: 'contour.sheet' }] }), /'contour' isn't a sheet place/);
-  assert.throws(() => deriveTechnique(line, { add: [{ step: line.steps[1] }] }), /duplicate technique step 'contour'/);
+  assert.throws(() => bindTechnique(deriveTechnique(inkLine, { add: () => [{ step: dealt, to: 'actor.sheet', after: 'missing' }] })), /'missing' isn't in actor.sheet/);
+  assert.throws(() => bindTechnique(deriveTechnique(inkLine, { add: () => [{ step: dealt, to: 'contour.sheet' }] })), /'contour' isn't a sheet place/);
+  assert.throws(() => bindTechnique(deriveTechnique(inkLine, { add: () => [{ step: line.steps[1] }] })), /duplicate technique step 'contour'/);
+});
+
+test("a technique paints every role it needs, inherited steps too, with the chosen kit's brushes in full", () => {
+  const nib = { kit: 'felt-tip', brush: 'fine' };
+  const pens: PaintKit = { ...kit, name: 'pens', roles: { [lineBrushRole.key]: nib, [fillBrushRole.key]: nib }, paper: { color: '#ffffff', absorbency: 0.2 } };
+  const bound = bindTechnique(deriveTechnique(inkLine, { name: 'blue', replace: { contour: c => c.with({ lineColor: '#2455bb' }) } }), { kit: pens });
+  const [actor] = techniqueSheets(bound, tile, { widthPx: 180, heightPx: 180 });
+  const brushes = new Set(JSON.stringify(actor.document.layers).match(/"brush":\{[^{}]*(\{[^{}]*\})?[^{}]*\}/g));
+  // The inherited outline and face lines and the replaced contour all reach the kit's pen, sized as the default kit's line brush.
+  assert.deepEqual([...brushes], ['"brush":{"kit":"felt-tip","brush":"fine","sizedAs":{"kit":"watercolor","brush":"ink"}}']);
+  assert.equal(actor.document.paper.color, '#ffffff');
+  const [kept] = techniqueSheets(bindTechnique(inkLine, { kit: pens, keepDiameter: [lineBrushRole.key] }), tile, { widthPx: 180, heightPx: 180 });
+  assert.doesNotMatch(JSON.stringify(kept.document.layers), /sizedAs/);
+});
+
+test('binding refuses a role the kit lacks, naming technique, kit and role, and never borrows it from the default kit', () => {
+  const glint = defineBrushRole('glint', 'a fine highlight');
+  const glinting = deriveTechnique(inkLine, { name: 'glinting', needs: [glint] });
+  assert.throws(() => bindTechnique(glinting), /technique glinting needs a glint brush \(a fine highlight\), and kit watercolor has none: bind one, roles: \{ glint: … \}/);
+  // The default kit can't lend a role a chosen kit lacks, though the default here would lack it too.
+  const lending = deriveTechnique(glinting, { defaultKit: { ...kit, roles: { ...kit.roles, glint: brush } } });
+  assert.equal(bindTechnique(lending).kit, 'watercolor');
+  assert.throws(() => bindTechnique(lending, { kit: { ...kit, name: 'plain' } }), /kit plain has none/);
+  assert.equal(bindTechnique(glinting, { roles: { glint: brush } }).kit, 'watercolor');
+  assert.throws(() => bindTechnique(inkLineTechnique), /technique line has no default kit: bind it with one/);
+});
+
+test("binding refuses a kit whose medium can't hold what the technique's washes need", () => {
+  const crayons: PaintKit = { ...kit, name: 'crayons', paint: { medium: PAINT_MEDIA.crayon, pigments: {} } };
+  assert.throws(() => bindTechnique(gouachePainterTechnique, { kit: crayons }), /technique gouache needs a medium with wet-history, and kit crayons paints in crayon/);
+  assert.throws(() => bindTechnique(inkLineTechnique, { kit: { ...kit, name: 'flat', paint: undefined } }), /kit flat mixes flat colour/);
 });

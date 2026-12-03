@@ -6,7 +6,6 @@ import { subjectVisible } from '#lib/paint/subject/models/subject-geometry.ts';
 import { stampRasterBlur, stampRasterOf } from '#lib/paint/painting/models/stamp-raster.ts';
 import { techniqueRefineDraw, techniqueRefineStrokes, techniqueStillReference } from './technique-refine.ts';
 import { techniqueSheets } from './technique-planes.ts';
-import { defineTechnique } from './paint-technique.ts';
 
 /** A 60 × 40 still: a red left half on a cream right half. */
 const still = new Uint8Array(60 * 40 * 4).map((_, k) => {
@@ -23,8 +22,8 @@ const refine = techniqueRefineDraw('refine', 'the still, coarse to fine', {
 }, () => reference);
 
 function painted(paper: `#${string}`) {
-  const technique = defineTechnique({ name: 'still', palettes: ['local'], sampling: { fps: 12 },
-    steps: [refine, { name: 'actor', kind: 'place', sheet: ['refine'], paper: { color: paper, absorbency: 0.3 }, medium: 'gouache', card: 'none' }], show: ['actor'] }, {});
+  const technique = {
+    steps: [refine, { name: 'actor', kind: 'place', sheet: ['refine'], paper: { color: paper, absorbency: 0.3 }, medium: 'gouache', card: 'none' } as const], show: ['actor'] };
   const [{ document }] = techniqueSheets(technique, flat, { widthPx: 60, heightPx: 40 });
   return document.layers.flatMap((group) => group.children ?? []);
 }

@@ -1,10 +1,12 @@
 import type { DirectApplication, Hex, LayerNode, Subpath } from '#lib/paint/document/models/painting-document.ts';
 import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
-import { LINE_SUBJECT_DEFAULTS, paintLineSubject, type LineSubjectBrushes, type LineSubjectOptions, type LineSubjectPass, type LineTool } from '#lib/paint/subject-painting/models/painters/line.ts';
+import { LINE_SUBJECT_DEFAULTS, paintLineSubject, type LineSubjectOptions, type LineSubjectPass, type LineTool } from '#lib/paint/subject-painting/models/painters/line.ts';
 import { subjectPaintKey } from '#lib/paint/subject-painting/models/subject-painter.ts';
 import { subjectFramePoint } from '#lib/paint/subject/models/subject-frame.ts';
 import { subjectAreaBox, type SubjectArea } from '#lib/paint/subject/models/subject-geometry.ts';
 import type { Subject } from '#lib/paint/subject/models/subject.ts';
+import { lineBrushRole } from '#lib/paint/brush/models/brush-role.ts';
+import type { BrushRef } from '#lib/paint/brush/models/stamp-brush.ts';
 import { defineTechnique } from './paint-technique.ts';
 import { techniqueDraw } from './technique-step.ts';
 
@@ -13,23 +15,23 @@ const { lineWeight, detail, lineColor, spotBlacks, overshoot } = LINE_SUBJECT_DE
 const LINE_DRAW_DEFAULTS: Omit<LineSubjectOptions, 'tool'> = { lineWeight, detail, lineColor, spotBlacks, overshoot };
 
 /** The line recipe's three draws in one tool: spot blacks, visible outlines, and face and stated lines. */
-function lineDraws(brushes: LineSubjectBrushes, tool: LineTool) {
+function lineDraws(brush: BrushRef, tool: LineTool) {
   const pass = <const N extends LineSubjectPass>(name: N, description: string) =>
-    techniqueDraw(name, description, LINE_DRAW_DEFAULTS, (subject, options) => paintLineSubject(subject, brushes, name, Object.assign({ tool }, options)));
+    techniqueDraw(name, description, LINE_DRAW_DEFAULTS, (subject, options) => paintLineSubject(subject, brush, name, Object.assign({ tool }, options)));
   return [pass('fill', 'spot blacks'), pass('contour', 'visible outlines'), pass('features', 'face and stated lines')] as const;
 }
 
 /** Each line technique's control: inkWeight scales contour and face strokes from the subject's size. */
 const LINE_KNOBS = { inkWeight: [['contour', 'lineWeight'], ['features', 'lineWeight']] } as const;
 
-/** Bind the line recipe to a kit's brushes, in ink. */
-export function createLineTechnique(brushes: LineSubjectBrushes) {
-  return defineTechnique({
-    name: 'line', palettes: ['ink'], sampling: { fps: 12 },
-    steps: [...lineDraws(brushes, 'ink'), { name: 'actor', kind: 'place', sheet: ['fill', 'contour', 'features'], paper: { color: '#fffdf7', absorbency: 0.5 }, medium: 'watercolour' }],
+/** The line recipe in ink: spot blacks, outlines and face lines in its kit's line brush, on one figure sheet. */
+export const inkLineTechnique = defineTechnique({
+  name: 'line', palettes: ['ink'], sampling: { fps: 12 }, needs: [lineBrushRole],
+  plan: ({ roles, paper, medium }) => ({
+    steps: [...lineDraws(roles[lineBrushRole.key], 'ink'), { name: 'actor', kind: 'place', sheet: ['fill', 'contour', 'features'], paper, medium }],
     show: ['actor'],
-  }, LINE_KNOBS);
-}
+  }),
+}).withKnobs(LINE_KNOBS);
 
 /** A guide through page points `a` and `b`, run on past each by `runOn` of its length, pressed lightly. */
 function guideThrough(a: StampPoint, b: StampPoint, runOn: number): Subpath {
@@ -60,12 +62,12 @@ const GUIDES_DEFAULTS: { readonly colour: Hex; readonly strength: number; readon
   colour: '#7a7e86', strength: 1, runOn: 0.35, crossed: ['face'],
 };
 
-function guidesDraw(brushes: LineSubjectBrushes) {
+function guidesDraw(brush: BrushRef) {
   return techniqueDraw('guides', 'construction guides from the subject\'s frames', GUIDES_DEFAULTS, (subject, { colour, strength, runOn, crossed }): LayerNode[] => {
     if (subject.silhouette.kind === 'hidden') return [];
     const { x0, x1 } = subjectAreaBox(subject.silhouette.geometry);
     const applications = guideStrokes(subject, subject.silhouette.geometry, runOn, crossed).map(({ key, subpaths }): DirectApplication => ({
-      key, seed: key, kind: 'stroke', subpaths, brush: brushes.pencil, diameterPx: Math.max(2, Math.round((x1 - x0) * 0.006)),
+      key, seed: key, kind: 'stroke', subpaths, brush, diameterPx: Math.max(2, Math.round((x1 - x0) * 0.006)),
       charge: { kind: 'paint', mix: { parts: [{ pigment: colour, amount: 1 }], strength } }, hand: { curvature: 0.05, wobble: { pressure: 0.25, position: 0.04 } },
     }));
     const key = subjectPaintKey(subject.id, ['guides']);
@@ -74,16 +76,17 @@ function guidesDraw(brushes: LineSubjectBrushes) {
 }
 
 /**
- * Bind the line recipe to a kit's pencil, over faint construction guides: a pencil drawing as it's built up. The
- * guides are a step of their own, so a derived technique can redraw the contour on a schedule while the guides keep their marks.
+ * The line recipe in pencil, its kit's line brush, over faint construction guides: a pencil drawing as it's built up.
+ * The guides are a step of their own, so a derived technique can redraw the contour on a schedule while the guides keep
+ * their marks.
  */
-export function createPencilTechnique(brushes: LineSubjectBrushes) {
-  return defineTechnique({
-    name: 'pencil', palettes: ['graphite'], sampling: { fps: 12 },
-    steps: [
-      guidesDraw(brushes), ...lineDraws(brushes, 'pencil'),
-      { name: 'actor', kind: 'place', sheet: ['guides', 'fill', 'contour', 'features'], paper: { color: '#f6f3ea', absorbency: 0.4 }, medium: 'watercolour' },
-    ],
-    show: ['actor'],
-  }, LINE_KNOBS);
-}
+export const pencilLineTechnique = defineTechnique({
+  name: 'pencil', palettes: ['graphite'], sampling: { fps: 12 }, needs: [lineBrushRole],
+  plan: ({ roles, paper, medium }) => {
+    const brush = roles[lineBrushRole.key];
+    return {
+      steps: [guidesDraw(brush), ...lineDraws(brush, 'pencil'), { name: 'actor', kind: 'place', sheet: ['guides', 'fill', 'contour', 'features'], paper, medium }],
+      show: ['actor'],
+    };
+  },
+}).withKnobs(LINE_KNOBS);

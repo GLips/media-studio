@@ -14,7 +14,6 @@ import { defineSubject, findSubjectPart } from '#lib/paint/subject/models/subjec
 import { drawingSchedule, redrawSeed } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import { techniquePlanes, techniqueSheets, type TechniquePosedSubject } from './technique-planes.ts';
 import { techniqueDraw, type TechniqueDrawingAccess, type TechniqueStep } from './technique-step.ts';
-import { defineTechnique } from './paint-technique.ts';
 
 const brush = { kit: 'watercolor', brush: 'ink' };
 const size = { widthPx: 200, heightPx: 200 };
@@ -39,10 +38,9 @@ const hatch = techniqueDraw('hatch', 'a stroke across the card', {}, (subject, _
   return [{ key: `${key}.layer`, washes: [{ key: `${key}.ink`, wetHistory: false, applications }] }];
 });
 const paper = { color: '#ffffff', absorbency: 0.5 } as const;
-const technique = defineTechnique({
-  name: 'hatched', palettes: ['ink'], sampling: { fps: 12 },
-  steps: [hatch, { name: 'actor', kind: 'place', sheet: ['hatch'], paper, medium: 'watercolour', card: 'none' }], show: ['actor'],
-}, {});
+const technique = {
+  steps: [hatch, { name: 'actor', kind: 'place', sheet: ['hatch'], paper, medium: 'watercolour', card: 'none' } as const], show: ['actor'],
+};
 
 function strokeAt(plane: ReturnType<typeof techniquePlanes>[number], t: number) {
   const figure = plane.source;
@@ -154,8 +152,8 @@ test('independent clipped-stroke births seek across empty caches and retry a los
       const output = ['slate', 'brass', 'rim'].map(slot => sources.get(selected.forSlot(slot)) ?? access.current.token);
       return output.map((key, i) => ({ key: `${i}-${key}`, washes: [] }));
     });
-    const graph = defineTechnique({ name: 'births', palettes: ['local'], sampling: { fps: 1 }, steps: [prefix, stroke,
-      { name: 'shown', kind: 'place', sheet: ['under', 'marks'], paper, medium: 'gouache', card: 'none' }], show: ['shown'] }, {});
+    const graph = { steps: [prefix, stroke,
+      { name: 'shown', kind: 'place', sheet: ['under', 'marks'], paper, medium: 'gouache', card: 'none' } as const], show: ['shown'] };
     const draw = (t: number) => withPaintingCanvases(runDrawing => runDrawing(() => techniqueSheets(graph, subject, size, { at: t })), async () => {
       reads++;
       if (interrupt) { interrupt = false; throw new Error('dropped prefix'); }

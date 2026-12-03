@@ -4,7 +4,9 @@
 // by its spec and painted by `studio paint still`.
 
 import { WATERCOLOUR_PIGMENTS } from '#lib/paint/materials/models/paint-watercolour-pigments.ts';
-import type { BrushRef, Clip, Mix, PaintingDocument, Paper, Ring, Subpath } from '#lib/paint/document/models/painting-document.ts';
+import type { Clip, Mix, PaintingDocument, Ring, Subpath } from '#lib/paint/document/models/painting-document.ts';
+import type { Paper } from '#lib/paint/paint-kit/models/paint-kit.ts';
+import type { BrushRef } from '#lib/paint/brush/models/stamp-brush.ts';
 import type { PropertySchema, PropertyValues } from '#lib/paint/document/models/painting-properties.ts';
 
 export const properties = {

@@ -4,7 +4,8 @@
 //
 // The paint skill's references are the author's pages for all of it; painting-document-check.ts holds a document to it.
 
-import type { StampBrushAsset } from '#lib/paint/brush/models/stamp-brush.ts';
+import type { BrushRef } from '#lib/paint/brush/models/stamp-brush.ts';
+import type { Paper } from '#lib/paint/paint-kit/models/paint-kit.ts';
 import type { StampPlacement, StampStrokePoint } from '#lib/paint/brush/models/stamp-placement.ts';
 import type { StampStrokeHand } from '#lib/paint/brush/models/stamp-stroke-hand.ts';
 import type { PAINT_MEDIA } from '#lib/paint/materials/models/paint-medium.ts';
@@ -114,19 +115,6 @@ export type MixPart = { readonly pigment: PaintPigmentAppearance | Hex; readonly
  */
 export type Mix = { readonly parts: readonly MixPart[]; readonly strength: number };
 
-/** A brush by its kit's own name for it (the paint skill's brush table). It paints in any medium. */
-export type BrushRef = { readonly kit: string; readonly brush: string };
-
-/**
- * A paper: a kit's `paper` plus `absorbency` 0..1, which sets drying: a flooded wash dries in medium.drying ÷
- * (0.5 + absorbency) model seconds. `grain.scale` is the grain image's width over the document's.
- */
-export type Paper = {
-  readonly color: Hex;
-  readonly image?: StampBrushAsset;
-  readonly grain?: { readonly image: StampBrushAsset; readonly scale: number; readonly depth: number };
-  readonly absorbency: number;
-};
 
 /**
  * How scene time drives a sheet's drying once a clocked wet wash starts its clock: a number, the scene seconds a model

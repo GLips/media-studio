@@ -13,8 +13,7 @@ import { createContext, useContext, useLayoutEffect, useReducer, useRef, useStat
 import { flushSync } from 'react-dom';
 import { useDelayRender } from 'remotion';
 import { paintSpanShownProblems } from '#lib/paint/animation/models/paint-span-moments.ts';
-import type { StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
-import type { BrushRef } from '#lib/paint/document/models/painting-document.ts';
+import type { BrushRef, StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
 import { paintingRenderDrawings, paintingRenderDrawUntil, type PaintingRenderDrawings } from '#lib/paint/document/studio/painting-render-drawings.ts';
 import { paintingRenderPlacementsAdopted } from '#lib/paint/document/studio/painting-render-placements.ts';
 import type { PaintingBrushOf } from '#lib/paint/document/models/painting-deposit-compile.ts';

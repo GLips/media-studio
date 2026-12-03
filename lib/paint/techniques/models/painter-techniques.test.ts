@@ -5,14 +5,22 @@ import type { SurfaceEvidence } from '#lib/paint/subject/models/subject-evidence
 import { subjectVisible } from '#lib/paint/subject/models/subject-geometry.ts';
 import { defineSubject } from '#lib/paint/subject/models/subject.ts';
 import { techniqueSheets } from './technique-planes.ts';
-import { deriveTechnique } from './paint-technique.ts';
-import { createGouacheTechnique, createWatercolorTechnique } from './painter-techniques.ts';
+import { fillBrushRole, lineBrushRole } from '#lib/paint/brush/models/brush-role.ts';
+import { PAINT_MEDIA } from '#lib/paint/materials/models/paint-medium.ts';
+import type { PaintKit } from '#lib/paint/paint-kit/models/paint-kit.ts';
+import { bindTechnique, deriveTechnique } from './paint-technique.ts';
+import {
+  gouachePainterTechnique, watercolorDetailBrushRole, watercolorMarkBrushRole, watercolorPainterTechnique, watercolorTextureBrushRole, watercolorWetBrushRole,
+} from './painter-techniques.ts';
 
 const brush = { kit: 'test', brush: 'any' };
-const watercolorTechnique = createWatercolorTechnique({
-  brushes: { wash: brush, wet: brush, mark: brush, texture: brush, detail: brush, line: brush }, pigments: { cool: '#3050a0', warm: '#6a4a30', sky: '#5090c0' },
-});
-const gouacheTechnique = createGouacheTechnique({ brushes: { block: brush, detail: brush }, paperColor: '#f6efde' });
+const kit: PaintKit = {
+  name: 'test', packs: {}, brushes: {}, palette: {}, paper: { color: '#f6efde', absorbency: 0.3 }, paint: { medium: PAINT_MEDIA.watercolour, pigments: {} },
+  roles: Object.fromEntries([lineBrushRole, fillBrushRole, watercolorWetBrushRole, watercolorMarkBrushRole, watercolorTextureBrushRole, watercolorDetailBrushRole]
+    .map(({ key }) => [key, brush])) as PaintKit['roles'],
+};
+const watercolorTechnique = deriveTechnique(watercolorPainterTechnique, { defaultKit: kit });
+const gouacheTechnique = deriveTechnique(gouachePainterTechnique, { defaultKit: kit });
 
 /** A flat face toward the viewer over 160 px square, under a low key: lit too little for soft light, enough for a cel's. */
 function flatSurface(): SurfaceEvidence {
@@ -37,7 +45,7 @@ const cases = [
 
 for (const [technique, deep] of cases) {
   test(`${technique.name}: its cast shadow lies on a sheet of its own on no card, shown before the actor's figure card`, () => {
-    const [ground, actor] = techniqueSheets(technique, block, size);
+    const [ground, actor] = techniqueSheets(bindTechnique(technique), block, size);
     assert.deepEqual([ground.name, actor.name], ['ground', 'actor']);
     assert.deepEqual(keysUnder(ground.document.layers[0]), ['ground', 'block.ground']);
     assert.equal(ground.document.layers[0].sheet, undefined);
@@ -47,8 +55,9 @@ for (const [technique, deep] of cases) {
 
   test(`${technique.name}: its paint reads the subject's surface and light, and refuses an option out of range when it draws`, () => {
     const unlit = defineSubject(flat);
-    assert.throws(() => techniqueSheets(technique, unlit, size), /paint reads (surface|illumination) evidence/);
-    assert.throws(() => techniqueSheets(deep, block, size), /shadowDepth is 5, outside 0\.\.2/);
-    assert.notDeepEqual(techniqueSheets(technique.with({ light: 'soft' }), block, size)[1].document, techniqueSheets(technique, block, size)[1].document);
+    assert.throws(() => techniqueSheets(bindTechnique(technique), unlit, size), /paint reads (surface|illumination) evidence/);
+    assert.throws(() => techniqueSheets(bindTechnique(deep), block, size), /shadowDepth is 5, outside 0\.\.2/);
+    const soft = techniqueSheets(bindTechnique(technique.with({ light: 'soft' })), block, size)[1].document;
+    assert.notDeepEqual(soft, techniqueSheets(bindTechnique(technique), block, size)[1].document);
   });
 }
