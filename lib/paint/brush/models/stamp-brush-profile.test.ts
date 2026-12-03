@@ -37,3 +37,9 @@ test("a profile is read between its samples, round between its headings, per sid
   // A brush read from its source alone has nothing to plan with.
   assert.throws(() => stampBrushMeasuredProfile(plain), /Round has no profile/);
 });
+
+test("a brush's profile is keyed by how it paints, not by the kit its images are served from", () => {
+  const elsewhere: StampBrush = { ...plain, tip: { image: { kit: 'renamed', pack: 'vvds', file: 'tips/round.png' }, roundness: 1, sampling: 'isotropic' } };
+  assert.equal(stampBrushProfileSettingsHash(elsewhere), stampBrushProfileSettingsHash(plain));
+  assert.notEqual(stampBrushProfileSettingsHash({ ...plain, spacing: 0.2 }), stampBrushProfileSettingsHash(plain));
+});

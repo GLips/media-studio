@@ -9,7 +9,7 @@
 // Negative space: no pressure axis, as a fill's edges are firm, and no CPU twin of the renderer's accumulation.
 
 import type {
-  StampBrush, StampBrushEdgeSample, StampBrushMeasuredProfile, StampBrushProfile, StampBrushSupportSample, StampTipSupport,
+  StampBrush, StampBrushAsset, StampBrushEdgeSample, StampBrushLayer, StampBrushMeasuredProfile, StampBrushProfile, StampBrushSupportSample, StampTipSupport,
 } from './stamp-brush.ts';
 
 /**
@@ -31,10 +31,24 @@ export const STAMP_BRUSH_PROFILE_TOLERANCE = 0.5;
 /** The heading of probe `k`, radians. */
 export const stampBrushProfileHeading = (k: number) => (k * 2 * Math.PI) / STAMP_BRUSH_PROFILE_HEADINGS;
 
-/** A brush's settings as its profile depends on them: all but its name, its media (a kit's) and its profile. */
+/**
+ * A brush's settings as its profile depends on them: all but its name, media, profile, and the kit serving each image,
+ * which says where the image is, not how the brush paints (the key holds the images' bytes apart). So a kit renamed,
+ * or a variant reading another kit's brush, keeps its profiles.
+ */
 export function stampBrushProfileSettings(brush: StampBrush): string {
   const { name: _name, media: _media, profile: _profile, ...settings } = brush;
-  return JSON.stringify(settings);
+  // Each spread overwrites keys the layer already has, so the JSON keeps their order and stored profiles their keys.
+  return JSON.stringify({ ...unkittedLayer(settings), ...(settings.dual && { dual: unkittedLayer(settings.dual) }) });
+}
+
+const unkitted = ({ kit: _kit, ...image }: StampBrushAsset) => image;
+
+/** `layer` with its images' kit left out: its tip's image and contact and its grain's image, all it holds (stampBrushImages). */
+function unkittedLayer<L extends StampBrushLayer>(layer: L) {
+  const { tip, grain } = layer;
+  const unkittedTip = 'bristles' in tip ? tip : { ...tip, image: unkitted(tip.image), ...(tip.pressed && { pressed: { ...tip.pressed, contact: unkitted(tip.pressed.contact) } }) };
+  return { ...layer, tip: unkittedTip, ...(grain && { grain: { ...grain, image: unkitted(grain.image) } }) };
 }
 
 /** A 53-bit hash of `text` (cyrb53), in hex: pure, so the importer and a brush's boundary key a profile alike. */
