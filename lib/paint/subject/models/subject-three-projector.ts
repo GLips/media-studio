@@ -102,7 +102,9 @@ export function subjectThreeProjector(subject: string, layout: SubjectSampleLayo
     extents.set(piece.rest, extent);
     return { subject, part: piece.part, piece: piece.id, side, rest, extent, coordinates: [corner, b, c] };
   };
-  return { addressAt, addressOnPart: addressAt, project: address => {
+  // A material map rebinds addresses into its own space, so its vertices' rest positions aren't its addresses'.
+  const restPieces = pieces.flatMap(piece => piece.material ? [] : [{ part: piece.part, piece: piece.id, positions: piece.rest, corners: piece.triangles.corners }]);
+  return { addressAt, addressOnPart: addressAt, restSurface: () => restPieces, project: address => {
     const piece = byId.get(address.piece);
     if (!piece || address.subject !== subject || piece.part !== address.part) return undefined;
     const site = piece.material ? piece.material.locate(address) : address.coordinates;

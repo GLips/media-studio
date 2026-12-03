@@ -47,7 +47,18 @@ export type SubjectSurfaceProjector = {
    */
   readonly addressOnPart?: (page: StampPoint, part: string) => SubjectSurfaceAddress | undefined;
   readonly project: (address: SubjectSurfaceAddress) => SubjectSurfaceProjection | undefined;
+  /**
+   * Optional: every addressable piece's rest triangles, the same in every pose, for work cut once on the model rather
+   * than on a drawing (lookSurfacePaneCut). A piece whose addresses aren't its vertices' rest positions is left out.
+   */
+  readonly restSurface?: () => readonly SubjectRestPiece[];
 };
+
+/**
+ * A piece at rest: `positions` three per vertex in the space its addresses' `rest` is in, `corners` three vertex
+ * indices per triangle. Triangle `t`'s corner offset, `3t`, is the first of an address's `coordinates`.
+ */
+export type SubjectRestPiece = { readonly part: string; readonly piece: string; readonly positions: Float32Array; readonly corners: Uint32Array };
 
 /**
  * The visible surface, sampled. `coverage`: signed, positive inside the silhouette, about px from its edge. `normals`:
