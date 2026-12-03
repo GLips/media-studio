@@ -4,10 +4,13 @@
 // worktree; `studio workspace seed` runs it by hand. The plan is lib/platform/project/models/workspace-seed-plan.ts.
 //
 // Clones, not links: APFS clones cost no disk until written, and a worktree that re-captures or re-renders writes its
-// own copy, never the main checkout's. Node builtins only: the hook may run before the worktree has node_modules.
-import { execFileSync, spawnSync } from 'node:child_process';
-import { lstatSync, rmSync } from 'node:fs';
+// own copy, never the main checkout's. Each path is one clonefile call (clone-file-tree.ts), however many files it
+// holds. No package but koffi, which clone-file-tree.ts finds without this worktree's node_modules: the hook may run
+// before the worktree has any.
+import { execFileSync } from 'node:child_process';
+import { lstatSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { cloneFileTree } from '#lib/platform/files/engine/clone-file-tree.ts';
 import { isolatedGitEnv } from '#lib/platform/git/engine/fixture-git.ts';
 import { planWorkspaceSeed, type WorkspaceSeedPlan } from '#lib/platform/project/models/workspace-seed-plan.ts';
 
@@ -24,16 +27,6 @@ function mainWorktreeOf(worktree: string): string {
 }
 
 /**
- * A clone where the filesystem makes one (APFS's clonefile, through cp -c), else a copy: cp -c is refused off APFS
- * and by GNU cp.
- */
-function cloneInto(from: string, to: string): void {
-  if (spawnSync('cp', ['-c', '-R', from, to], { stdio: 'ignore' }).status === 0) return;
-  rmSync(to, { recursive: true, force: true });
-  execFileSync('cp', ['-R', from, to]);
-}
-
-/**
  * Seeds the work/ worktree at `worktree` from its repository's main checkout and returns what it did; null when
  * `worktree` is the main checkout itself.
  */
@@ -43,6 +36,6 @@ export function seedWorkspaceWorktree(worktree: string): WorkspaceSeedPlan | nul
   if (main === target) return null;
   const ignored = git(main, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory']).split('\0');
   const plan = planWorkspaceSeed(ignored, (path) => present(join(target, path)));
-  for (const path of plan.clone) cloneInto(join(main, path), join(target, path));
+  for (const path of plan.clone) cloneFileTree(join(main, path), join(target, path));
   return plan;
 }
