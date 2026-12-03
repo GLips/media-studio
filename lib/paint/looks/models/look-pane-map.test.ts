@@ -12,12 +12,14 @@ const camera = shotCameraLookingAt({ frame: { width: 320, height: 320 }, fov: 40
 const rules = { minArea: 120, minWidth: 6, minCame: 6 };
 const cut: LookPaneCutSettings = { seed: 'test', rule: part => (part === 'button' ? { kind: 'painted' } : { kind: 'cut', area: 2 }) };
 
-/** A box body with a button on its face and an arm swung `swing` radians from its side. */
+/** A box body with a button and a painted-on band across its face, and an arm swung `swing` radians from its side. */
 function figure(swing: number) {
   const material = new MeshBasicMaterial();
   const body = Object.assign(new Mesh(new BoxGeometry(4, 5, 3), material), { name: 'body' });
   const button = Object.assign(new Mesh(new SphereGeometry(0.25), material), { name: 'button' });
   button.position.set(0.5, 1, 1.55);
+  const band = Object.assign(new Mesh(new BoxGeometry(4.02, 0.8, 3.02), material), { name: 'band' });
+  band.position.y = -1;
   const shoulder = Object.assign(new Group(), { name: 'shoulder' });
   shoulder.position.set(2.6, 2, 0);
   shoulder.rotation.z = swing;
@@ -25,23 +27,25 @@ function figure(swing: number) {
   arm.position.y = -2;
   shoulder.add(arm);
   const root = Object.assign(new Group(), { name: 'figure' });
-  root.add(body, button, shoulder);
+  root.add(body, band, button, shoulder);
   return defineSubjectFromThree({
     id: 'figure', root, camera, cellPx: 1.5,
-    annotations: new Map<Object3D, SubjectThreeAnnotation<'body' | 'button' | 'arm', never>>([
-      [body, { kind: 'part', part: 'body' }], [button, { kind: 'part', part: 'button' }], [arm, { kind: 'part', part: 'arm' }],
+    annotations: new Map<Object3D, SubjectThreeAnnotation<'body' | 'button' | 'arm', 'band'>>([
+      [body, { kind: 'part', part: 'body' }], [band, { kind: 'region', feature: 'band' }], [button, { kind: 'part', part: 'button' }], [arm, { kind: 'part', part: 'arm' }],
     ]),
-    materials: [{ id: 'clay', localColor: '#a0522d' }],
+    materials: [{ id: 'clay', localColor: '#a0522d' }, { id: 'cream', localColor: '#f4ecd0' }],
     parts: [{ id: 'body', material: 'clay' }, { id: 'button', material: 'clay' }, { id: 'arm', material: 'clay' }],
+    features: [{ kind: 'region', id: 'band', owner: 'body', material: 'cream' }],
   });
 }
 
 const mapOf = (swing: number) => {
   const subject = figure(swing);
-  return lookPaneMap(subject, { ...rules, paneOf: lookSurfacePaneCut(subject.surface!, cut) });
+  return lookPaneMap(subject, { ...rules, paneOf: lookSurfacePaneCut(subject.surface!, cut), glassRegions: ['band'] });
 };
 
 const bodyPanes = (map: LookPaneMap) => new Set(map.pieces.filter(p => p.pane.part === 'body').map(p => p.pane.key));
+const bandPanes = (map: LookPaneMap) => map.pieces.filter(p => p.pane.feature === 'band');
 const square = (x: number, y: number, size: number) => [{ x, y }, { x: x + size, y }, { x: x + size, y: y + size }, { x, y: y + size }];
 
 test('every pose keeps a window\'s rules, and a part the pose leaves still keeps its panes', () => {
@@ -50,6 +54,15 @@ test('every pose keeps a window\'s rules, and a part the pose leaves still keeps
   assert.ok(bodyPanes(rest).size >= 6, 'the box is cut into several panes');
   // The arm swings away from the box's face, so the body shows the same panes either way.
   assert.deepEqual(bodyPanes(raised), bodyPanes(rest));
+});
+
+test('a region ruled glass is glass of its own, cut along its edge from the panes beneath it', () => {
+  const map = mapOf(0), band = bandPanes(map);
+  assert.ok(band.length >= 2, 'the band crosses several of the body\'s panes');
+  assert.ok(band.every(p => p.pane.part === 'body'));
+  // Each piece of band is cut from one body pane, so it names that pane: the band's glass is as stable as the body's.
+  const beneath = new Set(band.map(p => p.pane.key.slice(0, p.pane.key.lastIndexOf(','))));
+  assert.equal(beneath.size, band.length);
 });
 
 test('detail ruled painted is painted onto the pane around it, with no lead of its own', () => {

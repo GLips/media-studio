@@ -120,7 +120,8 @@ export { lookSurfaceBanks, lookSurfaceBirths, lookSurfaceSlot } from '#lib/paint
 export { lookPlanes, lookSheets, type LookPosedSubject } from '#lib/paint/looks/models/look-planes.ts';
 // Glass and lead: a subject's surface cut into panes once at rest, and each drawing's lead network between them.
 export { lookSurfacePaneCut, type LookPaneCutSettings, type LookPaneOf, type LookPaneRule, type LookSurfacePane } from '#lib/paint/looks/models/look-surface-panes.ts';
-export { lookPaneMap, type LookCame, type LookGlassPiece, type LookPaneMap, type LookPaneMapSettings } from '#lib/paint/looks/models/look-pane-map.ts';
+export { lookPaneMap, type LookGlassPiece, type LookPaneMap, type LookPaneMapSettings } from '#lib/paint/looks/models/look-pane-map.ts';
+export type { LookCame } from '#lib/paint/looks/models/look-pane-cames.ts';
 export { checkLookLeading, lookLeadFaults, type LookLeadFaults, type LookLeadRules } from '#lib/paint/looks/models/look-lead-check.ts';
 export { defineLookCatalog, type LookCatalog, type LookDescription, type LookPaletteOf, type LookSampling } from '#lib/paint/looks/models/look-catalog.ts';
 export {

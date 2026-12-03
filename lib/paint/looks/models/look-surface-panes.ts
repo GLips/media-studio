@@ -19,8 +19,11 @@ export type LookPaneRule = { readonly kind: 'cut'; readonly area: number } | { r
  */
 export type LookPaneCutSettings = { readonly seed: string; readonly rule: (part: string) => LookPaneRule; readonly creaseDeg?: number };
 
-/** The pane an address lies in: `key` names it across drawings, `seed` a stable 32-bit word for its glass's texture. */
-export type LookSurfacePane = { readonly kind: 'pane'; readonly key: string; readonly part: string; readonly seed: number };
+/**
+ * The pane an address lies in: `key` names it across drawings, `seed` a stable 32-bit word for its glass's texture.
+ * `feature`: the region (a stripe) whose glass this is, cut from the part's pane beneath it (LookPaneMapSettings).
+ */
+export type LookSurfacePane = { readonly kind: 'pane'; readonly key: string; readonly part: string; readonly seed: number; readonly feature?: string };
 export type LookPaneOf = LookSurfacePane | { readonly kind: 'painted'; readonly part: string };
 
 type FacetCut = { readonly seeds: Float64Array; readonly panes: readonly LookSurfacePane[] };
