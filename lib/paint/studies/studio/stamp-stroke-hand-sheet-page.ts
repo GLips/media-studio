@@ -2,7 +2,7 @@
 // lib/paint/studies/engine/stamp-stroke-hand-sheet.ts through withBrowserModulePage. It paints one path, a wave
 // that ends in a sharp turn, under each way of authoring its pressure (stamp-stroke-hand.ts), one row each with a
 // constant-pressure stroke first to compare against, and plots each row's pressure beside it. Brush images are under the
-// styles folder, served at /files/, at the URLs Node resolved (stamp-paint-pack-urls.ts).
+// kits folder, served at /files/, at the URLs Node resolved (stamp-paint-pack-urls.ts).
 
 import type { StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
 import { compileStampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe-compile.ts';

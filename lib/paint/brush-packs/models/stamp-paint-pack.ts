@@ -1,6 +1,6 @@
 // stamp-paint-pack.ts: an imported pack as its manifest holds it, `brushes/<pack>/manifest.json`: each brush's source
 // (a Procreate brush's settings, a Photoshop brush's preset) and where its images landed, never the normalized brush.
-// A brush is read from its source when a style resolves it (resolveStampPaintPackBrush), by the importer's pure
+// A brush is read from its source when a kit resolves it (resolveStampPaintPackBrush), by the importer's pure
 // normalizers, so a change to a normalizer or its reading reaches every pack without importing it again.
 //
 // `readStampPaintPack` is the one door a manifest comes in by: it parses the file whole, field by field, and returns
@@ -119,9 +119,13 @@ const color = (value: unknown, at: string): StampPaintColor => {
   const hex = text(value, at);
   return isColor(hex) ? hex : fail(`${at} isn't a #rrggbb colour`);
 };
-const asset = (value: unknown, at: string): StampBrushAsset => {
+/**
+ * An image a manifest lists. It sits in `kit`, the kit whose folder holds the manifest, whatever kit name the manifest
+ * stored beside it: an import writes one, but a pack only ever names images of its own kit.
+ */
+const asset = (value: unknown, at: string, kit: string): StampBrushAsset => {
   const a = record(value, at);
-  return { style: text(a.style, `${at}.style`), pack: text(a.pack, `${at}.pack`), file: text(a.file, `${at}.file`) };
+  return { kit, pack: text(a.pack, `${at}.pack`), file: text(a.file, `${at}.file`) };
 };
 const note = (value: unknown, at: string): StampBrushSupportNote => {
   const n = record(value, at);
@@ -205,33 +209,33 @@ export function storedStampBrushProfile(brush: string, profile: StampPaintPackPr
   return { brush, ...profile, samples: profile.samples.map((sample) => Object.assign({}, sample, { edge: storedEdge(sample.edge) })) };
 }
 
-function procreateSource(value: unknown, at: string): ProcreateBrushSource {
+function procreateSource(value: unknown, at: string, kit: string): ProcreateBrushSource {
   const s = record(value, at);
-  return { settings: record(s.settings, `${at}.settings`), tip: asset(s.tip, `${at}.tip`), ...(s.grain !== undefined && { grain: asset(s.grain, `${at}.grain`) }) };
+  return { settings: record(s.settings, `${at}.settings`), tip: asset(s.tip, `${at}.tip`, kit), ...(s.grain !== undefined && { grain: asset(s.grain, `${at}.grain`, kit) }) };
 }
 
-function procreateBrush(value: unknown, at: string): ProcreatePackBrush {
+function procreateBrush(value: unknown, at: string, kit: string): ProcreatePackBrush {
   const b = record(value, at);
   return {
-    main: procreateSource(b.main, `${at}.main`),
-    ...(b.dual !== undefined && { dual: procreateSource(b.dual, `${at}.dual`) }),
+    main: procreateSource(b.main, `${at}.main`, kit),
+    ...(b.dual !== undefined && { dual: procreateSource(b.dual, `${at}.dual`, kit) }),
     ...(b.dropped !== undefined && { dropped: notes(b.dropped, `${at}.dropped`) }),
   };
 }
 
 /** A tip's asset, which must be the kind its preset tip lands as (photoshopTipAssetKind). A bristle tip has no image. */
-function tipAsset(value: unknown, at: string, tip: PhotoshopPresetTip): PhotoshopTipAsset {
+function tipAsset(value: unknown, at: string, tip: PhotoshopPresetTip, kit: string): PhotoshopTipAsset {
   const a = record(value, at);
   const kind = oneOf(a.kind, `${at}.kind`, tip.kind === 'unsupported' ? [] : [photoshopTipAssetKind(tip)]);
   if (kind === 'bristle') return { kind };
-  const image = asset(a.image, `${at}.image`);
+  const image = asset(a.image, `${at}.image`, kit);
   if (kind === 'round') return { kind, image };
-  if (kind === 'erodible') return { kind, image, contact: asset(a.contact, `${at}.contact`), heightMap: asset(a.heightMap, `${at}.heightMap`) };
+  if (kind === 'erodible') return { kind, image, contact: asset(a.contact, `${at}.contact`, kit), heightMap: asset(a.heightMap, `${at}.heightMap`, kit) };
   const sample = record(a.sample, `${at}.sample`);
   return { kind, image, sample: { width: count(sample.width, `${at}.sample.width`), height: count(sample.height, `${at}.sample.height`) } };
 }
 
-function photoshopBrush(value: unknown, at: string): PhotoshopPackBrush {
+function photoshopBrush(value: unknown, at: string, kit: string): PhotoshopPackBrush {
   const s = record(value, at);
   // What the descriptor lacks, the typed preset reads as Photoshop's default.
   const read = readPhotoshopPreset(parsePhotoshopDescriptor(s.preset, `${at}.preset`));
@@ -241,19 +245,19 @@ function photoshopBrush(value: unknown, at: string): PhotoshopPackBrush {
   if (s.dualTip !== undefined && !dualTip) fail(`${at}.dualTip belongs to no dual`);
   return {
     preset,
-    tip: tipAsset(s.tip, `${at}.tip`, preset.tip),
-    ...(s.dualTip !== undefined && dualTip && { dualTip: tipAsset(s.dualTip, `${at}.dualTip`, dualTip) }),
-    ...(pattern && { pattern: { image: asset(pattern.image, `${at}.pattern.image`), width: count(pattern.width, `${at}.pattern.width`) } }),
+    tip: tipAsset(s.tip, `${at}.tip`, preset.tip, kit),
+    ...(s.dualTip !== undefined && dualTip && { dualTip: tipAsset(s.dualTip, `${at}.dualTip`, dualTip, kit) }),
+    ...(pattern && { pattern: { image: asset(pattern.image, `${at}.pattern.image`, kit), width: count(pattern.width, `${at}.pattern.width`) } }),
     file: text(s.file, `${at}.file`),
     ...(s.group !== undefined && { group: text(s.group, `${at}.group`) }),
   };
 }
 
 /**
- * `value`, a pack's manifest as JSON parsed it, checked and typed. Throws naming what's wrong: a manifest from another
- * version of the studio (`imported as version …`), or one whose shape isn't a pack's.
+ * `value`, a pack's manifest as JSON parsed it, read from `kit`'s folder, checked and typed. Throws naming what's
+ * wrong: a manifest from another version of the studio (`imported as version …`), or one whose shape isn't a pack's.
  */
-export function readStampPaintPack(value: unknown): StampPaintPack {
+export function readStampPaintPack(value: unknown, kit: string): StampPaintPack {
   const m = record(value, 'the manifest');
   if (m.version !== STAMP_PAINT_ASSETS_VERSION) throw new Error(`imported as version ${String(m.version)}, and the studio reads version ${STAMP_PAINT_ASSETS_VERSION}`);
   const source = record(m.source, 'source');
@@ -267,21 +271,21 @@ export function readStampPaintPack(value: unknown): StampPaintPack {
     papers: entries(m.papers, 'papers', paper),
   } as const;
   const app = oneOf(m.app, 'app', ['procreate', 'photoshop']);
-  if (app === 'procreate') return { ...common, app, brushes: entries(m.brushes, 'brushes', procreateBrush) };
-  return { ...common, app, brushes: entries(m.brushes, 'brushes', photoshopBrush) };
+  if (app === 'procreate') return { ...common, app, brushes: entries(m.brushes, 'brushes', (brush, at) => procreateBrush(brush, at, kit)) };
+  return { ...common, app, brushes: entries(m.brushes, 'brushes', (brush, at) => photoshopBrush(brush, at, kit)) };
 }
 
 /**
- * A pack as a style paints from it: where it is (its style's `brushes/<pack>/`), its manifest, and the profile stored
- * for each brush at its key now (stampBrushProfileKey: its settings and images, the protocol, its style's paper and
+ * A pack as a kit paints from it: where it is (its kit's `brushes/<pack>/`), its manifest, and the profile stored
+ * for each brush at its key now (stampBrushProfileKey: its settings and images, the protocol, its kit's paper and
  * paint), by brush name; a brush with none stored there is left out.
  */
-export type ProfiledStampPaintPack = { style: string; pack: string; manifest: StampPaintPack; profiles: Readonly<Record<string, StampPaintPackProfile>> };
+export type ProfiledStampPaintPack = { kit: string; pack: string; manifest: StampPaintPack; profiles: Readonly<Record<string, StampPaintPackProfile>> };
 
 /** `name`'s profile as `pack` found it at its key now; refused, naming the command that measures it, when none is stored. */
-function stampPackBrushProfile({ style, pack, profiles }: ProfiledStampPaintPack, name: string): StampBrushProfile {
+function stampPackBrushProfile({ kit, pack, profiles }: ProfiledStampPaintPack, name: string): StampBrushProfile {
   const stored = profiles[name];
-  if (!stored) return { kind: 'refused', why: `none is measured for it as it is now, on ${style}'s paper and paint; measure it: studio brushes import --style ${style} --pack ${pack}` };
+  if (!stored) return { kind: 'refused', why: `none is measured for it as it is now, on ${kit}'s paper and paint; measure it: studio brushes import --kit ${kit} --pack ${pack}` };
   return stored.kind === 'refused' ? { kind: 'refused', why: stored.why } : stored;
 }
 

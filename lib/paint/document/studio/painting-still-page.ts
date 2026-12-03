@@ -1,6 +1,6 @@
 // painting-still-page.ts: a painting source's still, the browser side of engine/painting-still.ts (through
 // withBrowserModulePage). The source, bundled in as `@painting-source`, is evaluated at the values handed in, every
-// sheet compiled with the brushes Node resolved from the styles, each solved on the GPU, and laid as one painting on
+// sheet compiled with the brushes Node resolved from the kits, each solved on the GPU, and laid as one painting on
 // the root's paper, each own sheet's card under its films; then, when asked, each film's picture on its sheet's paper
 // and edge (paintingFilmPicture). Images are served at /files/ (stamp-paint-pack-urls.ts).
 
@@ -45,8 +45,8 @@ function paintingPicturePng(picture: StampSheetsPicture, width: number, height: 
 
 /** The source's still, as `request` asks for it. Throws what a solve refuses: an application it can't land. */
 async function paintingStillOf({ texts, brushes, packUrls, films, at, entryReports }: PaintingStillRequest): Promise<PaintingStill> {
-  const brushOf = ({ style, brush }: BrushRef): StampBrush => {
-    const key = `${style}/${brush}`;
+  const brushOf = ({ kit, brush }: BrushRef): StampBrush => {
+    const key = `${kit}/${brush}`;
     if (!Object.hasOwn(brushes, key)) throw new Error(`painting still: ${key} wasn't resolved for the page`);
     return brushes[key];
   };

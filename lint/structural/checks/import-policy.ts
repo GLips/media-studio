@@ -4,8 +4,8 @@
 // `#lib/*`; `studio` reaches `engine` only from a spec, which is never bundled;
 // lib/ never imports the web app; nothing climbs out of the repo; nothing
 // outside work/ imports into it, since a clean clone has none. A project
-// imports only the styles its project.ts names, so the bundle knows whose
-// assets to check; a style never imports a project or engine code.
+// imports only the paint kits its project.ts names, so the bundle knows whose
+// assets to check; a paint kit or a technique never imports a project or engine code.
 //
 // A computed `import(expr)` isn't reported: the CLI loads projects that way.
 //
@@ -25,7 +25,7 @@ const LIB_KINDS = new Set<StudioPosition['kind']>(['models', 'studio', 'engine']
 export const importPolicyCheck: StructuralCheck = {
   id: ID,
   run(context) {
-    const findings: Finding[] = context.styleDeclarationProblems.map((problem) => ({ check: ID, ...problem }));
+    const findings: Finding[] = context.paintKitDeclarationProblems.map((problem) => ({ check: ID, ...problem }));
     for (const file of context.tree.sources) {
       const from = context.positionOf(file.path);
       for (const edge of context.edgesFrom(file)) {
@@ -49,11 +49,14 @@ export const importPolicyCheck: StructuralCheck = {
         if (from.kind === 'project' && to.kind === 'project' && to.project !== from.project) {
           report(`project ${from.project} imports project ${to.project}; shared code belongs in lib/ or a brand kit (work/brands/)`);
         }
-        if (from.kind === 'project' && to.kind === 'style' && !(context.declaredStyles[from.project] ?? []).includes(to.style)) {
-          report(`uses the style ${to.style}, which project ${from.project}'s project.ts doesn't name in \`styles\`, so the bundle won't check its brushes`);
+        if (from.kind === 'project' && to.kind === 'paint-kit' && !(context.declaredPaintKits[from.project] ?? []).includes(to.paintKit)) {
+          report(`uses the paint kit ${to.paintKit}, which project ${from.project}'s project.ts doesn't name in \`paintKits\`, so the bundle won't check its brushes`);
         }
-        if (from.kind === 'style' && to.kind === 'project') report(`style ${from.style} imports project ${to.project}; projects use a style, never the reverse`);
-        if (from.kind === 'style' && to.kind === 'engine') report('a style paints in the browser; engine code is Node');
+        let own: string | undefined;
+        if (from.kind === 'paint-kit') own = `paint kit ${from.paintKit}`;
+        if (from.kind === 'technique') own = `technique ${from.technique}`;
+        if (own && to.kind === 'project') report(`${own} imports project ${to.project}; projects use it, never the reverse`);
+        if (own && to.kind === 'engine') report(`${own} paints in the browser; engine code is Node`);
         if (from.kind === 'brand-kit' && to.kind === 'project') report(`brand kit ${from.kit} imports project ${to.project}; projects use a kit, never the reverse`);
         if (from.kind === 'brand-kit' && from.character !== undefined && to.kind === 'engine') report('a character draws in the browser; engine code is Node');
         const crossed = edge.scanned.specifier.startsWith('.') ? libFeatureCrossedTo(file.path, target.path) : undefined;

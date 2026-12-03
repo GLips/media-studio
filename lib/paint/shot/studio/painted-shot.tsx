@@ -22,8 +22,8 @@ import { paintingProblem, paintingProblemsError, paintingProblemText } from '#li
 import { createStampPaintCostTally, type StampPaintCostName } from '#lib/paint/painting/models/stamp-paint-costs.ts';
 import { stampGpuCacheEvictionAttributes, type StampGpuCacheProducer, type StampGpuCacheProducerCounts } from '#lib/paint/painting/studio/stamp-paint-gpu-cache.ts';
 import { createStampPaintGpuOwner, type StampPaintGpuOwner } from '#lib/paint/painting/studio/stamp-paint-gpu-owner.ts';
-import type { ResolvedStampPaintStyle } from '#lib/paint/style/models/style.ts';
-import { stampPaintAssetUrl, stampPaintStyle } from '#lib/paint/style/studio/stamp-paint-styles.ts';
+import type { ResolvedPaintKit } from '#lib/paint/paint-kit/models/paint-kit.ts';
+import { stampPaintAssetUrl, paintKit } from '#lib/paint/paint-kit/studio/paint-kits.ts';
 import { fullFrameRect } from '#lib/picture/frame/models/frame.ts';
 import { usePictureDrawn } from '#lib/picture/frame/studio/picture-drawn.ts';
 import { useVideoFormat } from '#lib/picture/frame/studio/video-format.ts';
@@ -52,7 +52,7 @@ import { createShotPageWatch, shotCanvasFillProblems, shotGlazeIsolationProblems
 import { createPaintedShotRenderer, type PaintedShotRenderer } from './shot-renderer.ts';
 import { createShotWatch, type ShotSolveProgress } from './shot-watch.ts';
 
-const resolvedStyles = new Map<string, ResolvedStampPaintStyle>();
+const resolvedKits = new Map<string, ResolvedPaintKit>();
 
 /**
  * How many frames past the one drawing a shot looks through for the drawings to ask its render for: ten seconds at
@@ -61,15 +61,15 @@ const resolvedStyles = new Map<string, ResolvedStampPaintStyle>();
 const SHOT_FRAMES_AHEAD = 600;
 
 /**
- * A brush by the style that names it, from the project's styles, each style resolved once. One function for every
+ * A brush by the kit that names it, from the project's kits, each kit resolved once. One function for every
  * shot, so a compiled selection is shared across them (the compile memo keys by it).
  */
-export const paintedShotBrushOf: PaintingBrushOf = ({ style, brush }: BrushRef): StampBrush => {
-  let resolved = resolvedStyles.get(style);
-  if (!resolved) resolvedStyles.set(style, (resolved = stampPaintStyle(style)));
-  // SAFETY: a style's brushes are StampBrushes by name; `brush` is a document's ref, so a missing one is checked below.
+export const paintedShotBrushOf: PaintingBrushOf = ({ kit, brush }: BrushRef): StampBrush => {
+  let resolved = resolvedKits.get(kit);
+  if (!resolved) resolvedKits.set(kit, (resolved = paintKit(kit)));
+  // SAFETY: a kit's brushes are StampBrushes by name; `brush` is a document's ref, so a missing one is checked below.
   const found = (resolved.brushes as Readonly<Record<string, StampBrush>>)[brush];
-  if (!found) throw new Error(`painted shot: the style ${style} has no brush ${brush}`);
+  if (!found) throw new Error(`painted shot: the kit ${kit} has no brush ${brush}`);
   return found;
 };
 

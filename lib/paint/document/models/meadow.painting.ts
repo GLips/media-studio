@@ -27,18 +27,18 @@ const CLOUD_GREY: Mix = { parts: [{ pigment: ultramarine, amount: 1 }, { pigment
 
 const COTTON: Paper = {
   color: '#f4f2ed',
-  grain: { image: { style: 'watercolor', pack: 'vvds', file: 'papers/vvds-watercolor-canvas-3.grain.png' }, scale: 1, depth: 0.35 },
+  grain: { image: { kit: 'watercolor', pack: 'vvds', file: 'papers/vvds-watercolor-canvas-3.grain.png' }, scale: 1, depth: 0.35 },
   absorbency: 0.5,
 };
 /**
- * The style's even brush: its flood's water lands whole, so the treeline charged into it reads it shiny throughout.
+ * The kit's even brush: its flood's water lands whole, so the treeline charged into it reads it shiny throughout.
  * The wash brush's texture leaves water in flecks, a third of them below shiny: no flood to wait on.
  */
-const EVEN: BrushRef = { style: 'watercolor', brush: 'detail' };
-/** The round the style drops into a wet wash. */
-const CHARGE: BrushRef = { style: 'watercolor', brush: 'charge' };
+const EVEN: BrushRef = { kit: 'watercolor', brush: 'detail' };
+/** The round the kit drops into a wet wash. */
+const CHARGE: BrushRef = { kit: 'watercolor', brush: 'charge' };
 /** The wash brush, for floods nothing waits on. */
-const WASH: BrushRef = { style: 'watercolor', brush: 'wash' };
+const WASH: BrushRef = { kit: 'watercolor', brush: 'wash' };
 
 const SKY: Ring = [{ x: -OFF_PAPER, y: -OFF_PAPER }, { x: W + OFF_PAPER, y: -OFF_PAPER }, { x: W + OFF_PAPER, y: SKY_FOOT }, { x: -OFF_PAPER, y: SKY_FOOT }];
 const IN_SKY: Clip = { region: { kind: 'polygon', rings: [SKY] } };

@@ -32,7 +32,7 @@ export function stampPaintCompositorFor(painting: StampMixedPainting): StampPain
     return { compositorOn: (device) => stampPigmentCompositor(device, paint, paper.color), media, wet: true };
   }
   for (const { id, mixing: own } of painting.groups) {
-    if (own) throw new Error(`stamp paint: group ${id} paints in ${own.medium.name}, but its style mixes in flat colour, which has no media; paint it in a pigment style`);
+    if (own) throw new Error(`stamp paint: group ${id} paints in ${own.medium.name}, but its kit mixes in flat colour, which has no media; paint it in a pigment kit`);
   }
   const flat = flatStampPaintCompositor(painting);
   return { compositorOn: () => flat, media: stampPaintMedia(painting, () => null), wet: false };

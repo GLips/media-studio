@@ -24,8 +24,8 @@ test('each path lands in its §4 position', () => {
     'web/src/infrastructure/providers/query-client.ts': 'web-client infrastructure',
     'web/src/routes/api.studio.ts': 'web-client route',
     'web/src/start.ts': 'web-client entry',
-    'web/src/styles.css': 'web-client shared',
-    // Adversarial: a stylesheet beside a feature's barrel sits in no place, so the style checks couldn't read it.
+    'web/src/kits.css': 'web-client shared',
+    // Adversarial: a stylesheet beside a feature's barrel sits in no place, so the kit checks couldn't read it.
     'web/src/features/review/review.css': 'undeclared',
     'web/src/routeTree.gen.ts': 'web-client generated',
     'web/src/shared/ui/readout.tsx': 'web-client shared-ui',
@@ -44,10 +44,11 @@ test('each path lands in its §4 position', () => {
     'work/brands/kit/characters/mascot/mascot-body.ts': 'brand-kit',
     // Adversarial: a character is a folder of its own, never a loose file in characters/.
     'work/brands/kit/characters/mascot.ts': 'undeclared',
-    'work/styles/wash/style.ts': 'style',
-    'work/styles/wash/recipes/tree.ts': 'style',
+    'work/paint-kits/wash/paint-kit.ts': 'paint-kit',
+    'work/paint-kits/wash/recipes/tree.ts': 'paint-kit',
+    'work/techniques/scribble/technique.ts': 'technique',
     // Adversarial: brushes/ is what the importer writes, never source.
-    'work/styles/wash/brushes/loader.ts': 'undeclared',
+    'work/paint-kits/wash/brushes/loader.ts': 'undeclared',
     'work/projects/p/storyboard.ts': 'storyboard',
     'work/projects/p/storyboard.test.ts': 'spec',
     // Adversarial: a test named for no root module is just another project file.

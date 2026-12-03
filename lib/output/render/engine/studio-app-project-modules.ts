@@ -4,7 +4,7 @@
 // - `<project>/video.tsx?studio-project-modules`: the project's previs clips and cue list, rewritten on load by
 //   the writers a bundle runs, so a project never bundled still plays;
 // - `@brand`, from a project's file: that project's generated/brand.ts, rewritten the same way;
-// - `@stamp-paint-styles`: every workspace style (one page plays any project, and the shot code reads styles by name).
+// - `@paint-kits`: every workspace kit (one page plays any project, and the shot code reads kits by name).
 //
 // Typed by shape rather than by Vite's types: only lib/platform/web/engine/ imports vite, and it can't import the
 // writers here.
@@ -12,14 +12,14 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { writePrevisClipsModule, previsClipsModuleFor } from '#lib/footage/previs/engine/previs-clips.ts';
 import { writeProjectBrandModule } from '#lib/picture/brand/engine/project-brand.ts';
-import { workspaceStampPaintStylesModule } from '#lib/paint/style/engine/project-styles.ts';
-import { STUDIO_PROJECTS_DIR, STUDIO_STYLES_DIR } from '#lib/platform/project/engine/studio-project.ts';
+import { workspacePaintKitsModule } from '#lib/paint/paint-kit/engine/project-paint-kits.ts';
+import { STUDIO_PROJECTS_DIR, STUDIO_PAINT_KITS_DIR } from '#lib/platform/project/engine/studio-project.ts';
 import { sfxCueListFor, writeSfxCueModule } from '#lib/output/sfx-cues/engine/cue-module.ts';
 
 /** The query the video-preview feature globs each project's video.tsx with, to import its generated modules. */
 const STUDIO_PROJECT_MODULES_QUERY = '?studio-project-modules';
 
-const STAMP_PAINT_STYLES_ID = '\0studio-app:stamp-paint-styles';
+const STAMP_PAINT_KITS_ID = '\0studio-app:stamp-paint-kits';
 const PROJECT_FILE = new RegExp(`^${STUDIO_PROJECTS_DIR.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}/([^/]+)/`);
 const projectOfFile = (file: string | undefined) => (file === undefined ? undefined : PROJECT_FILE.exec(file)?.[1]);
 
@@ -63,16 +63,16 @@ export function studioAppProjectModulesPlugin(): StudioAppProjectModulesPlugin {
       server.watcher.add(join(STUDIO_PROJECTS_DIR, '*', 'video.tsx'));
     },
     resolveId(id, importer) {
-      if (id === '@stamp-paint-styles') return STAMP_PAINT_STYLES_ID;
+      if (id === '@paint-kits') return STAMP_PAINT_KITS_ID;
       const project = projectOfFile(importer);
       // Outside a project nothing names a kit, so Vite reports the import as unresolved.
       if (id === '@brand' && project) return writeProjectBrandModule(join(STUDIO_PROJECTS_DIR, project));
       return undefined;
     },
     load(id) {
-      if (id === STAMP_PAINT_STYLES_ID) {
-        const { source, styleFiles } = workspaceStampPaintStylesModule(STUDIO_STYLES_DIR);
-        for (const file of styleFiles) this.addWatchFile(file);
+      if (id === STAMP_PAINT_KITS_ID) {
+        const { source, kitFiles } = workspacePaintKitsModule(STUDIO_PAINT_KITS_DIR);
+        for (const file of kitFiles) this.addWatchFile(file);
         return source;
       }
       const project = id.endsWith(`/video.tsx${STUDIO_PROJECT_MODULES_QUERY}`) ? projectOfFile(id) : undefined;

@@ -10,20 +10,20 @@ import { resolveStampPaintPackBrushes } from '#lib/paint/brush-packs/models/stam
 import { stampPaintPackKey } from '#lib/paint/brush-packs/models/stamp-paint-pack-urls.ts';
 import { readServedStampPaintPack } from '#lib/paint/brush-packs/engine/stamp-paint-pack-files.ts';
 import { readProfiledStampPaintPack } from '#lib/paint/brush-packs/engine/stamp-brush-profile-store.ts';
-import { readStampPaintStyleProbeMedium } from '#lib/paint/style/engine/style-probe-medium.ts';
+import { readPaintKitProbeMedium } from '#lib/paint/paint-kit/engine/paint-kit-probe-medium.ts';
 
 const SHEET_PAGE = fileURLToPath(new URL('../studio/stamp-stroke-hand-sheet-page.ts', import.meta.url));
 
-/** Draws the sheet for each of `brushes` (by name, from `pack` of `style`) at `diameter` into `out`; returns the PNGs' paths. */
-export async function writeStampStrokeHandSheet({ stylesDir, style, pack, brushes, diameter, out }: {
-  stylesDir: string; style: string; pack: string; brushes: readonly string[]; diameter: number; out: string;
+/** Draws the sheet for each of `brushes` (by name, from `pack` of `kit`) at `diameter` into `out`; returns the PNGs' paths. */
+export async function writeStampStrokeHandSheet({ kitsDir, kit, pack, brushes, diameter, out }: {
+  kitsDir: string; kit: string; pack: string; brushes: readonly string[]; diameter: number; out: string;
 }): Promise<string[]> {
-  const served = readServedStampPaintPack(stylesDir, style, pack), packUrls = { [stampPaintPackKey(style, pack)]: served.url };
-  const painted = resolveStampPaintPackBrushes(readProfiledStampPaintPack({ stylesDir, style, pack }, served, (await readStampPaintStyleProbeMedium(stylesDir, style)).key, brushes));
+  const served = readServedStampPaintPack(kitsDir, kit, pack), packUrls = { [stampPaintPackKey(kit, pack)]: served.url };
+  const painted = resolveStampPaintPackBrushes(readProfiledStampPaintPack({ kitsDir, kit, pack }, served, (await readPaintKitProbeMedium(kitsDir, kit)).key, brushes));
   const missing = brushes.filter((name) => !painted[name]);
   if (missing.length) throw new Error(`stroke hand sheet: ${pack} has no brush ${missing.map((name) => JSON.stringify(name)).join(', ')}`);
   mkdirSync(out, { recursive: true });
-  return withBrowserModulePage({ entry: SHEET_PAGE, filesDir: stylesDir }, async (call) => {
+  return withBrowserModulePage({ entry: SHEET_PAGE, filesDir: kitsDir }, async (call) => {
     const written: string[] = [];
     for (const name of brushes) {
       const png = await call<string>('drawStampStrokeHandSheet', painted[name], diameter, packUrls);

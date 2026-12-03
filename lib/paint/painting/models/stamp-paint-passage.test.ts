@@ -7,12 +7,12 @@ import { compileStampPaintRecipe, stampPassDeposits, type CompiledStampPaint } f
 import { stampPaintRecipe } from './stamp-paint-recipe.ts';
 import type { StampPaintEnvironment, StampPassageOptions, StampPassageScope } from './stamp-paint-recipe-types.ts';
 import { stampSizeToken } from './stamp-paint-sizes.ts';
-import { stampCharge } from './stamp-wet-techniques.ts';
+import { stampCharge } from './stamp-wet-moves.ts';
 import { stampMarksList } from '#lib/paint/brush/models/stamp-mark-rows.ts';
 
 const brush: StampBrush = {
   name: 'Round', blend: 'normal', accumulation: { kind: 'glaze', build: 0 },
-  tip: { image: { style: 's', pack: 'p', file: 'tip.png' }, roundness: 1, sampling: 'isotropic' },
+  tip: { image: { kit: 's', pack: 'p', file: 'tip.png' }, roundness: 1, sampling: 'isotropic' },
   spacing: 0.25, stepping: 'spread', dynamics: stampLinearDynamics({ size: { random: 0.3 }, rotation: { random: 0.5 } }), scatter: { count: 1, radius: 0, lateral: 0 },
   rotation: { angle: 0, randomStart: false }, flip: { x: false, y: false }, blur: { amount: 0, jitter: 0 },
   taper: { start: 0, end: 0, size: 1, opacity: 1, shape: 0, pressure: 0 }, falloff: 0, flow: 1,

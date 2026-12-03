@@ -50,7 +50,7 @@ export const stampGateSheetProgram = <S extends PropertySchema>(source: Painting
   compilePaintingSelection(painting(source, values), stampGateSheetBrushOf).sheets[0].program;
 
 /** The gate sheets' brush as their documents name it, and the two mixes they paint in. */
-export const STAMP_GATE_ROUND_REF: BrushRef = { style: 'gate', brush: 'round' };
+export const STAMP_GATE_ROUND_REF: BrushRef = { kit: 'gate', brush: 'round' };
 const { cerulean, ultramarine, burntSienna } = WATERCOLOUR_PIGMENTS;
 export const STAMP_GATE_POOL_MIX = { parts: [{ pigment: cerulean, amount: 1 }, { pigment: ultramarine, amount: 0.3 }], strength: 0.5 };
 export const STAMP_GATE_EARTH_MIX = { parts: [{ pigment: burntSienna, amount: 1 }], strength: 0.8 };

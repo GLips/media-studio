@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { normalizeProcreateBrush, procreateGrainNegated, procreateTipNegated } from './procreate-brush.ts';
 
-const asset = (file: string) => ({ style: 'wash', pack: 'vvds', file });
+const asset = (file: string) => ({ kit: 'wash', pack: 'vvds', file });
 /** A reading of plain scales, so the test reads the settings, not whatever the fit last chose. */
 const reading = { taperShare: 0.5, edgeWidth: 0.035, rimSharpness: 16, wetRim: 1, grainTile: 2.5, grainBrightness: 0.5, grainContrast: 3, grainDepthCurve: 1, glazeFlowCurve: 1, blendingFlowCurve: 1, dualScale: 1, spacingPower: 1, lateralJitterScale: 1, lateralJitterPower: 0.5, glazeBuildLight: 0, glazeBuildUniform: 0, glazeBuildIntense: 0, glazeBuildHeavy: 0 };
 

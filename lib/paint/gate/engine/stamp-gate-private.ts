@@ -9,7 +9,7 @@ import { readServedStampPaintPack } from '#lib/paint/brush-packs/engine/stamp-pa
 import { stampBrushImages } from '#lib/paint/brush/models/stamp-brush.ts';
 import { resolveStampPaintPackBrush } from '#lib/paint/brush-packs/models/stamp-paint-pack.ts';
 import { readProfiledStampPaintPack } from '#lib/paint/brush-packs/engine/stamp-brush-profile-store.ts';
-import { importStampPaintStyle, readStampPaintStyleProbeMedium } from '#lib/paint/style/engine/style-probe-medium.ts';
+import { importPaintKit, readPaintKitProbeMedium } from '#lib/paint/paint-kit/engine/paint-kit-probe-medium.ts';
 import { stampPaintPackKey } from '#lib/paint/brush-packs/models/stamp-paint-pack-urls.ts';
 import { stampGatePaintingInputs } from '../models/stamp-gate-paintings.ts';
 import { STAMP_GATE_PRIVATE_SIZE, stampGatePrivatePainting, type StampGatePrivateCase } from '../models/stamp-gate-private-cases.ts';
@@ -17,24 +17,24 @@ import { checkStampGateSubject, compareStampGateOutputs, STAMP_GATE_PAGE, STAMP_
 import { readStampGateBaseline, stampGateFrame, stampGateInputsHash, writeStampGateCandidate } from './stamp-gate-store.ts';
 
 /** A pack's brush by its name in the pack, and the private cases it's painted in. */
-export type StampGatePrivateBrush = { style: string; pack: string; name: string; cases: readonly StampGatePrivateCase[] };
+export type StampGatePrivateBrush = { kit: string; pack: string; name: string; cases: readonly StampGatePrivateCase[] };
 
 /** A private subject's ID: its brush and case, as a path. */
-const privateId = ({ style, pack, name }: StampGatePrivateBrush, privateCase: StampGatePrivateCase) => `painting/${style}/${pack}/${name.replace(/[^\w-]+/g, '-')}/${privateCase}`;
+const privateId = ({ kit, pack, name }: StampGatePrivateBrush, privateCase: StampGatePrivateCase) => `painting/${kit}/${pack}/${name.replace(/[^\w-]+/g, '-')}/${privateCase}`;
 
 /**
- * Each brush of `brushes` in its private cases, from `stylesDir`'s imported packs, painted on the GPU in its style's
+ * Each brush of `brushes` in its private cases, from `kitsDir`'s imported packs, painted on the GPU in its kit's
  * probe medium, which the wash case paints in: its paper's images as well as the brush's are among the inputs.
  */
-async function paintPrivate(stylesDir: string, brushes: readonly StampGatePrivateBrush[]) {
+async function paintPrivate(kitsDir: string, brushes: readonly StampGatePrivateBrush[]) {
   const loaded = await Promise.all(brushes.map(async (brush) => {
-    const place = { stylesDir, style: brush.style, pack: brush.pack }, { medium, key } = await readStampPaintStyleProbeMedium(stylesDir, brush.style);
-    const resolved = resolveStampPaintPackBrush(readProfiledStampPaintPack(place, readServedStampPaintPack(stylesDir, brush.style, brush.pack), key, [brush.name]), brush.name)?.brush;
-    if (!resolved) throw new Error(`stamp gate: ${brush.style}/${brush.pack} has no brush ${JSON.stringify(brush.name)}`);
-    // Every pack of the style, which the paper's images may come from as well as the brush's.
-    const style = await importStampPaintStyle(stylesDir, brush.style), packs = style ? Object.keys(style.packs) : [brush.pack];
-    const served = new Map(packs.map((pack) => [pack, readServedStampPaintPack(stylesDir, brush.style, pack)]));
-    const urls = Object.fromEntries([...served].map(([pack, { url }]) => [stampPaintPackKey(brush.style, pack), url]));
+    const place = { kitsDir, kit: brush.kit, pack: brush.pack }, { medium, key } = await readPaintKitProbeMedium(kitsDir, brush.kit);
+    const resolved = resolveStampPaintPackBrush(readProfiledStampPaintPack(place, readServedStampPaintPack(kitsDir, brush.kit, brush.pack), key, [brush.name]), brush.name)?.brush;
+    if (!resolved) throw new Error(`stamp gate: ${brush.kit}/${brush.pack} has no brush ${JSON.stringify(brush.name)}`);
+    // Every pack of the kit, which the paper's images may come from as well as the brush's.
+    const kit = await importPaintKit(kitsDir, brush.kit), packs = kit ? Object.keys(kit.packs) : [brush.pack];
+    const served = new Map(packs.map((pack) => [pack, readServedStampPaintPack(kitsDir, brush.kit, pack)]));
+    const urls = Object.fromEntries([...served].map(([pack, { url }]) => [stampPaintPackKey(brush.kit, pack), url]));
     // Its images' bytes, as the painting names each only by its file.
     const imageBytes = (asset: { pack: string; file: string }) => stampGateInputsHash(readFileSync(join(served.get(asset.pack)!.dir, asset.file)));
     const images = stampBrushImages(resolved).map(({ image }) => imageBytes(image));
@@ -46,7 +46,7 @@ async function paintPrivate(stylesDir: string, brushes: readonly StampGatePrivat
     inputs: stampGateInputsHash(`${stampGatePaintingInputs(stampGatePrivatePainting(brush.resolved, privateCase, brush.medium))}|${brush.images.join(',')}${privateCase === 'wash' ? `|${brush.paper.join(',')}` : ''}`),
   })));
   // All at once, on the gate's pages: each painting asks for a device of its own. Promise.all keeps the order.
-  return withBrowserModulePage({ entry: STAMP_GATE_PAGE, filesDir: stylesDir, pages: STAMP_GATE_PAGES }, async (call) => {
+  return withBrowserModulePage({ entry: STAMP_GATE_PAGE, filesDir: kitsDir, pages: STAMP_GATE_PAGES }, async (call) => {
     const [adapter, subjects] = await Promise.all([
       call<string>('stampGateAdapter'),
       Promise.all(paintings.map(async ({ loaded: { brush, resolved, medium, urls }, privateCase, inputs }): Promise<StampGateSubject> => {
@@ -59,14 +59,14 @@ async function paintPrivate(stylesDir: string, brushes: readonly StampGatePrivat
 }
 
 /** Every private subject held to its baseline in `store`. */
-export async function runStampGatePrivate(store: string, stylesDir: string, brushes: readonly StampGatePrivateBrush[]): Promise<StampGateCheck[]> {
-  const { adapter, subjects } = await paintPrivate(stylesDir, brushes);
+export async function runStampGatePrivate(store: string, kitsDir: string, brushes: readonly StampGatePrivateBrush[]): Promise<StampGateCheck[]> {
+  const { adapter, subjects } = await paintPrivate(kitsDir, brushes);
   return subjects.map((subject) => checkStampGateSubject(store, subject, adapter));
 }
 
 /** Candidates for every private subject, each with `reason`; the IDs to accept them by, and the files written. */
-export async function updateStampGatePrivate(store: string, stylesDir: string, brushes: readonly StampGatePrivateBrush[], reason: string) {
-  const { adapter, subjects } = await paintPrivate(stylesDir, brushes);
+export async function updateStampGatePrivate(store: string, kitsDir: string, brushes: readonly StampGatePrivateBrush[], reason: string) {
+  const { adapter, subjects } = await paintPrivate(kitsDir, brushes);
   return subjects.map((subject) => {
     const accepted = readStampGateBaseline(store, subject.id, subject.output.kind);
     const comparison = accepted ? compareStampGateOutputs(subject.id, subject.output, accepted.output).detail : 'no baseline before';

@@ -9,7 +9,7 @@ import { stampRingsDistance, type StampPoint } from './stamp-region.ts';
 
 /**
  * `keep`: the edge holds as the within draws it. `feather`: coverage falls off over `reach` px inside the stretch,
- * on paper of any wetness. `merge`: the edge opens `reach` px past the stretch, and the technique laying the shape
+ * on paper of any wetness. `merge`: the edge opens `reach` px past the stretch, and the move laying the shape
  * lays water along it in the same history, so its wet paint runs on and loses its edge (wet history only).
  */
 export type StampBoundaryTreatment = 'keep' | 'feather' | 'merge';

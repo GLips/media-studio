@@ -14,7 +14,7 @@ import { stampDrying, stampPaintMedia } from './stamp-wetness.ts';
 import { compileStampWetness } from './stamp-wash-waits.ts';
 import { stampRoundTipsOf, stampRoundTipStatedProfile } from './stamp-tip-support.ts';
 import { WATERCOLOUR_PIGMENTS } from '#lib/paint/materials/models/paint-watercolour-pigments.ts';
-import { stampCharge } from './stamp-wet-techniques.ts';
+import { stampCharge } from './stamp-wet-moves.ts';
 
 const WET: StampPaintEnvironment = { paper: { color: '#ffffff' }, mixing: { kind: 'pigment', medium: PAINT_MEDIA.watercolour, pigments: WATERCOLOUR_PIGMENTS } };
 
@@ -23,7 +23,7 @@ const brush: StampBrush = {
   name: 'Round',
   blend: 'normal',
   accumulation: { kind: 'glaze', build: 0 },
-  tip: { image: { style: 'wash', pack: 'vvds', file: 'tips/round.png' }, roundness: 1, sampling: 'isotropic' },
+  tip: { image: { kit: 'wash', pack: 'vvds', file: 'tips/round.png' }, roundness: 1, sampling: 'isotropic' },
   spacing: 0.1,
   stepping: 'spread',
   dynamics: stampLinearDynamics({ size: { random: 0.3 }, rotation: { random: 0.5 } }),

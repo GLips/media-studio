@@ -44,7 +44,7 @@ function figureWashes(key: keyof typeof LEFT): Layer['washes'] {
   const left = LEFT[key], white = square(left + 22, 45, left + 50, 75);
   return [{ key: `${key}-wash`, applications: [{
     key: `${key}-flood`, kind: 'fill', area: { region: figureOutline(left), edge: { kind: 'bleed', reachPx: BLEED_PX } }, reserves: [{ kind: 'region', region: white }],
-    brush: { style: 'gate', brush: 'round' }, diameterPx: 18, seed: key,
+    brush: { kit: 'gate', brush: 'round' }, diameterPx: 18, seed: key,
     charge: { kind: 'paint', mix: { parts: [{ pigment: WATERCOLOUR_PIGMENTS.burntUmber, amount: 1 }], strength: 0.35 }, water: 0.7 },
   }] }];
 }
@@ -158,7 +158,7 @@ const boxRegion = ({ x0, y0, x1, y1 }: StampGateCardShadowsBox) => square(x0, y0
 /** A layer of one flat wash of `pigment` over `box`, keyed `key`. */
 const flatLayer = (key: string, box: StampGateCardShadowsBox, pigment: (typeof WATERCOLOUR_PIGMENTS)[keyof typeof WATERCOLOUR_PIGMENTS], strength: number): Layer => ({
   key, washes: [{ key: `${key}-wash`, applications: [{
-    key: `${key}-fill`, kind: 'fill', area: { region: boxRegion(box) }, brush: { style: 'gate', brush: 'round' }, diameterPx: 8, seed: key,
+    key: `${key}-fill`, kind: 'fill', area: { region: boxRegion(box) }, brush: { kit: 'gate', brush: 'round' }, diameterPx: 8, seed: key,
     charge: { kind: 'paint', mix: { parts: [{ pigment, amount: 1 }], strength }, water: 0.5 },
   }] }],
 });

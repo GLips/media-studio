@@ -1,5 +1,5 @@
 // painting-application-check.ts: one application held to its geometry, its tip, its charge and its layer's medium:
-// what the recipe compiler would throw on, and with styles what the planner would (a fill's brush unmeasured at its
+// what the recipe compiler would throw on, and with kits what the planner would (a fill's brush unmeasured at its
 // diameter), said by key and field before anything is solved, and what the types refuse checked again for a source
 // written in JS.
 
@@ -12,13 +12,13 @@ import { paintingGeometryBox, paintingLargestDiameter, paintingPointsBox, painti
 import { checkPaintingMix } from './painting-mix-check.ts';
 import { isPaintingFinitePoint, isPaintingList, isPaintingPositive, isPaintingShare, paintingField, type PaintingProblemList } from './painting-problem.ts';
 import { checkPaintingAmount, checkPaintingEdge, checkPaintingEdgedRegion, checkPaintingRegion, paintingRegionRings } from './painting-region-check.ts';
-import { paintingBrushMedia, paintingFillBrushProblem, paintingStyleBrush, paintingStyleMissing, type PaintingStyleCatalogue } from './painting-styles.ts';
+import { paintingBrushMedia, paintingFillBrushProblem, paintingKitBrush, paintingKitMissing, type PaintingKitCatalogue } from './painting-paint-kits.ts';
 
-/** What an application is checked in: its layer's medium, whether its wash keeps a wet history, and the styles, if known. */
+/** What an application is checked in: its layer's medium, whether its wash keeps a wet history, and the kits, if known. */
 export type PaintingApplicationSetting = {
   readonly medium: PaintMedium;
   readonly direct: boolean;
-  readonly styles?: PaintingStyleCatalogue;
+  readonly kits?: PaintingKitCatalogue;
 };
 
 const WET_HISTORY_NEEDED = 'needs a wet history: its wash says wetHistory: false';
@@ -27,22 +27,22 @@ const WET_HISTORY_NEEDED = 'needs a wet history: its wash says wetHistory: false
 const capabilityProblem = (medium: PaintMedium, capability: PaintCapability) =>
   (paintMediumCan(medium, capability) ? null : `needs '${capability}', which ${medium.name} doesn't declare`);
 
-function checkBrush(list: PaintingProblemList, owner: string, field: string, brush: BrushRef, styles: PaintingStyleCatalogue | undefined, box?: StampBox): void {
-  if (!brush || !brush.style || !brush.brush) {
-    list.error(owner, field, 'a brush is {style, brush}, both named', box);
+function checkBrush(list: PaintingProblemList, owner: string, field: string, brush: BrushRef, kits: PaintingKitCatalogue | undefined, box?: StampBox): void {
+  if (!brush || !brush.kit || !brush.brush) {
+    list.error(owner, field, 'a brush is {kit, brush}, both named', box);
     return;
   }
-  const style = styles?.styles.get(brush.style);
-  if (styles && !style) list.error(owner, paintingField(field, 'style'), paintingStyleMissing(styles, brush.style), box);
-  if (!style || style.brushes.has(brush.brush)) return;
-  const unread = style.unread.get(brush.brush);
-  if (unread !== undefined) list.error(owner, paintingField(field, 'brush'), `${brush.style}'s ${brush.brush} can't be read: ${unread}`, box);
-  else list.error(owner, paintingField(field, 'brush'), `${brush.style} has no brush ${brush.brush}: its brushes are ${[...style.brushes.keys(), ...style.unread.keys()].join(', ')}`, box);
+  const kit = kits?.kits.get(brush.kit);
+  if (kits && !kit) list.error(owner, paintingField(field, 'kit'), paintingKitMissing(kits, brush.kit), box);
+  if (!kit || kit.brushes.has(brush.brush)) return;
+  const unread = kit.unread.get(brush.brush);
+  if (unread !== undefined) list.error(owner, paintingField(field, 'brush'), `${brush.kit}'s ${brush.brush} can't be read: ${unread}`, box);
+  else list.error(owner, paintingField(field, 'brush'), `${brush.kit} has no brush ${brush.brush}: its brushes are ${[...kit.brushes.keys(), ...kit.unread.keys()].join(', ')}`, box);
 }
 
 /** A fill's brush held to the diameters its measured profile spans, which the fill plans by (paintingFillBrushProblem). */
-function checkFillBrush(list: PaintingProblemList, owner: string, fill: FillGeometry & { readonly brush: BrushRef; readonly diameterPx: number }, styles: PaintingStyleCatalogue | undefined, box?: StampBox): void {
-  const brush = paintingStyleBrush(styles, fill.brush);
+function checkFillBrush(list: PaintingProblemList, owner: string, fill: FillGeometry & { readonly brush: BrushRef; readonly diameterPx: number }, kits: PaintingKitCatalogue | undefined, box?: StampBox): void {
+  const brush = paintingKitBrush(kits, fill.brush);
   if (!brush || !isPaintingPositive(fill.diameterPx)) return;
   const problem = paintingFillBrushProblem(fill.brush, brush, fill.diameterPx);
   if (problem) list.error(owner, problem.field, problem.message, box);
@@ -107,7 +107,7 @@ function checkFill(list: PaintingProblemList, owner: string, fill: FillGeometry,
 }
 
 /** Problems in a reserve's or resist's footprint at `field`: an application's, or a prewet's reserves. */
-export function checkPaintingFootprint(list: PaintingProblemList, owner: string, field: string, footprint: Footprint, styles: PaintingStyleCatalogue | undefined): void {
+export function checkPaintingFootprint(list: PaintingProblemList, owner: string, field: string, footprint: Footprint, kits: PaintingKitCatalogue | undefined): void {
   const anchor: string | undefined = footprint.anchor;
   if (anchor !== undefined && anchor !== 'paper') list.error(owner, paintingField(field, 'anchor'), `'${anchor}' isn't 'paper'`);
   if (footprint.kind === 'region') {
@@ -122,16 +122,16 @@ export function checkPaintingFootprint(list: PaintingProblemList, owner: string,
   }
   const box = paintingGeometryBox(footprint, footprint.diameterPx);
   if (!isPaintingPositive(footprint.diameterPx)) list.error(owner, paintingField(field, 'diameterPx'), `${footprint.diameterPx} isn't above 0`, box);
-  checkBrush(list, owner, paintingField(field, 'brush'), footprint.brush, styles, box);
+  checkBrush(list, owner, paintingField(field, 'brush'), footprint.brush, kits, box);
   checkMarks(list, owner, field, footprint, box);
 }
 
 function checkPaintCharge(list: PaintingProblemList, owner: string, charge: PaintCharge, application: AnyApplication, setting: PaintingApplicationSetting, box?: StampBox): void {
-  const { medium, direct, styles } = setting;
+  const { medium, direct, kits } = setting;
   if (!charge.mix) list.error(owner, 'charge.mix', 'a paint charge needs a mix', box);
   else checkPaintingMix(list, owner, 'charge.mix', charge.mix, medium, box);
   if (charge.water !== undefined) {
-    const dry = paintingBrushMedia(styles, application.brush) === 'dry';
+    const dry = paintingBrushMedia(kits, application.brush) === 'dry';
     const problem = direct ? `water ${WET_HISTORY_NEEDED}` : capabilityProblem(medium, 'water')
       ?? (dry ? 'states water, but its brush is dry and carries none' : null) ?? (isPaintingShare(charge.water) ? null : `${charge.water} isn't within 0..1`);
     if (problem) list.error(owner, 'charge.water', problem, box);
@@ -197,8 +197,8 @@ export function checkPaintingApplication(list: PaintingProblemList, owner: strin
   if (application.kind === 'fill') checkFill(list, owner, application, setting, box);
   else checkMarks(list, owner, '', application, box);
   if (!isPaintingPositive(application.diameterPx)) list.error(owner, 'diameterPx', `${application.diameterPx} isn't above 0`, box);
-  checkBrush(list, owner, 'brush', application.brush, setting.styles, box);
-  if (application.kind === 'fill') checkFillBrush(list, owner, application, setting.styles, box);
+  checkBrush(list, owner, 'brush', application.brush, setting.kits, box);
+  if (application.kind === 'fill') checkFillBrush(list, owner, application, setting.kits, box);
   checkCharge(list, owner, application, setting, box);
   checkBloom(list, owner, application, setting, box);
   const on: string | undefined = 'on' in application ? application.on : undefined;
@@ -217,13 +217,13 @@ export function checkPaintingApplication(list: PaintingProblemList, owner: strin
     if (anchor !== undefined && anchor !== 'paper') list.error(owner, `clips[${i}].anchor`, `'${anchor}' isn't 'paper'`, box);
     if (list.problems.length === before) checked.add(clip);
   });
-  application.reserves?.forEach((footprint, i) => checkPaintingFootprint(list, owner, `reserves[${i}]`, footprint, setting.styles));
+  application.reserves?.forEach((footprint, i) => checkPaintingFootprint(list, owner, `reserves[${i}]`, footprint, setting.kits));
   application.resists?.forEach(({ footprints, amount }, i) => {
     if (!isPaintingShare(amount)) list.error(owner, `resists[${i}].amount`, `${amount} isn't within 0..1`, box);
     footprints.forEach((footprint: Footprint, j) => {
       // The types give wax marks only; a JS source may still write a region.
       if (footprint.kind === 'region') list.error(owner, `resists[${i}].footprints[${j}]`, "is a region, and wax is laid by a brush's marks: give it a stroke or stamps", box);
-      else checkPaintingFootprint(list, owner, `resists[${i}].footprints[${j}]`, footprint, setting.styles);
+      else checkPaintingFootprint(list, owner, `resists[${i}].footprints[${j}]`, footprint, setting.kits);
     });
   });
 }

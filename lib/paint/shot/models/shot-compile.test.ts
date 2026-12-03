@@ -32,7 +32,7 @@ const layer = (key: string, shift = 0): Layer => ({
   key, washes: [{
     key: `${key}-wash`,
     applications: [{
-      kind: 'stroke', subpaths: [[{ x: 40 + shift, y: 100 + shift }, { x: 200 + shift, y: 120 + shift }]], brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 20,
+      kind: 'stroke', subpaths: [[{ x: 40 + shift, y: 100 + shift }, { x: 200 + shift, y: 120 + shift }]], brush: { kit: 'watercolor', brush: 'wash' }, diameterPx: 20,
       seed: key, charge: { kind: 'paint', mix: { parts: [{ pigment: '#3a4a6b', amount: 1 }], strength: 0.6 } },
     }],
   }],

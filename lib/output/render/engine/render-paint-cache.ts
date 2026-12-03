@@ -1,7 +1,7 @@
 // render-paint-cache.ts: solved paint kept on disk between renders, so a project rendered again after a small edit,
 // or none, starts nearly warm. A page's sheet solves (stamp-sheet-disk.ts) ask it for their decisions by state key and
 // give it the decisions they make. Node keeps each as an opaque file, under a namespace that changes with the studio's
-// code and the workspace's styles; the oldest are pruned past a cap. Nothing checks what it serves: deleting the folder
+// code and the workspace's kits; the oldest are pruned past a cap. Nothing checks what it serves: deleting the folder
 // (paintCacheDir) is the cure for anything stale. Node only.
 //
 // Negative space: no films. Replaying known decisions repaints a sheet faster than its films cross back from disk:
@@ -32,8 +32,8 @@ const PAINT_CACHE_FORMAT = 3;
  */
 const NAMESPACE_ROOTS = ['lib/paint/document/studio/painting-sheets-solve.ts', 'lib/paint/document/models/painting-document-compile.ts'];
 
-/** What else names a namespace: the locked dependencies, and the styles' files by stat. */
-const NAMESPACE_LOCK = 'package-lock.json', NAMESPACE_STYLES = join('work', 'styles');
+/** What else names a namespace: the locked dependencies, and the kits' files by stat. */
+const NAMESPACE_LOCK = 'package-lock.json', NAMESPACE_KITS = join('work', 'paint-kits');
 
 /** Every file under `dir`, recursively; none for a missing one. */
 async function filesUnder(dir: string): Promise<string[]> {
@@ -69,7 +69,7 @@ async function modulesFrom(root: string, roots: readonly string[]): Promise<Map<
 
 /**
  * The namespace solved paint is kept under for the checkout at `root`: the code a solve runs (NAMESPACE_ROOTS and what
- * they import), the lockfile, and the styles' paths, sizes and times (brush images are hundreds of MB, too many to
+ * they import), the lockfile, and the kits' paths, sizes and times (brush images are hundreds of MB, too many to
  * read each render). Any change starts a fresh namespace; the old one ages out.
  */
 export async function paintCacheNamespace(root: string): Promise<string> {
@@ -77,8 +77,8 @@ export async function paintCacheNamespace(root: string): Promise<string> {
   const modules = await modulesFrom(root, NAMESPACE_ROOTS);
   for (const file of [...modules.keys()].toSorted()) hash.update(`${relative(root, file)}\n`).update(modules.get(file)!);
   hash.update(await readFile(join(root, NAMESPACE_LOCK)));
-  const styles = await filesUnder(join(root, NAMESPACE_STYLES));
-  for (const [i, { size, mtimeMs }] of (await Promise.all(styles.map((file) => stat(file)))).entries()) hash.update(`${relative(root, styles[i])} ${size} ${mtimeMs}\n`);
+  const kits = await filesUnder(join(root, NAMESPACE_KITS));
+  for (const [i, { size, mtimeMs }] of (await Promise.all(kits.map((file) => stat(file)))).entries()) hash.update(`${relative(root, kits[i])} ${size} ${mtimeMs}\n`);
   return hash.digest('hex').slice(0, 24);
 }
 

@@ -12,7 +12,7 @@ import { createPaintingWorkspaceBrushes } from './painting-workspace-brushes.ts'
 export type PaintingPlacementsPacked = { readonly buffer: ArrayBuffer; readonly placements: number; readonly skipped: readonly string[] };
 
 /**
- * A placer of painting sources, one at a time (`place`), at their values, as the workspace's styles resolve their
+ * A placer of painting sources, one at a time (`place`), at their values, as the workspace's kits resolve their
  * brushes; `packed` packs every placement they made.
  */
 export function createPaintingPlacer() {

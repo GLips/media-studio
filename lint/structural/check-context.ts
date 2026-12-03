@@ -7,7 +7,7 @@
 
 import { isolatedGitEnv } from '#lib/platform/git/engine/fixture-git.ts';
 import { classifyStudioPath, STUDIO_WORKSPACE_MOUNT, type StudioPosition } from '../policy/studio-tree.ts';
-import { readDeclaredShared, readDeclaredStyles, type DeclarationProblem, type DeclaredStyles } from './project-declaration.ts';
+import { readDeclaredShared, readDeclaredPaintKits, type DeclarationProblem, type DeclaredPaintKits } from './project-declaration.ts';
 import type { CandidateSnapshot, LiveSnapshot, MountedSnapshot } from '../candidate-snapshot.ts';
 import { gateRepository, type GateScope } from '../gate-scope.ts';
 import { createTypeCheckerHost, tsconfigFor, type SourceFile as TypedSourceFile, type TypeCheckerHost, type TypedProgram } from './type-checker.ts';
@@ -38,10 +38,10 @@ export type CheckContext = {
   positionOf: (path: string) => StudioPosition;
   /** `shared` entries a project.ts writes that declare nothing, which scene ownership reports. */
   sharedDeclarationProblems: readonly DeclarationProblem[];
-  /** Each project's `styles` (its project.ts): the only styles in work/styles/ it may import. */
-  declaredStyles: DeclaredStyles;
-  /** `styles` entries a project.ts writes that declare nothing, which import policy reports. */
-  styleDeclarationProblems: readonly DeclarationProblem[];
+  /** Each project's `paintKits` (its project.ts): the only kits in work/paint-kits/ it may import. */
+  declaredPaintKits: DeclaredPaintKits;
+  /** `paintKits` entries a project.ts writes that declare nothing, which import policy reports. */
+  paintKitDeclarationProblems: readonly DeclarationProblem[];
   /** Every import edge of a governed file, in source order. */
   edgesFrom: (file: SourceFile) => readonly ImportEdge[];
   fileAt: (path: string) => SourceFile | undefined;
@@ -123,7 +123,7 @@ export function contextFor(tree: SourceTree, root: string): CheckContext {
     return position.kind === 'project' && position.role === 'project' ? [{ project: position.project, file }] : [];
   });
   const { shared: declaredShared, problems: sharedDeclarationProblems } = readDeclaredShared(declarations);
-  const { styles: declaredStyles, problems: styleDeclarationProblems } = readDeclaredStyles(declarations);
+  const { kits: declaredPaintKits, problems: paintKitDeclarationProblems } = readDeclaredPaintKits(declarations);
   const byPath = new Map(tree.sources.map((file) => [file.path, file]));
   const edges = new Map<SourceFile, ImportEdge[]>();
   const edgesFrom = (file: SourceFile) => {
@@ -186,8 +186,8 @@ export function contextFor(tree: SourceTree, root: string): CheckContext {
     exportedNames: (path) => exportedNames(path),
     positionOf,
     sharedDeclarationProblems,
-    declaredStyles,
-    styleDeclarationProblems,
+    declaredPaintKits,
+    paintKitDeclarationProblems,
     edgesFrom,
     fileAt: (path) => byPath.get(path),
     originsOf: (path, name) => originsOf(path, name),

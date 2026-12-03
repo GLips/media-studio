@@ -31,7 +31,7 @@ export const STAMP_BRUSH_PROFILE_TOLERANCE = 0.5;
 /** The heading of probe `k`, radians. */
 export const stampBrushProfileHeading = (k: number) => (k * 2 * Math.PI) / STAMP_BRUSH_PROFILE_HEADINGS;
 
-/** A brush's settings as its profile depends on them: all but its name, its media (a style's) and its profile. */
+/** A brush's settings as its profile depends on them: all but its name, its media (a kit's) and its profile. */
 export function stampBrushProfileSettings(brush: StampBrush): string {
   const { name: _name, media: _media, profile: _profile, ...settings } = brush;
   return JSON.stringify(settings);

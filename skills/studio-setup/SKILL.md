@@ -76,11 +76,11 @@ The studio reads keys from the environment. The person types them where their se
 Each paid result is cached by its inputs in the project's `generated/`, so asking again costs nothing. Done when each
 key a wanted verb needs is in its environment, or the person has chosen to stay free.
 
-## 5. Brand kits, styles and product repos (when a video needs one)
+## 5. Brand kits, paint kits and product repos (when a video needs one)
 
 - **A brand kit** (colours, fonts, logos, voice) is `work/brands/<name>/`:
   `${CLAUDE_PLUGIN_ROOT}/skills/studio-setup/references/brand-kits.md` says what it holds and how to make one.
-- **A painting style** is `work/styles/<name>/`, private because its brushes come from a bought pack: the
+- **A painting paint kit** is `work/paint-kits/<name>/`, private because its brushes come from a bought pack: the
   `paint` skill, and `studio brushes --help`.
 - **A product repo** whose real components a video shows is a host (`studio hosts --help`). `studio hosts sync <p>
   --install` runs the host's own install, lifecycle scripts included; a working copy named in `work/hosts.local.json`

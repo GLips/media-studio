@@ -1,20 +1,20 @@
 // node harness/dry-passage-sheet.ts paint --out <dir> (npm run dry:passages -- --out <dir>): the dry passage sheet,
-// layered hatching, strokes that turn and burnishing drawn in a dry workspace style
+// layered hatching, strokes that turn and burnishing drawn in a dry workspace kit
 // (lib/paint/studies/engine/dry-passage-sheet.ts), a PNG a passage.
 import { defineCommand } from 'citty';
 import { relative, resolve } from 'node:path';
 import { writeDryPassageSheet } from '#lib/paint/studies/engine/dry-passage-sheet.ts';
-import { STUDIO_ROOT, STUDIO_STYLES_DIR } from '#lib/platform/project/engine/studio-project.ts';
+import { STUDIO_ROOT, STUDIO_PAINT_KITS_DIR } from '#lib/platform/project/engine/studio-project.ts';
 import { runHarnessCommand } from './run-harness-command.ts';
 
 const paintCommand = defineCommand({
-  meta: { name: 'paint', description: 'Draw the dry passages (tooth through layers, strokes that turn, burnishing) in a dry style, a PNG each.' },
+  meta: { name: 'paint', description: 'Draw the dry passages (tooth through layers, strokes that turn, burnishing) in a dry kit, a PNG each.' },
   args: {
     out: { type: 'string', required: true, description: 'The folder to write the PNGs into' },
-    style: { type: 'string', default: 'crayon', description: 'The workspace style to draw in, with brushes named stick and side' },
+    kit: { type: 'string', default: 'crayon', description: 'The workspace kit to draw in, with brushes named stick and side' },
   },
   async run({ args }) {
-    for (const file of await writeDryPassageSheet({ stylesDir: STUDIO_STYLES_DIR, style: args.style, out: resolve(args.out) })) console.log(relative(STUDIO_ROOT, file));
+    for (const file of await writeDryPassageSheet({ kitsDir: STUDIO_PAINT_KITS_DIR, kit: args.kit, out: resolve(args.out) })) console.log(relative(STUDIO_ROOT, file));
   },
 });
 

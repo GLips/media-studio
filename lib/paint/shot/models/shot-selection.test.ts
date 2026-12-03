@@ -13,7 +13,7 @@ const layer = (key: string, sheet?: Sheet): Layer => ({
   key, ...(sheet && { sheet }), washes: [{
     key: `${key}-wash`,
     applications: [{
-      kind: 'stroke', subpaths: [[{ x: 40, y: 100 }, { x: 200, y: 120 }]], brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 20,
+      kind: 'stroke', subpaths: [[{ x: 40, y: 100 }, { x: 200, y: 120 }]], brush: { kit: 'watercolor', brush: 'wash' }, diameterPx: 20,
       seed: key, charge: { kind: 'paint', mix: { parts: [{ pigment: '#3a4a6b', amount: 1 }], strength: 0.6 } },
     }],
   }],

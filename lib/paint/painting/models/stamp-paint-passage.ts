@@ -1,6 +1,6 @@
 // stamp-paint-passage.ts: writing one passage. Its scope (StampPassageScope) writes deposits and waits into the
-// passage's history in painting order and, beside it, the tree of applications that wrote them; a technique
-// (stamp-technique.ts) is one application whose ops write through a scope bound to it. Ending the passage settles
+// passage's history in painting order and, beside it, the tree of applications that wrote them; a move
+// (stamp-move.ts) is one application whose ops write through a scope bound to it. Ending the passage settles
 // whether it keeps a wet history.
 //
 // Randomness comes from names, never order or organisation: an application's ID enters provenance only.
@@ -21,7 +21,7 @@ import type {
 } from './stamp-paint-recipe-types.ts';
 import type { StampCondition, StampWaitEffect, StampWashWait, StampWetEffectKind } from './stamp-wash-effects.ts';
 
-/** A condition as a call gave it (`authored`), or a technique's default. */
+/** A condition as a call gave it (`authored`), or a move's default. */
 type StampAskedCondition = { when: StampCondition; authored: boolean };
 
 /** What a passage is written in: its painting's environment, its group's medium (null for flat colour) and fluid. */
@@ -42,7 +42,7 @@ const passageNamer = (items: readonly string[]): StampNamer => ({
   name: (id) => ({ items, id, keys: [] }),
   item: (key, itemKey) => passageNamer([...items, key, itemKey]),
 });
-/** Inside a technique invoked as `base`: its ops are child keys of it, and an op given its own ID `own` is it. */
+/** Inside a move invoked as `base`: its ops are child keys of it, and an op given its own ID `own` is it. */
 const keyedNamer = (base: StampDepositName, own?: string): StampNamer => ({
   name: (id) => (id === own ? base : { ...base, keys: [...base.keys, id] }),
   item: (key, itemKey) => keyedNamer({ ...base, keys: [...base.keys, key, itemKey] }),
@@ -69,9 +69,9 @@ type StampPassageWriter = {
   provenance: readonly string[];
   within: readonly StampDepositWithin[] | undefined;
   defaults: StampPassageDefaults;
-  /** The technique its calls are inside, by name; absent in the passage's own body. */
-  technique?: string;
-  /** The reason its raw op escapes the techniques, for the deposit it lays. */
+  /** The move its calls are inside, by name; absent in the passage's own body. */
+  move?: string;
+  /** The reason its raw op escapes the moves, for the deposit it lays. */
   escape?: string;
 };
 
@@ -175,8 +175,8 @@ function resolvedGeometry({ state }: StampPassageWriter, full: string, geometry:
 function rawOp(writer: StampPassageWriter, id: string, options: StampApplicationOptions & { when?: StampCondition; escape?: string }, write: (bound: StampPassageWriter, full: string) => void) {
   const node = application(writer, id), bound = under(writer, node, id, options.within);
   const full = stampDepositId(writer.state.identity, writer.namer.name(id)), { escape } = options;
-  if (escape !== undefined && (writer.technique || !escape.trim())) {
-    throw new Error(`stamp paint: ${full} escapes ${writer.technique ? `inside the ${writer.technique} technique, whose own ops are no one's escape` : 'with no reason; an escape says why'}`);
+  if (escape !== undefined && (writer.move || !escape.trim())) {
+    throw new Error(`stamp paint: ${full} escapes ${writer.move ? `inside the ${writer.move} move, whose own ops are no one's escape` : 'with no reason; an escape says why'}`);
   }
   const asked = options.when && { when: options.when, authored: true };
   conditioned(bound, asked, undefined, full, () => write({ ...bound, provenance: writer.provenance, ...(escape && { escape }) }, full));
@@ -244,20 +244,20 @@ function passageScope(writer: StampPassageWriter): StampPassageScope {
 }
 
 /**
- * How a technique is made: its `name` (for provenance and messages), the capabilities it `requires`, the wet
+ * How a move is made: its `name` (for provenance and messages), the capabilities it `requires`, the wet
  * `effect` its conditions ask for, its defaults.
  */
-export type StampTechniqueSpec = {
+export type StampMoveSpec = {
   name: string; requires: readonly PaintCapability[]; effect?: StampWetEffectKind; defaults?: StampPassageDefaults;
   /** The condition it waits for where a call gives none (a bloom's damp); left out, none. */
   when?: StampCondition;
 };
 
 /**
- * What a technique's expansion writes through: `p`, a scope bound to its application (its ops are child keys of its
+ * What a move's expansion writes through: `p`, a scope bound to its application (its ops are child keys of its
  * name; one given its own `id` is it), its full name, and its settings resolved as a raw op's are.
  */
-export type StampTechniqueContext = {
+export type StampMoveContext = {
   p: StampPassageScope;
   id: string;
   /** `group/passage/name`: what its generated marks are keyed from. */
@@ -269,11 +269,11 @@ export type StampTechniqueContext = {
   /** The well for `role` (a lit face's, a core's): `given`, else the defaults' wells by that role; refused when neither. */
   roleWell: (role: string, given: StampWell | undefined) => StampWell;
   /**
-   * Runs `write`, its deposits standing after a wait until `when`, judged together and named for the technique's
+   * Runs `write`, its deposits standing after a wait until `when`, judged together and named for the move's
    * effect (a charge unless its spec says). Left out, its spec's `when`; `false`, none.
    */
   conditioned: (when: StampCondition | false | undefined, write: () => void) => void;
-  /** The passage's area: a technique's default geometry. */
+  /** The passage's area: a move's default geometry. */
   area: StampRegion | undefined;
   /** The stretches its own `within` merges, by name: where it lays its wet treatment, so the opened edge runs on. */
   merges: readonly { name: string; path: readonly StampPoint[]; reach: number }[];
@@ -284,7 +284,7 @@ export type StampDepositRef = { readonly kind: 'deposit'; readonly id: string };
 /** An application by its path in its passage: its enclosing applications' IDs, then its own. */
 export type StampApplicationRef = { readonly kind: 'application'; readonly path: readonly string[] };
 /**
- * Where a technique's deposits went, as written: the regions it filled, the paths it stroked and the places it
+ * Where a move's deposits went, as written: the regions it filled, the paths it stroked and the places it
  * stamped, each with its brush's diameter. Placement jitter and a fill's reach past its region aren't in it.
  */
 export type StampFootprint = {
@@ -292,21 +292,21 @@ export type StampFootprint = {
   strokes: readonly { path: readonly StampPoint[]; diameter: number }[];
   stamps: readonly { at: readonly StampPoint[]; diameter: number }[];
 };
-/** What every technique call returns besides its own: its application, the deposits it wrote, and where they went. */
-export type StampTechniqueHandle = { application: StampApplicationRef; deposits: readonly StampDepositRef[]; footprint: StampFootprint };
+/** What every move call returns besides its own: its application, the deposits it wrote, and where they went. */
+export type StampMoveHandle = { application: StampApplicationRef; deposits: readonly StampDepositRef[]; footprint: StampFootprint };
 
 /**
- * Makes a technique: an imported function `(p, id, options) => handle`. A call is one application, whatever it
- * lays; it checks what the technique `requires` against the passage's medium, then runs
- * `expand` with a scope bound to it. Techniques nest: one called on a context's `p` is a child application.
+ * Makes a move: an imported function `(p, id, options) => handle`. A call is one application, whatever it
+ * lays; it checks what the move `requires` against the passage's medium, then runs
+ * `expand` with a scope bound to it. Moves nest: one called on a context's `p` is a child application.
  */
-export function defineStampTechnique<O, H extends object = Record<never, never>>(definition: StampTechniqueSpec & { expand: (context: StampTechniqueContext, options: O) => H }) {
+export function defineStampMove<O, H extends object = Record<never, never>>(definition: StampMoveSpec & { expand: (context: StampMoveContext, options: O) => H }) {
   const { expand, ...spec } = definition;
-  return (p: StampPassageScope, id: string, options: O & StampApplicationOptions): H & StampTechniqueHandle => invokeStampTechnique(p, spec, id, options, (context) => expand(context, options));
+  return (p: StampPassageScope, id: string, options: O & StampApplicationOptions): H & StampMoveHandle => invokeStampMove(p, spec, id, options, (context) => expand(context, options));
 }
 
-/** Calls technique `spec` as application `id` of `p`'s passage, `expand` writing its ops. Checks what it requires. */
-function invokeStampTechnique<H extends object>(p: StampPassageScope, spec: StampTechniqueSpec, id: string, options: StampApplicationOptions, expand: (context: StampTechniqueContext) => H): H & StampTechniqueHandle {
+/** Calls move `spec` as application `id` of `p`'s passage, `expand` writing its ops. Checks what it requires. */
+function invokeStampMove<H extends object>(p: StampPassageScope, spec: StampMoveSpec, id: string, options: StampApplicationOptions, expand: (context: StampMoveContext) => H): H & StampMoveHandle {
   const writer = writers.get(p);
   if (!writer) throw new Error(`stamp paint: ${spec.name} ${id} was called on something that isn't a passage's scope`);
   const node = application(writer, id);
@@ -315,8 +315,8 @@ function invokeStampTechnique<H extends object>(p: StampPassageScope, spec: Stam
     if (capability === 'wet-history' || capability === 'wet-conditions') checkWetHistory(writer.state, `${full}, a ${spec.name},`, capability);
     else checkPaintCapability(writer.state.host.medium, capability, `${full}, a ${spec.name},`);
   }
-  const defaults = layeredDefaults(layeredDefaults(writer.defaults, spec.defaults), writer.state.host.environment.techniques?.[spec.name]);
-  const bound: StampPassageWriter = { ...under(writer, node, id, options.within), namer: keyedNamer(name, id), defaults, technique: spec.name };
+  const defaults = layeredDefaults(layeredDefaults(writer.defaults, spec.defaults), writer.state.host.environment.moves?.[spec.name]);
+  const bound: StampPassageWriter = { ...under(writer, node, id, options.within), namer: keyedNamer(name, id), defaults, move: spec.name };
   const effect = { kind: spec.effect ?? 'charge', id: stampDepositNameText(name) };
   const asked = (when: StampCondition | false | undefined): StampAskedCondition | undefined => {
     if (when === undefined) return spec.when && { when: spec.when, authored: false };

@@ -11,7 +11,7 @@ import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
 const stroke = (key: string) => ({
   key, washes: [{
     key: `${key}-wash`, applications: [{
-      kind: 'stroke', subpaths: [[{ x: 10, y: 10 }, { x: 90, y: 40 }]], brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 12, seed: key,
+      kind: 'stroke', subpaths: [[{ x: 10, y: 10 }, { x: 90, y: 40 }]], brush: { kit: 'watercolor', brush: 'wash' }, diameterPx: 12, seed: key,
       charge: { kind: 'paint', mix: { parts: [{ pigment: '#3a4a6b', amount: 1 }], strength: 0.5 } },
     }],
   }],

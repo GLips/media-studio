@@ -32,7 +32,7 @@ import { paintingApplicationOwner, paintingProblem, paintingProblemsError, type 
 import { paintingReseeded } from './painting-reseed.ts';
 import { paintingSheetOrders, paintingSheetWashEnds, paintingSheetWashes, type PaintingSheetOrder } from './painting-sheet-program.ts';
 import type { PaintingEvaluation } from './painting-source.ts';
-import { paintingFillBrushProblem } from './painting-styles.ts';
+import { paintingFillBrushProblem } from './painting-paint-kits.ts';
 import { paintingLayersUnder, paintingSheetName, type PaintingSheet, type PaintingTree } from './painting-tree.ts';
 
 /** `medium` with its paint's spread held to `maxSpreadPx` at `diameter`: the medium one application lands by. */
@@ -282,7 +282,7 @@ export function adoptPaintingSelection(evaluation: PaintingEvaluation, brushOf: 
 
 /**
  * Each fill of the `selected` layers whose brush, as `brushOf` resolves it, can't plan it (paintingFillBrushProblem):
- * the check's rule, held here too for an evaluation no check saw with styles (a scene's values, in a bundle).
+ * the check's rule, held here too for an evaluation no check saw with kits (a scene's values, in a bundle).
  */
 function paintingFillBrushProblems(tree: PaintingTree, selected: ReadonlySet<number>, brushOf: PaintingBrushOf): PaintingProblem[] {
   return [...selected].flatMap((layer) => tree.layers[layer].node.washes.flatMap((wash) => wash.applications.flatMap((application: AnyApplication, i) => {

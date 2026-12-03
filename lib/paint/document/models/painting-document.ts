@@ -1,5 +1,5 @@
 // painting-document.ts: the PaintingDocument a painting source's factory returns: resolved physical operations, while
-// techniques and geometry stay in the source's TS. Values sit where they're used (a paper, a brush, a mix); keys name
+// moves and geometry stay in the source's TS. Values sit where they're used (a paper, a brush, a mix); keys name
 // only the tree. Lengths are paper px, x right, y down; angles radians, positive turning clockwise on screen.
 //
 // The paint skill's references are the author's pages for all of it; painting-document-check.ts holds a document to it.
@@ -114,11 +114,11 @@ export type MixPart = { readonly pigment: PaintPigmentAppearance | Hex; readonly
  */
 export type Mix = { readonly parts: readonly MixPart[]; readonly strength: number };
 
-/** A brush by its style's own name for it (the paint skill's brush table). It paints in any medium. */
-export type BrushRef = { readonly style: string; readonly brush: string };
+/** A brush by its kit's own name for it (the paint skill's brush table). It paints in any medium. */
+export type BrushRef = { readonly kit: string; readonly brush: string };
 
 /**
- * A paper: a style's `paper` plus `absorbency` 0..1, which sets drying: a flooded wash dries in medium.drying ÷
+ * A paper: a kit's `paper` plus `absorbency` 0..1, which sets drying: a flooded wash dries in medium.drying ÷
  * (0.5 + absorbency) model seconds. `grain.scale` is the grain image's width over the document's.
  */
 export type Paper = {

@@ -21,7 +21,7 @@ const drops = painting({
       widthPx: 16, heightPx: 32, paper: { color: '#f4f2ed', absorbency: 0.5 }, medium: 'watercolour', layers: [{
         key: 'drop', washes: [{
           key: 'drop-wash', applications: [{
-            kind: 'stroke', subpaths: [[{ x: 8, y: 4 }, { x: 8, y: 28 }]], brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 6, seed: 'drop',
+            kind: 'stroke', subpaths: [[{ x: 8, y: 4 }, { x: 8, y: 28 }]], brush: { kit: 'watercolor', brush: 'wash' }, diameterPx: 6, seed: 'drop',
             charge: { kind: 'paint', mix: { parts: [{ pigment: '#3a4a6b', amount: 1 }], strength: 0.4 } },
           }],
         }],

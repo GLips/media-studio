@@ -19,7 +19,7 @@ export type StampBrushProfileMeasurement = Omit<StampBrushMeasuredProfile, 'key'
 
 /**
  * The brushes to measure, by name, read from their sources, the generation whose images they paint with, and the
- * medium their style paints in. `onMeasured` hears each brush as it's done, before the next is begun; `onRetrying` a
+ * medium their kit paints in. `onMeasured` hears each brush as it's done, before the next is begun; `onRetrying` a
  * brush whose measuring failed, measured again in a fresh browser.
  */
 export type MeasureStampBrushProfilesRequest = StampPaintPackPlace & {
@@ -34,14 +34,14 @@ export type MeasureStampBrushProfilesRequest = StampPaintPackPlace & {
 export type MeasureStampBrushProfiles = (request: MeasureStampBrushProfilesRequest) => Promise<void>;
 
 /**
- * The URLs a measurement fetches images by: `pack`'s from `generation`, and its style's other packs' its paper
+ * The URLs a measurement fetches images by: `pack`'s from `generation`, and its kit's other packs' its paper
  * comes from, as they're served now.
  */
-function probeUrls({ stylesDir, style, pack }: StampPaintPackPlace, generation: string, medium: StampBrushProbeMedium): StampPaintPackUrls {
+function probeUrls({ kitsDir, kit, pack }: StampPaintPackPlace, generation: string, medium: StampBrushProbeMedium): StampPaintPackUrls {
   const others = stampProbePaperPacks(medium).filter((other) => other !== pack);
   const urls: [string, string][] = [
-    ...others.map((other): [string, string] => [stampPaintPackKey(style, other), readServedStampPaintPack(stylesDir, style, other).url]),
-    [stampPaintPackKey(style, pack), `/files/${relative(stylesDir, generation).split(sep).join('/')}`],
+    ...others.map((other): [string, string] => [stampPaintPackKey(kit, other), readServedStampPaintPack(kitsDir, kit, other).url]),
+    [stampPaintPackKey(kit, pack), `/files/${relative(kitsDir, generation).split(sep).join('/')}`],
   ];
   return Object.fromEntries(urls);
 }
@@ -51,8 +51,8 @@ function probeUrls({ stylesDir, style, pack }: StampPaintPackPlace, generation: 
  * measuring fails (its browser killed, its GPU device lost) is measured again once in a fresh browser, as measuring
  * repeats exactly; failing twice, the import fails, keeping what was heard before.
  */
-export const measureStampBrushProfiles: MeasureStampBrushProfiles = async ({ stylesDir, style, pack, generation, medium, brushes, onMeasured, onRetrying }) => {
-  const urls = probeUrls({ stylesDir, style, pack }, generation, medium);
+export const measureStampBrushProfiles: MeasureStampBrushProfiles = async ({ kitsDir, kit, pack, generation, medium, brushes, onMeasured, onRetrying }) => {
+  const urls = probeUrls({ kitsDir, kit, pack }, generation, medium);
   const waiting = [...brushes], failedOnce = new Set<string>();
   // One brush a call, in turn: each holds the GPU for its probes.
   const measureWaiting = (call: BrowserModuleCall, gpu: string, bundle: string, browser: string): Promise<void> => {
@@ -65,7 +65,7 @@ export const measureStampBrushProfiles: MeasureStampBrushProfiles = async ({ sty
       return measureWaiting(call, gpu, bundle, browser);
     });
   };
-  const inBrowser = (): Promise<void> => withBrowserModulePage({ entry: PROFILE_PAGE, filesDir: stylesDir }, async (call, { gpu, bundle }) => {
+  const inBrowser = (): Promise<void> => withBrowserModulePage({ entry: PROFILE_PAGE, filesDir: kitsDir }, async (call, { gpu, bundle }) => {
     await measureWaiting(call, gpu, bundle, await call<string>('stampProfileBrowser'));
   }).catch((error: Error) => {
     // Past the last brush, it's the browser's closing checks that failed: nothing to measure again.

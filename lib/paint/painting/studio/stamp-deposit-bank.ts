@@ -190,7 +190,7 @@ export async function bindStampPaintBrushes(
 const boundBrushes = new WeakMap<StampPaintGpuOwner, WeakMap<StampBrush, Map<number, StampBrush<StampPaintImage>>>>();
 const boundOf = (owner: StampPaintGpuOwner) => rememberedOnce(boundBrushes, owner, () => new WeakMap());
 
-const assetKey = ({ style, pack, file }: StampBrushAsset) => `${style}/${pack}/${file}`;
+const assetKey = ({ kit, pack, file }: StampBrushAsset) => `${kit}/${pack}/${file}`;
 
 /** Every image `brushes` and `paper` need, each once, with what it is: a grain tiles, a tip (or its contact) doesn't. */
 function paintingImages(brushes: readonly StampBrush[], paper: StampPaintPaper): { asset: StampBrushAsset; kind: StampPaintImageKind }[] {

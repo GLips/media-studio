@@ -20,11 +20,11 @@ export type ProjectDeclaration = {
    */
   shared?: readonly string[];
   /**
-   * The private stamp-paint styles its scenes paint with, by their folder in work/styles/ (`['wash']`), written out as
-   * literals. check:arch refuses an import of a style not named here, and the bundle refuses a named style whose
+   * The private paint kits its scenes paint with, by their folder in work/paint-kits/ (`['wash']`), written out as
+   * literals. check:arch refuses an import of a kit not named here, and the bundle refuses a named kit whose
    * brushes this machine hasn't imported.
    */
-  styles?: readonly string[];
+  paintKits?: readonly string[];
 };
 
 export type ProjectPart = 'music' | 'voice' | 'stills';

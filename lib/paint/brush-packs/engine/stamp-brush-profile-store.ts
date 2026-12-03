@@ -1,6 +1,6 @@
 // stamp-brush-profile-store.ts: where a pack's measured profiles live, `brushes/<pack>/profiles/`, beside its
 // generations and outliving them: a file a brush and key (stampBrushProfileKey: the probe protocol, its settings, its
-// images' bytes, its style's paper and paint). A profile is found by computing its brush's key now and looking for
+// images' bytes, its kit's paper and paint). A profile is found by computing its brush's key now and looking for
 // that file, so one measured under another key is never read, and an import adds files without replacing any.
 //
 // Negative space: nothing here deletes a profile. One whose key no brush has any more is a few kilobytes left behind.
@@ -35,11 +35,11 @@ export const stampProbePaperPacks = ({ paper }: StampBrushProbeMedium) => [paper
 
 /**
  * `medium`'s key (stampBrushProbeMediumKey) as `pack` is imported from the archive `sha256`, its paper read from its
- * style's packs as they're served now, or from `pack` itself: what a style's reader computes once it's published.
+ * kit's packs as they're served now, or from `pack` itself: what a kit's reader computes once it's published.
  */
-export function stampPackProbeMediumKey({ stylesDir, style, pack }: StampPaintPackPlace, sha256: string, medium: StampBrushProbeMedium): string {
+export function stampPackProbeMediumKey({ kitsDir, kit, pack }: StampPaintPackPlace, sha256: string, medium: StampBrushProbeMedium): string {
   const others = stampProbePaperPacks(medium).filter((other) => other !== pack);
-  const archives = Object.fromEntries(others.map((other) => [other, readServedStampPaintPack(stylesDir, style, other).manifest.source.sha256]));
+  const archives = Object.fromEntries(others.map((other) => [other, readServedStampPaintPack(kitsDir, kit, other).manifest.source.sha256]));
   return stampBrushProbeMediumKey(medium, { ...archives, [pack]: sha256 });
 }
 
@@ -105,12 +105,12 @@ export function readStampPackBrushProfiles(
 }
 
 /**
- * The pack at `place`, its current generation `generation`, as a style paints from it: with the profiles stored for
+ * The pack at `place`, its current generation `generation`, as a kit paints from it: with the profiles stored for
  * `names` (every brush, by default) at their keys in `mediumKey`'s medium.
  */
 export function readProfiledStampPaintPack(
   place: StampPaintPackPlace, generation: StampPaintPackGeneration, mediumKey: string, names: readonly string[] = Object.keys(generation.manifest.brushes),
 ): ProfiledStampPaintPack {
   const found = readStampPackBrushProfiles(stampPaintPackDir(place), generation, mediumKey, names);
-  return { style: place.style, pack: place.pack, manifest: generation.manifest, profiles: Object.fromEntries(Object.entries(found).map(([name, { profile }]) => [name, profile])) };
+  return { kit: place.kit, pack: place.pack, manifest: generation.manifest, profiles: Object.fromEntries(Object.entries(found).map(([name, { profile }]) => [name, profile])) };
 }

@@ -1,4 +1,4 @@
-// stamp-pigment-paint.ts: a stamp painting's paint when its style paints in pigment, worked out once on the CPU for
+// stamp-pigment-paint.ts: a stamp painting's paint when its kit paints in pigment, worked out once on the CPU for
 // the GPU's pigment compositor (stamp-paint-pigment-compositor.ts), which lays and dries it per pixel.
 //
 // Each group's palette is every pigment its deposits lay (a colour fitted as a pigment of its own), fitted in the
@@ -20,7 +20,7 @@ import type { PaintMaterial, StampPaintColor } from '#lib/paint/materials/models
 
 /**
  * Paint as pigment in a `medium`, mixed and dried with Kubelka–Munk. `pigments`, keyed by id, are the ones a mixture
- * may name: a style's described swatches, or a sheet's colours standing for pigments too; a colour a material names
+ * may name: a kit's described swatches, or a sheet's colours standing for pigments too; a colour a material names
  * is fitted as a pigment of its own, and a medium lightened with white brings its white.
  */
 export type StampPigmentMixing<P extends Readonly<Record<string, PaintMixturePigment>> = Readonly<Record<string, PaintMixturePigment>>> = {
@@ -186,7 +186,7 @@ export function compileStampPigmentPaint(painting: StampMixedPainting, mixing: S
           : [{ pigment: byColor.get(material.color) ?? byColor.set(material.color, paintPigmentFromColor(material.color, medium, bands)).get(material.color)!, amount: medium.body }];
         return laid.map(({ pigment, amount }) => {
           if (material.kind === 'mixture' && pigment.id !== white && !named.has(pigment.id)) {
-            throw new Error(`stamp paint: ${deposit.id} mixes ${pigment.id}, which isn't among its style's pigments (${[...named].join(', ')})`);
+            throw new Error(`stamp paint: ${deposit.id} mixes ${pigment.id}, which isn't among its kit's pigments (${[...named].join(', ')})`);
           }
           const kept = known.get(pigment.id) ?? known.set(pigment.id, pigment).get(pigment.id)!;
           if (!samePigment(kept, pigment)) throw new Error(`stamp paint: ${deposit.id} lays a pigment named ${pigment.id} unlike the painting's other ${pigment.id} in ${medium.name}`);

@@ -22,7 +22,7 @@ const FLAT: StampPaintEnvironment = { paper: { color: '#ffffff' }, mixing: { kin
 const plain: StampBrush = {
   profile: STAMP_BRUSH_UNMEASURED,
   name: 'Round', blend: 'normal', accumulation: { kind: 'glaze', build: 0 },
-  tip: { image: { style: 'wash', pack: 'vvds', file: 'tips/round.png' }, roundness: 1, sampling: 'isotropic' },
+  tip: { image: { kit: 'wash', pack: 'vvds', file: 'tips/round.png' }, roundness: 1, sampling: 'isotropic' },
   spacing: 0.25, stepping: 'spread', dynamics: stampLinearDynamics({}), scatter: { count: 1, radius: 0, lateral: 0 },
   rotation: { angle: 0, randomStart: false }, flip: { x: false, y: false }, blur: { amount: 0, jitter: 0 },
   taper: { start: 0, end: 0, size: 1, opacity: 1, shape: 0, pressure: 0 }, falloff: 0, flow: 1,

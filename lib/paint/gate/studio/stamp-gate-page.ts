@@ -177,7 +177,7 @@ function paintStampGate(id: string): Promise<string> {
   return paintedFrame(gate, drawnImages(gate));
 }
 
-/** A private case of a pack's `brush` in its style's `medium`, their images at `packUrls`, as paintedFrame gives it. */
+/** A private case of a pack's `brush` in its kit's `medium`, their images at `packUrls`, as paintedFrame gives it. */
 function paintStampGatePrivate(brush: StampBrush, packUrls: StampPaintPackUrls, privateCase: StampGatePrivateCase, medium: StampBrushProbeMedium): Promise<string> {
   return paintedFrame(stampGatePrivatePainting(brush, privateCase, medium), (asset) => stampPaintPackAssetUrl(packUrls, asset));
 }

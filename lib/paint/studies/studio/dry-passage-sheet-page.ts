@@ -1,6 +1,6 @@
 // dry-passage-sheet-page.ts: the dry passage sheet's browser side, run by engine/dry-passage-sheet.ts through
-// withBrowserModulePage. It draws each dry passage (models/dry-passages.ts) in one dry style, each as a painting of its
-// own on the style's paper, so a passage the renderer refuses leaves the others drawn. Images are served at /files/
+// withBrowserModulePage. It draws each dry passage (models/dry-passages.ts) in one dry kit, each as a painting of its
+// own on the kit's paper, so a passage the renderer refuses leaves the others drawn. Images are served at /files/
 // (stamp-paint-pack-urls.ts).
 
 import { compileStampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe-compile.ts';
@@ -10,7 +10,7 @@ import { createStampPaintSurface } from '#lib/paint/painting/studio/stamp-paint-
 import { stampPaintPackAssetUrl } from '#lib/paint/brush-packs/models/stamp-paint-pack-urls.ts';
 import { DRY_PASSAGE_CELL, DRY_PASSAGES, type DryPassage, type DryPassagePainted, type DryPassageSheetMedium } from '../models/dry-passages.ts';
 
-/** `passage` drawn in one style, or why it couldn't be. None changes over time, so it's drawn at any scene time. */
+/** `passage` drawn in one kit, or why it couldn't be. None changes over time, so it's drawn at any scene time. */
 async function drawDryPassage(passage: DryPassage, { brushes, paper, mixing, packUrls }: DryPassageSheetMedium): Promise<DryPassagePainted> {
   const { width, height } = DRY_PASSAGE_CELL;
   const canvas = Object.assign(document.createElement('canvas'), { width, height });
@@ -37,7 +37,7 @@ async function drawDryPassage(passage: DryPassage, { brushes, paper, mixing, pac
   }
 }
 
-/** Every passage in one style, one at a time: each holds the GPU for its painting. */
+/** Every passage in one kit, one at a time: each holds the GPU for its painting. */
 const drawDryPassages = (medium: DryPassageSheetMedium) => DRY_PASSAGES.reduce<Promise<DryPassagePainted[]>>(async (done, passage) => {
   const before = await done;
   return [...before, await drawDryPassage(passage, medium)];

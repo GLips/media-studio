@@ -6,7 +6,7 @@ import { paintingEvaluationDiff } from './painting-evaluation-diff.ts';
 import { painting } from './painting-source.ts';
 import { paintingTestBrushOf } from './painting-test-brush.ts';
 
-const BRUSH = { style: 'watercolor', brush: 'wash' } as const;
+const BRUSH = { kit: 'watercolor', brush: 'wash' } as const;
 const touch = (seed: string, key?: string, profile?: (u: number) => number, pigment: Hex = '#3a4a6b', diameterPx = 24): Application => ({
   ...(key && { key }), kind: 'stroke', subpaths: [[{ x: 20, y: 60 }, { x: 180, y: 70 }]], ...(profile && { hand: { profile } }), brush: BRUSH, diameterPx, seed,
   charge: { kind: 'paint', mix: { parts: [{ pigment, amount: 1 }], strength: 0.6 } },

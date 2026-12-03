@@ -4,7 +4,7 @@ import { runCheckOnFiles } from '../spec-tree.ts';
 
 test('a model reaching render, I/O or browser code is caught through any chain; erased types and math are not', () => {
   const findings = runCheckOnFiles('model-purity', {
-    'package.json': JSON.stringify({ imports: { '#studio': './lib/api.ts', '#lib/*': './lib/*', '#library/*': './work/library/items/*', '#styles/*': './work/styles/*' } }),
+    'package.json': JSON.stringify({ imports: { '#studio': './lib/api.ts', '#lib/*': './lib/*', '#library/*': './work/library/items/*', '#paint-kits/*': './work/paint-kits/*' } }),
     'lib/api.ts': "export const Scene = 'render';\nexport type Clock = number;\n",
     // Legal neighbour: a pure helper, three's math and scene graph by name, TSL, an erased type and a DOM type.
     'lib/picture/motion/models/ease.ts': [
@@ -44,9 +44,9 @@ test('a model reaching render, I/O or browser code is caught through any chain; 
     'work/library/items/take/item.json': '{ "id": "take" }\n',
     // So is a painting source, which `studio paint check` loads in plain Node.
     'work/projects/p/scenes/pond/pond.painting.ts': "import { Scene } from '#studio';\nexport default () => Scene;\n",
-    // A style's painter is followed as the painting source's own code: one reaching the render barrel is caught.
-    'work/projects/p/scenes/pond/lily.painting.ts': "import { lily } from '#styles/ink/painter.ts';\nexport default lily;\n",
-    'work/styles/ink/painter.ts': "import { Scene } from '#studio';\nexport const lily = () => Scene;\n",
+    // A kit's painter is followed as the painting source's own code: one reaching the render barrel is caught.
+    'work/projects/p/scenes/pond/lily.painting.ts': "import { lily } from '#paint-kits/ink/painter.ts';\nexport default lily;\n",
+    'work/paint-kits/ink/painter.ts': "import { Scene } from '#studio';\nexport const lily = () => Scene;\n",
   });
   assert.deepEqual(findings.map((finding) => `${finding.path}: ${finding.message}`).toSorted(), [
     'lib/picture/motion/models/size.ts: a model reaches the global document',
@@ -60,7 +60,7 @@ test('a model reaching render, I/O or browser code is caught through any chain; 
     'lib/picture/reel/models/needle.ts: a model reaches the global document',
     'lib/timing/timeline/models/cues.ts: a model reaches WebGPURenderer from three/webgpu',
     'lib/timing/timeline/models/cues.ts: a model reaches the package react',
-    'work/projects/p/scenes/pond/lily.painting.ts: a model reaches studio code (lib/api.ts) (via work/styles/ink/painter.ts)',
+    'work/projects/p/scenes/pond/lily.painting.ts: a model reaches studio code (lib/api.ts) (via work/paint-kits/ink/painter.ts)',
     'work/projects/p/scenes/pond/pond.painting.ts: a model reaches studio code (lib/api.ts)',
     'work/projects/p/storyboard.ts: a model reaches studio code (lib/api.ts)',
   ]);

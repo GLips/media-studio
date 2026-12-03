@@ -1,0 +1,7 @@
+{
+  "lib/output/render": "A project's bundle includes its paint kits module (`@paint-kits`), which the paint kit feature writes.",
+  "lib/paint/gate": "The private gate paints a pack's brushes with their profiles, checked against the medium their paint kit probes in.",
+  "lib/paint/studies": "A study paints in a paint kit, resolved with its medium and pigments.",
+  "lib/paint/document": "A document's brushes and paper assets are checked against the paint kits that serve them.",
+  "lib/paint/shot": "A shot paints its documents with the paint kits' brushes, from the assets the paint kits serve."
+}

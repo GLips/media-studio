@@ -192,7 +192,7 @@ export type PhotoshopCaptureManifest = {
   /** The rig's own images, defined into Photoshop for the probes: the ramp pattern and the sampled tip. */
   assets?: { ramp: { name: string; width: number; height: number; file: string }; tip: { name: string; size: number; file: string } };
   /** For a reference run: the .abr its brushes came from. */
-  source?: { abr: string; pack: string; style: string };
+  source?: { abr: string; pack: string; kit: string };
   /**
    * Each item, a probe by its name (its preset is photoshopProbes()'s, which the read-back is held to) or a pack
    * brush with its preset, and the tool options Photoshop read back.

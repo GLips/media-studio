@@ -33,7 +33,7 @@ export type PaintableRef = PartRef | FeatureRef;
 export const subjectRefKey = (ref: SubjectRef) => `${ref.kind}:${ref.id}`;
 
 /**
- * `preserveLocalColor`: the colour is a brand's, laid at full strength in every style, never muted or thinned into a
+ * `preserveLocalColor`: the colour is a brand's, laid at full strength in every kit, never muted or thinned into a
  * painter's colour treatment, while texture, light and edges stay the painter's.
  */
 export type SubjectMaterial = { readonly id: MaterialId; readonly ref: MaterialRef; readonly localColor: SubjectHex; readonly preserveLocalColor: boolean };
@@ -57,7 +57,7 @@ export type SubjectPart = {
 /**
  * Where a line comes from: drawn by the design, where materials meet, a crease, or `occluding-edge`, where a part's
  * form turns past another part behind it. The outline against the background is never a feature: it is the subject's
- * `silhouette`, which a painter outlines or not as its style asks.
+ * `silhouette`, which a painter outlines or not as its kit asks.
  */
 export type SubjectLineKind = 'authored' | 'material-boundary' | 'occluding-edge' | 'crease';
 

@@ -3,7 +3,7 @@
 // (`soft`, `cel` or `cel-full`) as bands of the colour's own shade, far parts darker, then features, eyes with a white
 // glint, and lines. No outline unless asked: value separates the parts. The shadow it casts is a function of its own.
 //
-// The brushes and paper come from a binding (createGouacheLook; work/styles/gouache/subject-painter.ts binds the pack).
+// The brushes and paper come from a binding (createGouacheTechnique; work/techniques/gouache/technique.ts binds the pack).
 
 import type { BrushRef, DirectApplication, Edge, LayerNode, Region } from '#lib/paint/document/models/painting-document.ts';
 import { subjectAreaBox, type SubjectRing } from '#lib/paint/subject/models/subject-geometry.ts';

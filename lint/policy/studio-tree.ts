@@ -9,8 +9,8 @@
 // LIB_AREAS; a feature is any folder in one.
 //
 // work/ is its own repository, mounted in one path space. Only
-// `work/projects/<p>/…`, `work/brands/<kit>/brand.ts` and `characters/<name>/…`, and `work/styles/<style>/…`
-// (outside its imported `brushes/`) are positions there: `work/` is never
+// `work/projects/<p>/…`, `work/brands/<kit>/brand.ts` and `characters/<name>/…`, `work/paint-kits/<kit>/…`
+// (outside its imported `brushes/`) and `work/techniques/<technique>/…` are positions there: `work/` is never
 // stripped, so a `work/lib/x.ts` is undeclared, not lib.
 
 export type ProjectRole =
@@ -62,11 +62,13 @@ export type StudioPosition =
   | ({ kind: 'web-server' | 'web-client' } & WebPlace)
   /**
    * A brand kit, `work/brands/<kit>/`: its `brand.ts`, or `characters/<name>/…`, a mascot's code any project may draw
-   * (`#brands/*`). A character renders in the browser and, like a style, never imports a project or engine code.
+   * (`#brands/*`). A character renders in the browser and, like a paint kit, never imports a project or engine code.
    */
   | { kind: 'brand-kit'; kit: string; character?: string }
-  /** A private stamp-paint style's source, `work/styles/<style>/` (docs/private-styles.md); a project names the ones it uses. */
-  | { kind: 'style'; style: string }
+  /** A private paint kit's source, `work/paint-kits/<kit>/` (docs/private-paint-kits.md); a project names the ones it uses. */
+  | { kind: 'paint-kit'; paintKit: string }
+  /** A technique's source, `work/techniques/<technique>/`: browser code that paints with any paint kit holding its brush roles. */
+  | { kind: 'technique'; technique: string }
   /**
    * A footage library item's committed metadata, `work/library/items/<item>/<file>.json`: data a project imports by
    * the item's id (`#library/<item>/item.json`), pure as a model needs.
@@ -193,15 +195,15 @@ export const TERMINAL_PROGRAM_GLOBS: readonly string[] = ['cli/**', 'harness/**'
 
 /**
  * Modules loaded by path for their default export, which is their contract: a CLI command (cli/studio.ts), a
- * project's declaration, capture, brand and sounds, a kit's brand, a style and its fidelity grades, a painting
- * source (its factory), the stand-ins for the `@stamp-paint-styles` module (Node's, a still page's), and lint's oxlint plugin. oxlint's
+ * project's declaration, capture, brand and sounds, a kit's brand, a paint kit and its fidelity grades, a painting
+ * source (its factory), the stand-ins for the `@paint-kits` module (Node's, a still page's), and lint's oxlint plugin. oxlint's
  * no-default-export is off in them.
  */
 export const DEFAULT_EXPORT_MODULE_GLOBS: readonly string[] = [
-  'cli/commands/*.ts', 'lint/oxlint/plugin.ts', 'lib/paint/style/engine/node-stamp-paint-styles.ts',
-  'lib/paint/document/studio/painting-still-styles.ts', '**/*.painting.ts',
+  'cli/commands/*.ts', 'lint/oxlint/plugin.ts', 'lib/paint/paint-kit/engine/node-paint-kits.ts',
+  'lib/paint/document/studio/painting-still-paint-kits.ts', '**/*.painting.ts',
   'work/projects/*/project.ts', 'work/projects/*/capture.ts', 'work/projects/*/brand.ts', 'work/projects/*/sfx/*.ts',
-  'work/brands/*/brand.ts', 'work/styles/*/style.ts', 'work/styles/*/fidelity.ts',
+  'work/brands/*/brand.ts', 'work/paint-kits/*/paint-kit.ts', 'work/paint-kits/*/fidelity.ts',
 ];
 
 /** Where the workspace repository is mounted in check:arch's one path space: the folder it is in the checkout. */
@@ -241,7 +243,8 @@ export function classifyStudioPath(path: string, shared: DeclaredShared): Studio
     const [, , name, ...inside] = parts;
     if (second === 'brands' && inside.length === 1 && inside[0] === 'brand.ts') return { kind: 'brand-kit', kit: name };
     if (second === 'brands' && inside.length > 2 && inside[0] === 'characters') return { kind: 'brand-kit', kit: name, character: inside[1] };
-    if (second === 'styles' && inside.length && inside[0] !== 'brushes') return { kind: 'style', style: name };
+    if (second === 'paint-kits' && inside.length && inside[0] !== 'brushes') return { kind: 'paint-kit', paintKit: name };
+    if (second === 'techniques' && inside.length) return { kind: 'technique', technique: name };
     if (second === 'projects' && inside.length) return { kind: 'project', project: name, ...projectRole(inside, shared[name] ?? []) };
     // parts is work/library/items/<item>/<file>.
     if (second === 'library' && parts[2] === 'items' && parts.length === 5 && parts[4].endsWith('.json')) return { kind: 'library-item', item: parts[3] };

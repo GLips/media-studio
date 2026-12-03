@@ -121,7 +121,7 @@ export function stampWetReportWarnings(report: StampWetReport): string[] {
 
 /**
  * What fails a strict wash (StampPassageOptions' `strict`), a line each: its warnings (stampWetReportWarnings), and
- * a technique's own sheen condition that judged paper with no water. Only strict washes; none for a report without them.
+ * a move's own sheen condition that judged paper with no water. Only strict washes; none for a report without them.
  */
 export function stampWetReportStrictFailures(report: StampWetReport): string[] {
   return report.washes.filter(({ strict }) => strict).flatMap((wash) => wash.waits

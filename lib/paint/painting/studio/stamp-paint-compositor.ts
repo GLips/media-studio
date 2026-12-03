@@ -228,19 +228,19 @@ function easedGammaColor(keys: StampKeyList<{ at: number }>, colors: readonly (r
 export function flatStampPaintCompositor(painting: StampMixedPainting): StampPaintCompositor {
   const writers = new Map<CompiledStampDeposit, (views: GpuUniformViews, t: number) => void>();
   const cutOut = painting.groups.find((group) => group.paper === 'own');
-  if (cutOut) throw new Error(`stamp paint: ${cutOut.id} lies on its own paper, and a group carries paper only in a style that paints in pigment`);
+  if (cutOut) throw new Error(`stamp paint: ${cutOut.id} lies on its own paper, and a group carries paper only in a kit that paints in pigment`);
   const passes = painting.groups.flatMap((group) => group.passes);
   const deposits = passes.flatMap((pass) => {
-    if (pass.kind === 'wash') throw new Error(`stamp paint: ${pass.id} is a wash, and wet paint needs a style that paints in pigment`);
+    if (pass.kind === 'wash') throw new Error(`stamp paint: ${pass.id} is a wash, and wet paint needs a kit that paints in pigment`);
     return pass.deposits;
   });
   for (const deposit of deposits) {
     const { action, brush } = deposit;
-    if (action.material.kind !== 'constant') throw new Error(`stamp paint: ${deposit.id} grades its material, which only a style that paints in pigment can lay`);
+    if (action.material.kind !== 'constant') throw new Error(`stamp paint: ${deposit.id} grades its material, which only a kit that paints in pigment can lay`);
     const material = action.material.value;
     const keys = material.kind === 'keys' ? material.keys : [{ at: 0, material }] as const;
     const colors = keys.map(({ material: m }) => {
-      if (m.kind === 'mixture') throw new Error(`stamp paint: ${deposit.id} lays a mixture of pigments, which only a style that paints in pigment can lay`);
+      if (m.kind === 'mixture') throw new Error(`stamp paint: ${deposit.id} lays a mixture of pigments, which only a kit that paints in pigment can lay`);
       return hexRgb(m.color);
     });
     // Flat paint is colour throughout, and a colour material always has a secondary (CompiledStampPaintAction).

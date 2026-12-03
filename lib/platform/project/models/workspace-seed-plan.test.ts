@@ -6,19 +6,19 @@ const holds = (...paths: string[]) => (path: string) => paths.includes(path);
 
 test('a new worktree gets clones of what its projects import, beside the folders it holds', () => {
   const plan = planWorkspaceSeed(
-    ['projects/a/captures/', 'projects/a/music/', 'styles/gouache/brushes/', 'generated/', 'library.local.json', 'projects/untracked/captures/'],
-    holds('projects', 'projects/a', 'styles', 'styles/gouache'),
+    ['projects/a/captures/', 'projects/a/music/', 'paint-kits/gouache/brushes/', 'generated/', 'library.local.json', 'projects/untracked/captures/'],
+    holds('projects', 'projects/a', 'paint-kits', 'paint-kits/gouache'),
   );
-  assert.deepEqual(plan.clone, ['generated', 'library.local.json', 'projects/a/captures', 'projects/a/music', 'styles/gouache/brushes']);
+  assert.deepEqual(plan.clone, ['generated', 'library.local.json', 'paint-kits/gouache/brushes', 'projects/a/captures', 'projects/a/music']);
   assert.deepEqual(plan.skipped, [{ path: 'projects/untracked/captures', reason: 'its folder isn\'t in this checkout' }]);
 });
 
 test('render outputs and tool caches stay behind, and a cloned folder carries what git listed inside it', () => {
   const plan = planWorkspaceSeed(
-    ['projects/a/out/', 'projects/a/tool/.venv/', 'projects/a/tool/.venv/bin/', 'styles/photoshop/', 'styles/photoshop/brushes/', '.DS_Store'],
-    holds('projects', 'projects/a', 'projects/a/tool', 'styles'),
+    ['projects/a/out/', 'projects/a/tool/.venv/', 'projects/a/tool/.venv/bin/', 'paint-kits/photoshop/', 'paint-kits/photoshop/brushes/', '.DS_Store'],
+    holds('projects', 'projects/a', 'projects/a/tool', 'paint-kits'),
   );
-  assert.deepEqual(plan.clone, ['styles/photoshop']);
+  assert.deepEqual(plan.clone, ['paint-kits/photoshop']);
   assert.deepEqual(plan.skipped.map(({ path }) => path), ['.DS_Store', 'projects/a/out', 'projects/a/tool/.venv']);
 });
 

@@ -33,7 +33,7 @@ if (mode === 'typecheck') {
       : [];
     const exclude = ['projects/*/generated', 'projects/*/out', ...projects.filter((name) => !selected.includes(name)).map((name) => `projects/${name}`), ...untracked];
     const config = join(temp, 'tsconfig.json');
-    const roots = ['types.d.ts', 'lib/**/*.d.ts', 'work/brands', 'work/styles', ...selected.map((name) => `work/projects/${name}`)];
+    const roots = ['types.d.ts', 'lib/**/*.d.ts', 'work/brands', 'work/paint-kits', 'work/techniques', ...selected.map((name) => `work/projects/${name}`)];
     writeFileSync(config, JSON.stringify({
       extends: join(STUDIO_ROOT, 'tsconfig.json'),
       compilerOptions: { typeRoots: [join(STUDIO_ROOT, 'node_modules/@types')] },

@@ -1,5 +1,5 @@
 // subject-burst-rays.ts: ink-punch burst rays radiating from a subject, as ordinary layers built from its geometry: a
-// helper for a look's draw step, not a kind of its own. A style or project writes another extra the same way.
+// helper for a look's draw step, not a kind of its own. A kit or project writes another extra the same way.
 //
 // Everything the rays deal (angles, inks, widths, lengths) comes from the redraw token, and where they stand from the
 // subject: one token holds the same rays while the actor moves, and a new one redraws them.
@@ -14,7 +14,7 @@ import { subjectPaintKey } from './subject-painter.ts';
 
 /** How burst rays are dealt. Shares are of the subject's size: its silhouette's larger side. */
 export type BurstRaysOptions = {
-  /** The dry-ink brush a style binds. One whose size follows a point's `scale` tapers the rays. */
+  /** The dry-ink brush a kit binds. One whose size follows a point's `scale` tapers the rays. */
   readonly brush: BrushRef;
   /** The inks dealt to each fan's rays, no two alike in a fan. */
   readonly inks: readonly [Hex, ...Hex[]];

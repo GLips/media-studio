@@ -1,14 +1,14 @@
-// stamp-paint-sizes.ts: how big a brush is, as written: px in the painting, or a size a style names (a round 6), as
+// stamp-paint-sizes.ts: how big a brush is, as written: px in the painting, or a size a kit names (a round 6), as
 // wide on the sheet as that brush lays, set once for the painting by its sheet's scale. Output resolution never
 // enters: a painting's px are its own, whatever it's rendered at.
 //
 // Negative space: no size relative to a shape or the canvas. A size worked out from geometry (a pine's width) is a
 // number, which is what numbers are for.
 
-/** A brush size a style names: the width `name` lays on the sheet, mm. Made by stampSizeToken; a style exports its own. */
+/** A brush size a kit names: the width `name` lays on the sheet, mm. Made by stampSizeToken; a kit exports its own. */
 export type StampSizeToken = { readonly kind: 'size'; readonly name: string; readonly mm: number };
 
-/** A size as written: px in the painting, or a style's named size. */
+/** A size as written: px in the painting, or a kit's named size. */
 export type StampSize = number | StampSizeToken;
 
 /** A size, or a range [least, most] a generator draws each mark's from. */
@@ -17,7 +17,7 @@ export type StampSizeRange = StampSize | readonly [StampSize, StampSize];
 /** The sheet a painting is laid on, in its own coordinates: how many painting px a millimetre of paper is. */
 export type StampSheet = { pxPerMm: number };
 
-/** A style's size `name`, `mm` wide on the sheet. Throws on a width that isn't positive. */
+/** A kit's size `name`, `mm` wide on the sheet. Throws on a width that isn't positive. */
 export function stampSizeToken(name: string, mm: number): StampSizeToken {
   if (!(mm > 0 && Number.isFinite(mm))) throw new Error(`stamp paint: the size ${name} is ${mm} mm, and a size is a positive width`);
   return { kind: 'size', name, mm };

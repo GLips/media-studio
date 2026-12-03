@@ -1,6 +1,6 @@
 // dry-passages.ts: the dry-media passages, small situations a coloured-pencil or crayon artist meets every day,
 // painted as one would (layers of hatching, strokes wrapping a form, a last layer pressed hard), so a person can judge
-// a dry medium by eye (vid-124). Each is a recipe on a cell of its own in a dry style's brushes and pigments; the
+// a dry medium by eye (vid-124). Each is a recipe on a cell of its own in a dry kit's brushes and pigments; the
 // dry passage sheet (engine/dry-passage-sheet.ts) paints them.
 //
 // Negative space: no effect is asked for by name. Tooth showing through layers is what the engine makes of layering.
@@ -25,10 +25,10 @@ export const DRY_PASSAGE_PAINTING_WIDTH = 1280;
 /** The brushes a dry medium draws its passages with: `stick`, a hard point for hatching; `side`, a stick laid on its side. */
 export type DryPassageBrushes = { stick: StampBrush; side: StampBrush };
 
-/** What a passage draws with: its style's brushes by role, and its paper and paint, the environment its recipe is written against. */
+/** What a passage draws with: its kit's brushes by role, and its paper and paint, the environment its recipe is written against. */
 export type DryPassageKit = { brushes: DryPassageBrushes; paper: StampPaintPaper; mixing: StampPigmentMixing };
 
-/** A dry style as the sheet's page is handed it: its kit and its packs' URLs. */
+/** A dry kit as the sheet's page is handed it: its kit and its packs' URLs. */
 export type DryPassageSheetMedium = DryPassageKit & { packUrls: StampPaintPackUrls };
 
 /** A passage drawn, as a PNG data URL, or why it couldn't be. */
@@ -40,13 +40,13 @@ export type DryPassage = { id: string; title: string; shows: string; lookFor: st
 /** One pigment of the kit's at `amount` of a full load. */
 function dryPassagePigment(kit: DryPassageKit, id: string, amount: number): PaintMaterial {
   const pigment = kit.mixing.pigments[id];
-  if (!pigment) throw new Error(`dry passages: the style has no pigment ${id}`);
+  if (!pigment) throw new Error(`dry passages: the kit has no pigment ${id}`);
   return { kind: 'mixture', parts: [{ pigment, amount }], strength: amount };
 }
 
 const { width: W, height: H } = DRY_PASSAGE_CELL;
 const rect = (x0: number, y0: number, x1: number, y1: number): StampRegion => ({ kind: 'polygon', points: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] });
-/** Close hatching, laid unevenly, as the crayon style draws an area (work/styles/crayon/crayon.md). */
+/** Close hatching, laid unevenly, as the crayon kit draws an area (work/paint-kits/crayon/crayon.md). */
 const HATCH = { kind: 'strokes', pattern: { kind: 'hatch' }, spacing: 0.7, variation: 0.6 } as const;
 /** Each layer's pigment, amount and direction: light to dark, each turned from the one under it. */
 const LAYERS = [

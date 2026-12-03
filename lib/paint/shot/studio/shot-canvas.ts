@@ -36,9 +36,9 @@ export type ShotCanvasElements = { readonly filter: HTMLCanvasElement; readonly 
 
 /** A shot canvas's elements, styled, on no page: one drawn off the page reads back what it's drawn. */
 export function createShotCanvasElements(): ShotCanvasElements {
-  const [filter, colour] = [SHOT_FILTER_CANVAS_STYLE, SHOT_CANVAS_STYLE].map((style) => {
+  const [filter, colour] = [SHOT_FILTER_CANVAS_STYLE, SHOT_CANVAS_STYLE].map((kit) => {
     const canvas = document.createElement('canvas');
-    Object.assign(canvas.style, style);
+    Object.assign(canvas.style, kit);
     return canvas;
   });
   return { filter, colour };

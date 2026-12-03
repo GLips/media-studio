@@ -73,7 +73,7 @@ export function compileDeposit<A extends CompiledStampAction>(
   const problem = stampPaintFieldProblem(load, (value) => (value >= 0 && value <= 1 ? null : `a load of ${value}, outside 0..1`));
   if (problem) throw new Error(`stamp paint: ${full}'s load can't be painted: ${problem}`);
   const application = geometry.application ?? (brush.media && STAMP_MEDIA_FILLS[brush.media]);
-  if (!application) throw new Error(`stamp paint: ${full} fills with ${JSON.stringify(brush.name)}, whose media no style declares, so it states its application`);
+  if (!application) throw new Error(`stamp paint: ${full} fills with ${JSON.stringify(brush.name)}, whose media no kit declares, so it states its application`);
   const reach = application.kind === 'flood' ? application.reach : undefined;
   const reachProblem = reach && stampFillReachProblem(reach);
   if (reachProblem) throw new Error(`stamp paint: ${full}'s flood ${reachProblem}`);

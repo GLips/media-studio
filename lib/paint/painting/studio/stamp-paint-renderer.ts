@@ -230,7 +230,7 @@ const latticeCellsMost = ({ warp }: StampGroupFrame) => (warp ? STAMP_WARP_MOST_
 
 /**
  * A renderer for one painting on `surface`, on its paper and mixed as its mixing says; its parts traced in `trace`. Refuses a
- * painting it can't mix. A frame may round a few pixels a level differently between draws (docs/private-styles.md,
+ * painting it can't mix. A frame may round a few pixels a level differently between draws (docs/private-paint-kits.md,
  * "Same pixels"). The source supplies its redraw schedule.
  */
 export async function createStampPaintRenderer(

@@ -40,7 +40,7 @@ function sourceAppOf(archive: string): 'procreate' | 'photoshop' {
 export type StampBrushProfileOutcome = 'measured' | 'kept' | 'refused' | 'retrying';
 
 /**
- * How an import measures profiles: in its style's `medium`, by `measure` (the browser's unless a test stands in),
+ * How an import measures profiles: in its kit's `medium`, by `measure` (the browser's unless a test stands in),
  * hearing of each brush as it's done.
  */
 export type StampPaintPackMeasuring = {
@@ -92,7 +92,7 @@ export async function importStampPaintPack(options: ImportStampPaintPackOptions,
   return replaceStampPaintPack(options, async (dir) => {
     const stored = app === 'procreate' ? writeProcreatePackAssets(options, dir) : writePhotoshopPackAssets(options, dir);
     writeFileSync(join(dir, STAMP_PAINT_PACK_MANIFEST), `${JSON.stringify(stored, null, 1)}\n`);
-    const manifest = readStampPaintPack(stored);
+    const manifest = readStampPaintPack(stored, options.kit);
     return { manifest, profiles: await measureUnstoredStampProfiles(options, { dir, manifest }, measuring) };
   });
 }

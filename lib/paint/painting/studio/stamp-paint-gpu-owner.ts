@@ -68,7 +68,7 @@ export type StampPaintGpuOwner = GpuDeviceOwner & {
 /** What an image is to a painting: a tip, read on the CPU too; a grain, tiled; or the paper's photograph, in colour. */
 export type StampPaintImageKind = 'tip' | 'grain' | 'photograph';
 
-const assetKey = ({ style, pack, file }: StampBrushAsset) => `${style}/${pack}/${file}`;
+const assetKey = ({ kit, pack, file }: StampBrushAsset) => `${kit}/${pack}/${file}`;
 
 /** A field of a pipeline's or sampler's descriptor, as JSON.stringify walks it. */
 type StampDescriptorValue = GPUShaderModule | GPUPipelineLayout | string | number | boolean | null | undefined | readonly StampDescriptorValue[] | { [field: string]: StampDescriptorValue };

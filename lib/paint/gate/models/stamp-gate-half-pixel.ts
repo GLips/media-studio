@@ -13,11 +13,11 @@ import type { StampGateWashCheck } from './stamp-gate-layer.ts';
 
 type Rgba = ArrayLike<number>;
 const SIZE = { width: 240, height: 160 };
-const PAPER: StampPaintPaper = { color: '#fbf7ee', grain: { image: { style: 'gate', pack: 'gate', file: 'grain.png' }, scale: 0.2, depth: 0.7 } };
+const PAPER: StampPaintPaper = { color: '#fbf7ee', grain: { image: { kit: 'gate', pack: 'gate', file: 'grain.png' }, scale: 0.2, depth: 0.7 } };
 const GRAINED = stampGateBrush('Grained', {
   media: 'wet',
   dynamics: stampLinearDynamics({ size: { random: 0.3 } }), scatter: { count: 2, radius: 0.3, lateral: 0.3 }, rotation: { angle: 0, randomStart: true },
-  grain: { kind: 'canvas', image: { style: 'gate', pack: 'gate', file: 'grain.png' }, blend: { family: 'texture', mode: 'multiply' }, scale: 1.5, depth: 0.6, brightness: 0, contrast: 0, contrastPivot: 'midGrey', tiling: 'repeat', offsetJitter: 1 },
+  grain: { kind: 'canvas', image: { kit: 'gate', pack: 'gate', file: 'grain.png' }, blend: { family: 'texture', mode: 'multiply' }, scale: 1.5, depth: 0.6, brightness: 0, contrast: 0, contrastPivot: 'midGrey', tiling: 'repeat', offsetJitter: 1 },
 });
 
 /** The crayon patch, and the interior the half-pixel check reads, clear of its edges either side of the shift. */

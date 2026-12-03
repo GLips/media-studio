@@ -14,7 +14,7 @@ import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 
 const PAPER_HERON = { width: 200, height: 140 } as const;
 const GRAIN = meadow({ hillTopPx: 200 }).paper.grain!.image;
-const ROUND: BrushRef = { style: 'gate', brush: 'round' };
+const ROUND: BrushRef = { kit: 'gate', brush: 'round' };
 const { ultramarine, burntUmber, cerulean, quinacridoneRose } = WATERCOLOUR_PIGMENTS;
 
 /**

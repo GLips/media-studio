@@ -26,7 +26,7 @@ const DROP = { from: { x: 6, y: 4 }, to: { x: 6, y: 20 }, at: { x: 6, y: 12 }, d
 const drop: LayerNode = {
   key: 'drop', washes: [{
     key: 'drop-wash', applications: [{
-      key: 'drop-streak', kind: 'stroke', subpaths: [[DROP.from, DROP.to]], brush: { style: 'gate', brush: 'round' }, diameterPx: DROP.diameterPx, seed: 'drop',
+      key: 'drop-streak', kind: 'stroke', subpaths: [[DROP.from, DROP.to]], brush: { kit: 'gate', brush: 'round' }, diameterPx: DROP.diameterPx, seed: 'drop',
       charge: { kind: 'paint', mix: { parts: [{ pigment: ultramarine, amount: 1 }, { pigment: cerulean, amount: 1 }], strength: 0.75 }, water: 0.6 },
     }],
   }],

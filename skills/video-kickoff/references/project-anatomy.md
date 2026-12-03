@@ -5,7 +5,7 @@ its first commit. A `<project>` argument to any verb is that slug, a unique part
 
 ```
 project.ts         its capability (music-led, voice-led, mixed, silent, still-only), held to what it binds;
-                   `shared`, the modules every scene may import; `styles`, the painting styles it paints in
+                   `shared`, the modules every scene may import; `paintKits`, the paint kits it paints in
 storyboard.ts      the plan, the one place a line is written: the brief, a row per scene (on screen, motion,
                    reads, its lines with their word cues, or its beats or seconds), the left-out list
 scenes/, bars/     a file per scene (bars/ for one cut on the beat), its helpers in a folder of its name

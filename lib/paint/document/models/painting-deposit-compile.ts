@@ -25,7 +25,7 @@ import type { AnyApplication, Amount, BrushRef, Charge, Clip, FillGeometry, Foot
 import { paintingMixture } from './painting-mix.ts';
 
 /**
- * The brush a document's ref names, resolved from its style; throws for one it lacks. Compiles are kept by its
+ * The brush a document's ref names, resolved from its kit; throws for one it lacks. Compiles are kept by its
  * identity (compilePaintingSelection), and poses by the programs they make: hold one for an evaluation's life, or
  * every call compiles and poses anew.
  */

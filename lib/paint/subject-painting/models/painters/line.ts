@@ -48,7 +48,7 @@ export type LineSubjectOptions = {
   readonly overshoot: number;
 };
 
-/** The brushes a style binds for each tool. Engine painters never import a style; `work/styles/<name>/` binds them. */
+/** The brushes a kit binds for each tool. Engine painters never import a kit; `work/paint-kits/<name>/` binds them. */
 export type LineSubjectBrushes = { readonly [T in LineTool]: BrushRef };
 
 /** The line painter's options when a painting gives none: ink at full detail, near-black spotted solid, each stroke run on past its ends about a line's width, as fast inking does. */
@@ -252,7 +252,7 @@ function readLineScene(subject: Subject, silhouette: SubjectArea): LineScene {
 }
 
 /**
- * One pass of `subject` in line, with a style's ink and pencil brushes. Reads surface evidence for depth and occlusion
+ * One pass of `subject` in line, with a kit's ink and pencil brushes. Reads surface evidence for depth and occlusion
  * and illumination for which side a line faces when the subject carries them, and draws a plain hierarchy when not.
  * Reads a material's colour only to decide what to spot black.
  */

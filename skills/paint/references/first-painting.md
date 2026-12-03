@@ -29,8 +29,8 @@ Done when you can say why the treeline is soft and the hill's edge crisp.
 
 ## 2. Wire the project
 
-- `project.ts` names every style the painting brushes with: `styles: ['watercolor']`. A style it leaves out is
-  refused by the check and missing from the bundle. No style on this machine: `${CLAUDE_PLUGIN_ROOT}/skills/paint/references/styles.md`.
+- `project.ts` names every paint kit the painting brushes with: `paintKits: ['watercolor']`. A paint kit it leaves out is
+  refused by the check and missing from the bundle. No paint kit on this machine: `${CLAUDE_PLUGIN_ROOT}/skills/paint/references/paint-kits.md`.
 - A source one scene uses sits in that scene's folder (`scenes/meadow/meadow.painting.ts`); one several scenes share
   is listed in `project.ts`'s `shared`.
 - A source loads in plain Node, so it imports models only, never `#studio`: types from
@@ -39,7 +39,7 @@ Done when you can say why the treeline is soft and the hill's edge crisp.
   `#lib/picture/motion/models/random.ts`. A helper module it imports is a model too, named `*-model.ts`.
 - Paper, brushes and mixes shared by several sources go in one kit model (`scenes/<scene>/paint-kit-model.ts`).
 
-Done when `project.ts` names the style and the source's folder exists.
+Done when `project.ts` names the paint kit and the source's folder exists.
 
 ## 3. Write the source
 
@@ -52,8 +52,8 @@ export const properties = {
   hillTopPx: { type: 'number', unit: 'paper px', min: 150, max: 260, step: 10, default: 200 },
 } as const satisfies PropertySchema;
 
-const COTTON: Paper = { color: '#f4f2ed', grain: { image: { style: 'watercolor', pack: 'vvds', file: 'papers/vvds-watercolor-canvas-3.grain.png' }, scale: 1, depth: 0.35 }, absorbency: 0.5 };
-const EVEN: BrushRef = { style: 'watercolor', brush: 'detail' };
+const COTTON: Paper = { color: '#f4f2ed', grain: { image: { kit: 'watercolor', pack: 'vvds', file: 'papers/vvds-watercolor-canvas-3.grain.png' }, scale: 1, depth: 0.35 }, absorbency: 0.5 };
+const EVEN: BrushRef = { kit: 'watercolor', brush: 'detail' };
 const SKY_BLUE: Mix = { parts: [{ pigment: WATERCOLOUR_PIGMENTS.ultramarine, amount: 1 }], strength: 0.45 };
 
 export default function meadow({ hillTopPx }: PropertyValues<typeof properties>): PaintingDocument {
@@ -65,7 +65,7 @@ export default function meadow({ hillTopPx }: PropertyValues<typeof properties>)
 ```
 
 Properties are `number` (`min`, `max`, optional `step`), `boolean` or `enum`. Give numbers a `step`: each distinct
-value is a solve. Plan the lights and the order of washes first (`${CLAUDE_PLUGIN_ROOT}/skills/paint/references/techniques.md`); the rules water follows are in
+value is a solve. Plan the lights and the order of washes first (`${CLAUDE_PLUGIN_ROOT}/skills/paint/references/moves.md`); the rules water follows are in
 `${CLAUDE_PLUGIN_ROOT}/skills/paint/references/painting-model.md`.
 
 Done when the factory reads nothing but its values and imports.

@@ -6,7 +6,7 @@ import { painting } from './painting-source.ts';
 
 /** A dab of paint, which a wet wash and a direct one alike may lay. */
 const touch = (seed: string): Application & DirectApplication => ({
-  kind: 'stamps', placements: [{ x: 60, y: 60 }], brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 30, seed,
+  kind: 'stamps', placements: [{ x: 60, y: 60 }], brush: { kit: 'watercolor', brush: 'wash' }, diameterPx: 30, seed,
   charge: { kind: 'paint', mix: { parts: [{ pigment: '#4a5a7b', amount: 1 }], strength: 0.5 } },
 });
 const DRYING = 0.025;

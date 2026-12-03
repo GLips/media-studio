@@ -2,7 +2,7 @@
 // reads every brush by, against every targeted training brush of the packs it's given at once: each candidate reading
 // reads each brush's own source again (the pack's manifest), scores it as the brush fidelity sheet does, and sums the
 // scores (brush-reading-search.ts searches). It writes the fitted reading into the app's reading module, which every
-// style reads its brushes by when it resolves them.
+// kit reads its brushes by when it resolves them.
 //
 // A brush that reads the same under two readings is scored once: most constants touch a few brushes.
 
@@ -45,14 +45,14 @@ export type BrushReadingFitResult = {
  * Fits the app's reading against every targeted training brush of `packs`, starting from the checked-in one,
  * searching only `keys` when given (else each constant some brush uses). Writes the reading module when `write`.
  */
-export async function fitBrushReading({ stylesDir, packs, keys, write, log }: {
-  stylesDir: string; packs: readonly BrushFidelityPackId[]; keys?: readonly string[]; write: boolean; log: (line: string) => void;
+export async function fitBrushReading({ kitsDir, packs, keys, write, log }: {
+  kitsDir: string; packs: readonly BrushFidelityPackId[]; keys?: readonly string[]; write: boolean; log: (line: string) => void;
 }): Promise<BrushReadingFitResult> {
-  const against = packs.map(({ style, pack }) => `${style}/${pack}`).join(', ');
+  const against = packs.map(({ kit, pack }) => `${kit}/${pack}`).join(', ');
   // Read before the page opens, so a stale sheet is refused before any painting.
-  const baselines = new Map(packs.map(({ style, pack }) => [`${style}/${pack}`, readBrushFidelityBaselines(stylesDir, style, pack)]));
-  return withBrushFidelityPage(stylesDir, async (call) => {
-    const read = await readBrushReadingSubjects(call, stylesDir, packs), options = { against, baselines, keys, write, log };
+  const baselines = new Map(packs.map(({ kit, pack }) => [`${kit}/${pack}`, readBrushFidelityBaselines(kitsDir, kit, pack)]));
+  return withBrushFidelityPage(kitsDir, async (call) => {
+    const read = await readBrushReadingSubjects(call, kitsDir, packs), options = { against, baselines, keys, write, log };
     return read.app === 'procreate'
       ? fitSubjects(call, READING_FILES.procreate, BRUSH_READINGS.procreate, read.subjects, options)
       : fitSubjects(call, READING_FILES.photoshop, BRUSH_READINGS.photoshop, read.subjects, options);
@@ -72,7 +72,7 @@ async function fitSubjects<R extends BrushReading, Source>(
     return each;
   };
   // readBrushFidelityBaselines holds every targeted brush of its pack, and every subject is one.
-  const baseline = training.map((s) => baselines.get(`${s.style}/${s.pack}`)!.get(s.name)!);
+  const baseline = training.map((s) => baselines.get(`${s.kit}/${s.pack}`)!.get(s.name)!);
   const before = await scoresOf(reading.reading);
   const total = async (candidate: R) => (await scoresOf(candidate)).reduce((sum, s, i) => sum + s + REGRESSION_WEIGHT * Math.max(0, s - baseline[i]), 0);
   const searched = brushReadingKeys('fit', reading, training, keys);
@@ -87,7 +87,7 @@ async function fitSubjects<R extends BrushReading, Source>(
   return {
     before: reading.reading, after: fit.reading,
     total: { before: before.reduce((a, b) => a + b, 0), after: after.reduce((a, b) => a + b, 0) },
-    brushes: training.map((s, i) => ({ pack: `${s.style}/${s.pack}`, brush: s.name, before: before[i], after: after[i] })),
+    brushes: training.map((s, i) => ({ pack: `${s.kit}/${s.pack}`, brush: s.name, before: before[i], after: after[i] })),
     steps: fit.steps,
     ...(write && { written: file }),
   };

@@ -9,7 +9,7 @@ import {
   checkStampPaintFingerprints, diffStampBrushSheetReports, diffStampPaintBrushSnapshots, snapshotStampPaintBrushes, writeStampPaintFingerprints,
   type StampPaintBrushSnapshot,
 } from '#lib/paint/brush-fidelity/engine/stamp-paint-guard.ts';
-import { STUDIO_STYLES_DIR } from '#lib/platform/project/engine/studio-project.ts';
+import { STUDIO_PAINT_KITS_DIR } from '#lib/platform/project/engine/studio-project.ts';
 import { runHarnessCommand } from './run-harness-command.ts';
 
 const readJson = <T>(file: string) => JSON.parse(readFileSync(resolve(file), 'utf8')) as T;
@@ -22,19 +22,19 @@ function report(what: string, lines: string[]) {
 }
 
 const fingerprintCommand = defineCommand({
-  meta: { name: 'fingerprint', description: "Keep the compiled deposits and stamps of every brush of every imported pack in work/styles/, as its fidelity sheet paints it and in a fixed probe painting (a gzipped file of some tens of MB); write them to a file, or check them against one stamp by stamp, failing on any structure, ID or other non-number that differs, or any number past float-order drift, with the first few differing paths of each painting." },
+  meta: { name: 'fingerprint', description: "Keep the compiled deposits and stamps of every brush of every imported pack in work/paint-kits/, as its fidelity sheet paints it and in a fixed probe painting (a gzipped file of some tens of MB); write them to a file, or check them against one stamp by stamp, failing on any structure, ID or other non-number that differs, or any number past float-order drift, with the first few differing paths of each painting." },
   args: {
     write: { type: 'string', description: 'Write the fingerprints here' },
     check: { type: 'string', description: 'Check against the fingerprints written here' },
   },
   run({ args }) {
     if (args.write && !args.check) {
-      const { brushes, packs, bytes } = writeStampPaintFingerprints(STUDIO_STYLES_DIR, resolve(args.write));
+      const { brushes, packs, bytes } = writeStampPaintFingerprints(STUDIO_PAINT_KITS_DIR, resolve(args.write));
       console.error(`brushes guard: ${brushes} brushes in ${packs} packs fingerprinted into ${args.write} (${(bytes / 1e6).toFixed(1)} MB)`);
       return;
     }
     if (!args.check || args.write) throw new Error('brushes guard fingerprint: give --write <file> or --check <file>');
-    const { moved, drifted, brushes } = checkStampPaintFingerprints(STUDIO_STYLES_DIR, resolve(args.check));
+    const { moved, drifted, brushes } = checkStampPaintFingerprints(STUDIO_PAINT_KITS_DIR, resolve(args.check));
     report(`stamps of ${brushes} brushes (${drifted} paintings drifted by float order)`, moved);
   },
 });
@@ -47,7 +47,7 @@ const brushesCommand = defineCommand({
   },
   run({ args }) {
     if (!args.write === !args.check) throw new Error('brushes guard brushes: give --write <file> or --check <file>');
-    const snapshot = snapshotStampPaintBrushes(STUDIO_STYLES_DIR);
+    const snapshot = snapshotStampPaintBrushes(STUDIO_PAINT_KITS_DIR);
     if (args.write) {
       writeFileSync(resolve(args.write), `${JSON.stringify(snapshot, null, 1)}\n`);
       console.error(`brushes guard: ${Object.keys(snapshot).length} packs' brushes written into ${args.write}`);

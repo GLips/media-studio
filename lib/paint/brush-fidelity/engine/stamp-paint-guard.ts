@@ -29,7 +29,7 @@ import { readBrushFidelityTargets } from './brush-fidelity-targets.ts';
  */
 export type StampPaintingPrint = { hash: string; deposits: unknown };
 
-/** A brush's prints: as its sheet paints it, and in the probe painting. `pack` is `<style>/<pack>`. */
+/** A brush's prints: as its sheet paints it, and in the probe painting. `pack` is `<kit>/<pack>`. */
 export type StampPaintBrushPrint = { pack: string; brush: string; sheet: StampPaintingPrint; probe: StampPaintingPrint };
 
 /** The fingerprint file's format: its first line names it, so a file of another is refused, not misread. */
@@ -115,29 +115,29 @@ export function diffStampPaintingPrints(before: StampPaintingPrint, after: Stamp
   return out;
 }
 
-/** Every imported pack of every style in `stylesDir`, by `<style>/<pack>`, with its folder. */
-function importedStampPaintPacks(stylesDir: string): { id: string; dir: string; pack: StampPaintPack }[] {
-  return readdirSync(stylesDir).flatMap((style) => {
-    const brushes = join(stylesDir, style, 'brushes');
+/** Every imported pack of every kit in `kitsDir`, by `<kit>/<pack>`, with its folder. */
+function importedStampPaintPacks(kitsDir: string): { id: string; dir: string; pack: StampPaintPack }[] {
+  return readdirSync(kitsDir).flatMap((kit) => {
+    const brushes = join(kitsDir, kit, 'brushes');
     return existsSync(brushes)
       ? readdirSync(brushes).flatMap((pack) => {
         const imported = readImportedStampPaintPack(join(brushes, pack));
-        return imported ? [{ id: `${style}/${pack}`, dir: join(brushes, pack), pack: imported.manifest }] : [];
+        return imported ? [{ id: `${kit}/${pack}`, dir: join(brushes, pack), pack: imported.manifest }] : [];
       })
       : [];
   });
 }
 
-/** Each pack, `<style>/<pack>`, to its brushes as their sources read, by name. */
+/** Each pack, `<kit>/<pack>`, to its brushes as their sources read, by name. */
 export type StampPaintBrushSnapshot = Record<string, Record<string, StampBrush>>;
 
 /** Every imported pack's brushes as their sources read today, to diff against a later reading. */
-export const snapshotStampPaintBrushes = (stylesDir: string): StampPaintBrushSnapshot =>
-  Object.fromEntries(importedStampPaintPacks(stylesDir).map(({ id, pack }) => [id, readStampPaintPackBrushSources(pack)]));
+export const snapshotStampPaintBrushes = (kitsDir: string): StampPaintBrushSnapshot =>
+  Object.fromEntries(importedStampPaintPacks(kitsDir).map(({ id, pack }) => [id, readStampPaintPackBrushSources(pack)]));
 
-/** Every brush of every imported pack of every style in `stylesDir`, printed one at a time: all at once is gigabytes. */
-export function* fingerprintStampPaintPacks(stylesDir: string): Generator<StampPaintBrushPrint> {
-  for (const { id, dir, pack: manifest } of importedStampPaintPacks(stylesDir)) {
+/** Every brush of every imported pack of every kit in `kitsDir`, printed one at a time: all at once is gigabytes. */
+export function* fingerprintStampPaintPacks(kitsDir: string): Generator<StampPaintBrushPrint> {
+  for (const { id, dir, pack: manifest } of importedStampPaintPacks(kitsDir)) {
     const targets = readBrushFidelityTargets(dir, manifest), asTargeted = readBrushFidelityBrushes(manifest, targets);
     for (const [name, brush] of Object.entries(readStampPaintPackBrushSources(manifest))) {
       // A preview's brush is painted at the diameter its fit starts from, before the GPU fits it; stamps scale with it.
@@ -148,9 +148,9 @@ export function* fingerprintStampPaintPacks(stylesDir: string): Generator<StampP
 }
 
 /** Writes every brush's prints to `file`: gzipped, a line of JSON each after the format's line. */
-export function writeStampPaintFingerprints(stylesDir: string, file: string): { brushes: number; packs: number; bytes: number } {
+export function writeStampPaintFingerprints(kitsDir: string, file: string): { brushes: number; packs: number; bytes: number } {
   const lines = [Buffer.from(`${JSON.stringify({ stampPaintFingerprints: STAMP_PAINT_FINGERPRINT_VERSION })}\n`)], packs = new Set<string>();
-  for (const print of fingerprintStampPaintPacks(stylesDir)) {
+  for (const print of fingerprintStampPaintPacks(kitsDir)) {
     lines.push(Buffer.from(`${JSON.stringify(print)}\n`));
     packs.add(print.pack);
   }
@@ -180,10 +180,10 @@ function readStampPaintFingerprints(file: string): Map<string, StampPaintBrushPr
  * Where today's prints differ from `file`'s past drift, a line each: a brush gained or lost, or a painting's first few
  * differing paths. `drifted` counts the paintings whose hash moved within drift.
  */
-export function checkStampPaintFingerprints(stylesDir: string, file: string): { moved: string[]; drifted: number; brushes: number } {
+export function checkStampPaintFingerprints(kitsDir: string, file: string): { moved: string[]; drifted: number; brushes: number } {
   const before = readStampPaintFingerprints(file), moved: string[] = [];
   let drifted = 0, brushes = 0;
-  for (const after of fingerprintStampPaintPacks(stylesDir)) {
+  for (const after of fingerprintStampPaintPacks(kitsDir)) {
     brushes++;
     const key = `${after.pack} ${after.brush}`, was = before.get(key);
     before.delete(key);

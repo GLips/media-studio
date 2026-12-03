@@ -22,7 +22,7 @@ function card(cover: 'clear' | 'strip' | 'fold' | 'crossing'): SurfaceEvidence {
       project: ({ rest: [x, y, z], side }) => ({ x, y, facing: side, depth: 10 - z }),
     } };
 }
-const line: DirectApplication & StrokeGeometry = { kind: 'stroke', brush: { style: 'ink', brush: 'round' }, diameterPx: 7, seed: 'held',
+const line: DirectApplication & StrokeGeometry = { kind: 'stroke', brush: { kit: 'ink', brush: 'round' }, diameterPx: 7, seed: 'held',
   charge: { kind: 'paint', mix: { parts: [{ pigment: '#446688', amount: 1 }], strength: 1 } }, subpaths: [[{ x: 5, y: 16 }, { x: 74, y: 16 }]] };
 const placed = (app: typeof line) => compilePaintingSelection(painting({ default: () => ({ widthPx: width, heightPx: height, medium: 'gouache', paper: { color: '#ffffff', absorbency: 0.5 },
   layers: [{ key: 'ink', washes: [{ key: 'dry', wetHistory: false, applications: [app] }] }] }) }), paintingTestBrushOf).sheets[0].program.entries[0].deposit.stamps.rows;

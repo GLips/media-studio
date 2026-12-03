@@ -1,8 +1,8 @@
 // project-bundle.ts: points a Remotion bundle at one project. The browser entry (lib/picture/composition/studio/Root.tsx) imports
 // `@video` and `@stills`, which this aliases to the project's video.tsx and stills.tsx, or to a null module for the one
 // it doesn't have. A project's designs import its brand kit as `@brand` (lib/picture/brand/engine/project-brand.ts), and
-// the private styles its project.ts names, whose brushes are checked before each bundle and served as
-// `@stamp-paint-styles` (lib/paint/style/engine/project-styles.ts).
+// the private kits its project.ts names, whose brushes are checked before each bundle and served as
+// `@paint-kits` (lib/paint/paint-kit/engine/project-paint-kits.ts).
 //
 // One project per bundle on purpose: captures and audio are gitignored and imported, so a project that hasn't been
 // captured yet would break every other project's Studio and render if they shared a bundle.
@@ -14,7 +14,7 @@ import { webpack, type WebpackOverrideFn } from '@remotion/bundler';
 import { HostImportPlugin, HostModuleStubPlugin, HostTsconfigPathsPlugin } from './host-module-resolution.ts';
 import { previsClipsModuleFor, writePrevisClipsModule } from '#lib/footage/previs/engine/previs-clips.ts';
 import { writeProjectBrandModule } from '#lib/picture/brand/engine/project-brand.ts';
-import { writeProjectStylesModule } from '#lib/paint/style/engine/project-styles.ts';
+import { writeProjectPaintKitsModule } from '#lib/paint/paint-kit/engine/project-paint-kits.ts';
 import { projectHostLink, readProjectHostSpec } from '#lib/platform/host/engine/project-host-spec.ts';
 import { writeSfxCueModule } from '#lib/output/sfx-cues/engine/cue-module.ts';
 
@@ -85,7 +85,7 @@ export function projectWebpackOverride(project: string): WebpackOverrideFn {
   writePrevisClipsModule(project);
   const sfxCues = writeSfxCueModule(project);
   const brand = writeProjectBrandModule(project);
-  const styles = writeProjectStylesModule(project);
+  const kits = writeProjectPaintKitsModule(project);
   return (config) => ({
     ...config,
     // A painting source is named by its factory's function name, in Node and on the page alike (`studio look --set`,
@@ -94,7 +94,7 @@ export function projectWebpackOverride(project: string): WebpackOverrideFn {
     resolve: {
       ...config.resolve,
       // SAFETY: Remotion's base webpack config gives resolve.alias as an object of paths, never webpack's array form.
-      alias: { ...(config.resolve?.alias as Record<string, string>), '@video': video, '@stills': stills, '@previs-clips': previsClipsModuleFor(project), '@sfx-cues': sfxCues, '@music': music, '@brand': brand, '@stamp-paint-styles': styles, 'react-dom': studioReactDom(join(dir, 'generated')) },
+      alias: { ...(config.resolve?.alias as Record<string, string>), '@video': video, '@stills': stills, '@previs-clips': previsClipsModuleFor(project), '@sfx-cues': sfxCues, '@music': music, '@brand': brand, '@paint-kits': kits, 'react-dom': studioReactDom(join(dir, 'generated')) },
       plugins: [...(config.resolve?.plugins ?? []), ...hostPlugins],
     },
     plugins: [...(config.plugins ?? []), new webpack.DefinePlugin({ PROJECT_SLUG: JSON.stringify(projectSlug(project)), REPLAY_SLUG: JSON.stringify(replaySlug(project)), BLOCKOUT_SLUG: JSON.stringify(blockoutSlug(project)) })],

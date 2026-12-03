@@ -13,11 +13,11 @@ import type { StampPaintPaper } from '#lib/paint/painting/models/stamp-paint-rec
 import { stampGateFrameDifference, stampGateFramePasses } from './stamp-gate-frames.ts';
 import { STAMP_GATE_IMAGES, stampGateBrush, stampGatePolygon, type StampGatePainting } from './stamp-gate-paintings.ts';
 import type { StampGateWashCheck } from './stamp-gate-layer.ts';
-import { stampBloom } from '#lib/paint/painting/models/stamp-wet-techniques.ts';
+import { stampBloom } from '#lib/paint/painting/models/stamp-wet-moves.ts';
 
 type Rgba = ArrayLike<number>;
 const SIZE = { width: 240, height: 160 };
-const PAPER: StampPaintPaper = { color: '#fbf7ee', grain: { image: { style: 'gate', pack: 'gate', file: 'grain.png' }, scale: 0.2, depth: 0.7 } };
+const PAPER: StampPaintPaper = { color: '#fbf7ee', grain: { image: { kit: 'gate', pack: 'gate', file: 'grain.png' }, scale: 0.2, depth: 0.7 } };
 const mixture = (...parts: { pigment: PaintPigmentAppearance; amount: number }[]): PaintMaterial => ({ kind: 'mixture', parts, strength: 0.8 });
 
 /** How far the sac is posed from where it's written, px: down and right, so every region it has moves. */

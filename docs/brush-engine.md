@@ -1,18 +1,18 @@
 # The brush engine
 
 Stamp painting is split by body of knowledge: what paint is, what a brush is and how a hand lays it, how a painting
-lands, what each app's brushes mean, the packs they come in, the styles that carry a pack into a project, how close a
+lands, what each app's brushes mean, the packs they come in, the paint kits that carry a pack into a project, how close a
 painted brush comes to the app's own, the studies a person judges, and the gate that holds the renderer. Each is a
 feature under `lib/paint/`, each importing only those below it:
 
 ```
-gate               → shot, document, style, three-layers, animation, brush-packs, painting, materials, brush
-studies            → style, brush-packs, painting, materials, brush
+gate               → shot, document, paint kit, three-layers, animation, brush-packs, painting, materials, brush
+studies            → paint kit, brush-packs, painting, materials, brush
 brush-fidelity     → brush-packs, photoshop-brushes, procreate-brushes, painting, brush
-shot               → document, style, three-layers, animation, rig, painting, brush, picture/lens, picture/profiling
+shot               → document, paint kit, three-layers, animation, rig, painting, brush, picture/lens, picture/profiling
 subject-painting   → document, subject, painting, picture/motion
-document           → style, animation, brush-packs, painting, materials, brush
-style              → three-layers, animation, brush-packs, painting, materials, brush
+document           → paint kit, animation, brush-packs, painting, materials, brush
+paint kit              → three-layers, animation, brush-packs, painting, materials, brush
 three-layers       → animation, painting
 subject            → animation, painting, picture/shot-camera
 animation          → painting, brush
@@ -36,7 +36,7 @@ hand pressure and speed in `stamp-stroke-hand.ts`, and coverage formulas and the
 
 Each wet pigment stroke spends its medium’s `unloading.areaPx` in square pixels. Each step costs length × brush size
 × opacity after taper, pressure, falloff and hand contact. A fresh subpath reloads. A 40 px brush at full contact
-carries watercolour 900 px or gouache 180 px. A brush or style role can set `handling.chargeAreaPx` to give it its
+carries watercolour 900 px or gouache 180 px. A brush or paint kit role can set `handling.chargeAreaPx` to give it its
 own capacity, including a dry brush. Flat colour, fills, dabs, water and lifts never unload. `handling.liftDiameters`
 eases contact over the last diameters. Zero holds the cap. Omitting lift fades the charge over the medium’s release.
 
@@ -47,11 +47,11 @@ integrates pressed contact. From 2 px to `STAMP_FILTER_SPAN` (3 px) the result b
 CPU and GPU bounds include half a pixel on each screen axis.
 
 **painting** is the engine. `stamp-paint-recipe.ts` writes the painting a scene paints against its environment (its
-paper and mixing; a resolved style is one): groups, each of passages, each a tree of applications
-(`stamp-paint-passage.ts`: `p.apply`, `p.each`, the techniques `defineStampTechnique` makes, the wet touches in
-`stamp-wet-techniques.ts` and the catalogue in `stamp-technique-catalogue.ts`) over the operations that write
-deposits. A technique's handle carries its footprint (the regions, paths and places its deposits went, as
-written); its defaults layer the style's (`StampPaintEnvironment.techniques`) over its own over its passage's. Every operation is checked against its medium's capabilities as it's written, so a recipe a
+paper and mixing; a resolved paint kit is one): groups, each of passages, each a tree of applications
+(`stamp-paint-passage.ts`: `p.apply`, `p.each`, the moves `defineStampMove` makes, the wet touches in
+`stamp-wet-moves.ts` and the catalogue in `stamp-move-catalogue.ts`) over the operations that write
+deposits. A move's handle carries its footprint (the regions, paths and places its deposits went, as
+written); its defaults layer the paint kit's (`StampPaintEnvironment.moves`) over its own over its passage's. Every operation is checked against its medium's capabilities as it's written, so a recipe a
 medium can't paint never compiles. A painting is always drawn finished: nothing paints in over time. A scene that
 wants a part to appear shows its group by `visibility`.
 `stamp-paint-recipe-types.ts` holds what it writes, and `stamp-paint-recipe-compile.ts` checks it and places its
@@ -88,7 +88,7 @@ its centres may lie outside: rows run out across and along the shape, guided mar
 contour's first ring out there), which only a clip (`clipTo`, `within`) trims. `stamp-form.ts` is a rounded form's
 guides (`stampRoundedForm`): over an ellipsoid, given or fitted to the outline by its moments (an artistic assumption, its depth the shorter radius), Lambert's law gives the shade's
 regions (contoured on a grid with the outline), the core (the shade's edge inside the form) and the lit stretches of
-the outline. They're geometry: a style decides how to paint them.
+the outline. They're geometry: a paint kit decides how to paint them.
 
 **Areas.** A passage's `within`, an application's, masking fluid and an unmask act over a `StampArea` (`stamp-area.ts`): a region, its
 edge (soft, ragged) and an inset. Its coverage is the region's signed distance less the inset, moved by the edge's
@@ -98,7 +98,7 @@ The renderer works out each state of the fluid, each `within` and each wash's pr
 last, so it joins their fluid by max and none of their unmasks lifts it; a knockout's fluid is left alone.
 A `within` may treat named stretches of its outline (`StampWithin.boundaries`, `stamp-area-boundaries.ts`): `keep`,
 `feather` (coverage falls from full `reach` px inside to none at the outline) or `merge` (the edge opens `reach` px
-outward, and the technique laying the shape lays water along it in the same history). A treatment holds where a
+outward, and the move laying the shape lays water along it in the same history). A treatment holds where a
 point's nearest piece of outline lies on its stretch and fades over its reach past the stretch's ends, so stretches
 meet at a point without a notch; two running along each other treated differently are refused. Each `within` is
 intersected with its ancestors', so a child's merge never opens an ancestor's cut. `boundaryShift` is the WGSL twin of
@@ -263,7 +263,7 @@ still`); and the composite moves an own sheet its owner chain poses whole, unwra
 `'wet-conditions'`, `'water'`, `'lift'`, `'burnish'`. Watercolour and gouache declare the first four; crayon `lift`
 (its eraser) and `burnish`; flat colour, in no medium, none. Every medium has `wetting` and a sheen, so nothing is
 read off them: `checkPaintCapability` is the one check, which the recipe makes as each operation is written (a
-burnish, a lift, a wait, a `when`, a wet technique, water a deposit states, `wetHistory: false`), its message naming
+burnish, a lift, a wait, a `when`, a wet move, water a deposit states, `wetHistory: false`), its message naming
 the medium. Which law lays a deposit is `stampDepositionLaw`, per
 deposit: water, a lift (in a direct wash too: crayon's eraser), and paint from a wet brush in a medium with wet
 history land in the wash's history (`landDeposit`); any other paint, a dry-media brush's or crayon's in a wash too, is
@@ -309,7 +309,7 @@ eligibility are the medium's. At 0 the stage loads nothing for the drying but st
 (`ownsWetEdges`), so their brushes' own rims stay off: a drying with no rim is a soft-edged wash, not a brush's ring.
 
 **Media.** A painting in pigment has a mixing (a medium and the pigments its mixtures may name), and any group may
-name its own (`mixing` in its options, a style's `mixing`): gouache butterflies in a watercolour. Paper stays the
+name its own (`mixing` in its options, a paint kit's `mixing`): gouache butterflies in a watercolour. Paper stays the
 painting's. `compileStampPigmentPaint` fits each group's palette in its group's medium, so one pigment id in gouache
 and in watercolour is two pigments, each with its medium's masstone scatter, white and granulation. Whatever a medium
 decides is per group: the pigment compositor writes its WGSL once per medium the painting holds, each pass reaching
@@ -376,9 +376,9 @@ wash has set by its end).
 A shiny or damp `p.wait` judges, in closed form, the wettest paper the wash's water could leave in the whole wash
 (compiled `under: 'wash'`) or a region; an operation's or application's `when` judges its own deposits (`under: {
 deposits }`, counting only water whose box meets theirs; a charge's touches together). Already past, it takes 0 s. A
-`when: 'set'` is a wash wait for `'set'` before the call. Every technique's `when` writes one, carrying the effect
+`when: 'set'` is a wash wait for `'set'` before the call. Every move's `when` writes one, carrying the effect
 that asked for it (its spec's `effect`, a charge unless it says) and, when the author wrote it rather than the
-technique defaulting it, `authored`. `stamp-wet-report.ts` reads them: per wash each wait's span and how much water
+move defaulting it, `authored`. `stamp-wet-report.ts` reads them: per wash each wait's span and how much water
 it judged, each effect's touches with what they may find under them and the bloom stage's own bound
 (`stampBloomBound`, with its reason), and each drying's widest band. Its verdicts are estimates: the GPU sizes each
 bloom and rim from the paper itself. The renderer lists, as it loads (`wetWarnings`), effects that certainly won't
@@ -559,11 +559,11 @@ pure mixer, greys), then each sheet's rules (`painting-sheet-check.ts`) and each
 engine's (a fill's guides and strokes, ring geometry, a deposit's water, a brush's measured diameters) the check calls
 the engine's own problem function. A problem's box comes from `painting-footprint.ts`. A mix becomes the engine's
 mixture, a hex part a pigment of its own, only in `painting-mix.ts`, which the mix check, the slots and the compile all
-read. Brushes and papers are checked against a `PaintingStyleCatalogue` (`painting-styles.ts`): each style's brushes,
-read as the bundle reads them (`readBundledStampPaintPacks`, `stampPaintStyleBrushes`), and the files it serves.
-`studio paint check` builds it from `work/styles/`; for a source in `work/projects/<p>/` (`studioProjectOfFile`), only
-the styles its `project.ts` names (`projectStyleNames`, as the bundle reads them) and of each only the images the bundle
-serves (`stampPaintStyleImages`). A fill plans its strokes by its brush's measured profile, so its `diameterPx` is held
+read. Brushes and papers are checked against a `PaintingKitCatalogue` (`painting-paint-kits.ts`): each paint kit's brushes,
+read as the bundle reads them (`readBundledStampPaintPacks`, `paintKitBrushes`), and the files it serves.
+`studio paint check` builds it from `work/paint-kits/`; for a source in `work/projects/<p>/` (`studioProjectOfFile`), only
+the paint kits its `project.ts` names (`projectPaintKitNames`, as the bundle reads them) and of each only the images the bundle
+serves (`paintKitImages`). A fill plans its strokes by its brush's measured profile, so its `diameterPx` is held
 to that range by `stampBrushDiameterProblem` (`stamp-brush-profile.ts`, the rule `stampBrushMeasuredProfile` and the
 profile's reads refuse by), statically and again as a selection compiles, every unplannable fill at once by owner.
 `painting-tree.ts` resolves a document's tree: its sheets, and each node's medium and sheet; `painting-sheet-program.ts`
@@ -583,14 +583,14 @@ grow a render's page frame by frame until it crashed); `studio/painting-sheets-s
 its caller releases them, and places each own sheet by its owner chain's map; `studio/painting-film-readback.ts` reads
 a selected layer's film back through its prefix (a `LayerSelection`, `painting-selection.ts`), its coverage
 (`paintingFilmCoverage`) or its picture (`paintingFilmPicture`); `engine/painting-still.ts` resolves its
-brushes and papers from `work/styles/` and has `studio/painting-still-page.ts` solve and lay it, for `studio paint
-still` and `studio paint check --solve`. The page bundles the source with `@stamp-paint-styles` as an empty stand-in
-(`studio/painting-still-styles.ts`), so a source importing `#studio` bundles; its brushes come from Node.
+brushes and papers from `work/paint-kits/` and has `studio/painting-still-page.ts` solve and lay it, for `studio paint
+still` and `studio paint check --solve`. The page bundles the source with `@paint-kits` as an empty stand-in
+(`studio/painting-still-paint-kits.ts`), so a source importing `#studio` bundles; its brushes come from Node.
 Canvas prefixes and completed documents whose factories read the canvas use a 256 MiB LRU allowance within each
 of the placement and compiled-selection budgets. Replaying a moving subject thus retains a short history of both.
 
-**subject** and **subject-painting** paint a figure whole in a style, with nothing written for the pairing. Two
-questions stay apart: what the figure is and what shows (the subject), and how a style paints it (the painter).
+**subject** and **subject-painting** paint a figure whole in a paint kit, with nothing written for the pairing. Two
+questions stay apart: what the figure is and what shows (the subject), and how a paint kit paints it (the painter).
 
 A `Subject` (`subject/models/subject.ts`, built by `defineSubject`) names its materials, parts, features and frames by
 kebab-case id, each id typed through to the selectors. A part holds its visibility in page pixels: a `SubjectArea`, rings
@@ -608,18 +608,18 @@ where a nearer part covers a farther one. `definePrimitiveSubject` (`subject-pri
 figure: each part's area is the samples where it is the nearest inside, traced with no smoothing so neighbours share
 their seam (`traceArea` on the figure's projection).
 
-The built-in painters in `subject-painting/models/painters/{watercolor,gouache,line}.ts` turn a lit subject, style
+The built-in painters in `subject-painting/models/painters/{watercolor,gouache,line}.ts` turn a lit subject, paint kit
 bindings and options into layers. `subject-paint-plan.ts` groups parts by material. `subject-light-zones.ts` groups
 normals into soft, cel or cel-full zones. A part gets its colour from `subjectMaterialOf`; give it its own material to
 retint it independently. `subjectPaintKey` names the subject, pass and target, so hiding another part preserves the
 wash's identity. `subjectPainterLayers` records origins for diagnostics in `studio paint check`.
 
-`looks/models/painter-looks.ts` and `line-look.ts` expose painters as draws. Watercolour and gouache place their cast
-shadow on a separate clear sheet before the actor's figure card (`subjectFigureSheet`). Styles bind these looks in
-`work/styles/<name>/subject-painter.ts`. Test a painter on rectangles on a ball's surface, asserting keys, seeds and
+`looks/models/painter-techniques.ts` and `line-technique.ts` expose painters as draws. Watercolour and gouache place their cast
+shadow on a separate clear sheet before the actor's figure card (`subjectFigureSheet`). Paint kits bind these looks in
+`work/paint-kits/<name>/subject-painter.ts`. Test a painter on rectangles on a ball's surface, asserting keys, seeds and
 order (see `watercolor.test.ts`).
 
-A draw can call `lookCanvasSoFar(before, grid)` to sample straight sRGB and optical coverage at document coordinates.
+A draw can call `techniqueCanvasSoFar(before, grid)` to sample straight sRGB and optical coverage at document coordinates.
 The renderer solves at drawing size and measures on black and white. A clear sample is transparent black. Coarse
 cells average nine taps, weighting colour by cover. Completed dry films carry into each correction and delivery.
 Plans that threshold a GPU readback can vary slightly between runs. Node source checks can request the same samples.
@@ -798,23 +798,23 @@ tips, and the capture rig that has Photoshop paint probes and references (docs/p
 procreate-brushes only for the S-curve its references are painted along, Procreate's preview stroke.
 
 **brush-packs** is a pack on disk: the manifest (`stamp-paint-pack.ts`), the files an importer writes under
-`work/styles/<style>/brushes/<pack>/`, the three importers, the profiles they measure, stored beside the pack a file a
-brush and key and found by computing the key (`stamp-brush-profile-store.ts`; a pack a style paints from is a
+`work/paint-kits/<kit>/brushes/<pack>/`, the three importers, the profiles they measure, stored beside the pack a file a
+brush and key and found by computing the key (`stamp-brush-profile-store.ts`; a pack a paint kit paints from is a
 `ProfiledStampPaintPack`), and the URLs a browser page finds a served pack's files at (`stamp-paint-pack-urls.ts`,
 read back by `readServedStampPaintPack`). It is its own feature because a pack and its importer read both apps'
 brushes; inside either app's feature, that app would import the other back.
 
-**style** is a style in a project: `StampPaintStyle` (`style.ts`), the styles a project names, checked before a bundle
-(`project-styles.ts`), the bundle's styles module (`@stamp-paint-styles`, carrying the profiles Node found for the
-brushes each style names, `style-packs.ts`) and `StampPainting`, a painting in a scene.
-It also reads a workspace style in Node (`readWorkspaceStampPaintStyle`), and `studio brushes describe` prints its
-brushes as numbers to plan by (`style-brush-numbers.ts`, read by `workspace-style-brush-numbers.ts`).
+**paint kit** is a paint kit in a project: `PaintKit` (`paint-kit.ts`), the paint kits a project names, checked before a bundle
+(`project-paint-kits.ts`), the bundle's paint kits module (`@paint-kits`, carrying the profiles Node found for the
+brushes each paint kit names, `paint-kit-packs.ts`) and `StampPainting`, a painting in a scene.
+It also reads a workspace paint kit in Node (`readWorkspacePaintKit`), and `studio brushes describe` prints its
+brushes as numbers to plan by (`paint-kit-brush-numbers.ts`, read by `workspace-paint-kit-brush-numbers.ts`).
 
 **brush-fidelity** holds a painted brush against its target, a Procreate preview or a Photoshop reference capture
 (`brush-fidelity-target.ts`): one measure (`stroke-measure.ts`), one scorer (`brush-fidelity-score.ts`) that the
 sheet, the fit, the diagnostic and the guard all use, one versioned report of a sheet (`brush-fidelity-report.ts`,
 naming the source, reading and scorer it was drawn under) that the fit's baselines and the guard read, and each app's
-reading registered for fitting (`brush-readings.ts`). `npm run brushes:sheet`, `brushes:fit` and `brushes:diagnose` run it (docs/private-styles.md).
+reading registered for fitting (`brush-readings.ts`). `npm run brushes:sheet`, `brushes:fit` and `brushes:diagnose` run it (docs/private-paint-kits.md).
 
 **studies** are passages painted for a person to judge, not scored: the wet and dry passage sheets
 (`npm run wet:passages`, `dry:passages`), the fill sheet and the stroke hand sheet (`brushes:fills`,

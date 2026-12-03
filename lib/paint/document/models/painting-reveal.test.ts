@@ -8,12 +8,12 @@ import { paintingStampReveal } from './painting-reveal-profile.ts';
 import { paintingTestBrushOf } from './painting-test-brush.ts';
 
 const PATH = [{ x: 20, y: 60 }, { x: 180, y: 60 }];
-const STROKE = { kind: 'stroke', subpaths: [PATH], brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 16, seed: 'line' } as const;
+const STROKE = { kind: 'stroke', subpaths: [PATH], brush: { kit: 'watercolor', brush: 'wash' }, diameterPx: 16, seed: 'line' } as const;
 const INK: Mix = { parts: [{ pigment: '#223344', amount: 1 }], strength: 0.8 };
 const LINE = { ...STROKE, key: 'line', charge: { kind: 'paint', mix: INK } } satisfies DirectApplication;
 
 test("a stroke reads its visible width, and a band holding all it lays reaches past it: a scattered brush's stamps strayed from the path, a wet wash's water past them", () => {
-  const brush = paintingTestBrushOf({ style: 'watercolor', brush: 'wash' });
+  const brush = paintingTestBrushOf({ kit: 'watercolor', brush: 'wash' });
   const scattered: PaintingBrushOf = () => ({ ...brush, scatter: { count: 3, radius: 1, lateral: 0.5 } });
   const plain = paintingRevealBandPx(LINE, 'watercolour', { brushOf: paintingTestBrushOf, wet: false });
   // The test brush's even edge reads its diameter wide; a point scaled 1.5 widens it, and wobble moves it 4 px each way.

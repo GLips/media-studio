@@ -1,7 +1,7 @@
 // stamp-brush-profile-page.ts: an import's profile measurement, the browser side, run by
 // engine/measure-stamp-brush-profiles.ts through withBrowserModulePage. It paints each brush's probes
-// (models/stamp-brush-profile-probes.ts) with the production renderer: its edge probes on its style's paper in its
-// style's paint, their crops copied back from the bare paper and from the painted page. It hands back the profile's samples, or why the brush can't be measured. A GPU
+// (models/stamp-brush-profile-probes.ts) with the production renderer: its edge probes on its kit's paper in its
+// kit's paint, their crops copied back from the bare paper and from the painted page. It hands back the profile's samples, or why the brush can't be measured. A GPU
 // fault fails the call, never reads as a refusal. Images are served at /files/.
 
 import { bindStampBrushImages, stampBrushImages, type StampBrush, type StampBrushAsset, type StampBrushImageSource, type StampBrushLayer, type StampBrushSupportSample } from '#lib/paint/brush/models/stamp-brush.ts';
@@ -180,9 +180,9 @@ async function measureEdges(probe: StampBrushProbe, tips: ProbeTips, diameter: n
 const depositsOf = (painting: CompiledStampPaint) => new Map<string, CompiledStampDeposit>(painting.groups.flatMap((group) => group.passes.flatMap((pass) => stampPassDeposits(pass).map((d) => [d.id.split('/').at(-1)!, d] as const))));
 
 
-const assetKey = ({ style, pack, file }: StampBrushAsset) => `${style}/${pack}/${file}`;
+const assetKey = ({ kit, pack, file }: StampBrushAsset) => `${kit}/${pack}/${file}`;
 
-/** `brush`'s profile samples, measured from its source as the pack's import resolved it, in its style's `medium`. */
+/** `brush`'s profile samples, measured from its source as the pack's import resolved it, in its kit's `medium`. */
 async function measureStampBrushProfile(brush: StampBrush, urls: StampPaintPackUrls, medium: StampBrushProbeMedium): Promise<StampBrushProfileMeasured> {
   packUrls = urls;
   // Its support first: how far its probes can reach sizes their crops, and its tips bin their stamps.
@@ -192,7 +192,7 @@ async function measureStampBrushProfile(brush: StampBrush, urls: StampPaintPackU
     const measured = await refineStampBrushEdges(stampBrushProfileDiameters(probe), (diameter) => measureEdges(probe, tips, diameter, medium));
     return { samples: measured.map(({ diameter, ...edge }) => ({ diameter, edge: stampBrushEdgeSample(edge), edgeNoise: stampBrushEdgeNoise(edge.noise), support: tips.supportAt(diameter) })) };
   } catch (error) {
-    // A brush whose colour varies lays a pigment per colour in a pigment style; past what a wash holds, no fill of it
+    // A brush whose colour varies lays a pigment per colour in a pigment kit; past what a wash holds, no fill of it
     // could be laid there either.
     if (error instanceof StampBrushProbeRefusal || error instanceof StampPigmentSlotsExceeded) return { refused: error.message };
     throw error;

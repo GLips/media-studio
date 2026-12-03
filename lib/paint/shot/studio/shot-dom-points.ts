@@ -21,8 +21,8 @@ const paintsNothing = (color: string) => color === 'transparent' || /^rgba\(.*,\
 
 /** Whether `ancestor` shows anything of its own behind what it holds: a background colour or image. */
 function paintsBackground(ancestor: Element): boolean {
-  const style = getComputedStyle(ancestor);
-  return !paintsNothing(style.backgroundColor) || style.backgroundImage !== 'none';
+  const kit = getComputedStyle(ancestor);
+  return !paintsNothing(kit.backgroundColor) || kit.backgroundImage !== 'none';
 }
 
 /**
@@ -48,7 +48,7 @@ export function shotHtmlBehind(holder: Element, canvas: ShotCanvasElements): boo
 }
 
 /**
- * The computed styles that make an element the containing block of a fixed descendant, so a canvas inside it fills
+ * The computed kits that make an element the containing block of a fixed descendant, so a canvas inside it fills
  * it rather than the shot: each property, and whether its value does. An unsupported property reads ''.
  */
 const SHOT_FIXED_HOLDERS: readonly (readonly [property: string, holds: (value: string) => boolean])[] = [
@@ -56,21 +56,21 @@ const SHOT_FIXED_HOLDERS: readonly (readonly [property: string, holds: (value: s
   ['contain', (value) => /\b(layout|paint|strict|content)\b/.test(value)],
   ['will-change', (value) => /\b(transform|translate|scale|rotate|perspective|filter)\b/.test(value)],
   ['container-type', (value) => value !== 'normal'],
-  ['transform-style', (value) => value === 'preserve-3d'],
+  ['transform-kit', (value) => value === 'preserve-3d'],
   ['content-visibility', (value) => value === 'auto'],
 ];
 
-/** What in `style` holds a fixed descendant in its element's own box, as `property: value`, or null. */
-function shotFixedHolding(style: CSSStyleDeclaration): string | null {
+/** What in `kit` holds a fixed descendant in its element's own box, as `property: value`, or null. */
+function shotFixedHolding(kit: CSSStyleDeclaration): string | null {
   for (const [property, holds] of SHOT_FIXED_HOLDERS) {
-    const value = style.getPropertyValue(property);
+    const value = kit.getPropertyValue(property);
     if (value && holds(value)) return `${property}: ${value}`;
   }
   return null;
 }
 
 /**
- * The computed styles past SHOT_FIXED_HOLDERS that make an element a stacking context, an isolated group: a glaze
+ * The computed kits past SHOT_FIXED_HOLDERS that make an element a stacking context, an isolated group: a glaze
  * canvas inside one is multiplied over the group alone, none of the HTML behind it. z-index is shotGlazeIsolating's.
  */
 const SHOT_GLAZE_ISOLATORS: readonly (readonly [property: string, isolates: (value: string) => boolean])[] = [
@@ -83,15 +83,15 @@ const SHOT_GLAZE_ISOLATORS: readonly (readonly [property: string, isolates: (val
   ['will-change', (value) => /\b(opacity|mix-blend-mode|isolation|z-index|clip-path|mask)\b/.test(value)],
 ];
 
-/** What in `wrapper`'s `style` isolates what it holds from what lies behind it, as `property: value`, or null. */
-function shotGlazeIsolating(wrapper: Element, style: CSSStyleDeclaration): string | null {
+/** What in `wrapper`'s `kit` isolates what it holds from what lies behind it, as `property: value`, or null. */
+function shotGlazeIsolating(wrapper: Element, kit: CSSStyleDeclaration): string | null {
   for (const [property, isolates] of SHOT_GLAZE_ISOLATORS) {
-    const value = style.getPropertyValue(property);
+    const value = kit.getPropertyValue(property);
     if (value && isolates(value)) return `${property}: ${value}`;
   }
   // A z-index stacks only a positioned element or a flex or grid item.
   const container = wrapper.parentElement ? getComputedStyle(wrapper.parentElement).display : '';
-  return style.zIndex !== 'auto' && (style.position !== 'static' || /flex|grid/.test(container)) ? `z-index: ${style.zIndex}` : null;
+  return kit.zIndex !== 'auto' && (kit.position !== 'static' || /flex|grid/.test(container)) ? `z-index: ${kit.zIndex}` : null;
 }
 
 const rectText = (r: DOMRect) => `${r.left.toFixed(1)}, ${r.top.toFixed(1)} → ${r.right.toFixed(1)}, ${r.bottom.toFixed(1)}`;

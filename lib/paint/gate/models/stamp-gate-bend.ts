@@ -11,12 +11,12 @@ import { compileStampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-
 import { stampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe.ts';
 import type { StampPaintPaper } from '#lib/paint/painting/models/stamp-paint-recipe-types.ts';
 import { STAMP_GATE_IMAGES, stampGateBrush, stampGatePolygon, type StampGatePainting } from './stamp-gate-paintings.ts';
-import { stampBloom } from '#lib/paint/painting/models/stamp-wet-techniques.ts';
+import { stampBloom } from '#lib/paint/painting/models/stamp-wet-moves.ts';
 
 type Rgba = ArrayLike<number>;
 const SIZE = { width: 240, height: 160 };
 const PAPER: StampPaintPaper = {
-  color: '#fbf7ee', grain: { image: { style: 'gate', pack: 'gate', file: 'grain.png' }, scale: 0.2, depth: 0.7 }, image: { style: 'gate', pack: 'gate', file: 'photograph.png' },
+  color: '#fbf7ee', grain: { image: { kit: 'gate', pack: 'gate', file: 'grain.png' }, scale: 0.2, depth: 0.7 }, image: { kit: 'gate', pack: 'gate', file: 'photograph.png' },
 };
 const steadyBrush = () => stampGateBrush('Steady', { flow: 0.6 });
 const mixture = (...parts: { pigment: PaintPigmentAppearance; amount: number }[]): PaintMaterial => ({ kind: 'mixture', parts, strength: 0.8 });

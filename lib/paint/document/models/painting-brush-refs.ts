@@ -1,5 +1,5 @@
 // painting-brush-refs.ts: every brush a document's layers paint or mask with, each once: what a still's page needs
-// resolved from the styles before it compiles the document.
+// resolved from the kits before it compiles the document.
 
 import type { AnyApplication, BrushRef, Footprint } from './painting-document.ts';
 import type { PaintingTree } from './painting-tree.ts';
@@ -7,7 +7,7 @@ import type { PaintingTree } from './painting-tree.ts';
 /** Each brush `tree`'s layers name, by application, reserve or resist, each once. */
 export function paintingBrushRefs(tree: PaintingTree): BrushRef[] {
   const refs = new Map<string, BrushRef>();
-  const add = (ref: BrushRef) => refs.set(`${ref.style}/${ref.brush}`, ref);
+  const add = (ref: BrushRef) => refs.set(`${ref.kit}/${ref.brush}`, ref);
   const marked = (footprints: readonly Footprint[] | undefined) => {
     for (const footprint of footprints ?? []) if (footprint.kind !== 'region') add(footprint.brush);
   };

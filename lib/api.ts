@@ -101,30 +101,30 @@ export { compileCueScore, type CueScore } from '#lib/timing/character-cues/model
 export {
   drawingSchedule, redrawSeed, type DrawingCadence, type DrawingPhase, type DrawingSchedule, type RedrawToken, type ScheduledDrawing,
 } from '#lib/timing/drawings/models/drawing-schedule.ts';
-export { createLineLook, createPencilLook } from '#lib/paint/looks/models/line-look.ts';
-export { createGouacheLook, createWatercolorLook } from '#lib/paint/looks/models/painter-looks.ts';
-export { deriveLook, defineLook, printLook, type LookAddition, type PaintLook } from '#lib/paint/looks/models/paint-look.ts';
+export { createLineTechnique, createPencilTechnique } from '#lib/paint/techniques/models/line-technique.ts';
+export { createGouacheTechnique, createWatercolorTechnique } from '#lib/paint/techniques/models/painter-techniques.ts';
+export { deriveTechnique, defineTechnique, printTechnique, type TechniqueAddition, type PaintTechnique } from '#lib/paint/techniques/models/paint-technique.ts';
 export {
-  lookDraw, type LookDrawingAccess, type LookOutsideImage, type LookRedraw, type LookSheetSoFar, type LookStep, type LookPlace, type LookProcess,
-} from '#lib/paint/looks/models/look-step.ts';
+  techniqueDraw, type TechniqueDrawingAccess, type TechniqueOutsideImage, type TechniqueRedraw, type TechniqueSheetSoFar, type TechniqueStep, type TechniquePlace, type TechniqueProcess,
+} from '#lib/paint/techniques/models/technique-step.ts';
 export {
-  lookCanvasSoFar, lookPigmentLayers, lookRefineDraw, lookRefineLayer, lookRefineStrokes, lookStillReference,
-  type LookPigmentMark, type LookRefinePass, type LookRefineSettings, type LookRefineStroke,
-} from '#lib/paint/looks/models/look-refine.ts';
+  techniqueCanvasSoFar, techniquePigmentLayers, techniqueRefineDraw, techniqueRefineLayer, techniqueRefineStrokes, techniqueStillReference,
+  type TechniquePigmentMark, type TechniqueRefinePass, type TechniqueRefineSettings, type TechniqueRefineStroke,
+} from '#lib/paint/techniques/models/technique-refine.ts';
 // A look's own passes and rounds, traced under the painting's evaluation as `studio trace` reads them.
 export { addToAmbientTraceSpan, tracedSync } from '#lib/platform/trace/models/trace-recorder.ts';
 export { stampRasterAt, stampRasterBlur, stampRasterIndex, stampRasterOf, type StampRaster } from '#lib/paint/painting/models/stamp-raster.ts';
-export { lookQuietLay } from '#lib/paint/looks/models/look-stroke-field.ts';
-export { lookPictureSurface, lookSurfaceSites, type LookSurfaceFill, type LookSurfaceSite } from '#lib/paint/looks/models/look-surface-sites.ts';
-export type { LookSurfaceFootprint } from '#lib/paint/looks/models/look-surface-footprints.ts';
-export { lookSurfaceBanks, lookSurfaceBirths, lookSurfaceSlot } from '#lib/paint/looks/models/look-surface-strokes.ts';
-export { lookPlanes, lookSheets, type LookPosedSubject } from '#lib/paint/looks/models/look-planes.ts';
+export { techniqueQuietLay } from '#lib/paint/techniques/models/technique-stroke-field.ts';
+export { techniquePictureSurface, techniqueSurfaceSites, type TechniqueSurfaceFill, type TechniqueSurfaceSite } from '#lib/paint/techniques/models/technique-surface-sites.ts';
+export type { TechniqueSurfaceFootprint } from '#lib/paint/techniques/models/technique-surface-footprints.ts';
+export { techniqueSurfaceBanks, techniqueSurfaceBirths, techniqueSurfaceSlot } from '#lib/paint/techniques/models/technique-surface-strokes.ts';
+export { techniquePlanes, techniqueSheets, type TechniquePosedSubject } from '#lib/paint/techniques/models/technique-planes.ts';
 // Glass and lead: a subject's surface cut into panes once at rest, and each drawing's lead network between them.
-export { lookSurfacePaneCut, type LookPaneCutSettings, type LookPaneOf, type LookPaneRule, type LookSurfacePane } from '#lib/paint/looks/models/look-surface-panes.ts';
-export { lookPaneMap, type LookGlassPiece, type LookPaneMap, type LookPaneMapSettings } from '#lib/paint/looks/models/look-pane-map.ts';
-export type { LookCame } from '#lib/paint/looks/models/look-pane-cames.ts';
-export { checkLookLeading, lookLeadFaults, type LookLeadFaults, type LookLeadRules } from '#lib/paint/looks/models/look-lead-check.ts';
-export { defineLookCatalog, type LookCatalog, type LookDescription, type LookPaletteOf, type LookSampling } from '#lib/paint/looks/models/look-catalog.ts';
+export { techniqueSurfacePaneCut, type TechniquePaneCutSettings, type TechniquePaneOf, type TechniquePaneRule, type TechniqueSurfacePane } from '#lib/paint/techniques/models/technique-surface-panes.ts';
+export { techniquePaneMap, type TechniqueGlassPiece, type TechniquePaneMap, type TechniquePaneMapSettings } from '#lib/paint/techniques/models/technique-pane-map.ts';
+export type { TechniqueCame } from '#lib/paint/techniques/models/technique-pane-cames.ts';
+export { checkTechniqueLeading, techniqueLeadFaults, type TechniqueLeadFaults, type TechniqueLeadRules } from '#lib/paint/techniques/models/technique-lead-check.ts';
+export { defineLookCatalog, type LookCatalog, type LookDescription, type LookPaletteOf, type LookSampling } from '#lib/paint/techniques/models/look-catalog.ts';
 export {
   checkGltfCueManifest, gltfCueCharacter, type GltfClipMove, type GltfClipPose, type GltfClipSample, type GltfCueManifest, type GltfCueState, type GltfMorphPatch,
 } from '#lib/picture/character/models/gltf-cue-character.ts';
@@ -150,9 +150,9 @@ export type {
   StampMarkPaintOptions, StampMaskSettings, StampPaintEnvironment, StampPaintMaterial, StampPaintPaper, StampPaintRecipe, StampPaintScope, StampPassageDefaults, StampPassageOptions,
   StampPassageScope, StampPlacementOptions, StampPreparation, StampStrokeOptions, StampToolOptions, StampUnmaskSettings, StampWaterOptions, StampWell,
 } from '#lib/paint/painting/models/stamp-paint-recipe-types.ts';
-export { defineStampTechnique, type StampApplicationRef, type StampDepositRef, type StampFootprint, type StampTechniqueContext, type StampTechniqueHandle, type StampTechniqueSpec } from '#lib/paint/painting/models/stamp-paint-passage.ts';
-export { stampBlot, stampChargedForm, stampDrawnLine, stampFaceValues, stampGradedWash, stampGuidedMarks, type StampBlotOptions, type StampChargedFormOptions, type StampDrawnLineOptions, type StampFormFace, type StampFormValue, type StampGradedWashOptions, type StampGuidedMarksOptions } from '#lib/paint/painting/models/stamp-technique-catalogue.ts';
-export { STAMP_SOFTEN_WATER, stampBackrun, stampBloom, stampCharge, stampSoften, type StampBackrunOptions, type StampBloomOptions, type StampChargeOptions, type StampSoftenOptions } from '#lib/paint/painting/models/stamp-wet-techniques.ts';
+export { defineStampMove, type StampApplicationRef, type StampDepositRef, type StampFootprint, type StampMoveContext, type StampMoveHandle, type StampMoveSpec } from '#lib/paint/painting/models/stamp-paint-passage.ts';
+export { stampBlot, stampChargedForm, stampDrawnLine, stampFaceValues, stampGradedWash, stampGuidedMarks, type StampBlotOptions, type StampChargedFormOptions, type StampDrawnLineOptions, type StampFormFace, type StampFormValue, type StampGradedWashOptions, type StampGuidedMarksOptions } from '#lib/paint/painting/models/stamp-move-catalogue.ts';
+export { STAMP_SOFTEN_WATER, stampBackrun, stampBloom, stampCharge, stampSoften, type StampBackrunOptions, type StampBloomOptions, type StampChargeOptions, type StampSoftenOptions } from '#lib/paint/painting/models/stamp-wet-moves.ts';
 export { stampSizeToken, type StampSheet, type StampSize, type StampSizeRange, type StampSizeToken } from '#lib/paint/painting/models/stamp-paint-sizes.ts';
 export type { PaintMaterial, StampPaintColor } from '#lib/paint/materials/models/paint-material.ts';
 export type { StampCondition, StampSheen, StampWaitEffect, StampWashWait, StampWetEffectKind } from '#lib/paint/painting/models/stamp-wash-effects.ts';
@@ -176,7 +176,7 @@ export type { StampMaterialKeys } from '#lib/paint/painting/models/stamp-materia
 export type { StampStrokePoint, StampPlacement } from '#lib/paint/brush/models/stamp-placement.ts';
 export { STAMP_PRESSURE_PROFILES, type StampPressureCurve, type StampPressureProfileName, type StampStrokeHand } from '#lib/paint/brush/models/stamp-stroke-hand.ts';
 export { type StampBlend, type StampBrush, type StampBrushMedia } from '#lib/paint/brush/models/stamp-brush.ts';
-export type { ResolvedStampPaintStyle } from '#lib/paint/style/models/style.ts';
+export type { ResolvedPaintKit } from '#lib/paint/paint-kit/models/paint-kit.ts';
 // Figure shapes (plan 1's shape sources): a figure's named parts, silhouette, interior lines and anchors, as regions and
 // paths a painting fills, clips and pins with, from posed 3D primitives, named 2D construction or SVG path data.
 export { paintFigurePartPieces, paintFigurePartRegion, type PaintFigurePart, type PaintFigureShapes, type PaintFigureSilhouette } from '#lib/paint/animation/models/figure/paint-figure-shapes.ts';
@@ -234,8 +234,8 @@ export { PAINT_MEDIA, TITANIUM_WHITE, type PaintMedium, type PaintSheen } from '
 export type { PaintMixture, PaintMixturePart } from '#lib/paint/materials/models/paint-mixture.ts';
 export type { PaintPigmentAppearance } from '#lib/paint/materials/models/paint-pigment.ts';
 export { WATERCOLOUR_PIGMENTS } from '#lib/paint/materials/models/paint-watercolour-pigments.ts';
-export { stampPaintStyle } from '#lib/paint/style/studio/stamp-paint-styles.ts';
-export { StampPainting } from '#lib/paint/style/studio/stamp-painting.tsx';
+export { paintKit } from '#lib/paint/paint-kit/studio/paint-kits.ts';
+export { StampPainting } from '#lib/paint/paint-kit/studio/stamp-painting.tsx';
 // A scene as planes: each a depth and a source, painted groups (on paper at the back, clear film nearer), a picture
 // worked out per moment, or three.js, seen through one camera; StampPainting takes the camera and the sources.
 export type { StampPictureAt, StampPictureRgba, StampPlane, StampPlaneSource } from '#lib/paint/painting/models/stamp-plane.ts';

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defineLookCatalog } from '#lib/paint/looks/models/look-catalog.ts';
+import { defineLookCatalog } from '#lib/paint/techniques/models/look-catalog.ts';
 import { defineTimeline, fixedSpan, tempoGrid } from '#lib/timing/timeline/models/timeline.ts';
 import { cueAnticipationMove } from './cue-acting-moves.ts';
 import { defineCueCharacter } from './cue-character.ts';

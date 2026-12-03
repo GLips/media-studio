@@ -44,7 +44,7 @@ export const paintingSelectionAskOf = ({ layers, redraw }: PaintingSelectionComp
   ...(layers && { layers }), ...(redraw?.size && { redraw: [...redraw] }),
 });
 
-const brushName = ({ style, brush }: BrushRef) => JSON.stringify([style, brush]);
+const brushName = ({ kit, brush }: BrushRef) => JSON.stringify([kit, brush]);
 
 /** The name a brush crosses as, asked of every object a drawing holds: undefined for one that isn't a brush. */
 export type PaintingBrushNamer = (value: GraphTransferContainer<StampBrush>) => string | undefined;
@@ -75,9 +75,9 @@ export function packPaintingDrawing(prepared: PaintingDrawingPrepared, nameOf: P
 /** The drawing packPaintingDrawing packed in `buffer`, each brush the one `brushOf` gives for its name. */
 export function unpackPaintingDrawing(buffer: ArrayBuffer, brushOf: PaintingBrushOf): PaintingDrawingPrepared {
   const external = (name: string) => {
-    // SAFETY: packPaintingDrawing names a brush by brushName, a JSON pair of its style and brush.
-    const [style, brush] = JSON.parse(name) as [string, string];
-    return brushOf({ style, brush });
+    // SAFETY: packPaintingDrawing names a brush by brushName, a JSON pair of its kit and brush.
+    const [kit, brush] = JSON.parse(name) as [string, string];
+    return brushOf({ kit, brush });
   };
   const packed: PackedGraph<PaintingDrawingPrepared, StampBrush> = buffer;
   return unpackGraph(packed, { external });

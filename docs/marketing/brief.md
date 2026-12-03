@@ -142,7 +142,7 @@ write must trace to §7 or to the code you're describing. Never invent a number,
 | Frames are checked before review | `studio check`: highlights off screen, clicks under captions, holds too short to read | `studio check --help` |
 | Stills are refused when they fail the check | text cut off, under a platform's buttons, failing contrast | `studio still --help` |
 | GPU paint engine: watercolour, gouache, crayon, pencil, ink; paintings animate, wrap onto 3D, fold as cut paper | lib/paint/, docs/brush-engine.md | skills/paint |
-| Painted looks need a brush pack you own, imported as a private style | Procreate / Photoshop packs, `studio brushes import` | skills/paint/references/styles.md |
+| Painted looks need a brush pack you own, imported as a private style | Procreate / Photoshop packs, `studio brushes import` | skills/paint/references/paint-kits.md |
 | Studio Recorder: one key records screen, camera, mic, input log as separate files | screen.mp4, camera.mp4, mic.m4a, input.jsonl | `studio recorder --help` |
 | Recordings land in a transcribed, searchable library | `studio library add/search`, local whisper | `studio library --help`, `studio transcribe --help` |
 | Free without keys: capture, motion, painting, draft voice (macOS say), sfx, mix, transcription, renders, review | OpenRouter key unlocks real voice and generation | skills/studio-setup |

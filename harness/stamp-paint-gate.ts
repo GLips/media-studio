@@ -12,20 +12,20 @@ import { runStampGatePrivate, updateStampGatePrivate, type StampGatePrivateBrush
 import { STAMP_GATE_PRIVATE_FLAT_CASES } from '#lib/paint/gate/models/stamp-gate-private-cases.ts';
 import { runPushedStampGate, runStampGateOnPushedTree, stampGatePushedCommits } from '#lib/paint/gate/engine/stamp-gate-pushed.ts';
 import { runStampGate, stampGateBaselineIds, updateStampGate, type StampGateCheck } from '#lib/paint/gate/engine/stamp-gate.ts';
-import { STUDIO_STYLES_DIR, STUDIO_WORKSPACE_DIR } from '#lib/platform/project/engine/studio-project.ts';
+import { STUDIO_PAINT_KITS_DIR, STUDIO_WORKSPACE_DIR } from '#lib/platform/project/engine/studio-project.ts';
 import { runHarnessCommand } from './run-harness-command.ts';
 
 const PRIVATE_STORE = join(STUDIO_WORKSPACE_DIR, 'validation', 'stamp-paint');
-// The flat cases hold the four the studio's paintings lean on; the wash case holds each in its style's medium and paper,
+// The flat cases hold the four the studio's paintings lean on; the wash case holds each in its kit's medium and paper,
 // with two bristle brushes whose gaps the water mustn't bridge.
 const PRIVATE_ALL_CASES = [...STAMP_GATE_PRIVATE_FLAT_CASES, 'wash'] as const;
 const PRIVATE_BRUSHES: readonly StampGatePrivateBrush[] = [
-  { style: 'watercolor', pack: 'kyle-watercolor', name: "Kyle's Real Watercolor - Medium Wash Slow", cases: PRIVATE_ALL_CASES },
-  { style: 'watercolor', pack: 'kyle-watercolor', name: "Kyle's Real Watercolor - Opaque Thicker", cases: PRIVATE_ALL_CASES },
-  { style: 'watercolor', pack: 'vvds', name: 'Main Watercolor Brush', cases: PRIVATE_ALL_CASES },
-  { style: 'watercolor', pack: 'vvds', name: 'Super Wet Watercolor Brush', cases: PRIVATE_ALL_CASES },
-  { style: 'watercolor', pack: 'kyle-watercolor', name: "Kyle's Real Watercolor - Sparse Bristle", cases: ['wash'] },
-  { style: 'gouache', pack: 'kyle-gouache', name: "Kyle's Paintbox - Gouache Bristle Super Dry", cases: ['wash'] },
+  { kit: 'watercolor', pack: 'kyle-watercolor', name: "Kyle's Real Watercolor - Medium Wash Slow", cases: PRIVATE_ALL_CASES },
+  { kit: 'watercolor', pack: 'kyle-watercolor', name: "Kyle's Real Watercolor - Opaque Thicker", cases: PRIVATE_ALL_CASES },
+  { kit: 'watercolor', pack: 'vvds', name: 'Main Watercolor Brush', cases: PRIVATE_ALL_CASES },
+  { kit: 'watercolor', pack: 'vvds', name: 'Super Wet Watercolor Brush', cases: PRIVATE_ALL_CASES },
+  { kit: 'watercolor', pack: 'kyle-watercolor', name: "Kyle's Real Watercolor - Sparse Bristle", cases: ['wash'] },
+  { kit: 'gouache', pack: 'kyle-gouache', name: "Kyle's Paintbox - Gouache Bristle Super Dry", cases: ['wash'] },
 ];
 
 function report(checks: readonly StampGateCheck[]) {
@@ -96,10 +96,10 @@ const privateCommand = defineCommand({
   meta: { name: 'private', description: 'Pack brushes painted in each private case, held to baselines in work/validation/stamp-paint/: run, update --reason, or accept <ids|all>.' },
   subCommands: {
     run: defineCommand({ meta: { name: 'run', description: 'Hold every private painting to its baseline' }, async run() {
-      report(await runStampGatePrivate(PRIVATE_STORE, STUDIO_STYLES_DIR, PRIVATE_BRUSHES));
+      report(await runStampGatePrivate(PRIVATE_STORE, STUDIO_PAINT_KITS_DIR, PRIVATE_BRUSHES));
     } }),
     update: defineCommand({ meta: { name: 'update', description: 'Write candidates for every private painting' }, args: { reason: reasonArg }, async run({ args }) {
-      for (const { id, comparison } of await updateStampGatePrivate(PRIVATE_STORE, STUDIO_STYLES_DIR, PRIVATE_BRUSHES, args.reason)) console.log(`${id}: ${comparison}`);
+      for (const { id, comparison } of await updateStampGatePrivate(PRIVATE_STORE, STUDIO_PAINT_KITS_DIR, PRIVATE_BRUSHES, args.reason)) console.log(`${id}: ${comparison}`);
     } }),
     accept: defineCommand({ meta: { name: 'accept', description: 'Replace the named private baselines (or all candidates) with their candidates' }, run({ args }) {
       const candidates = join(PRIVATE_STORE, 'candidates');

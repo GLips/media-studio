@@ -11,7 +11,7 @@ import { join, relative, sep } from 'node:path';
 import { sha256OfFile } from '#lib/platform/files/engine/file-sha256.ts';
 import { isolatedGitEnv } from '#lib/platform/git/engine/fixture-git.ts';
 import {
-  listStudioProjects, readProjectDeclaration, STUDIO_BRANDS_DIR, STUDIO_PROJECTS_DIR, STUDIO_ROOT, STUDIO_STYLES_DIR, STUDIO_WORKSPACE_DIR,
+  listStudioProjects, readProjectDeclaration, STUDIO_BRANDS_DIR, STUDIO_PROJECTS_DIR, STUDIO_ROOT, STUDIO_PAINT_KITS_DIR, STUDIO_WORKSPACE_DIR,
 } from '#lib/platform/project/engine/studio-project.ts';
 import { isStudioWorkspaceRepo } from '#lib/platform/project/engine/studio-workspace.ts';
 import { studioUserCacheDir } from '#lib/platform/temp/engine/studio-user-cache.ts';
@@ -19,7 +19,7 @@ import type { RemoteApp, RemotePrepareAnswer, RemotePutRequest } from './remote-
 
 /** A file the container lays at `path` (relative to the studio, `/`-separated), its bytes at `local` here. */
 export type RemoteUploadFile = { readonly path: string; readonly local: string; readonly hash: string; readonly size: number };
-/** A brush generation the container lays at `path`, uploaded once under `key` (its style, pack and generation). */
+/** A brush generation the container lays at `path`, uploaded once under `key` (its kit, pack and generation). */
 export type RemoteUploadGeneration = { readonly path: string; readonly local: string; readonly key: string };
 export type RemoteUpload = { readonly files: readonly RemoteUploadFile[]; readonly generations: readonly RemoteUploadGeneration[] };
 /** A repository a checkout holds: its folder in the studio ('' the studio's own, 'work' the workspace) and the paths it tracks. */
@@ -91,15 +91,15 @@ function hashedFiles(files: readonly string[]): RemoteUploadFile[] {
 
 // ---------- what a render and a check need ----------
 
-/** Each brush pack of `style`: its `current` file and measured profiles, and the generation it names. */
-function brushPacksOf(style: string): { current: string; profiles: string[]; generation: RemoteUploadGeneration }[] {
-  const brushes = join(STUDIO_STYLES_DIR, style, 'brushes');
+/** Each brush pack of `kit`: its `current` file and measured profiles, and the generation it names. */
+function brushPacksOf(kit: string): { current: string; profiles: string[]; generation: RemoteUploadGeneration }[] {
+  const brushes = join(STUDIO_PAINT_KITS_DIR, kit, 'brushes');
   if (!existsSync(brushes)) return [];
   return readdirSync(brushes).flatMap((pack) => {
     const current = join(brushes, pack, 'current');
     if (!existsSync(current)) return [];
     const name = readFileSync(current, 'utf8').trim(), local = join(brushes, pack, 'generations', name);
-    return [{ current, profiles: filesUnder(join(brushes, pack, 'profiles')), generation: { path: studioPath(local), local, key: `${style}/${pack}/${name}` } }];
+    return [{ current, profiles: filesUnder(join(brushes, pack, 'profiles')), generation: { path: studioPath(local), local, key: `${kit}/${pack}/${name}` } }];
   });
 }
 
@@ -109,11 +109,11 @@ const brandFonts = () => (existsSync(STUDIO_BRANDS_DIR) ? readdirSync(STUDIO_BRA
 /** What a render of `project` (its folder) reads, hashed. A project with a host is refused: its host's checkout lives outside the studio. */
 export async function remoteProjectUpload(project: string): Promise<RemoteUpload> {
   if (existsSync(join(project, 'host.json'))) throw new Error(`${relative(STUDIO_ROOT, project)} composes a host's components (host.json), whose checkout isn't uploaded: render it here`);
-  const styles = (await readProjectDeclaration(project))?.styles ?? [];
-  const packs = styles.flatMap(brushPacksOf);
+  const kits = (await readProjectDeclaration(project))?.paintKits ?? [];
+  const packs = kits.flatMap(brushPacksOf);
   const files = [
     ...gitListed(STUDIO_ROOT, ['lib', 'cli']), ...STUDIO_ROOT_FILES.map((file) => join(STUDIO_ROOT, file)),
-    ...gitListed(STUDIO_WORKSPACE_DIR, [relative(STUDIO_WORKSPACE_DIR, project), ...styles.map((style) => `styles/${style}`), 'brands']),
+    ...gitListed(STUDIO_WORKSPACE_DIR, [relative(STUDIO_WORKSPACE_DIR, project), ...kits.map((kit) => `paint-kits/${kit}`), 'brands']),
     ...PROJECT_MEDIA_DIRS.flatMap((dir) => filesUnder(join(project, dir))), ...brandFonts(), ...packs.flatMap(({ current, profiles }) => [current, ...profiles]),
   ].filter(isFileHere);
   return { files: hashedFiles([...new Set(files)]), generations: packs.map(({ generation }) => generation) };
@@ -127,7 +127,7 @@ export async function remoteProjectUpload(project: string): Promise<RemoteUpload
 export function remoteCheckoutUpload(): RemoteCheckoutUpload {
   const roots = isStudioWorkspaceRepo() ? [STUDIO_ROOT, STUDIO_WORKSPACE_DIR] : [STUDIO_ROOT];
   const listed = roots.flatMap((root) => gitListed(root)).filter(isFileHere);
-  const packs = roots.includes(STUDIO_WORKSPACE_DIR) && existsSync(STUDIO_STYLES_DIR) ? readdirSync(STUDIO_STYLES_DIR).flatMap(brushPacksOf) : [];
+  const packs = roots.includes(STUDIO_WORKSPACE_DIR) && existsSync(STUDIO_PAINT_KITS_DIR) ? readdirSync(STUDIO_PAINT_KITS_DIR).flatMap(brushPacksOf) : [];
   const ignored = roots.includes(STUDIO_WORKSPACE_DIR) ? [
     ...listStudioProjects().flatMap((project) => PROJECT_MEDIA_DIRS.flatMap((dir) => filesUnder(join(STUDIO_PROJECTS_DIR, project, dir)))),
     ...brandFonts(), ...packs.flatMap(({ current, profiles }) => [current, ...profiles]),

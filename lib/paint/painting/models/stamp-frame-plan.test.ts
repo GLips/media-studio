@@ -18,7 +18,7 @@ const brush: StampBrush = {
   name: 'Round',
   blend: 'normal',
   accumulation: { kind: 'glaze', build: 0 },
-  tip: { image: { style: 'wash', pack: 'vvds', file: 'tips/round.png' }, roundness: 1, sampling: 'isotropic' },
+  tip: { image: { kit: 'wash', pack: 'vvds', file: 'tips/round.png' }, roundness: 1, sampling: 'isotropic' },
   spacing: 0.25,
   stepping: 'spread',
   dynamics: stampLinearDynamics({}),

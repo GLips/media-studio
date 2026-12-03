@@ -16,7 +16,7 @@ import type { BrushFidelityTarget } from './brush-fidelity-target.ts';
 import type { BrushReading, BrushReadingRange } from './brush-reading-search.ts';
 
 export type BrushReadingApp<R extends BrushReading, Source> = {
-  /** The checked-in reading every style reads the app's brushes by. */
+  /** The checked-in reading every kit reads the app's brushes by. */
   reading: R;
   ranges: Readonly<Record<keyof R & string, BrushReadingRange>>;
   /** A brush under `reading`, as its app drove it where `target` was painted. */
@@ -24,7 +24,7 @@ export type BrushReadingApp<R extends BrushReading, Source> = {
   /** Whether `source` uses the mechanism `key` reads, so a candidate for it can change how the brush paints. */
   uses: (key: keyof R & string, source: Source) => boolean;
   heldOut: (pack: string, name: string) => boolean;
-  /** The reading module's text for `reading`, fitted against `against` (`<style>/<pack>, …`). */
+  /** The reading module's text for `reading`, fitted against `against` (`<kit>/<pack>, …`). */
   module: (reading: R, against: string) => string;
 };
 

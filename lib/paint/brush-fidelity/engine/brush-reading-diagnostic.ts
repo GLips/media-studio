@@ -30,11 +30,11 @@ export type BrushReadingDiagnosis = {
 };
 
 /** Diagnoses `keys` of the packs' app's reading, or each constant some brush uses. */
-export async function diagnoseBrushReading({ stylesDir, packs, keys, log }: {
-  stylesDir: string; packs: readonly BrushFidelityPackId[]; keys?: readonly string[]; log?: (line: string) => void;
+export async function diagnoseBrushReading({ kitsDir, packs, keys, log }: {
+  kitsDir: string; packs: readonly BrushFidelityPackId[]; keys?: readonly string[]; log?: (line: string) => void;
 }): Promise<BrushReadingDiagnosis[]> {
-  return withBrushFidelityPage(stylesDir, async (call) => {
-    const read = await readBrushReadingSubjects(call, stylesDir, packs);
+  return withBrushFidelityPage(kitsDir, async (call) => {
+    const read = await readBrushReadingSubjects(call, kitsDir, packs);
     return read.app === 'procreate'
       ? diagnoseSubjects(call, BRUSH_READINGS.procreate, read.subjects, keys, log)
       : diagnoseSubjects(call, BRUSH_READINGS.photoshop, read.subjects, keys, log);

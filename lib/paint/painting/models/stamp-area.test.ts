@@ -17,7 +17,7 @@ const brush: StampBrush = {
   profile: STAMP_BRUSH_UNMEASURED,
   name: 'Round', blend: 'normal', media: 'wet',
   accumulation: { kind: 'buildToOpacity' },
-  tip: { image: { style: 'test', pack: 'test', file: 'round.png' }, roundness: 1, sampling: 'isotropic' },
+  tip: { image: { kit: 'test', pack: 'test', file: 'round.png' }, roundness: 1, sampling: 'isotropic' },
   spacing: 0.1, stepping: 'eachStamp', dynamics: stampLinearDynamics({}), scatter: { count: 1, radius: 0, lateral: 0 },
   rotation: { angle: 0, randomStart: false }, flip: { x: false, y: false }, blur: { amount: 0, jitter: 0 },
   taper: { start: 0, end: 0, size: 1, opacity: 1, shape: 0, pressure: 0 }, falloff: 0, flow: 0.5,
