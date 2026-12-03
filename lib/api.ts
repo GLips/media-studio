@@ -104,7 +104,9 @@ export {
 export { createLineLook, createPencilLook } from '#lib/paint/looks/models/line-look.ts';
 export { createGouacheLook, createWatercolorLook } from '#lib/paint/looks/models/painter-looks.ts';
 export { deriveLook, defineLook, printLook, type LookAddition, type PaintLook } from '#lib/paint/looks/models/paint-look.ts';
-export { lookDraw, type LookDrawingAccess, type LookRedraw, type LookSheetSoFar, type LookStep, type LookPlace, type LookProcess } from '#lib/paint/looks/models/look-step.ts';
+export {
+  lookDraw, type LookDrawingAccess, type LookOutsideImage, type LookRedraw, type LookSheetSoFar, type LookStep, type LookPlace, type LookProcess,
+} from '#lib/paint/looks/models/look-step.ts';
 export {
   lookCanvasSoFar, lookPigmentLayers, lookRefineDraw, lookRefineLayer, lookRefineStrokes, lookStillReference,
   type LookPigmentMark, type LookRefinePass, type LookRefineSettings, type LookRefineStroke,
@@ -116,6 +118,10 @@ export { lookPictureSurface, lookSurfaceSites, type LookSurfaceFill, type LookSu
 export type { LookSurfaceFootprint } from '#lib/paint/looks/models/look-surface-footprints.ts';
 export { lookSurfaceBanks, lookSurfaceBirths, lookSurfaceSlot } from '#lib/paint/looks/models/look-surface-strokes.ts';
 export { lookPlanes, lookSheets, type LookPosedSubject } from '#lib/paint/looks/models/look-planes.ts';
+// Glass and lead: a subject's surface cut into panes once at rest, and each drawing's lead network between them.
+export { lookSurfacePaneCut, type LookPaneCutSettings, type LookPaneOf, type LookPaneRule, type LookSurfacePane } from '#lib/paint/looks/models/look-surface-panes.ts';
+export { lookPaneMap, type LookCame, type LookGlassPiece, type LookPaneMap, type LookPaneMapSettings } from '#lib/paint/looks/models/look-pane-map.ts';
+export { checkLookLeading, lookLeadFaults, type LookLeadFaults, type LookLeadRules } from '#lib/paint/looks/models/look-lead-check.ts';
 export { defineLookCatalog, type LookCatalog, type LookDescription, type LookPaletteOf, type LookSampling } from '#lib/paint/looks/models/look-catalog.ts';
 export {
   checkGltfCueManifest, gltfCueCharacter, type GltfClipMove, type GltfClipPose, type GltfClipSample, type GltfCueManifest, type GltfCueState, type GltfMorphPatch,
