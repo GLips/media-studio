@@ -1,0 +1,33 @@
+#!/bin/sh
+# Gives each new studio worktree its own work/: a worktree of the main checkout's work/ repository, on a branch of the
+# same name. Code in work/ resolves #studio, #styles and #brands through the studio around it, so a studio worktree
+# without one can't typecheck, lint or render its projects, and a work/ symlinked in from elsewhere resolves into
+# the wrong checkout. Adding it here covers every way a worktree is made (tk, Claude Code, by hand).
+# The work/ repository's own post-checkout (.githooks-workspace) then seeds its made, gitignored files.
+#
+# Detached worktrees are left alone: the frozen-engine checkouts and audit pins make those, and lay out their own
+# work/ at a pinned revision. A failure here only warns, since a checkout git has already made can't be undone.
+
+case "$1" in
+  0000000000000000000000000000000000000000) ;;
+  *) exit 0 ;;
+esac
+[ "$3" = 1 ] || exit 0
+
+top=$(git rev-parse --show-toplevel) || exit 0
+main=$(cd "$(git rev-parse --path-format=absolute --git-common-dir)/.." && pwd -P)
+[ "$(cd "$top" && pwd -P)" = "$main" ] && exit 0
+[ -e "$top/work" ] && exit 0
+[ -e "$main/work/.git" ] || exit 0
+branch=$(git symbolic-ref --short -q HEAD) || exit 0
+
+warn() { echo "studio: no work/ for this worktree ($1); add one with: git -C $main/work worktree add $top/work <branch>" >&2; exit 0; }
+
+# Hooks inherit GIT_DIR and any -c settings from the checkout that fired them; the work/ repository needs its own.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+if git -C "$main/work" show-ref --verify --quiet "refs/heads/$branch"; then
+  git -C "$main/work" worktree add --quiet "$top/work" "$branch" || warn "its branch $branch is checked out elsewhere"
+else
+  git -C "$main/work" worktree add --quiet -b "$branch" "$top/work" main || warn "git worktree add failed"
+fi
+echo "studio: work/ is a worktree of $main/work on $branch" >&2

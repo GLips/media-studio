@@ -6,6 +6,7 @@
 
 import { stampRasterIndex, type StampRaster } from '#lib/paint/painting/models/stamp-raster.ts';
 import type { SubjectWithEvidence } from '#lib/paint/subject/models/subject-check.ts';
+import type { SubjectSurfaceAddress } from '#lib/paint/subject/models/subject-evidence.ts';
 import type { SubjectFrameBasis } from '#lib/paint/subject/models/subject-frame.ts';
 import { stampEdgeNoise } from '#lib/paint/painting/models/stamp-area.ts';
 import { lookPictureSurface } from './look-surface-sites.ts';
@@ -44,8 +45,12 @@ function edgeAt(luma: (x: number, y: number) => number, x: number, y: number): {
   return { along: across + Math.PI / 2, strength };
 }
 
-/** The lay where nothing else steers, as the cel's: a little up to the right, swinging ±1 rad over the material. */
-const QUIET_LAY = -0.47;
+/** Page-space angle in radians for a flat passage. The lay turns slowly across the material about `baseAngle`, which defaults to a pull up and right. */
+export function lookQuietLay(address: SubjectSurfaceAddress | undefined, baseAngle = -0.47): number {
+  if (!address) return baseAngle;
+  const { rest: [x, y, z], extent } = address, scale = 6 / extent;
+  return baseAngle + 1.05 * stampEdgeNoise(x * scale, (y + z) * scale, 8);
+}
 
 /** `subject`'s stroke field, its edges read from `reference` unblurred (a blurred one moves every edge to the middle of a passage). */
 export function lookStrokeField(subject: SubjectWithEvidence<'surface'>, reference: StampRaster): LookStrokeField {
@@ -55,9 +60,7 @@ export function lookStrokeField(subject: SubjectWithEvidence<'surface'>, referen
     return at < 0 ? 0 : 0.25 * reference.rgb[3 * at] + 0.58 * reference.rgb[3 * at + 1] + 0.17 * reference.rgb[3 * at + 2];
   };
   return ({ x, y }, seed, frame) => {
-    const address = projector.addressAt({ x, y }), scale = address ? 6 / address.extent : 0;
-    const lay = address ? stampEdgeNoise(address.rest[0] * scale, (address.rest[1] + address.rest[2]) * scale, 8) : 0;
-    const quiet = 1.05 * lay + (frame ? Math.atan2(frame.xAxis.y, frame.xAxis.x) : QUIET_LAY);
+    const quiet = lookQuietLay(projector.addressAt({ x, y }), frame && Math.atan2(frame.xAxis.y, frame.xAxis.x));
     const i = Math.round((x - layout.x0) / layout.cell), j = Math.round((y - layout.y0) / layout.cell), at = j * layout.columns + i;
     let angle = quiet;
     if (i >= 0 && j >= 0 && i < layout.columns && j < layout.rows && coverage[at] > 0) {
