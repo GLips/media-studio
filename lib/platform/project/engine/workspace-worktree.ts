@@ -36,7 +36,8 @@ function workspaceCheckoutsOf(path: string): { target: string; main: string } {
   return { target, main: mainWorktreeOf(target) };
 }
 
-const isSparse = (target: string) => git(target, ['config', '--type=bool', '--default=false', 'core.sparseCheckout']).trim() === 'true';
+/** Whether the work/ at `workspace` is a sparse checkout, holding only the projects fetched into it. */
+export const isSparseWorkspace = (workspace: string) => git(workspace, ['config', '--type=bool', '--default=false', 'core.sparseCheckout']).trim() === 'true';
 
 const ignoredIn = (main: string) => git(main, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory']).split('\0');
 
@@ -55,7 +56,7 @@ function clonePlanned(plan: WorkspaceSeedPlan, main: string, target: string): Wo
 export function seedWorkspaceWorktree(worktree: string): WorkspaceSeedPlan | null {
   const { target, main } = workspaceCheckoutsOf(worktree);
   if (main === target) return null;
-  return clonePlanned(planWorkspaceSeed(ignoredIn(main), (path) => present(join(target, path))), main, target);
+  return clonePlanned(planWorkspaceSeed(ignoredIn(main), (path) => present(join(target, path)), isSparseWorkspace(target)), main, target);
 }
 
 /**
@@ -71,7 +72,7 @@ export function addSparseWorkspaceWorktree(studioWorktree: string): WorkspaceSee
   git(mainWorkspace, ['worktree', 'add', '--quiet', '--no-checkout', ...(known ? [target, branch] : ['-b', branch, target, 'main'])]);
   git(target, ['sparse-checkout', 'set', '--no-cone', ...SPARSE_WORKSPACE_PATTERNS]);
   git(target, ['checkout', '--quiet']);
-  return clonePlanned(planWorkspaceSeed(ignoredIn(mainWorkspace), (path) => present(join(target, path))), mainWorkspace, target);
+  return clonePlanned(planWorkspaceSeed(ignoredIn(mainWorkspace), (path) => present(join(target, path)), true), mainWorkspace, target);
 }
 
 /** The projects the work/ at `workspace` holds in git, fetched or not. */
@@ -83,7 +84,7 @@ export function listWorkspaceProjectsInGit(workspace: string): string[] {
 
 /** Brings project `name` into a sparse work/ at `workspace`; a full one holds it already. */
 export function includeWorkspaceProject(workspace: string, name: string): void {
-  if (isSparse(workspace)) git(workspace, ['sparse-checkout', 'add', sparseProjectPattern(name)]);
+  if (isSparseWorkspace(workspace)) git(workspace, ['sparse-checkout', 'add', sparseProjectPattern(name)]);
 }
 
 /**

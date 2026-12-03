@@ -31,7 +31,7 @@ console.error('studio: seeded ' + addSparseWorkspaceWorktree(process.argv[1]).cl
 " "$top"; then
   echo "studio: work/ is a sparse worktree of $main/work on $branch, holding no project: studio workspace add <project> fetches one" >&2
 elif [ -e "$top/work" ]; then
-  echo "studio: work/ isn't fully seeded; finish it with: studio workspace seed" >&2
+  echo "studio: work/ is incomplete (above); finish it with: git -C work checkout, then studio workspace seed" >&2
 else
-  echo "studio: no work/ for this worktree; make one with: studio workspace init" >&2
+  echo "studio: making work/ failed (above); once that's fixed, make it with: studio workspace init" >&2
 fi

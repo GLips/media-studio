@@ -9,6 +9,9 @@ import { constants } from 'node:os';
 /** clonefile(2)'s errnos for a volume that can't clone: another device, or a file system other than APFS. */
 const CLONE_REFUSED_ERRNOS = new Set([constants.errno.EXDEV, constants.errno.ENOTSUP]);
 
+/** clonefile(2)'s flag to clone a symlink as the link, as cp -R copies one, not the file it names. */
+const CLONE_NOFOLLOW = 0x0001;
+
 type ClonefileBinding = { call: (from: string, to: string, flags: number) => number; errno: () => number };
 
 let binding: ClonefileBinding | null | undefined;
@@ -37,7 +40,7 @@ function clonefileBinding(from: string): ClonefileBinding | null {
 export function cloneFileTree(from: string, to: string): void {
   const clonefile = clonefileBinding(from);
   if (clonefile) {
-    if (clonefile.call(from, to, 0) === 0) return;
+    if (clonefile.call(from, to, CLONE_NOFOLLOW) === 0) return;
     const errno = clonefile.errno();
     if (!CLONE_REFUSED_ERRNOS.has(errno)) {
       const name = Object.entries(constants.errno).find(([, value]) => value === errno)?.[0] ?? `errno ${errno}`;

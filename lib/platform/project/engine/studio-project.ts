@@ -6,7 +6,7 @@ import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { ProjectDeclaration } from '../models/capability.ts';
-import { listWorkspaceProjectsInGit } from './workspace-worktree.ts';
+import { isSparseWorkspace, listWorkspaceProjectsInGit } from './workspace-worktree.ts';
 
 export const STUDIO_ROOT = resolve(import.meta.dirname, '../../../..');
 /**
@@ -36,7 +36,7 @@ export function studioProjectNamesMatching(arg: string, names: readonly string[]
 
 /** The projects work/ holds in git that this checkout's sparse work/ hasn't fetched; none in a full one. */
 function unfetchedStudioProjects(): string[] {
-  if (!existsSync(join(STUDIO_WORKSPACE_DIR, '.git'))) return [];
+  if (!existsSync(join(STUDIO_WORKSPACE_DIR, '.git')) || !isSparseWorkspace(STUDIO_WORKSPACE_DIR)) return [];
   const here = new Set(listStudioProjects());
   return listWorkspaceProjectsInGit(STUDIO_WORKSPACE_DIR).filter((name) => !here.has(name));
 }

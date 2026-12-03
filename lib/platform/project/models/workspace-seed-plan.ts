@@ -23,8 +23,8 @@ export type WorkspaceSeedPlan = {
 };
 
 /**
- * Paths a new worktree's seed leaves out, by where they sit in work/: what only a project uses, so it comes with that
- * project (planWorkspaceProjectSeed).
+ * Paths a sparse worktree's seed leaves out, by where they sit in work/: what only a project uses, so it comes with
+ * that project (planWorkspaceProjectSeed). A full worktree holds every project, so it gets them.
  */
 const WORKSPACE_SEED_FETCHED_WITH_PROJECT: Readonly<Record<string, string>> = {
   'library/media': 'the library\'s media, which comes with the project using it',
@@ -32,13 +32,13 @@ const WORKSPACE_SEED_FETCHED_WITH_PROJECT: Readonly<Record<string, string>> = {
 
 /**
  * What a new worktree gets, from `ignored` (git's --others --ignored --directory listing of the main checkout, a
- * folder ending in /) and `exists` (whether a path relative to work/ is in the new worktree). A path is cloned only
+ * folder ending in /), `exists` (whether a path relative to work/ is in the new worktree) and `sparse`. A path is cloned only
  * beside what the worktree holds, so a project it hasn't fetched (or the main checkout never committed) isn't
  * half-made in it.
  */
-export function planWorkspaceSeed(ignored: readonly string[], exists: (path: string) => boolean): WorkspaceSeedPlan {
+export function planWorkspaceSeed(ignored: readonly string[], exists: (path: string) => boolean, sparse: boolean): WorkspaceSeedPlan {
   const paths = ignored.map((entry) => entry.replace(/\/$/, ''));
-  const fetchedWithProject = (path: string) => (Object.hasOwn(WORKSPACE_SEED_FETCHED_WITH_PROJECT, path) ? WORKSPACE_SEED_FETCHED_WITH_PROJECT[path] : undefined);
+  const fetchedWithProject = (path: string) => (sparse && Object.hasOwn(WORKSPACE_SEED_FETCHED_WITH_PROJECT, path) ? WORKSPACE_SEED_FETCHED_WITH_PROJECT[path] : undefined);
   const plan = planClones(paths.filter((path) => !fetchedWithProject(path)), exists);
   const setAside = paths.flatMap((path) => { const reason = fetchedWithProject(path); return reason ? [{ path, reason }] : []; });
   return { clone: plan.clone, skipped: [...plan.skipped, ...setAside].toSorted((a, b) => a.path.localeCompare(b.path)) };
