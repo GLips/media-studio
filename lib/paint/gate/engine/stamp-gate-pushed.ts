@@ -47,24 +47,18 @@ export function stampGatePushedCommits(root: string, prePushInput: string): { sh
 export function runPushedStampGate(root: string, sha: string, paths: readonly string[]): { passed: boolean; seconds: number } {
   const started = performance.now();
   return withStudioTemp('stamp-gate', (scratch) => {
-    try {
-      const tree = execFileSync('git', ['archive', '--format=tar', sha], { cwd: root, maxBuffer: 1 << 30, timeout: STAMP_GATE_PUSHED_TIMEOUT_MS });
-      execFileSync('tar', ['-x', '-C', scratch], { input: tree, timeout: STAMP_GATE_PUSHED_TIMEOUT_MS });
-      symlinkSync(join(root, 'node_modules'), join(scratch, 'node_modules'));
-      // The child is the gate on the pushed tree, not a git hook: git's variables would point it at this repository.
-      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
-      const run = spawnSync(process.execPath, ['harness/stamp-paint-gate.ts', 'tree'], {
-        cwd: scratch, env, input: paths.join('\0'), stdio: ['pipe', 'inherit', 'inherit'], timeout: STAMP_GATE_PUSHED_BACKSTOP_MS, killSignal: 'SIGKILL',
-      });
-      if (run.error && 'code' in run.error && run.error.code === 'ETIMEDOUT') {
-        process.stderr.write(`stamp gate: killed after ${STAMP_GATE_PUSHED_BACKSTOP_MS / 60_000} min, its queue for the GPU included, without its deadline firing\n`);
-      }
-      return { passed: run.status === 0, seconds: (performance.now() - started) / 1000 };
-    } finally {
-      // A killed gate leaves its browser running: puppeteer starts it in a process group of its own. It was launched
-      // from the scratch tree's node_modules, so its command line names the scratch folder, and its helpers die with it.
-      spawnSync('pkill', ['-KILL', '-f', scratch]);
+    const tree = execFileSync('git', ['archive', '--format=tar', sha], { cwd: root, maxBuffer: 1 << 30, timeout: STAMP_GATE_PUSHED_TIMEOUT_MS });
+    execFileSync('tar', ['-x', '-C', scratch], { input: tree, timeout: STAMP_GATE_PUSHED_TIMEOUT_MS });
+    symlinkSync(join(root, 'node_modules'), join(scratch, 'node_modules'));
+    // The child is the gate on the pushed tree, not a git hook: git's variables would point it at this repository.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+    const run = spawnSync(process.execPath, ['harness/stamp-paint-gate.ts', 'tree'], {
+      cwd: scratch, env, input: paths.join('\0'), stdio: ['pipe', 'inherit', 'inherit'], timeout: STAMP_GATE_PUSHED_BACKSTOP_MS, killSignal: 'SIGKILL',
+    });
+    if (run.error && 'code' in run.error && run.error.code === 'ETIMEDOUT') {
+      process.stderr.write(`stamp gate: killed after ${STAMP_GATE_PUSHED_BACKSTOP_MS / 60_000} min, its queue for the GPU included, without its deadline firing\n`);
     }
+    return { passed: run.status === 0, seconds: (performance.now() - started) / 1000 };
   });
 }
 
@@ -78,7 +72,7 @@ export async function runStampGateOnPushedTree(root: string, carried: readonly s
   if (!reached.length) return null;
   await acquireStudioGpuLease();
   const started = performance.now();
-  // A hung gate awaits a page that never answers, so it never returns: the timer ends it, and pushed's pkill its browser.
+  // A hung gate awaits a page that never answers, so it never returns: the timer ends it, and with it its browser.
   const deadline = setTimeout(() => {
     process.stderr.write(`stamp gate: timed out after ${STAMP_GATE_PUSHED_TIMEOUT_MS / 1000} s with the GPU its own\n`);
     process.exit(1);
