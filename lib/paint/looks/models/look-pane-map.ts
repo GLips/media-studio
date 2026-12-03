@@ -2,11 +2,12 @@
 // Each covered sample takes its pane from the cut made once at rest (look-surface-panes.ts); a part ruled painted
 // takes the pane around it. Settling glazes glass too small or thin to cut into its neighbours. The cames are the
 // boundaries between what's left, traced as one planar network, then mended against the lead check's own faults
-// until it passes. Each pane's outline is chained from its own cames, so glass and lead share every edge.
+// until it passes; a map mending can't clear is refused, never handed back. Each pane's outline is chained from its
+// own cames, so glass and lead share every edge.
 import { stampRingArea, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 import type { Subject } from '#lib/paint/subject/models/subject.ts';
 import type { SubjectSampleLayout, SubjectSurfaceAddress } from '#lib/paint/subject/models/subject-evidence.ts';
-import { lookLeadFaults, lookLeadNarrows, type LookLeadRules } from './look-lead-check.ts';
+import { checkLookLeading, lookLeadFaults, lookLeadNarrows, type LookLeadRules } from './look-lead-check.ts';
 import { contractShortCames, pieceRings, traceCames, type LookCame } from './look-pane-cames.ts';
 import type { LookPaneOf, LookSurfacePane } from './look-surface-panes.ts';
 import { randomSeedFromKey } from '#lib/picture/motion/models/random.ts';
@@ -319,7 +320,8 @@ function areaMask(rings: readonly (readonly StampPoint[])[], { columns, rows, x0
 
 /**
  * The window `subject` shows in this drawing: its covered samples glazed with the panes `settings.paneOf` cuts, small
- * and thin pieces glazed into their neighbours, the lead network between them, and each piece's outline on it.
+ * and thin pieces glazed into their neighbours, the lead network between them, and each piece's outline on it. Throws
+ * (checkLookLeading) rather than hand back lead that breaks the rules.
  */
 export function lookPaneMap(subject: Subject, settings: LookPaneMapSettings): LookPaneMap {
   const surface = subject.surface;
@@ -348,7 +350,9 @@ export function lookPaneMap(subject: Subject, settings: LookPaneMapSettings): Lo
   }
   spread(label, PAINTED, layout, (k) => {
     const owner = parts[part[k]] ?? '';
-    return paneId({ kind: 'pane', key: JSON.stringify([subject.id, owner, 'painted island', k]), part: owner, seed: k });
+    // Keyed by its part alone, as nothing else names it the same from drawing to drawing, so its glass holds still.
+    const key = JSON.stringify([subject.id, owner, 'painted island']);
+    return paneId({ kind: 'pane', key, part: owner, seed: randomSeedFromKey(key) });
   });
   closeGaps(label, layout, cell, settings.minWidth);
   const seen = new Map<string, number>(), partOf = (id: number) => panes[id].part;
@@ -358,8 +362,11 @@ export function lookPaneMap(subject: Subject, settings: LookPaneMapSettings): Lo
     const rings = pieceRings(cames, labels.length), samples = new Uint32Array(labels.length);
     for (const p of piece) if (p >= 0) samples[p]++;
     const map: LookPaneMap = { pieces: labels.map((pane, p) => ({ pane: panes[pane], area: samples[p] * cell * cell, rings: rings[p] })), cames, joints };
-    // The check's own faults steer the repair, so the lead lookPaneMap hands back is the lead it passes.
-    if (repair === MOST_REPAIRS || !mend(label, piece, labels, map, settings, layout, seen, partOf)) return map;
+    // The check's own faults steer the repair; whatever they can't clear, the check refuses.
+    if (repair === MOST_REPAIRS || !mend(label, piece, labels, map, settings, layout, seen, partOf)) {
+      checkLookLeading(map, settings, subject.id);
+      return map;
+    }
   }
 }
 

@@ -28,7 +28,7 @@ export type LookSurfacePane = { readonly kind: 'pane'; readonly key: string; rea
 export type LookPaneOf = LookSurfacePane | { readonly kind: 'painted'; readonly part: string };
 
 type FacetCut = { readonly seeds: Float64Array; readonly panes: readonly LookSurfacePane[] };
-type PieceCut = { readonly facetOf: Int32Array; readonly facets: readonly FacetCut[] };
+type PieceCut = { readonly rest: Float32Array; readonly facetOf: Int32Array; readonly facets: readonly FacetCut[] };
 
 // Samples per pane for k-means, and the bounds on a facet's samples.
 const SAMPLES_PER_PANE = 40, LEAST_SAMPLES = 48, MOST_SAMPLES = 4000, LLOYD_ROUNDS = 12;
@@ -151,8 +151,12 @@ function cutPiece(subject: string, piece: SubjectRestPiece, area: number, settin
     });
     return { seeds, panes };
   });
-  return { facetOf, facets };
+  return { rest: piece.positions, facetOf, facets };
 }
+
+// Rest positions are read the same way each drawing, so a piece that holds still matches to well under this.
+const REST_TOLERANCE = 1e-5;
+const sameRest = (a: Float32Array, b: Float32Array) => a === b || (a.length === b.length && a.every((value, i) => Math.abs(value - b[i]) <= REST_TOLERANCE * Math.max(1, Math.abs(value))));
 
 // Cuts by settings, then by subject and piece: a pose's subject is new each drawing, its pieces and their rest aren't.
 const cuts = new WeakMap<LookPaneCutSettings, Map<string, PieceCut>>();
@@ -165,6 +169,7 @@ export function lookSurfacePaneCut(surface: SurfaceEvidence, settings: LookPaneC
   const rest = new Map((surface.projector?.restSurface?.() ?? []).map(piece => [piece.piece, piece]));
   const known = cuts.get(settings) ?? new Map<string, PieceCut>();
   cuts.set(settings, known);
+  const held = new Set<string>();
   return (address) => {
     const rule = settings.rule(address.part);
     if (rule.kind === 'painted') return { kind: 'painted', part: address.part };
@@ -175,11 +180,13 @@ export function lookSurfacePaneCut(surface: SurfaceEvidence, settings: LookPaneC
     if (!(rule.area > 0 && Number.isFinite(rule.area))) throw new Error(`pane cut of ${address.part}: a pane area is positive and finite`);
     const key = JSON.stringify([address.subject, address.piece]);
     let cut = known.get(key);
-    if (!cut) {
+    if (!cut || !held.has(key)) {
       const piece = rest.get(address.piece);
       if (!piece) throw new Error(`pane cut: ${address.subject}'s piece ${address.piece} (${address.part}) has no rest triangles; its projector's restSurface leaves it out, so rule it painted`);
-      cut = cutPiece(address.subject, piece, rule.area, settings);
-      known.set(key, cut);
+      if (!cut) known.set(key, (cut = cutPiece(address.subject, piece, rule.area, settings)));
+      // A cut is a function of the rest it was made on: a piece whose rest moves between drawings would reshuffle its panes.
+      else if (!sameRest(cut.rest, piece.positions)) throw new Error(`pane cut: ${address.subject}'s piece ${address.piece} (${address.part}) rests elsewhere in this drawing than in the one it was cut on; give a mesh rebuilt per pose a restPosition attribute`);
+      held.add(key);
     }
     const triangle = address.coordinates[0] / 3;
     const facet = cut.facets[cut.facetOf[triangle]];

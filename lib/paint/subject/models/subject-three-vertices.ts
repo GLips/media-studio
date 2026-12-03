@@ -82,8 +82,14 @@ export function posedThreeVertices(mesh: Mesh, world: Matrix4, boneWorld: BoneWo
   return { positions, normals };
 }
 
-/** The geometry's own positions, before morphs and skin, carried by `frame` into its annotated object's space. */
+/**
+ * The geometry's own positions, before morphs and skin, carried by `frame` into its annotated object's space. A mesh
+ * rebuilt for each pose (a hose swept along its posed curve) has no rest in `position`, nor a fixed place in its part:
+ * it declares each vertex's rest in a `restPosition` attribute, taken as given, alike in every pose.
+ */
 export function restThreeVertices(geometry: BufferGeometry, frame: Matrix4) {
+  const declared = geometry.getAttribute('restPosition');
+  if (declared) return Float32Array.from({ length: 3 * declared.count }, (_, k) => declared.getComponent(Math.floor(k / 3), k % 3));
   const source = geometry.getAttribute('position'), rest = new Float32Array(3 * source.count), v = new Vector3();
   for (let i = 0; i < source.count; i++) v.fromBufferAttribute(source, i).applyMatrix4(frame).toArray(rest, 3 * i);
   return rest;

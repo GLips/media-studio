@@ -12,8 +12,11 @@ const camera = shotCameraLookingAt({ frame: { width: 320, height: 320 }, fov: 40
 const rules = { minArea: 120, minWidth: 6, minCame: 6 };
 const cut: LookPaneCutSettings = { seed: 'test', rule: part => (part === 'button' ? { kind: 'painted' } : { kind: 'cut', area: 2 }) };
 
-/** A box body with a button and a painted-on band across its face, and an arm swung `swing` radians from its side. */
-function figure(swing: number) {
+/**
+ * A box body with a button and a painted-on band across its face, and an arm swung `swing` radians from its side,
+ * `armLength` long at rest.
+ */
+function figure(swing: number, armLength = 4) {
   const material = new MeshBasicMaterial();
   const body = Object.assign(new Mesh(new BoxGeometry(4, 5, 3), material), { name: 'body' });
   const button = Object.assign(new Mesh(new SphereGeometry(0.25), material), { name: 'button' });
@@ -23,7 +26,7 @@ function figure(swing: number) {
   const shoulder = Object.assign(new Group(), { name: 'shoulder' });
   shoulder.position.set(2.6, 2, 0);
   shoulder.rotation.z = swing;
-  const arm = Object.assign(new Mesh(new CylinderGeometry(0.5, 0.5, 4, 16, 4), material), { name: 'arm' });
+  const arm = Object.assign(new Mesh(new CylinderGeometry(0.5, 0.5, armLength, 16, 4), material), { name: 'arm' });
   arm.position.y = -2;
   shoulder.add(arm);
   const root = Object.assign(new Group(), { name: 'figure' });
@@ -71,6 +74,13 @@ test('a part ruled whole is one pane over all its meshes and corners, as a face 
   checkLookLeading(map, rules, 'whole body');
   // The box shows its front, side and top, and the band's mesh sits over them: one pane all the same.
   assert.equal(bodyPanes(map).size, 1);
+});
+
+test('a piece that rests elsewhere than where its panes were cut is refused, not cut anew', () => {
+  const draw = (armLength: number) => { const subject = figure(0, armLength); return lookPaneMap(subject, { ...rules, paneOf: lookSurfacePaneCut(subject.surface!, cut) }); };
+  draw(4);
+  // The same mesh, rebuilt longer: its panes would reshuffle by whichever drawing came first.
+  assert.throws(() => draw(4.5), /rests elsewhere in this drawing than in the one it was cut on/);
 });
 
 test('detail ruled painted is painted onto the pane around it, with no lead of its own', () => {
