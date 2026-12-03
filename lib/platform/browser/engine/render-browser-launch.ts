@@ -4,6 +4,9 @@
 //
 // On Linux (a cloud NVIDIA GPU, remote-render) Chrome is Chrome for Testing with ANGLE over Vulkan, and is asked for
 // its GPU info once before any page asks WebGPU for an adapter.
+//
+// Every browser opened is tethered to this process (tetherRenderBrowser), so it dies with it, SIGKILL included.
+import { spawn } from 'node:child_process';
 import { openBrowser, type ChromiumOptions, type HeadlessBrowser } from '@remotion/renderer';
 import type { RenderDevice } from '../models/render-device.ts';
 
@@ -32,9 +35,44 @@ export function sendRenderBrowserCommand(browser: HeadlessBrowser, method: strin
   return (browser.connection.send as (method: string) => Promise<{ value: object }>)(method);
 }
 
+function isCdpProcess(value: unknown): value is { type: string; id: number } {
+  return typeof value === 'object' && value !== null && 'type' in value && typeof value.type === 'string' && 'id' in value && typeof value.id === 'number';
+}
+
+/** CDP's SystemInfo.getProcessInfo answer, the browser's own process among the rest. */
+function isCdpProcessList(value: unknown): value is { processInfo: { type: string; id: number }[] } {
+  return typeof value === 'object' && value !== null && 'processInfo' in value && Array.isArray(value.processInfo) && value.processInfo.every(isCdpProcess);
+}
+
+/** The pid of `browser`'s own process, as CDP's SystemInfo.getProcessInfo lists it among its helpers. */
+export async function renderBrowserPid(browser: HeadlessBrowser): Promise<number> {
+  const { value } = await sendRenderBrowserCommand(browser, 'SystemInfo.getProcessInfo');
+  const pid = isCdpProcessList(value) ? value.processInfo.find((p) => p.type === 'browser')?.id : undefined;
+  if (pid === undefined) throw new Error('a render browser didn\'t say its process');
+  return pid;
+}
+
+/**
+ * Ties `browser` to this process: a detached shell waits on a pipe from it and, once the pipe closes however this
+ * process ended, kills the browser's process group. Remotion's own exit handlers miss a SIGKILL, and it launches the
+ * browser detached, out of reach of a kill to this process's group. Only a kill between launch and tether leaks.
+ */
+async function tetherRenderBrowser(browser: HeadlessBrowser): Promise<void> {
+  // Remotion launches Chrome detached, so its pid is its process group's, which holds every helper.
+  const group = await renderBrowserPid(browser);
+  const tether = spawn('/bin/sh', ['-c', 'read _; kill -s KILL -- "-$1" 2>/dev/null', 'render-browser-tether', String(group)], {
+    detached: true, stdio: ['pipe', 'ignore', 'ignore'],
+  });
+  // Unref'd, a finished command exits without waiting on it; the pipe, never written, holds nothing open.
+  tether.unref();
+  // Ended with the browser's connection, so a browser closed early leaves no group for it to kill.
+  browser.connection.transport.websocket.addEventListener('close', () => tether.kill('SIGKILL'));
+}
+
 /** Opens a render browser of its own on `device`, its GPU process ready for a page's first WebGPU adapter. */
 export async function openRenderBrowser(device: RenderDevice = 'gpu'): Promise<HeadlessBrowser> {
   const browser = await openBrowser('chrome', { chromiumOptions: renderChromiumFor(device), chromeMode: RENDER_CHROME_MODE });
+  await tetherRenderBrowser(browser);
   // On Linux a page's first requestAdapter answers null until the GPU process has reported in; SystemInfo.getInfo
   // waits for that report.
   if (LINUX) await sendRenderBrowserCommand(browser, 'SystemInfo.getInfo');
