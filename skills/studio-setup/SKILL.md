@@ -44,7 +44,8 @@ studio workspace init     # makes work/, the person's own git repository
 ```
 
 Done when `studio home`, run from another directory, prints the clone. Inside another checkout of the studio (a
-worktree), `studio` runs that checkout's own CLI on its own `work/`.
+worktree), `studio` runs that checkout's own CLI on its own `work/`, which holds no project until `studio workspace add
+<project>` fetches one.
 
 ## 3. Their workspace
 
