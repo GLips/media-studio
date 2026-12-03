@@ -37,17 +37,17 @@ function standInMeasuring(asked: string[], medium: StampBrushProbeMedium = STAMP
 test('importing an .abr writes the same pack layout a Procreate pack imports to, its generation replacing only what an import writes', () => {
   return withStudioTemp('abr-import', async (dir) => {
     writeFileSync(join(dir, 'chalk.abr'), writePhotoshopAbr(photoshopAbrFixture()));
-    const packDir = join(dir, 'styles/sketch/brushes/chalk');
+    const packDir = join(dir, 'paint-kits/sketch/brushes/chalk');
     // Photoshop's captures, a drawn sheet and the profiles sit beside the generations, so they stay.
     for (const kept of ['reference', 'fidelity']) mkdirSync(join(packDir, kept), { recursive: true });
     writeFileSync(join(packDir, 'reference/manifest.json'), '{}');
     writeFileSync(join(packDir, 'fidelity/report.json'), '{}');
-    const { manifest } = await importStampPaintPack({ archive: join(dir, 'chalk.abr'), stylesDir: join(dir, 'styles'), style: 'sketch', pack: 'chalk' }, standInMeasuring([]));
+    const { manifest } = await importStampPaintPack({ archive: join(dir, 'chalk.abr'), kitsDir: join(dir, 'paint-kits'), kit: 'sketch', pack: 'chalk' }, standInMeasuring([]));
     assert.equal(manifest.app, 'photoshop');
     assert.deepEqual(readdirSync(packDir).toSorted(), ['current', 'fidelity', 'generations', 'profiles', 'reference']);
     assert.equal(readFileSync(join(packDir, 'reference/manifest.json'), 'utf8'), '{}');
     const generation = readStampPaintPackGeneration(packDir);
-    assert.deepEqual(readStampPaintPack(JSON.parse(readFileSync(join(generation.dir, 'manifest.json'), 'utf8'))), manifest);
+    assert.deepEqual(readStampPaintPack(JSON.parse(readFileSync(join(generation.dir, 'manifest.json'), 'utf8')), 'sketch'), manifest);
     assert.deepEqual(generation.manifest, manifest);
     assert.deepEqual(Object.keys(manifest.brushes), ['Chalk', 'Chalk (Wet)', 'Pencil']);
     assert.deepEqual(manifest.files, ['grains/stripes.png', 'tips/chalk.png', 'tips/pencil.contact.png', 'tips/pencil.heights.f32', 'tips/pencil.png', 'tips/round-0-30.png']);
@@ -75,13 +75,16 @@ test('importing an .abr writes the same pack layout a Procreate pack imports to,
 test("a manifest is read whole: a field of the wrong shape anywhere, or a tip's image of another kind than its tip, is refused", () => {
   return withStudioTemp('abr-manifest', async (dir) => {
     writeFileSync(join(dir, 'chalk.abr'), writePhotoshopAbr(photoshopAbrFixture()));
-    await importStampPaintPack({ archive: join(dir, 'chalk.abr'), stylesDir: join(dir, 'styles'), style: 'sketch', pack: 'chalk' }, standInMeasuring([]));
-    const stored = () => JSON.parse(readFileSync(join(readStampPaintPackGeneration(join(dir, 'styles/sketch/brushes/chalk')).dir, 'manifest.json'), 'utf8'));
+    await importStampPaintPack({ archive: join(dir, 'chalk.abr'), kitsDir: join(dir, 'paint-kits'), kit: 'sketch', pack: 'chalk' }, standInMeasuring([]));
+    const stored = () => JSON.parse(readFileSync(join(readStampPaintPackGeneration(join(dir, 'paint-kits/sketch/brushes/chalk')).dir, 'manifest.json'), 'utf8'));
     const refused = (change: (m: ReturnType<typeof stored>) => void, problem: RegExp) => {
       const m = stored();
       change(m);
-      assert.throws(() => readStampPaintPack(m), problem);
+      assert.throws(() => readStampPaintPack(m, 'sketch'), problem);
     };
+    // An image is the reading kit's, whatever kit name the manifest stored beside it.
+    const elsewhere = JSON.parse(JSON.stringify(stored()).replaceAll('"kit":"sketch"', '"kit":"another"')) as unknown;
+    assert.deepEqual(readStampPaintPack(elsewhere, 'sketch'), readStampPaintPack(stored(), 'sketch'));
     refused((m) => void (m.previews.bad = 42), /previews\.bad isn't an object/);
     refused((m) => void (m.brushes.Chalk.pattern.width = 'wrong'), /brushes\.Chalk\.pattern\.width/);
     refused((m) => void (m.brushes.Chalk.tip.kind = 'round'), /brushes\.Chalk\.tip\.kind is "round", not one of sampled/);
@@ -93,10 +96,10 @@ test("each brush's profile is stored by its key beside the pack, and measuring a
   return withStudioTemp('abr-profiles', async (dir) => {
     const archive = join(dir, 'chalk.abr');
     writeFileSync(archive, writePhotoshopAbr(photoshopAbrFixture()));
-    const place = { stylesDir: join(dir, 'styles'), style: 'sketch', pack: 'chalk' }, asked: string[] = [];
+    const place = { kitsDir: join(dir, 'paint-kits'), kit: 'sketch', pack: 'chalk' }, asked: string[] = [];
     const first = await importStampPaintPack({ ...place, archive }, standInMeasuring(asked));
     assert.deepEqual(asked, ['Chalk', 'Chalk (Wet)', 'Pencil']);
-    // A pack is painted from with the profiles stored at its brushes' keys in the medium its style probes in now.
+    // A pack is painted from with the profiles stored at its brushes' keys in the medium its kit probes in now.
     const generation = readStampPaintPackGeneration(first.dir);
     const brushes = resolveStampPaintPackBrushes(readProfiledStampPaintPack(place, generation, stampBrushProbeMediumKey(STAMP_BRUSH_PROBE_BARE_MEDIUM, {})));
     // Heading down, its right side faces way 16 of 32, to the left.
@@ -104,7 +107,7 @@ test("each brush's profile is stored by its key beside the pack, and measuring a
     assert.deepEqual(brushes.Pencil.profile, { kind: 'refused', why: 'its stroke lays nothing along its centre' });
     assert.throws(() => stampBrushMeasuredProfile(brushes.Pencil), /its stroke lays nothing along its centre/);
     const elsewhere = resolveStampPaintPackBrushes(readProfiledStampPaintPack(place, generation, 'another paper')).Chalk.profile;
-    assert.equal(elsewhere.kind === 'refused' && elsewhere.why, "none is measured for it as it is now, on sketch's paper and paint; measure it: studio brushes import --style sketch --pack chalk");
+    assert.equal(elsewhere.kind === 'refused' && elsewhere.why, "none is measured for it as it is now, on sketch's paper and paint; measure it: studio brushes import --kit sketch --pack chalk");
 
     // Without an archive: nothing to measure, and the pack's generation and manifest stay as they were.
     const manifest = readFileSync(join(generation.dir, 'manifest.json'));

@@ -153,7 +153,7 @@
       "const takes: readonly SfxSound[] = Array.isArray(sound.sound) ? sound.sound : [sound.sound as SfxSound];": 1
     },
     "lib/paint/brush-fidelity/engine/brush-fidelity-sheet.ts": {
-      "return existsSync(file) ? (await import(pathToFileURL(file).href) as { default: StampPaintStyleFidelity }).default : {};": 1
+      "return existsSync(file) ? (await import(pathToFileURL(file).href) as { default: PaintKitFidelity }).default : {};": 1
     },
     "lib/paint/brush-fidelity/engine/photoshop-reference-target.ts": {
       "const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as PhotoshopCaptureManifest;": 1
@@ -175,6 +175,12 @@
       "const color = `#${mean.map((sum) => Math.round(sum / pixels).toString(16).padStart(2, '0')).join('')}` as StampPaintColor;": 1,
       "const settings = unarchiveKeyedPlist(brushset.read(`${folder}/Brush.archive`)) as ProcreateBrushSettings;": 1,
       "const hasDual = has(`${folder}/Sub01/Brush.archive`), dualSettings = hasDual ? unarchiveKeyedPlist(brushset.read(`${folder}/Sub01/Brush.archive`)) as ProcreateBrushSettings : undefined;": 1
+    },
+    "lib/paint/paint-kit/engine/project-paint-kits.ts": {
+      "const requireDefault = <T>(file: string) => (createRequire(file)(file) as { default: T }).default;": 1
+    },
+    "lib/paint/paint-kit/studio/paint-kits.ts": {
+      "return resolvePaintKit(name, kit as S, packs);": 1
     },
     "lib/paint/photoshop-brushes/engine/photoshop-abr.ts": {
       "const items = readPhotoshopDescriptor(r).hierarchy as PhotoshopDescriptor[] | undefined;": 1,
@@ -205,12 +211,6 @@
     },
     "lib/paint/procreate-brushes/models/procreate-brush.ts": {
       "const points = (s[curve] as { points?: unknown[] } | null)?.points;": 1
-    },
-    "lib/paint/style/engine/project-styles.ts": {
-      "const requireDefault = <T>(file: string) => (createRequire(file)(file) as { default: T }).default;": 1
-    },
-    "lib/paint/style/studio/stamp-paint-styles.ts": {
-      "return resolveStampPaintStyle(name, style as S, packs);": 1
     },
     "lib/picture/brand/engine/project-brand.ts": {
       "const requireDefault = <T>(file: string) => (createRequire(file)(file) as { default: T }).default;": 1
@@ -869,6 +869,11 @@
       "value: unknown": 17,
       "v: unknown": 2
     },
+    "lib/paint/paint-kit/engine/project-paint-kits.test.ts": {
+      "brushes: object": 1,
+      "paper: object": 1,
+      "manifest: object": 1
+    },
     "lib/paint/photoshop-brushes/engine/photoshop-capture.ts": {
       "data: unknown": 1
     },
@@ -879,11 +884,6 @@
       "v: unknown": 1,
       "asked: unknown": 1,
       "got: unknown": 1
-    },
-    "lib/paint/style/engine/project-styles.test.ts": {
-      "brushes: object": 1,
-      "paper: object": 1,
-      "manifest: object": 1
     },
     "lib/picture/brand/engine/project-brand.test.ts": {
       "spec: object": 1
@@ -963,6 +963,9 @@
     "lib/paint/brush-packs/models/stamp-paint-pack.ts": {
       "Record<string, unknown>": 1
     },
+    "lib/paint/paint-kit/models/paint-kit.ts": {
+      "Readonly<Record<string, unknown>>": 1
+    },
     "lib/paint/photoshop-brushes/engine/photoshop-capture.ts": {
       "Record<string, unknown>": 5
     },
@@ -983,9 +986,6 @@
       "Record<string, unknown>": 4
     },
     "lib/paint/procreate-brushes/models/procreate-brush.ts": {
-      "Readonly<Record<string, unknown>>": 1
-    },
-    "lib/paint/style/models/style.ts": {
       "Readonly<Record<string, unknown>>": 1
     },
     "lib/platform/gpu/models/gpu-uniform-layout.ts": {
@@ -1313,7 +1313,7 @@
       "const brand: import('#lib/picture/brand/studio/brand.tsx').StudioBrand;": 1,
       "export const previsClips: Readonly<Record<string, import('#lib/footage/previs/studio/previs.ts').PrevisClip>>;": 1,
       "const cues: readonly import('#lib/timing/sound/studio/sfx.tsx').SfxCueSound[] | null;": 1,
-      "const styles: import('#lib/paint/style/models/style.ts').BundledStampPaintStyles;": 1
+      "const kits: import('#lib/paint/paint-kit/models/paint-kit.ts').BundledPaintKits;": 1
     }
   },
   "typescript(no-base-to-string)": {
@@ -1455,11 +1455,11 @@
     "lib/output/review/engine/review-artifact.ts": {
       "const readJson = <T,>(file: string): T | undefined => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as T : undefined);": 1
     },
+    "lib/paint/paint-kit/engine/project-paint-kits.ts": {
+      "const requireDefault = <T>(file: string) => (createRequire(file)(file) as { default: T }).default;": 1
+    },
     "lib/paint/photoshop-brushes/engine/photoshop-capture.ts": {
       "function captureScript<T>(entry: string, data: unknown): T {": 1
-    },
-    "lib/paint/style/engine/project-styles.ts": {
-      "const requireDefault = <T>(file: string) => (createRequire(file)(file) as { default: T }).default;": 1
     },
     "lib/picture/brand/engine/project-brand.ts": {
       "const requireDefault = <T>(file: string) => (createRequire(file)(file) as { default: T }).default;": 1
@@ -1512,7 +1512,7 @@
       "return { start: 60, end: 90, phase: 'solo', parent: null, attribution: 'scene', screen: { x: of(x), y: of(y), w: of(w), h: of(h), opacity: of(1) }, local: null, values: {} };": 5
     },
     "lib/paint/brush-fidelity/engine/brush-fidelity-sheet.ts": {
-      "const all: StampPaintStyleGrades = existsSync(scores) ? JSON.parse(readFileSync(scores, 'utf8')) : {};": 1
+      "const all: PaintKitGrades = existsSync(scores) ? JSON.parse(readFileSync(scores, 'utf8')) : {};": 1
     },
     "lib/paint/brush-packs/engine/import-photoshop-pack.test.ts": {
       "const m = stored();": 1
@@ -1605,7 +1605,7 @@
       "const n = 31, of = (v: number) => Array(n).fill(v);": 1
     },
     "lib/paint/brush-packs/engine/import-photoshop-pack.test.ts": {
-      "const stored = () => JSON.parse(readFileSync(join(readStampPaintPackGeneration(join(dir, 'styles/sketch/brushes/chalk')).dir, 'manifest.json'), 'utf8'));": 1
+      "const stored = () => JSON.parse(readFileSync(join(readStampPaintPackGeneration(join(dir, 'paint-kits/sketch/brushes/chalk')).dir, 'manifest.json'), 'utf8'));": 1
     },
     "lib/paint/brush-packs/engine/import-photoshop-pack.ts": {
       "return JSON.parse(JSON.stringify(preset, (key, value) => (key === 'dtipsErodibleTipHeightMap' ? undefined : value)));": 2

@@ -14,7 +14,7 @@ import {
   paintingPropertyValues, paintingSchemaProblems, paintingValueProblems, paintingValuesKey, type PaintingPropertyRecord, type PropertySchema,
   type PropertyValues,
 } from './painting-properties.ts';
-import type { PaintingStyleCatalogue } from './painting-styles.ts';
+import type { PaintingKitCatalogue } from './painting-paint-kits.ts';
 import type { PaintingTree } from './painting-tree.ts';
 
 /** What a painting source's file name ends in: `meadow.painting.ts`. */
@@ -157,15 +157,15 @@ export type PaintingSourceEvaluation = { readonly problems: readonly PaintingPro
 
 /**
  * `source` at checked `values`: its factory run (twice, its documents compared, when `purity` asks) and its document
- * checked, with `styles` when given. A throw inside the factory isn't caught.
+ * checked, with `paint-kits` when given. A throw inside the factory isn't caught.
  */
 function evaluateAt<S extends PropertySchema>(
-  source: PaintingSourceModule<S>, values: PaintingPropertyRecord, purity: boolean, styles?: PaintingStyleCatalogue,
+  source: PaintingSourceModule<S>, values: PaintingPropertyRecord, purity: boolean, kits?: PaintingKitCatalogue,
 ): PaintingSourceEvaluation {
   const name = paintingSourceName(source), paintingDocument = runFactory(source, values);
   const differ = purity ? paintingFirstDifference(paintingDocument, runFactory(source, values)) : null;
   if (differ !== null) return { problems: [paintingProblem('error', 'document', differ, `${name} isn't pure: two calls differ at ${differ || 'the document itself'}`)], evaluation: null };
-  const checked = checkPaintingDocument(paintingDocument, styles), tree = checked.tree;
+  const checked = checkPaintingDocument(paintingDocument, kits), tree = checked.tree;
   const problems = paintingProblemsWithOrigins(paintingDocument, checked.problems);
   if (!tree || paintingErrors(problems).length > 0) return { problems, evaluation: null };
   return { problems, evaluation: { source: name, values, document: paintingDocument, tree, warnings: problems } };
@@ -232,20 +232,20 @@ function keepEvaluation(evaluations: EvaluationCache, key: string, evaluation: P
 
 /**
  * Every problem `source` has at `values` that's found without solving, and its evaluation when none is an error: its
- * schema, the values, the factory's purity (called twice, its documents compared) and the document; with `styles`,
+ * schema, the values, the factory's purity (called twice, its documents compared) and the document; with `paint-kits`,
  * its brushes and paper assets too. A stage runs only if those before it found no error. Not kept, unlike painting().
  */
 export function evaluatePaintingSource<S extends PropertySchema>(
-  source: PaintingSourceModule<S>, values: Partial<PropertyValues<S>> = {}, styles?: PaintingStyleCatalogue,
+  source: PaintingSourceModule<S>, values: Partial<PropertyValues<S>> = {}, kits?: PaintingKitCatalogue,
 ): PaintingSourceEvaluation {
   const given: Readonly<Partial<PaintingPropertyRecord>> = values;
   const checked = sourceValues(source, given);
-  return checked.values ? evaluateAt(source, checked.values, true, styles) : { problems: checked.problems, evaluation: null };
+  return checked.values ? evaluateAt(source, checked.values, true, kits) : { problems: checked.problems, evaluation: null };
 }
 
 /** evaluatePaintingSource's problems, for a test. A throw inside the factory isn't caught. */
 export function checkPaintingSource<S extends PropertySchema>(
-  source: PaintingSourceModule<S>, values: Partial<PropertyValues<S>> = {}, styles?: PaintingStyleCatalogue,
+  source: PaintingSourceModule<S>, values: Partial<PropertyValues<S>> = {}, kits?: PaintingKitCatalogue,
 ): readonly PaintingProblem[] {
-  return evaluatePaintingSource(source, values, styles).problems;
+  return evaluatePaintingSource(source, values, kits).problems;
 }

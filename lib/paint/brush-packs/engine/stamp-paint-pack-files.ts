@@ -1,4 +1,4 @@
-// stamp-paint-pack-files.ts: how a pack lives in work/styles/<style>/brushes/<pack>/, written by every brush importer
+// stamp-paint-pack-files.ts: how a pack lives in work/paint-kits/<kit>/brushes/<pack>/, written by every brush importer
 // (import-procreate-pack.ts, import-photoshop-pack.ts) and read by everything that paints with one. An import writes
 // a whole generation, generations/<id>/ (the manifest and every image it lists), then renames `current` over the old
 // pointer to name it, so a reader sees one generation whole or the one before. Everything else in the pack's folder
@@ -7,7 +7,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { runFfmpeg } from '#lib/platform/ffmpeg/engine/ffmpeg.ts';
 import { releaseStudioLockFile, tryStudioLockFile, type StudioLockFileHold } from '#lib/platform/files/engine/studio-lock-file.ts';
@@ -37,25 +37,25 @@ export function readStampPaintPackGeneration(packDir: string): { dir: string; ma
 }
 
 /**
- * An imported pack as a browser page over the styles folder reads it (the fidelity sheet, the studies, the gate):
+ * An imported pack as a browser page over the kits folder reads it (the fidelity sheet, the studies, the gate):
  * its folder (where its fidelity/ and reference/ are), its current generation's folder and manifest, resolved once,
- * and that generation's URL under the styles folder, served at /files/.
+ * and that generation's URL under the kits folder, served at /files/.
  */
 export type ServedStampPaintPack = { packDir: string; dir: string; manifest: StampPaintPack; url: string };
 
-/** `style`'s pack `pack` in `stylesDir`, read as ServedStampPaintPack; throws as readStampPaintPackGeneration does. */
-export function readServedStampPaintPack(stylesDir: string, style: string, pack: string): ServedStampPaintPack {
-  const packDir = join(stylesDir, style, 'brushes', pack), { dir, manifest } = readStampPaintPackGeneration(packDir);
-  return { packDir, dir, manifest, url: `/files/${relative(stylesDir, dir).split(sep).join('/')}` };
+/** `kit`'s pack `pack` in `kitsDir`, read as ServedStampPaintPack; throws as readStampPaintPackGeneration does. */
+export function readServedStampPaintPack(kitsDir: string, kit: string, pack: string): ServedStampPaintPack {
+  const packDir = join(kitsDir, kit, 'brushes', pack), { dir, manifest } = readStampPaintPackGeneration(packDir);
+  return { packDir, dir, manifest, url: `/files/${relative(kitsDir, dir).split(sep).join('/')}` };
 }
 
-/** As readStampPaintPackGeneration, but undefined for a pack that isn't imported. */
+/** As readStampPaintPackGeneration, but undefined for a pack that isn't imported. `packDir` is `<kit>/brushes/<pack>`. */
 export function readImportedStampPaintPack(packDir: string): { dir: string; manifest: StampPaintPack } | undefined {
   const dir = stampPaintPackGenerationDir(packDir);
   if (!dir) return undefined;
   const file = join(dir, STAMP_PAINT_PACK_MANIFEST);
   try {
-    return { dir, manifest: readStampPaintPack(JSON.parse(readFileSync(file, 'utf8'))) };
+    return { dir, manifest: readStampPaintPack(JSON.parse(readFileSync(file, 'utf8')), basename(dirname(dirname(packDir)))) };
   } catch (error) {
     throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}; import it again with studio brushes import`, { cause: error });
   }
@@ -64,12 +64,12 @@ export function readImportedStampPaintPack(packDir: string): { dir: string; mani
 /** The pack imported into `packDir`, for a reader of its manifest alone (readStampPaintPackGeneration). */
 export const readStampPaintPackDir = (packDir: string): StampPaintPack => readStampPaintPackGeneration(packDir).manifest;
 
-/** Where a pack lives: `<stylesDir>/<style>/brushes/<pack>/`. */
-export type StampPaintPackPlace = { stylesDir: string; style: string; pack: string };
+/** Where a pack lives: `<kitsDir>/<kit>/brushes/<pack>/`. */
+export type StampPaintPackPlace = { kitsDir: string; kit: string; pack: string };
 export type ImportStampPaintPackOptions = StampPaintPackPlace & { archive: string };
 
 /** `place`'s folder. */
-export const stampPaintPackDir = ({ stylesDir, style, pack }: StampPaintPackPlace) => join(stylesDir, style, 'brushes', pack);
+export const stampPaintPackDir = ({ kitsDir, kit, pack }: StampPaintPackPlace) => join(kitsDir, kit, 'brushes', pack);
 
 /** A brush's or paper's name as a file name: lowercase letters, digits and dashes; empty for a name in another script. */
 export const stampPackSlug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -98,10 +98,10 @@ async function takeStampPackLock(lock: string, waiting: string, told?: number): 
  * Holds `brushes/.<pack>.lock` while `body` runs (an import's generation switch, and the profiles it stores), so two
  * imports into one pack take turns and the second measures only what the first left unstored.
  */
-export async function withStampPackLock<T>({ stylesDir, style, pack }: StampPaintPackPlace, body: () => Promise<T>): Promise<T> {
-  const brushesDir = join(stylesDir, style, 'brushes');
+export async function withStampPackLock<T>({ kitsDir, kit, pack }: StampPaintPackPlace, body: () => Promise<T>): Promise<T> {
+  const brushesDir = join(kitsDir, kit, 'brushes');
   mkdirSync(brushesDir, { recursive: true });
-  const hold = await takeStampPackLock(join(brushesDir, `.${pack}.lock`), `${style}'s ${pack}`);
+  const hold = await takeStampPackLock(join(brushesDir, `.${pack}.lock`), `${kit}'s ${pack}`);
   try {
     return await body();
   } finally {
@@ -125,8 +125,8 @@ export function checkStampPaintPackArchive({ archive, ...place }: ImportStampPai
  * far as they can; one left behind is never current again.
  */
 export async function replaceStampPaintPack<T>(place: StampPaintPackPlace, write: (generation: string) => T | Promise<T>): Promise<T & { dir: string }> {
-  const { style, pack } = place;
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(pack) || !/^[a-z0-9][a-z0-9-]*$/.test(style)) throw new Error('brushes import: --style and --pack are lowercase names: letters, digits and dashes');
+  const { kit, pack } = place;
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(pack) || !/^[a-z0-9][a-z0-9-]*$/.test(kit)) throw new Error('brushes import: --kit and --pack are lowercase names: letters, digits and dashes');
   const dir = stampPaintPackDir(place), generations = join(dir, STAMP_PACK_GENERATIONS);
   return withStampPackLock(place, async () => {
     const name = stampPackGenerationName(), generation = join(generations, name), pointer = join(dir, `.${STAMP_PACK_CURRENT}-${name}`);

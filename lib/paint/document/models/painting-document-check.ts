@@ -12,7 +12,8 @@ import { stampRevealProblems } from '#lib/paint/painting/models/stamp-reveal.ts'
 import { STAMP_WRAPS, stampStage, stampStageTile, stampTileRoundWrap, stampWrapsAcross, type StampWrap } from '#lib/paint/painting/models/stamp-stage.ts';
 import { checkPaintingApplication, checkPaintingFootprint, type PaintingApplicationSetting } from './painting-application-check.ts';
 import { PAINTING_MAX_SIDE } from './painting-document.ts';
-import type { AnyApplication, DryingScale, Key, LayerNode, MediumName, PaintingDocument, Paper, Reveal, SheetCard, Wash } from './painting-document.ts';
+import type { AnyApplication, DryingScale, Key, LayerNode, MediumName, PaintingDocument, Reveal, SheetCard, Wash } from './painting-document.ts';
+import type { Paper } from '#lib/paint/paint-kit/models/paint-kit.ts';
 import { paintingBoxUnion, paintingGeometryBox, paintingNodeBox, paintingWashBox } from './painting-footprint.ts';
 import {
   isPaintingHexColor, isPaintingList, isPaintingPositive, isPaintingShare, paintingApplicationOwner, paintingField, paintingProblem, PaintingProblemList, type PaintingProblem,
@@ -22,7 +23,7 @@ import { paintingRevealProfileProblem, paintingStampReveal } from './painting-re
 import { checkPaintingRevealSeams } from './painting-reveal-seam-check.ts';
 import { checkPaintingSheetOrders } from './painting-sheet-check.ts';
 import { paintingSheetOrders, paintingWashOrderTimes, type PaintingSheetOrder, type PaintingWashOrderTimes } from './painting-sheet-program.ts';
-import { paintingAssetProblem, type PaintingStyleCatalogue } from './painting-styles.ts';
+import { paintingAssetProblem, type PaintingKitCatalogue } from './painting-paint-kits.ts';
 import { isPaintingGroup, paintingSheetName, paintingTree, type PaintingLayerPlace, type PaintingSheet, type PaintingTree } from './painting-tree.ts';
 
 // A leading `#` is the compiler's: an application without a key is `#i` in its deposit's ID.
@@ -119,15 +120,15 @@ function checkSheetCard(list: PaintingProblemList, owner: string, card: SheetCar
   if (card.lift !== undefined && !(card.lift >= 0 && Number.isFinite(card.lift))) list.error(owner, 'sheet.card.lift', `${card.lift} isn't a finite lift of 0 or more px`, box);
 }
 
-function checkPaper(list: PaintingProblemList, owner: string, field: string, paper: Paper, styles: PaintingStyleCatalogue | undefined): void {
+function checkPaper(list: PaintingProblemList, owner: string, field: string, paper: Paper, kits: PaintingKitCatalogue | undefined): void {
   if (!isPaintingHexColor(paper.color)) list.error(owner, paintingField(field, 'color'), `'${paper.color}' isn't #rrggbb`);
   if (!isPaintingShare(paper.absorbency)) list.error(owner, paintingField(field, 'absorbency'), `${paper.absorbency} isn't within 0..1`);
   const { grain, image } = paper;
   if (grain && !isPaintingPositive(grain.scale)) list.error(owner, paintingField(field, 'grain.scale'), `${grain.scale} isn't above 0`);
   if (grain && !isPaintingShare(grain.depth)) list.error(owner, paintingField(field, 'grain.depth'), `${grain.depth} isn't within 0..1`);
-  if (!styles) return;
+  if (!kits) return;
   for (const [at, asset] of [['image', image], ['grain.image', grain?.image]] as const) {
-    const problem = asset && paintingAssetProblem(styles, asset);
+    const problem = asset && paintingAssetProblem(kits, asset);
     if (problem) list.error(owner, paintingField(field, at), problem);
   }
 }
@@ -161,7 +162,7 @@ function checkWashFields(list: PaintingProblemList, layer: PaintingLayerPlace, w
   if (!direct && wash.prewet && checkPaintingRegion(list, wash.key, 'prewet.region', wash.prewet.region) && wash.prewet.water !== undefined) {
     checkPaintingAmount(list, wash.key, 'prewet.water', wash.prewet.water, box);
   }
-  if (!direct) wash.prewet?.reserves?.forEach((footprint, i) => checkPaintingFootprint(list, wash.key, `prewet.reserves[${i}]`, footprint, setting.styles));
+  if (!direct) wash.prewet?.reserves?.forEach((footprint, i) => checkPaintingFootprint(list, wash.key, `prewet.reserves[${i}]`, footprint, setting.kits));
   if (!direct && wash.rim !== undefined && !(wash.rim >= 0 && wash.rim <= 2)) list.error(wash.key, 'rim', `${wash.rim} isn't within 0..2`, box);
   const { clock } = wash, clocked = before.findLast((earlier) => earlier.clock);
   if (clock) {
@@ -228,10 +229,10 @@ function checkReveal(list: PaintingProblemList, node: LayerNode, reveal: Reveal)
 }
 
 /** A layer's washes in order. A layer with none is clear, as a rig's clear cel and a bare-paper back's layer are. */
-function checkLayer(list: PaintingProblemList, layer: PaintingLayerPlace, styles: PaintingStyleCatalogue | undefined): void {
+function checkLayer(list: PaintingProblemList, layer: PaintingLayerPlace, kits: PaintingKitCatalogue | undefined): void {
   const { node } = layer, medium = PAINT_MEDIA[layer.medium], times = paintingWashOrderTimes(node);
   node.washes.forEach((wash, w) => {
-    const setting: PaintingApplicationSetting = { medium, direct: wash.wetHistory === false, ...(styles && { styles }) };
+    const setting: PaintingApplicationSetting = { medium, direct: wash.wetHistory === false, ...(kits && { kits }) };
     checkWashFields(list, layer, w, times, setting);
     checkWashApplications(list, wash, times[w], setting);
   });
@@ -256,10 +257,10 @@ const PAINTING_PHOTOGRAPH_SEAMS: Readonly<Record<StampWrap, string>> = {
 };
 
 /**
- * `document` checked (with `styles`, its brushes and paper assets too): every problem, and its tree resolved when its
+ * `document` checked (with `paint-kits`, its brushes and paper assets too): every problem, and its tree resolved when its
  * shape and keys held.
  */
-export function checkPaintingDocument(paintingDocument: PaintingDocument, styles?: PaintingStyleCatalogue): PaintingDocumentCheck {
+export function checkPaintingDocument(paintingDocument: PaintingDocument, kits?: PaintingKitCatalogue): PaintingDocumentCheck {
   const list = new PaintingProblemList();
   checkPaintingTreeAndKeys(list, paintingDocument);
   if (list.hasErrors) return { problems: list.problems, tree: null };
@@ -277,22 +278,22 @@ export function checkPaintingDocument(paintingDocument: PaintingDocument, styles
       list.warn(owner, paintingField(field, 'grain.scale'), `is laid at ${+laid.toFixed(3)} on a document wrapping across x: its mirrored tiles fit the width in whole pairs, 1 ÷ 2n of it (0.5, 0.25, 0.167…)`);
     }
   };
-  checkPaper(list, 'document', 'paper', paintingDocument.paper, styles);
+  checkPaper(list, 'document', 'paper', paintingDocument.paper, kits);
   photographWraps('document', 'paper', paintingDocument.paper);
   checkDryingScale(list, 'document', 'dryingScale', paintingDocument.dryingScale);
   for (const place of tree.nodes) {
     const { node } = place;
-    if (node.sheet?.kind === 'own') checkPaper(list, node.key, 'sheet.paper', node.sheet.paper, styles);
+    if (node.sheet?.kind === 'own') checkPaper(list, node.key, 'sheet.paper', node.sheet.paper, kits);
     if (node.sheet?.kind === 'own') photographWraps(node.key, 'sheet.paper', node.sheet.paper);
     if (node.sheet?.kind === 'own') checkDryingScale(list, node.key, 'sheet.dryingScale', node.sheet.dryingScale);
     if (node.reveal !== undefined) checkReveal(list, node, node.reveal);
     if (place.kind === 'group' && place.node.children.length === 0) list.warn(node.key, 'children', 'holds nothing');
-    if (place.kind === 'layer') checkLayer(list, place, styles);
+    if (place.kind === 'layer') checkLayer(list, place, kits);
   }
   if (list.hasErrors) return { problems: list.problems, tree };
   const orders = paintingSheetOrders(tree);
   checkLayerPalettes(list, tree, orders);
-  checkPaintingSheetOrders(list, tree, orders, styles);
+  checkPaintingSheetOrders(list, tree, orders, kits);
   checkIdleDryingScales(list, paintingDocument, tree, orders);
   checkPaintingRevealSeams(list, paintingDocument, tree);
   return { problems: list.problems, tree };

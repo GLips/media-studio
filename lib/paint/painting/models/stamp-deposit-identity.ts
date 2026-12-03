@@ -1,7 +1,7 @@
 // stamp-deposit-identity.ts: who a deposit is, apart from how it came to be written.
 //
 // A deposit's identity is `group/passage/name`, unique in the painting, and it seeds the deposit's randomness. Its
-// name is the ID written plus, for a technique's generated deposit, the keys picking it out (a charge's touch k),
+// name is the ID written plus, for a move's generated deposit, the keys picking it out (a charge's touch k),
 // held apart rather than spliced into the ID. Its provenance, the applications it was written under, never enters a
 // seed, so organising paint moves none of it.
 

@@ -16,7 +16,7 @@ function post(x: number, y: number, width: number, height: number) {
   });
 }
 
-const options: BurstRaysOptions = { brush: { style: 'watercolor', brush: 'ink' }, inks: ['#00a0e3', '#e5007e', '#ffe100'], token: 'initial/0', density: 24 };
+const options: BurstRaysOptions = { brush: { kit: 'watercolor', brush: 'ink' }, inks: ['#00a0e3', '#e5007e', '#ffe100'], token: 'initial/0', density: 24 };
 
 /** Every ray's points, ray by ray. */
 function rays(...args: Parameters<typeof burstRays>): StampPoint[][] {

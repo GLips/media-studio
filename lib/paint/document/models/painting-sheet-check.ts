@@ -10,7 +10,7 @@ import { paintingGeometryBox } from './painting-footprint.ts';
 import { paintingApplicationOwner, type PaintingProblemList } from './painting-problem.ts';
 import type { StampSheetClock } from '#lib/paint/painting/models/stamp-sheet-program.ts';
 import { paintingSheetWashes, type PaintingSheetEntry, type PaintingSheetOrder } from './painting-sheet-program.ts';
-import { paintingBrushMedia, type PaintingStyleCatalogue } from './painting-styles.ts';
+import { paintingBrushMedia, type PaintingKitCatalogue } from './painting-paint-kits.ts';
 import { paintingSheetName, type PaintingTree } from './painting-tree.ts';
 
 /** The most water a prewet lays: its amount, or a field's wetter end. */
@@ -75,7 +75,7 @@ function unreachableOnReason(on: 'wet' | 'damp', wash: Wash, clock: StampSheetCl
  * order. A layer's earlier washes have set when a later one starts, so their water doesn't count; another layer's
  * might still be wet, so it does.
  */
-function checkSheetWaits(list: PaintingProblemList, tree: PaintingTree, order: PaintingSheetOrder, styles: PaintingStyleCatalogue | undefined): void {
+function checkSheetWaits(list: PaintingProblemList, tree: PaintingTree, order: PaintingSheetOrder, kits: PaintingKitCatalogue | undefined): void {
   const water = PAINT_MEDIA[order.sheet.water], name = paintingSheetName(order.sheet), { shiny } = water.wetting.sheen;
   const placeOf = (layer: number) => tree.layers[order.layers[layer].layer];
   const laid = new Map<string, { readonly layer: number; readonly wash: number; readonly water: number }>();
@@ -85,7 +85,7 @@ function checkSheetWaits(list: PaintingProblemList, tree: PaintingTree, order: P
   };
   const waterOf = (entry: PaintingSheetEntry) => {
     const place = placeOf(entry.layer), application: AnyApplication = place.node.washes[entry.wash].applications[entry.application];
-    return stampDepositWetness(application.charge, paintingBrushMedia(styles, application.brush), PAINT_MEDIA[place.medium]);
+    return stampDepositWetness(application.charge, paintingBrushMedia(kits, application.brush), PAINT_MEDIA[place.medium]);
   };
   const clockedWater = order.entries.some((entry) => entry.orderTime !== null && placeOf(entry.layer).node.washes[entry.wash].wetHistory !== false && waterOf(entry) > 0);
   let dry: string | null = null;
@@ -112,9 +112,9 @@ function checkSheetWaits(list: PaintingProblemList, tree: PaintingTree, order: P
 }
 
 /** The sheet rules over every sheet's order, warnings only where the sheet's water can wait at all. */
-export function checkPaintingSheetOrders(list: PaintingProblemList, tree: PaintingTree, orders: readonly PaintingSheetOrder[], styles?: PaintingStyleCatalogue): void {
+export function checkPaintingSheetOrders(list: PaintingProblemList, tree: PaintingTree, orders: readonly PaintingSheetOrder[], kits?: PaintingKitCatalogue): void {
   for (const order of orders) {
     checkSheetWashes(list, tree, order);
-    if (paintMediumCan(PAINT_MEDIA[order.sheet.water], 'wet-conditions')) checkSheetWaits(list, tree, order, styles);
+    if (paintMediumCan(PAINT_MEDIA[order.sheet.water], 'wet-conditions')) checkSheetWaits(list, tree, order, kits);
   }
 }

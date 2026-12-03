@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Layer, PaintingDocument, Paper, Sheet } from '#lib/paint/document/models/painting-document.ts';
+import type { Layer, PaintingDocument, Sheet } from '#lib/paint/document/models/painting-document.ts';
+import type { Paper } from '#lib/paint/paint-kit/models/paint-kit.ts';
 import { painting } from '#lib/paint/document/models/painting-source.ts';
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
 import { paintedSourceNodeKeys } from './shot-occurrences.ts';
@@ -13,7 +14,7 @@ const layer = (key: string, sheet?: Sheet): Layer => ({
   key, ...(sheet && { sheet }), washes: [{
     key: `${key}-wash`,
     applications: [{
-      kind: 'stroke', subpaths: [[{ x: 40, y: 100 }, { x: 200, y: 120 }]], brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 20,
+      kind: 'stroke', subpaths: [[{ x: 40, y: 100 }, { x: 200, y: 120 }]], brush: { kit: 'watercolor', brush: 'wash' }, diameterPx: 20,
       seed: key, charge: { kind: 'paint', mix: { parts: [{ pigment: '#3a4a6b', amount: 1 }], strength: 0.6 } },
     }],
   }],

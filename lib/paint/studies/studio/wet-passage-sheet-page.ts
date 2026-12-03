@@ -1,6 +1,6 @@
 // wet-passage-sheet-page.ts: the passage sheet's browser side, run by engine/wet-passage-sheet.ts through
 // withBrowserModulePage. It paints each reference passage (models/wet-passages.ts) in one medium, each as a painting of
-// its own on the style's paper, so a passage the renderer refuses leaves the others painted, and each animation check's
+// its own on the kit's paper, so a passage the renderer refuses leaves the others painted, and each animation check's
 // frames (models/wet-animations.ts). Images are served at /files/ (stamp-paint-pack-urls.ts).
 
 import { compileStampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe-compile.ts';

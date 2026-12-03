@@ -5,7 +5,7 @@
 import { drawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import { compileStampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe-compile.ts';
 import { stampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe.ts';
-import { stampBloom } from '#lib/paint/painting/models/stamp-wet-techniques.ts';
+import { stampBloom } from '#lib/paint/painting/models/stamp-wet-moves.ts';
 import type { StampPaintFrameState } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 import { stampScenePlanes, type StampLaidPlanes, type StampLensFrame } from '#lib/paint/painting/models/stamp-plane.ts';
 import type { CompiledStampPaint } from '#lib/paint/painting/models/stamp-paint-recipe-compile.ts';

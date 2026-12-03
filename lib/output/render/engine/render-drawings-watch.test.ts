@@ -33,6 +33,6 @@ test('a pool goes stale on what its paintings import and the studio, not on a sc
   assert.equal(renderDrawingsFilesChangedSince(watched, loaded), false, 'a scene edited keeps it warm');
   utimesSync(palette, later, later);
   assert.equal(renderDrawingsFilesChangedSince(watched, loaded), true, 'a module its painting imports edited makes it stale');
-  const style = file(join(root, 'work', 'styles', 'oil', 'style.ts'));
-  assert.deepEqual(renderDrawingsFilesListed(project, join(root, 'work', 'styles')), [painting, style].toSorted());
+  const kit = file(join(root, 'work', 'paint-kits', 'oil', 'paint-kit.ts'));
+  assert.deepEqual(renderDrawingsFilesListed(project, join(root, 'work', 'paint-kits')), [painting, kit].toSorted());
 }));

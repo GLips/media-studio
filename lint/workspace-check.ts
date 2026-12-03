@@ -33,7 +33,7 @@ if (mode === 'typecheck') {
       : [];
     const exclude = ['projects/*/generated', 'projects/*/out', ...projects.filter((name) => !selected.includes(name)).map((name) => `projects/${name}`), ...untracked];
     const config = join(temp, 'tsconfig.json');
-    const roots = ['types.d.ts', 'lib/**/*.d.ts', 'work/brands', 'work/styles', ...selected.map((name) => `work/projects/${name}`)];
+    const roots = ['types.d.ts', 'lib/**/*.d.ts', 'work/brands', 'work/paint-kits', 'work/techniques', ...selected.map((name) => `work/projects/${name}`)];
     writeFileSync(config, JSON.stringify({
       extends: join(STUDIO_ROOT, 'tsconfig.json'),
       compilerOptions: { typeRoots: [join(STUDIO_ROOT, 'node_modules/@types')] },
@@ -43,10 +43,11 @@ if (mode === 'typecheck') {
     run(join(STUDIO_ROOT, 'node_modules/.bin/effect-tsgo'), ['tsc', '-p', config]);
   });
 } else {
-  const tests = selected.flatMap((name) => {
-    const cwd = join(STUDIO_ROOT, 'work/projects', name);
+  // Brand kits, paint kits and techniques are never frozen: every project may import them, so their tests always run.
+  const tests = ['work/brands', 'work/paint-kits', 'work/techniques', ...selected.map((name) => `work/projects/${name}`)].flatMap((dir) => {
+    const cwd = join(STUDIO_ROOT, dir);
     return globSync('**/*.test.ts', { cwd }).map((path) => join(cwd, path));
   });
   if (mode === 'test-all') tests.push('lib/**/*.test.ts', 'lint/**/*.test.ts', 'cli/**/*.test.ts', 'web/src/**/*.test.ts');
-  run(process.execPath, ['--test', ...tests, 'lib/output/render/engine/workspace-retime-check.ts']);
+  run(process.execPath, ['--test', ...tests, 'lib/output/render/engine/workspace-retime-check.ts', 'lib/paint/techniques/engine/workspace-paint-kit-roles-check.ts']);
 }

@@ -28,7 +28,7 @@ import type { StampSheet, StampSize } from './stamp-paint-sizes.ts';
 import type { StampCondition, StampSheen, StampWrittenWait } from './stamp-wash-effects.ts';
 
 /**
- * What a painting is laid on: a style's paper with each image named in full, as a painting is laid on it.
+ * What a painting is laid on: a kit's paper with each image named in full, as a painting is laid on it.
  * `absorbency`, 0..1 (0.5 when left out), is how fast it drinks a wash's water: a soft, unsized paper dries a wash
  * sooner than a hard-sized one (stamp-wetness.ts).
  */
@@ -41,10 +41,10 @@ export type StampPaintPaper = {
 
 /**
  * What a recipe is written against: the paper, how its paint mixes (the medium it's checked against), the sheet
- * named sizes are measured on, and a style's defaults per technique by name (a graded wash's brush), beneath a
- * call's own. A resolved style is one (ResolvedStampPaintStyle), as is any fixture holding the first two.
+ * named sizes are measured on, and a kit's defaults per move by name (a graded wash's brush), beneath a
+ * call's own. A resolved kit is one (ResolvedPaintKit), as is any fixture holding the first two.
  */
-export type StampPaintEnvironment = { paper: StampPaintPaper; mixing: StampPaintMixing; sheet?: StampSheet; techniques?: { readonly [technique: string]: StampPassageDefaults } };
+export type StampPaintEnvironment = { paper: StampPaintPaper; mixing: StampPaintMixing; sheet?: StampSheet; moves?: { readonly [move: string]: StampPassageDefaults } };
 
 /** A material that may change over the scene: one throughout, or keyed over scene time (stamp-material-keys.ts); compiled, its keys checked. */
 export type StampKeyedMaterial = PaintMaterial | StampMaterialKeys<PaintMaterial>;
@@ -52,7 +52,7 @@ export type CompiledStampKeyedMaterial = PaintMaterial | CompiledStampMaterialKe
 
 /**
  * A material across the painting: one throughout, or graded between two (stamp-paint-field.ts), as a graded wash
- * runs from a sky's ultramarine to its horizon's rose. Only a style that paints in pigment grades one, by amounts of
+ * runs from a sky's ultramarine to its horizon's rose. Only a kit that paints in pigment grades one, by amounts of
  * pigment, never by rendered colour. Each may be keyed over scene time; a graded one's ends are keyed apart.
  */
 export type StampPaintMaterial = StampKeyedMaterial | StampPaintField<StampKeyedMaterial>;
@@ -65,8 +65,8 @@ export type StampPaintMaterial = StampKeyedMaterial | StampPaintField<StampKeyed
 export type StampWell = { paint: StampPaintMaterial | StampMaterialSet; water?: number };
 
 /**
- * Defaults for any operation that doesn't say: its own, then its technique's (the style's for it, then the
- * technique's built-in), then its passage's. `wells` by role (`lit`, `shade`) for techniques that ask by role: a
+ * Defaults for any operation that doesn't say: its own, then its move's (the kit's for it, then the
+ * move's built-in), then its passage's. `wells` by role (`lit`, `shade`) for moves that ask by role: a
  * missing role is refused, never filled from `well`.
  */
 export type StampPassageDefaults = { brush?: StampBrush; well?: StampWell; size?: StampSize; wells?: { readonly [role: string]: StampWell } };
@@ -128,8 +128,8 @@ export type StampDepositGeometry = ({ kind: 'stroke' } & StampStrokeGeometry) | 
 export type StampResolvedGeometry = Exclude<StampDepositGeometry, { kind: 'fill' }> | ({ kind: 'fill'; region: StampRegion } & StampFillGeometry);
 
 /**
- * `escape`: why an author reached past the techniques for a raw op here, a reason the paint report counts. Inside a
- * technique it's refused: a technique's own ops are no one's escape.
+ * `escape`: why an author reached past the moves for a raw op here, a reason the paint report counts. Inside a
+ * move it's refused: a move's own ops are no one's escape.
  */
 type StampOperation = StampApplicationOptions & StampConditioned & StampToolOptions & { escape?: string };
 export type StampStrokeOptions = StampOperation & StampLoadOptions & StampStrokeGeometry;
@@ -311,7 +311,7 @@ export type StampPaintRecipeDeposit<A extends StampRecipeWashAction = StampRecip
   within?: readonly StampDepositWithin[];
   /** The mark it's built from, whose key places it; absent for a deposit placed from its own ID. */
   mark?: StampMark;
-  /** Its raw op's reason for escaping the techniques; absent for any other. */
+  /** Its raw op's reason for escaping the moves; absent for any other. */
   escape?: string;
 };
 export type StampPaintRecipeStep = StampPaintRecipeDeposit | StampWrittenWait;

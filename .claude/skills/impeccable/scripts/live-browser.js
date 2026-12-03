@@ -6664,7 +6664,7 @@
     if (!wrapper) return null;
     const variantDiv = wrapper.querySelector('[data-impeccable-variant="' + index + '"]');
     if (!variantDiv) return null;
-    const NON_VISUAL = new Set(['STYLE', 'SCRIPT', 'LINK', 'META', 'TEMPLATE']);
+    const NON_VISUAL = new Set(['KIT', 'SCRIPT', 'LINK', 'META', 'TEMPLATE']);
     const visual = [];
     for (const child of variantDiv.children) {
       if (!NON_VISUAL.has(child.tagName)) visual.push(child);

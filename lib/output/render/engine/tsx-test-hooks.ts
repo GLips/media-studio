@@ -2,7 +2,7 @@
 // import this first, then the module dynamically (a static import would load before this module runs). Node strips
 // types from .ts but can't read JSX, so .tsx is transpiled with esbuild (a pinned dependency) as it loads. What only
 // a bundler or a browser does at import stands in: an asset import (a face, a sound, a clip) is its file URL,
-// @remotion/fonts' loadFont settles at once, @stamp-paint-styles is every workspace style, and a host's `@host/…`
+// @remotion/fonts' loadFont settles at once, @paint-kits is every workspace kit, and a host's `@host/…`
 // import is host-placeholder.ts's inert value.
 
 import { readFileSync } from 'node:fs';
@@ -20,8 +20,8 @@ const HOST_SIDE_EFFECT_IMPORT = /^import "@host\/[^"]+";$/gm;
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === '@stamp-paint-styles') {
-      return { url: new URL('../../../paint/style/engine/node-stamp-paint-styles.ts', import.meta.url).href, shortCircuit: true };
+    if (specifier === '@paint-kits') {
+      return { url: new URL('../../../paint/paint-kit/engine/node-paint-kits.ts', import.meta.url).href, shortCircuit: true };
     }
     if (specifier === '@remotion/fonts') {
       return { url: 'data:text/javascript,export const loadFont = () => Promise.resolve();', shortCircuit: true };

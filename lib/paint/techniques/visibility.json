@@ -1,0 +1,4 @@
+{
+  "lib/timing/character-cues": "A score names techniques and palettes from a technique catalog and samples each technique at its own drawing rate.",
+  "lib/picture/character": "An imported model's tests compile a score, which needs a technique catalog for its cast."
+}

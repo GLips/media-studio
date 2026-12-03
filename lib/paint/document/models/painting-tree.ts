@@ -5,7 +5,8 @@
 
 import { STAMP_CARD_FLAT, STAMP_CARD_LOOK, type StampCardLook } from '#lib/paint/painting/models/stamp-card-relief.ts';
 import { STAMP_FIGURE_CARD_FADE_PX, type StampCardEdge, type StampSheetEdge } from '#lib/paint/painting/models/stamp-card-edge.ts';
-import type { DryingScale, GroupKey, Key, Layer, LayerGroup, LayerNode, MediumName, Paper, PaintingDocument, SheetCard } from './painting-document.ts';
+import type { DryingScale, GroupKey, Key, Layer, LayerGroup, LayerNode, MediumName, PaintingDocument, SheetCard } from './painting-document.ts';
+import type { Paper } from '#lib/paint/paint-kit/models/paint-kit.ts';
 import { stampRegionPolygon } from '#lib/paint/painting/models/stamp-region.ts';
 
 /**

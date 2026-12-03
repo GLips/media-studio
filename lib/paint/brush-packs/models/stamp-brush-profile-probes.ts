@@ -1,7 +1,7 @@
 // stamp-brush-profile-probes.ts: how an import measures a brush's profile (StampBrushProfile), the pure part, painted
 // by the GPU renderer (studio/stamp-brush-profile-page.ts).
 //
-// Edge: firm, untapered, unfading strokes painted dry on the style's own paper in its own paint
+// Edge: firm, untapered, unfading strokes painted dry on the kit's own paper in its own paint
 // (StampBrushProbeMedium), at 8 headings, each in its own cell: one seed, or 4 where one is too noisy. A side's
 // visible offset is where the paint's contrast with the paper (ΔE), averaged along the stroke and made monotone
 // outward, falls to half its centreline's: where the eye sees the stroke end on that paper.
@@ -67,17 +67,17 @@ const ACROSS_RUN = 32;
 /** The widest probe canvas, px: the surface's targets at this size hold a few hundred megabytes. */
 export const STAMP_PROBE_CANVAS_MOST = 6144;
 /**
- * What a style's probes paint in: its paper, how its paint mixes, and the paint they lay (stampBrushProbePaint).
+ * What a kit's probes paint in: its paper, how its paint mixes, and the paint they lay (stampBrushProbePaint).
  * Pigment strength changes where paint reads as ended (a stronger one darkens sooner, so further out); one paint
- * stands for every one a style lays, its strongest.
+ * stands for every one a kit lays, its strongest.
  */
 export type StampBrushProbeMedium = { paper: StampPaintPaper; mixing: StampPaintMixing; paint: PaintMaterial };
 
-/** What a style with no style.ts yet paints in: black on white in flat colour, as Photoshop paints. */
+/** What a kit with no paint-kit.ts yet paints in: black on white in flat colour, as Photoshop paints. */
 export const STAMP_BRUSH_PROBE_BARE_MEDIUM: StampBrushProbeMedium = { paper: { color: '#ffffff' }, mixing: { kind: 'flat' }, paint: { kind: 'color', color: '#000000' } };
 
 /**
- * The paint a style's probes lay: the darkest pigment its medium mixes (by its full strength over white), at full
+ * The paint a kit's probes lay: the darkest pigment its medium mixes (by its full strength over white), at full
  * load; or, with no pigment, the bare medium's black. It's the strongest stroke a project lays, and its half-darkness
  * edge the outermost any paler mix reaches, so a fill planned by it never overpaints.
  */
@@ -88,7 +88,7 @@ export function stampBrushProbePaint(mixing: StampPaintMixing): PaintMaterial {
 }
 
 /**
- * `medium`'s key, as a profile holds it and a style's boundary checks it (stampPackBrushProfile): its paint medium as
+ * `medium`'s key, as a profile holds it and a kit's boundary checks it (stampPackBrushProfile): its paint medium as
  * a probe sees it (paintMediumAsProbed), its paper's images keyed by what fixes their bytes, their pack's archive
  * (`sources`, sha256 by pack folder) and the asset version. A paper whose pack isn't imported keys as none, matching
  * no measured profile.

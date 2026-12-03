@@ -4,16 +4,17 @@ import { WATERCOLOUR_PIGMENTS } from '#lib/paint/materials/models/paint-watercol
 import * as meadow from './meadow.painting.ts';
 import type { StampWrap } from '#lib/paint/painting/models/stamp-stage.ts';
 import { checkPaintingDocument, paintingWrappedGrainHeightProblem } from './painting-document-check.ts';
-import type { Application, BrushRef, EdgedRegion, Field, Hex, Layer, LayerNode, Mix, PaintingDocument, Ring, SheetCard, Subpath, Wash } from './painting-document.ts';
+import type { Application, EdgedRegion, Field, Hex, Layer, LayerNode, Mix, PaintingDocument, Ring, SheetCard, Subpath, Wash } from './painting-document.ts';
+import type { BrushRef } from '#lib/paint/brush/models/stamp-brush.ts';
 import type { PaintingProblem } from './painting-problem.ts';
 import { checkPaintingSource, type PaintingSourceModule } from './painting-source.ts';
-import type { PaintingStyleCatalogue } from './painting-styles.ts';
+import type { PaintingKitCatalogue } from './painting-paint-kits.ts';
 import { paintingTestBrushSpanning } from './painting-test-brush.ts';
 
 const W = 400, H = 300;
 const BOX: Ring = [{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: 200 }, { x: 0, y: 200 }];
 const { ultramarine, burntSienna, quinacridoneRose } = WATERCOLOUR_PIGMENTS;
-const TIP = { brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 60 } as const;
+const TIP = { brush: { kit: 'watercolor', brush: 'wash' }, diameterPx: 60 } as const;
 const BLUE: Mix = { parts: [{ pigment: ultramarine, amount: 1 }], strength: 0.5 };
 
 type FloodOptions = { readonly key?: string; readonly water: number; readonly area?: EdgedRegion; readonly mix?: Mix | Field<Mix> };
@@ -34,9 +35,9 @@ const greys = (from: number, count: number): Mix => ({
   parts: Array.from({ length: count }, (_, i) => ({ pigment: `#${(from + i).toString(16).padStart(2, '0').repeat(3)}`, amount: 1 })), strength: 1,
 });
 /** A project naming watercolor alone, whose wash is measured from 8 to 512 px; the workspace also holds gouache. */
-const PROJECT_STYLES: PaintingStyleCatalogue = {
+const PROJECT_KITS: PaintingKitCatalogue = {
   declared: ['watercolor'],
-  styles: new Map([['watercolor', { brushes: new Map([['wash', paintingTestBrushSpanning(8, 512)]]), unread: new Map(), files: new Set() }]]),
+  kits: new Map([['watercolor', { brushes: new Map([['wash', paintingTestBrushSpanning(8, 512)]]), unread: new Map(), files: new Set() }]]),
 };
 const skyFlood = (tip: { readonly brush?: BrushRef; readonly diameterPx?: number }): PaintingDocument =>
   documentOf([layer('sky', [{ key: 'sky-wash', applications: [{ ...flood({ key: 'sky-flood', water: 0.85 }), ...tip }] }])]);
@@ -164,7 +165,7 @@ const brokenSources: readonly { readonly name: string; readonly check: () => rea
   {
     name: 'a tiled document whose grain is laid at half its scale across x',
     check: () => {
-      const grain = { image: { style: 'watercolor', pack: 'vvds', file: 'papers/vvds-watercolor-canvas-3.grain.png' }, scale: 1, depth: 0.35 };
+      const grain = { image: { kit: 'watercolor', pack: 'vvds', file: 'papers/vvds-watercolor-canvas-3.grain.png' }, scale: 1, depth: 0.35 };
       const sky = layer('sky', [{ key: 'sky-wash', applications: [flood({ key: 'sky-flood', water: 0.85 })] }]);
       return checkPaintingSource(sourceOf({ ...documentOf([sky]), wrap: 'xy', paper: { color: '#f4f2ed', absorbency: 0.5, grain } }));
     },
@@ -172,18 +173,18 @@ const brokenSources: readonly { readonly name: string; readonly check: () => rea
   },
   {
     name: "a fill laid below its brush's measured diameters",
-    check: () => checkPaintingSource(sourceOf(skyFlood({ diameterPx: 4 })), {}, PROJECT_STYLES),
+    check: () => checkPaintingSource(sourceOf(skyFlood({ diameterPx: 4 })), {}, PROJECT_KITS),
     expect: { severity: 'error', path: 'sky-flood.diameterPx', message: "a fill plans its strokes by its brush's measured profile, and watercolor's wash is measured from 8 to 512 px, not at 4" },
   },
   {
-    name: "a brush from a style the project's project.ts doesn't name",
-    check: () => checkPaintingSource(sourceOf(skyFlood({ brush: { style: 'gouache', brush: 'flat' } })), {}, PROJECT_STYLES),
-    expect: { severity: 'error', path: 'sky-flood.brush.style', message: "names style gouache, which the project's project.ts doesn't name in styles (it names watercolor)" },
+    name: "a brush from a kit the project's project.ts doesn't name",
+    check: () => checkPaintingSource(sourceOf(skyFlood({ brush: { kit: 'gouache', brush: 'flat' } })), {}, PROJECT_KITS),
+    expect: { severity: 'error', path: 'sky-flood.brush.kit', message: "names kit gouache, which the project's project.ts doesn't name in kits (it names watercolor)" },
   },
   {
-    name: 'a fill written in JS with no brush, checked against styles',
-    check: () => checkPaintingSource(sourceOf(skyFlood({ brush: undefined })), {}, PROJECT_STYLES),
-    expect: { severity: 'error', path: 'sky-flood.brush', message: 'a brush is {style, brush}, both named' },
+    name: 'a fill written in JS with no brush, checked against kits',
+    check: () => checkPaintingSource(sourceOf(skyFlood({ brush: undefined })), {}, PROJECT_KITS),
+    expect: { severity: 'error', path: 'sky-flood.brush', message: 'a brush is {kit, brush}, both named' },
   },
   ...([
     ['reaching its end before it starts', { from: 2, to: 1 }, 'strokes[0].to', "1 s isn't after from, 2 s: a stroke advances from its first point to its last"],
@@ -261,7 +262,7 @@ test("a source that can paint checks clean: the meadow, a clear layer, a charge 
   assert.deepEqual(checkPaintingSource(sourceOf(documentOf([layer('bare', [])]))), []);
   const foot = documentOf([layer('shallows', [{ key: 'pool', applications: [flood({ key: 'pool-flood', water: 0.9 })] }]), layer('heron', [{ key: 'foot', applications: [{ ...stroke('foot-charge'), on: 'wet' }] }])]);
   assert.deepEqual(checkPaintingSource(sourceOf(foot)), []);
-  assert.deepEqual(checkPaintingSource(sourceOf(skyFlood({ diameterPx: 60 })), {}, PROJECT_STYLES), []);
+  assert.deepEqual(checkPaintingSource(sourceOf(skyFlood({ diameterPx: 60 })), {}, PROJECT_KITS), []);
   const dusk = documentOf([layer('sky', [{ key: 'sky-wash', applications: [flood({ key: 'sky-flood', water: 0.85, mix: graded(ultramarine, quinacridoneRose) })] }])]);
   assert.deepEqual(checkPaintingSource(sourceOf(dusk)), []);
   assert.deepEqual(checkPaintingSource(sourceOf(sweptAcrossWrap(stroke('line')))), []);
@@ -270,7 +271,7 @@ test("a source that can paint checks clean: the meadow, a clear layer, a charge 
 test("a problem's footprint is the box of the geometry it's about, grown by half its brush", () => {
   const [problem] = brokenSources[7].check();
   assert.deepEqual(problem.footprint, { x0: -30, y0: 10, x1: 330, y1: 70 });
-  const [unplannable] = checkPaintingSource(sourceOf(skyFlood({ diameterPx: 4 })), {}, PROJECT_STYLES);
+  const [unplannable] = checkPaintingSource(sourceOf(skyFlood({ diameterPx: 4 })), {}, PROJECT_KITS);
   assert.deepEqual(unplannable.footprint, { x0: -2, y0: -2, x1: 402, y1: 202 });
 });
 
@@ -283,7 +284,7 @@ test("a factory that isn't pure is named, with the first place two of its calls 
 });
 
 test("a grain on a document wrapping down y is warned of by the solve where its height is laid a tenth off its image's", () => {
-  const grain = { image: { style: 'watercolor', pack: 'vvds', file: 'papers/vvds-watercolor-canvas-3.grain.png' }, scale: 0.5, depth: 0.35 };
+  const grain = { image: { kit: 'watercolor', pack: 'vvds', file: 'papers/vvds-watercolor-canvas-3.grain.png' }, scale: 0.5, depth: 0.35 };
   const sky = layer('sky', [{ key: 'sky-wash', applications: [flood({ key: 'sky-flood', water: 0.85 })] }]);
   const laid = (wrap: StampWrap) => {
     const wide: PaintingDocument = { ...documentOf([sky]), widthPx: 1920, heightPx: 1080, wrap, paper: { color: '#f4f2ed', absorbency: 0.5, grain } };

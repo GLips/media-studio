@@ -1,5 +1,5 @@
 // painting-still.ts: a painting source solved and shown, for `studio paint still` and `studio paint check --solve`.
-// Checked first as `studio paint check` checks it; then its brushes and paper resolved from work/styles/ and handed,
+// Checked first as `studio paint check` checks it; then its brushes and paper resolved from work/paint-kits/ and handed,
 // with the values, to studio/painting-still-page.ts, which bundles the source in, solves its sheets on the GPU and
 // returns the painting (and each film alone over the paper) as PNGs, with what each sheet's solve decided; and those
 // written. Every sheet's paper is resolved, each own sheet's too.
@@ -8,15 +8,15 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withBrowserModulePage } from '#lib/platform/browser/engine/browser-module-page.ts';
-import { STUDIO_STYLES_DIR, studioProjectOfFile } from '#lib/platform/project/engine/studio-project.ts';
+import { STUDIO_PAINT_KITS_DIR, studioProjectOfFile } from '#lib/platform/project/engine/studio-project.ts';
 import { paintingBrushRefs } from '../models/painting-brush-refs.ts';
 import type { PaintingProblem } from '../models/painting-problem.ts';
 import { PAINTING_SOURCE_SUFFIX } from '../models/painting-source.ts';
 import type { PaintingStill, PaintingStillOutcome, PaintingStillRequest } from '../models/painting-still-request.ts';
-import { checkPaintingSourceFile, paintingStylesBrushOf, readPaintingSourceStyles } from './painting-source-load.ts';
+import { checkPaintingSourceFile, paintingKitsBrushOf, readPaintingSourceKits } from './painting-source-load.ts';
 
 const STILL_PAGE = fileURLToPath(new URL('../studio/painting-still-page.ts', import.meta.url));
-const STILL_PAGE_STYLES = fileURLToPath(new URL('../studio/painting-still-styles.ts', import.meta.url));
+const STILL_PAGE_KITS = fileURLToPath(new URL('../studio/painting-still-paint-kits.ts', import.meta.url));
 
 /**
  * A still's run: the source's problems; its still when none is an error and the solve painted it; else what the solve
@@ -25,7 +25,7 @@ const STILL_PAGE_STYLES = fileURLToPath(new URL('../studio/painting-still-styles
 export type PaintingStillRun = { readonly problems: readonly PaintingProblem[]; readonly still: PaintingStill | null; readonly refused: string | null };
 
 /**
- * The source at `file` at the values `texts` give by name, painted against this machine's styles; `films`: each alone
+ * The source at `file` at the values `texts` give by name, painted against this machine's kits; `films`: each alone
  * too; `at`: only the prefix landing by that scene second (null for all of it); `entryReports`: its lines with when
  * each wash set and was damp.
  */
@@ -34,14 +34,14 @@ export async function paintPaintingSourceStill(
 ): Promise<PaintingStillRun> {
   const { problems, evaluation } = await checkPaintingSourceFile(file, texts);
   if (!evaluation) return { problems, still: null, refused: null };
-  const styles = await readPaintingSourceStyles([evaluation], 'paint still'), brushOf = paintingStylesBrushOf(styles);
+  const kits = await readPaintingSourceKits([evaluation], 'paint still'), brushOf = paintingKitsBrushOf(kits);
   const request: PaintingStillRequest = {
     texts, films, at, entryReports,
-    brushes: Object.fromEntries(paintingBrushRefs(evaluation.tree).map((ref) => [`${ref.style}/${ref.brush}`, brushOf(ref)])),
-    packUrls: Object.fromEntries([...styles.values()].flatMap(({ packUrls }) => Object.entries(packUrls))),
+    brushes: Object.fromEntries(paintingBrushRefs(evaluation.tree).map((ref) => [`${ref.kit}/${ref.brush}`, brushOf(ref)])),
+    packUrls: Object.fromEntries([...kits.values()].flatMap(({ packUrls }) => Object.entries(packUrls))),
   };
   const outcome = await withBrowserModulePage(
-    { entry: STILL_PAGE, filesDir: STUDIO_STYLES_DIR, alias: { '@painting-source': resolve(file), '@stamp-paint-styles': STILL_PAGE_STYLES } },
+    { entry: STILL_PAGE, filesDir: STUDIO_PAINT_KITS_DIR, alias: { '@painting-source': resolve(file), '@paint-kits': STILL_PAGE_KITS } },
     (call) => call<PaintingStillOutcome>('drawPaintingStill', request),
   );
   return 'still' in outcome ? { problems, still: outcome.still, refused: null } : { problems, still: null, refused: outcome.refused };

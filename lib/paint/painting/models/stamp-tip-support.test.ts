@@ -13,7 +13,7 @@ test('a profile\'s measured support holds every stamp of a turned, off-centre sq
   const plain: StampBrush = {
     profile: STAMP_BRUSH_UNMEASURED,
     name: 'Square', blend: 'normal', accumulation: { kind: 'glaze', build: 0 },
-    tip: { image: { style: 'wash', pack: 'test', file: 'tips/square.png' }, roundness: 1, sampling: 'isotropic', center },
+    tip: { image: { kit: 'wash', pack: 'test', file: 'tips/square.png' }, roundness: 1, sampling: 'isotropic', center },
     spacing: 0.25, stepping: 'spread', dynamics: stampLinearDynamics({}), scatter: { count: 1, radius: 0, lateral: 0 },
     rotation: { angle: 0.7, randomStart: false }, flip: { x: false, y: false }, blur: { amount: 0, jitter: 0 },
     taper: { start: 0, end: 0, size: 1, opacity: 1, shape: 0, pressure: 0 }, falloff: 0, flow: 1,

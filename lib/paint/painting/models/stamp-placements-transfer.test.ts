@@ -11,7 +11,7 @@ import { stampRoundTipStatedProfile } from './stamp-tip-support.ts';
 const FLAT: StampPaintEnvironment = { paper: { color: '#ffffff' }, mixing: { kind: 'flat' } };
 const brush: StampBrush = {
   profile: STAMP_BRUSH_UNMEASURED, name: 'Round', blend: 'normal', accumulation: { kind: 'glaze', build: 0 },
-  tip: { image: { style: 's', pack: 'p', file: 'tip.png' }, roundness: 1, sampling: 'isotropic' },
+  tip: { image: { kit: 's', pack: 'p', file: 'tip.png' }, roundness: 1, sampling: 'isotropic' },
   spacing: 0.2, stepping: 'spread', dynamics: stampLinearDynamics({ size: { random: 0.3 } }), scatter: { count: 2, radius: 0.2, lateral: 0 },
   rotation: { angle: 0, randomStart: false }, flip: { x: false, y: false }, blur: { amount: 0, jitter: 0 },
   taper: { start: 0, end: 0, size: 1, opacity: 1, shape: 0, pressure: 0 }, falloff: 0, flow: 1,

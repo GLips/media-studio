@@ -8,7 +8,7 @@ import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 export type StampGateFrameDifference = { max: number; mean: number; overTwo: number };
 
 /**
- * How far a frame may sit from its baseline: a level of rounding at a few pixels, which docs/private-styles.md ("Same
+ * How far a frame may sit from its baseline: a level of rounding at a few pixels, which docs/private-paint-kits.md ("Same
  * pixels") allows a draw. Ten cold runs of every painting repeated byte for byte (vid-116), so anything past this is a
  * change, and a change is updated and accepted, never let through by widening this.
  */

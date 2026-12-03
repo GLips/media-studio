@@ -19,7 +19,7 @@ export const NARROW_FILL_DIAMETERS = [8, 14, 24, 40, 64] as const;
 /** The reference column's diameter: a fill of the shape's padded box cut to its outline. */
 const CUT_DIAMETER = 40;
 
-/** A wet style as the sheet's page is handed it: the brushes it floods with by name, paper and paint, and its packs' URLs. */
+/** A wet kit as the sheet's page is handed it: the brushes it floods with by name, paper and paint, and its packs' URLs. */
 export type NarrowFillSheetMedium = { brushes: Readonly<Record<string, StampBrush>>; paper: StampPaintPaper; mixing: StampPigmentMixing; packUrls: StampPaintPackUrls };
 
 /** One brush's sheet painted, as a PNG data URL, or why it couldn't be. */
@@ -79,7 +79,7 @@ function narrowFillMixture(mixing: StampPigmentMixing): PaintMaterial {
   const amounts = { phthaloBlue: 0.4, burntSienna: 0.45, hansaYellow: 0.15, phthaloGreen: 0.1 };
   const parts = Object.entries(amounts).map(([id, amount]) => {
     const pigment = mixing.pigments[id];
-    if (!pigment) throw new Error(`narrow fills: the style has no pigment ${id}`);
+    if (!pigment) throw new Error(`narrow fills: the kit has no pigment ${id}`);
     return { pigment, amount };
   });
   return { kind: 'mixture', parts, strength: 1 };

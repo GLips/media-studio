@@ -29,7 +29,7 @@ const { text } = await import('node:stream/consumers');
 const { fileURLToPath } = await import('node:url');
 const { listenOnRenderLoopback } = await import('#lib/platform/browser/engine/render-loopback.ts');
 const { runningStudioProcesses, studioProcessRunning, thisStudioProcess } = await import('#lib/platform/process/engine/studio-process.ts');
-const { STUDIO_ROOT, STUDIO_STYLES_DIR } = await import('#lib/platform/project/engine/studio-project.ts');
+const { STUDIO_ROOT, STUDIO_PAINT_KITS_DIR } = await import('#lib/platform/project/engine/studio-project.ts');
 const { answerRenderDrawingsAsk, openRenderDrawingsSession, readRenderDrawingsFirstAsks, renderDrawingsFirstAsksFile, renderDrawingsNow, startRenderDrawingsPool } = await import('./render-drawings.ts');
 const { RENDER_DRAWINGS_DAEMON_STALE, RENDER_DRAWINGS_DAEMON_TOKEN_HEADER, renderDrawingsDaemonDir } = await import('./render-drawings-resident.ts');
 const { renderDrawingsFilesChangedSince, renderDrawingsFilesListed, renderDrawingsWatchedFiles } = await import('./render-drawings-watch.ts');
@@ -107,7 +107,7 @@ let lastAsked = renderDrawingsNow(), steppingAside = false;
 async function poolStale(pool: DaemonPool): Promise<boolean> {
   const loaded = await Promise.race([pool.pool.modules, Promise.resolve(null)]).catch(() => 'failed' as const);
   if (loaded === 'failed' || !pool.pool.whole()) return true;
-  const listed = renderDrawingsFilesListed(pool.project, STUDIO_STYLES_DIR);
+  const listed = renderDrawingsFilesListed(pool.project, STUDIO_PAINT_KITS_DIR);
   if (JSON.stringify(listed) !== JSON.stringify(pool.listed) || renderDrawingsFilesChangedSince(listed, pool.started)) return true;
   // Still loading, it reads what's on disk now.
   return loaded !== null && renderDrawingsFilesChangedSince(renderDrawingsWatchedFiles(loaded, STUDIO_ROOT), pool.started);
@@ -128,7 +128,7 @@ async function poolFor({ project, paintingValues, cacheDir }: RenderDrawingsDaem
   }
   if (kept) retire(kept);
   const pool: DaemonPool = {
-    key, project, started: renderDrawingsNow(), listed: renderDrawingsFilesListed(project, STUDIO_STYLES_DIR), sessions: new Set(),
+    key, project, started: renderDrawingsNow(), listed: renderDrawingsFilesListed(project, STUDIO_PAINT_KITS_DIR), sessions: new Set(),
     pool: startRenderDrawingsPool({ project, ...(paintingValues && { paintingValues }) }, (span) => {
       for (const session of pool.sessions) session.spans.push(span);
     }),

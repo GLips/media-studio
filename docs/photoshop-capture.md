@@ -9,7 +9,7 @@ quits, unattended. Its code is `lib/paint/photoshop-brushes/` (what to paint, wh
 ```sh
 npm run photoshop -- check                 # could a capture start now? changes nothing
 npm run photoshop -- probes                # the probe set, about a minute
-npm run photoshop -- references "<pack>.abr" --style watercolor --pack <pack>
+npm run photoshop -- references "<pack>.abr" --kit watercolor --pack <pack>
 npm run photoshop -- restore               # put back what a killed or stuck run changed (--force: see below)
 ```
 
@@ -206,7 +206,7 @@ A run also paints a sample of probes (`PHOTOSHOP_REPEAT_SAMPLE`, one of each kin
 at the same places, and compares them. Everything but the random scatter probe has come back identical to the bit,
 so one capture of a deterministic probe is enough. `--only` and `--repeat` narrow a run; `--repeat none` skips it.
 
-Runs land in `work/styles/<style>/brushes/photoshop-probes/<run>/`, out of git like the rest of `brushes/`.
+Runs land in `work/paint-kits/<kit>/brushes/photoshop-probes/<run>/`, out of git like the rest of `brushes/`.
 
 ## A pack's references
 
@@ -217,14 +217,14 @@ Runs land in `work/styles/<style>/brushes/photoshop-probes/<run>/`, out of git l
 - the S-curve Procreate draws its previews along, with simulated pressure;
 - two overlapping strokes.
 
-They're black on transparent, into `work/styles/<style>/brushes/<pack>/reference/`, which the run replaces. A brush
+They're black on transparent, into `work/paint-kits/<kit>/brushes/<pack>/reference/`, which the run replaces. A brush
 paints at its own size, capped at 640 px. Some presets have no size of their own (Legacy's Watercolor Wash) and take
 whatever the tool had, so the run paints them at 100 px and says so. Photoshop selects a preset reliably only by name,
 so a preset whose name repeats an earlier one's isn't captured; the manifest lists them. A pack takes 0.2 to 0.4 s a
 cell, with the time spent on big brushes.
 
 `studio brushes import` leaves `reference/` be, so capture before or after importing. `npm run brushes:sheet` measures
-each brush of the pack that has no Procreate preview against its S-curve here (docs/private-styles.md).
+each brush of the pack that has no Procreate preview against its S-curve here (docs/private-paint-kits.md).
 
 ## Gotchas
 

@@ -1,9 +1,9 @@
-// studio-workspace.ts: work/, where your own projects, brand kits, painting styles and hosts.json live, in a git repository of its own
+// studio-workspace.ts: work/, where your own projects, brand kits, paint kits and hosts.json live, in a git repository of its own
 // that the studio's repository ignores. The studio is shared; what you make with it isn't.
 //
 //   work/projects/<p>/        a project (studio new)
 //   work/brands/<name>/       a brand kit (the studio-setup skill)
-//   work/styles/<name>/       a private stamp-paint style (docs/private-styles.md)
+//   work/paint-kits/<name>/       a private paint kit (docs/private-paint-kits.md)
 //   work/library/             the footage library (lib/footage/library/engine/library-store.ts)
 //   work/hosts.json           host name → { repo } (lib/platform/host/engine/hosts.ts); hosts.local.json beside it, ignored
 //   work/arch-baseline.json   check:arch's baseline for the workspace's files, as lint/arch-baseline.json is the studio's
@@ -16,7 +16,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { isolatedGitEnv } from '#lib/platform/git/engine/fixture-git.ts';
-import { STUDIO_BRANDS_DIR, STUDIO_PROJECTS_DIR, STUDIO_STYLES_DIR, STUDIO_WORKSPACE_DIR } from './studio-project.ts';
+import { STUDIO_BRANDS_DIR, STUDIO_PROJECTS_DIR, STUDIO_PAINT_KITS_DIR, STUDIO_WORKSPACE_DIR } from './studio-project.ts';
 
 /**
  * The main checkout's workspace hooks, absolute: a relative path resolves from each worktree's top, so a work/ worktree
@@ -30,12 +30,12 @@ function workspaceHooksPath(git: (...args: string[]) => string): string {
 
 /**
  * What a project writes that's made, not authored: recorded, generated or rendered; a brand's licensed fonts; a
- * style's brushes, imported from a bought pack; and the library's media and this machine's library settings. Fonts and brushes have no trailing slash, so a symlink to another
+ * kit's brushes, imported from a bought pack; and the library's media and this machine's library settings. Fonts and brushes have no trailing slash, so a symlink to another
  * checkout's folder (as a second worktree links them) is ignored too.
  */
 const WORKSPACE_IGNORES = [
   'projects/*/captures/', 'projects/*/out/', 'projects/*/audio/', 'projects/*/music/', 'projects/*/generated/',
-  'projects/*/host', 'brands/*/fonts', 'styles/*/brushes', 'hosts.local.json', 'library/media/', 'library.local.json', '.DS_Store',
+  'projects/*/host', 'brands/*/fonts', 'paint-kits/*/brushes', 'hosts.local.json', 'library/media/', 'library.local.json', '.DS_Store',
 ];
 
 export function isStudioWorkspaceRepo(): boolean {
@@ -61,7 +61,7 @@ export function assertStudioWorkspace(): void {
  */
 export function initStudioWorkspace(): string[] {
   const done: string[] = [];
-  for (const dir of [STUDIO_PROJECTS_DIR, STUDIO_BRANDS_DIR, STUDIO_STYLES_DIR]) mkdirSync(dir, { recursive: true });
+  for (const dir of [STUDIO_PROJECTS_DIR, STUDIO_BRANDS_DIR, STUDIO_PAINT_KITS_DIR]) mkdirSync(dir, { recursive: true });
   const git = (...args: string[]) => execFileSync('git', args, { cwd: STUDIO_WORKSPACE_DIR, env: isolatedGitEnv(), encoding: 'utf8' }).trim();
   if (!isStudioWorkspaceRepo()) {
     git('init', '-q');

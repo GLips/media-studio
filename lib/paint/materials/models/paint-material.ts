@@ -6,8 +6,8 @@ import type { PaintMixture } from './paint-mixture.ts';
 export type StampPaintColor = `#${string}`;
 
 /**
- * What a deposit is made of. A `color` is flat colour, laid by its blend as Photoshop lays it; in a style that paints
+ * What a deposit is made of. A `color` is flat colour, laid by its blend as Photoshop lays it; in a kit that paints
  * in pigment it's fitted as a pigment of its own. A `mixture` is pigments in proportion at a strength
- * (paint-mixture.ts), which only a style that paints in pigment can lay.
+ * (paint-mixture.ts), which only a kit that paints in pigment can lay.
  */
 export type PaintMaterial = { kind: 'color'; color: StampPaintColor } | ({ kind: 'mixture' } & PaintMixture);

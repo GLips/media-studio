@@ -26,7 +26,7 @@ const camera: PaintedShotProps['camera'] = { stage: stampStage({ width: 160, hei
 const paper = { color: '#f4f2ed', absorbency: 0.5 } as const;
 const layer = (key: string): Layer => ({
   key, washes: [{ key: `${key}-wash`, applications: [{
-    kind: 'stroke', subpaths: [[{ x: 40, y: 60 }, { x: 100, y: 60 }]], brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 12,
+    kind: 'stroke', subpaths: [[{ x: 40, y: 60 }, { x: 100, y: 60 }]], brush: { kit: 'watercolor', brush: 'wash' }, diameterPx: 12,
     seed: key, charge: { kind: 'paint', mix: { parts: [{ pigment: '#3a4a6b', amount: 1 }], strength: 0.6 } },
   }] }],
 });

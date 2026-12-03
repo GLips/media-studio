@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Layer, PaintingDocument, Paper, Sheet } from './painting-document.ts';
+import type { Layer, PaintingDocument, Sheet } from './painting-document.ts';
+import type { Paper } from '#lib/paint/paint-kit/models/paint-kit.ts';
 import { STAMP_CARD_FLAT, STAMP_CARD_LOOK } from '#lib/paint/painting/models/stamp-card-relief.ts';
 import { paintingTree } from './painting-tree.ts';
 

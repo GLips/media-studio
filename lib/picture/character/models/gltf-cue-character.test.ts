@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defineLookCatalog } from '#lib/paint/looks/models/look-catalog.ts';
+import { defineLookCatalog } from '#lib/paint/techniques/models/look-catalog.ts';
 import { compileCueScore } from '#lib/timing/character-cues/models/cue-tracks.ts';
 import { defineTimeline, fixedSpan } from '#lib/timing/timeline/models/timeline.ts';
 import { checkGltfCueManifest, gltfCueCharacter } from './gltf-cue-character.ts';

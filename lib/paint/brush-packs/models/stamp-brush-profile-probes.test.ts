@@ -15,7 +15,7 @@ const eight = (v: number) => Array.from({ length: 8 }, () => v);
 const round: StampBrush = {
   profile: STAMP_BRUSH_UNMEASURED,
   name: 'Round', blend: 'normal', accumulation: { kind: 'glaze', build: 0 },
-  tip: { image: { style: 'wash', pack: 'vvds', file: 'tips/round.png' }, roundness: 1, sampling: 'isotropic' },
+  tip: { image: { kit: 'wash', pack: 'vvds', file: 'tips/round.png' }, roundness: 1, sampling: 'isotropic' },
   spacing: 0.1, stepping: 'spread', dynamics: stampLinearDynamics({}), scatter: { count: 1, radius: 0, lateral: 0 },
   rotation: { angle: 0, randomStart: false }, flip: { x: false, y: false }, blur: { amount: 0, jitter: 0 },
   taper: { start: 0, end: 0, size: 1, opacity: 1, shape: 0, pressure: 0 }, falloff: 0, flow: 1,
@@ -112,7 +112,7 @@ test("a profile is the widest run of diameters its brush paints, a refusal bound
   await assert.rejects(refineStampBrushEdges([2, 4, 8], refusingPast(0)), /no diameter of 2, 4, 8: its stroke lays nothing along its centre at 8 px/);
 });
 
-test("a style's probes lay its darkest pigment at full load, or black where it mixes none", () => {
+test("a kit's probes lay its darkest pigment at full load, or black where it mixes none", () => {
   assert.deepEqual(stampBrushProbePaint({ kind: 'pigment', medium: PAINT_MEDIA.gouache, pigments: WATERCOLOUR_PIGMENTS }), {
     kind: 'mixture', parts: [{ pigment: WATERCOLOUR_PIGMENTS.ultramarine, amount: 1 }], strength: 1,
   });

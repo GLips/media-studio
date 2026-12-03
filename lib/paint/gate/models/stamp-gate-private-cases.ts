@@ -1,6 +1,6 @@
 // stamp-gate-private-cases.ts: what the gate's private run paints with each of a pack's brushes, whose images can't
 // be public. In flat colour: a stroke, and a flood under masking fluid alone, within a region and with a load, each
-// with a stroke under a state of the fluid built on the flood's. In its style's medium and paper (`wash`): a flood
+// with a stroke under a state of the fluid built on the flood's. In its kit's medium and paper (`wash`): a flood
 // and a stroke in a wash on dry paper, and again on paper prepared wet with a drop of water near the flood's edge, so
 // its barrier, rim and bloom are held. Its baselines sit in ignored work/validation/.
 
@@ -9,7 +9,7 @@ import type { StampBrushProbeMedium } from '#lib/paint/brush-packs/models/stamp-
 import type { PaintMaterial } from '#lib/paint/materials/models/paint-material.ts';
 import { compileStampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe-compile.ts';
 import { stampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe.ts';
-import { stampBloom } from '#lib/paint/painting/models/stamp-wet-techniques.ts';
+import { stampBloom } from '#lib/paint/painting/models/stamp-wet-moves.ts';
 import type { StampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe-types.ts';
 import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 import type { StampGatePainting } from './stamp-gate-paintings.ts';
@@ -80,6 +80,6 @@ export function stampGatePrivatePainting(brush: StampBrush, privateCase: StampGa
   const at = { ...STAMP_GATE_PRIVATE_SIZE, t: STAMP_GATE_PRIVATE_TIME };
   if (privateCase !== 'wash') return { painting: compileStampPaintRecipe(stampGatePrivateFlatRecipe(brush, privateCase)), ...at };
   const { paint } = medium;
-  if (paint.kind !== 'mixture') throw new Error(`stamp gate: ${brush.name}'s wash case needs a style that paints in pigment, as a wash does`);
+  if (paint.kind !== 'mixture') throw new Error(`stamp gate: ${brush.name}'s wash case needs a kit that paints in pigment, as a wash does`);
   return { painting: compileStampPaintRecipe(stampGatePrivateWashRecipe(brush, medium, { ...paint, strength: 0.5 })), ...at };
 }

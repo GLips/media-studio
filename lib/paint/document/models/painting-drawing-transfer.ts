@@ -4,12 +4,12 @@
 // page binds paint to its brush objects by identity. Warning: a brush as a medium unloads it (stampBrushIn) crosses as
 // a copy, so a page binds it once a drawing, not once a render: ~0.05 s each for the oil card.
 
-import type { StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
+import type { BrushRef, StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
 import type { RedrawToken } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import { packGraph, unpackGraph, type GraphTransferContainer, type PackedGraph } from '#lib/platform/transfer/models/graph-transfer.ts';
 import type { PaintingBrushOf } from './painting-deposit-compile.ts';
 import type { PaintingSelectionCompiled, PaintingSelectionCompileOptions } from './painting-document-compile.ts';
-import type { BrushRef, NodeKey, PaintingDocument } from './painting-document.ts';
+import type { NodeKey, PaintingDocument } from './painting-document.ts';
 import type { PaintingProblem } from './painting-problem.ts';
 import { paintingValuesKey, type PaintingPropertyRecord } from './painting-properties.ts';
 import type { PaintingTree } from './painting-tree.ts';
@@ -44,7 +44,7 @@ export const paintingSelectionAskOf = ({ layers, redraw }: PaintingSelectionComp
   ...(layers && { layers }), ...(redraw?.size && { redraw: [...redraw] }),
 });
 
-const brushName = ({ style, brush }: BrushRef) => JSON.stringify([style, brush]);
+const brushName = ({ kit, brush }: BrushRef) => JSON.stringify([kit, brush]);
 
 /** The name a brush crosses as, asked of every object a drawing holds: undefined for one that isn't a brush. */
 export type PaintingBrushNamer = (value: GraphTransferContainer<StampBrush>) => string | undefined;
@@ -75,9 +75,9 @@ export function packPaintingDrawing(prepared: PaintingDrawingPrepared, nameOf: P
 /** The drawing packPaintingDrawing packed in `buffer`, each brush the one `brushOf` gives for its name. */
 export function unpackPaintingDrawing(buffer: ArrayBuffer, brushOf: PaintingBrushOf): PaintingDrawingPrepared {
   const external = (name: string) => {
-    // SAFETY: packPaintingDrawing names a brush by brushName, a JSON pair of its style and brush.
-    const [style, brush] = JSON.parse(name) as [string, string];
-    return brushOf({ style, brush });
+    // SAFETY: packPaintingDrawing names a brush by brushName, a JSON pair of its kit and brush.
+    const [kit, brush] = JSON.parse(name) as [string, string];
+    return brushOf({ kit, brush });
   };
   const packed: PackedGraph<PaintingDrawingPrepared, StampBrush> = buffer;
   return unpackGraph(packed, { external });

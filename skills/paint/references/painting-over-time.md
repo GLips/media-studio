@@ -2,7 +2,7 @@
 
 Use `scheduledSource(source, score.drawings)`. Look cues start drawings immediately. Palette cues preserve pose and token. Without a score, `drawingSchedule({fps: 12})` draws on twos at 24 fps. `drawingSchedule('held', [{at: cue, cadence: 'held'}])` holds until a cue, then redraws once. Omit the cut to hold throughout.
 
-A derived look can redraw just the contour with `replace: { contour: c => c.with({ redraw: score.drawings }) }`. Its other steps keep their marks.
+A derived technique can redraw just the contour with `replace: { contour: c => c.with({ redraw: score.drawings }) }`. Its other steps keep their marks.
 
 
 Paint that changes on screen: a wash painted as you watch, finished paint revealed along a path, a property moving
@@ -91,7 +91,7 @@ the water and the solve never see it, so editing one re-solves nothing.
   paint whose arrival changes what it meets is timed with `at` and shown by prefix.
 - **Band widths**: share each path as a TS constant between the application and its reveal, and size the band to the
   stroke's visible width plus its wobble. Hold it in a test: `paintingStrokeVisibleWidthPx(application, brushOf)`,
-  with `brushOf` from `paintingStylesBrushOf(await readPaintingSourceStyles([painting(src)], '<why>'))`
+  with `brushOf` from `paintingKitsBrushOf(await readPaintingSourceKits([painting(src)], '<why>'))`
   (`#lib/paint/document/engine/painting-source-load.ts`), so a pen rebrushed wider fails before it shows trimmed. Then
   look: a band too narrow trims the edge. A band wider than the spacing of its rows shows its neighbours early.
   `paintingRevealBandPx` is the upper bound, for where carried wet paint visibly walks past the stroke.

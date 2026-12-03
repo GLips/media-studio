@@ -1,7 +1,7 @@
 // svg-path-figure.ts: SVG path data as regions and paths, so a traced or drawn SVG drops in. `svgPathRegions` reads
 // one path: closed subpaths become regions, open ones paths to stroke.
 //
-// Negative space: arcs (A) are refused rather than approximated, and transforms, styles and fill rules beyond
+// Negative space: arcs (A) are refused rather than approximated, and transforms, kits and fill rules beyond
 // even-odd aren't read. A path's own data is all it takes; flatten arcs in the drawing tool first.
 
 import type { StampPoint, StampRegion } from '#lib/paint/painting/models/stamp-region.ts';

@@ -44,14 +44,14 @@ export type BrushFidelityReportEntry = {
   row: string;
   diameter: number;
   target: BrushFidelityTargetLabel;
-  /** The style's fidelity.ts note on why it differs. */
+  /** The kit's fidelity.ts note on why it differs. */
   note?: string;
   outcome: BrushFidelityOutcome;
 };
 
 export type BrushFidelityReport = {
   version: typeof BRUSH_FIDELITY_REPORT_VERSION;
-  style: string;
+  kit: string;
   pack: string;
   identity: BrushFidelityReportIdentity;
   grades: typeof STROKE_SCORE_GRADES;
@@ -148,7 +148,7 @@ export function parseBrushFidelityReport(value: unknown, file: string): BrushFid
     const grades = numbers(r.grades, ['close', 'rough'], 'grades');
     if (grades.close !== STROKE_SCORE_GRADES.close || grades.rough !== STROKE_SCORE_GRADES.rough) fail(`its grades ${JSON.stringify(grades)} aren't today's ${JSON.stringify(STROKE_SCORE_GRADES)}`);
     return {
-      version: BRUSH_FIDELITY_REPORT_VERSION, style: text(r.style, 'style'), pack: text(r.pack, 'pack'), identity: parseIdentity(r.identity),
+      version: BRUSH_FIDELITY_REPORT_VERSION, kit: text(r.kit, 'kit'), pack: text(r.pack, 'pack'), identity: parseIdentity(r.identity),
       grades: STROKE_SCORE_GRADES, total: num(r.total, 'total'),
       entries: entries.map((rawEntry, i): BrushFidelityReportEntry => {
         const e = record(rawEntry, `entries[${i}]`);
@@ -161,7 +161,7 @@ export function parseBrushFidelityReport(value: unknown, file: string): BrushFid
     };
   } catch (error) {
     if (!(error instanceof BrushFidelityReportError)) throw error;
-    const at = typeof value === 'object' && value && 'style' in value && 'pack' in value ? `--style ${String(value.style)} --pack ${String(value.pack)}` : '--style <style> --pack <pack>';
+    const at = typeof value === 'object' && value && 'kit' in value && 'pack' in value ? `--kit ${String(value.kit)} --pack ${String(value.pack)}` : '--kit <kit> --pack <pack>';
     throw new Error(`${file}: ${error.message}; draw it again: npm run brushes:sheet -- ${at}`, { cause: error });
   }
 }

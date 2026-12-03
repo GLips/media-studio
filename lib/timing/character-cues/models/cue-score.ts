@@ -5,7 +5,7 @@
 // The score compiles into one track per control (cue-tracks.ts); sampling them at a scene time gives a plain-data
 // frame, a pure function of that time alone, so frames draw in any order and in parallel tabs.
 
-import type { LookCatalog, LookPaletteOf } from '#lib/paint/looks/models/look-catalog.ts';
+import type { LookCatalog, LookPaletteOf } from '#lib/paint/techniques/models/look-catalog.ts';
 import type { CueBlend } from './cue-blend.ts';
 import type { AnyCueCharacter, CueCharacterState, CueExposure } from './cue-character.ts';
 import type { CuePatch, CuePath, CueState } from './cue-state.ts';

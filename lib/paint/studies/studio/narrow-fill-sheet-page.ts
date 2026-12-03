@@ -1,5 +1,5 @@
 // narrow-fill-sheet-page.ts: the narrow-fill sheet's browser side, run by engine/narrow-fill-sheet.ts through
-// withBrowserModulePage. It paints one brush's sheet (models/narrow-fills.ts) on the style's paper, with each column's
+// withBrowserModulePage. It paints one brush's sheet (models/narrow-fills.ts) on the kit's paper, with each column's
 // diameter above it and each row's shape beside it, twice: as painted, and with each shape's outline over it in red.
 // Images are served at /files/ (brush-fidelity-pack-urls.ts).
 

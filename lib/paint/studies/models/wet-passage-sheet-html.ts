@@ -34,7 +34,7 @@ const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt
 /** A note as paragraphs, split on blank lines. */
 const paragraphs = (text: string | undefined, className = '') => (text ?? '').split(/\n\s*\n/).filter((p) => p.trim()).map((p) => `<p${className && ` class="${className}"`}>${escaped(p.trim())}</p>`).join('\n');
 
-const STYLE = `
+const KIT = `
 body { font: 16px/1.55 -apple-system, system-ui, sans-serif; max-width: 1240px; margin: 2rem auto; padding: 0 1.5rem; color: #222; background: #fbfaf7; }
 h1 { font-size: 1.7rem; margin-bottom: .2rem; } h2 { margin-top: 2.6rem; border-bottom: 1px solid #ddd; padding-bottom: .2rem; }
 .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; } figure { margin: 0; } figcaption { color: #555; font-size: .92rem; margin-top: .3rem; }
@@ -84,7 +84,7 @@ ${rough ? `<p class="rough"><strong>Still rough:</strong> ${escaped(rough)}</p>`
     ? `<div class="two">${figures.landscape.map(({ file, caption }) => `<figure><img src="${escaped(file)}" alt="${escaped(caption)}"><figcaption>${escaped(caption)}</figcaption></figure>`).join('\n')}</div>` : '';
   const references = figures.references.map((file) => `<li><a href="file://${escaped(file)}">${escaped(file.split('/').at(-1) ?? file)}</a></li>`).join('\n');
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Wet paint: the reference passages</title><style>${STYLE}</style></head>
+<html lang="en"><head><meta charset="utf-8"><title>Wet paint: the reference passages</title><kit>${KIT}</kit></head>
 <body>
 <h1>Wet paint: the reference passages</h1>
 ${paragraphs(notes.intro)}

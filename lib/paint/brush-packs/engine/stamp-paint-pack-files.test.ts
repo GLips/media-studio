@@ -15,7 +15,7 @@ const manifest = (files: readonly string[]) => ({
 
 /** Publishes a generation holding `file`, failing after writing it when asked. */
 function publish(root: string, file: string, fail = false) {
-  return replaceStampPaintPack({ stylesDir: root, style: 'wash', pack: 'vvds' }, (generation) => {
+  return replaceStampPaintPack({ kitsDir: root, kit: 'wash', pack: 'vvds' }, (generation) => {
     mkdirSync(join(generation, 'tips'), { recursive: true });
     writeFileSync(join(generation, file), file);
     if (fail) throw new Error('the archive ran out');

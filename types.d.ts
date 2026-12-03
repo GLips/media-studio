@@ -74,10 +74,10 @@ declare module '@music' {
   const music: Readonly<Record<string, MusicTrack>> | null;
   export default music;
 }
-/** The project's generated/stamp-paint-styles.ts: each style its project.ts names, with its manifests and image URLs (lib/paint/style/engine/project-styles.ts). */
-declare module '@stamp-paint-styles' {
-  const styles: import('#lib/paint/style/models/style.ts').BundledStampPaintStyles;
-  export default styles;
+/** The project's generated/paint-kits.ts: each kit its project.ts names, with its manifests and image URLs (lib/paint/paint-kit/engine/project-paint-kits.ts). */
+declare module '@paint-kits' {
+  const kits: import('#lib/paint/paint-kit/models/paint-kit.ts').BundledPaintKits;
+  export default kits;
 }
 /** The project folder's name, defined at bundle time by lib/output/render/engine/project-bundle.ts. */
 declare const PROJECT_SLUG: string;

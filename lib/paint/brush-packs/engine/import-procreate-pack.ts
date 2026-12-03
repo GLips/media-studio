@@ -1,6 +1,6 @@
 // import-procreate-pack.ts: `studio brushes import`. Turns a bought Procreate pack (a .brushset, or its zip, which may
-// also hold .swatches palettes and .procreate papers) into work/styles/<style>/brushes/<pack>/: each brush's and dual's
-// tip and grain as dark-is-paint, downsized, its preview, the papers, and a manifest (StampPaintPack) a style resolves
+// also hold .swatches palettes and .procreate papers) into work/paint-kits/<kit>/brushes/<pack>/: each brush's and dual's
+// tip and grain as dark-is-paint, downsized, its preview, the papers, and a manifest (StampPaintPack) a kit resolves
 // brushes from. An import replaces what it writes whole, and only once it has succeeded.
 //
 // A .brushset is a zip of one folder per brush, named by UUID, in the order brushset.plist lists: Brush.archive (an
@@ -93,7 +93,7 @@ function writePaper(bytes: Buffer, label: string, packDir: string, slug: string)
 }
 
 /** Writes a Procreate pack's images into `dir`, a new generation, and returns its manifest for the profiles to be measured into. */
-export function writeProcreatePackAssets({ archive, style, pack }: ImportStampPaintPackOptions, dir: string): StoredStampPaintPack {
+export function writeProcreatePackAssets({ archive, kit, pack }: ImportStampPaintPackOptions, dir: string): StoredStampPaintPack {
   const outer = archive.endsWith('.brushset') ? undefined : openZipFile(archive);
   const brushsets = outer ? outer.names.filter((name) => name.endsWith('.brushset')) : [archive];
   if (!brushsets.length) throw new Error(`brushes import: ${archive} holds no .brushset`);
@@ -105,7 +105,7 @@ export function writeProcreatePackAssets({ archive, style, pack }: ImportStampPa
     if (files.has(file)) throw new Error(`brushes import: two of the pack's brushes or papers would both write ${file}; their names differ only in punctuation`);
     body();
     files.add(file);
-    return { style, pack, file };
+    return { kit, pack, file };
   };
 
   for (const entry of brushsets) {

@@ -31,7 +31,7 @@ export async function openRenderLedger(project: string, trace: TraceCollector = 
   const clock = (await readProjectClock(project)) ?? null;
   const declaration = await readProjectDeclaration(project);
   // A silent video delivers with no mix and no audio track (render-pipeline.ts).
-  const silent = declaration?.capability === 'silent', paints = Boolean(declaration?.styles?.length);
+  const silent = declaration?.capability === 'silent', paints = Boolean(declaration?.paintKits?.length);
 
   const recordGpuWait = (waited: number, at: { start: number; parent: TraceSpanHandle | null }) => recordRenderGpuWait(trace, waited, at);
   return { project, started, clock, silent, paints, trace, recordGpuWait };

@@ -9,7 +9,7 @@ import type { StampRegion } from './stamp-region.ts';
 import { stampRoundTipStatedProfile } from './stamp-tip-support.ts';
 import { PAINT_MEDIA } from '#lib/paint/materials/models/paint-medium.ts';
 import { WATERCOLOUR_PIGMENTS } from '#lib/paint/materials/models/paint-watercolour-pigments.ts';
-import { stampBloom, stampSoften } from './stamp-wet-techniques.ts';
+import { stampBloom, stampSoften } from './stamp-wet-moves.ts';
 import type { StampPaintEnvironment } from './stamp-paint-recipe-types.ts';
 import { stampMarksList } from '#lib/paint/brush/models/stamp-mark-rows.ts';
 
@@ -21,7 +21,7 @@ const brush: StampBrush = {
   name: 'Wet Wash',
   blend: 'normal',
   accumulation: { kind: 'glaze', build: 0 },
-  tip: { image: { style: 'wash', pack: 'vvds', file: 'tips/wash.png' }, roundness: 1, sampling: 'isotropic' },
+  tip: { image: { kit: 'wash', pack: 'vvds', file: 'tips/wash.png' }, roundness: 1, sampling: 'isotropic' },
   spacing: 0.1,
   stepping: 'spread',
   dynamics: stampLinearDynamics({ size: { pressure: 0.5, random: 0.3 }, opacity: { pressure: 0.5, random: 0.3 }, rotation: { direction: 1, random: 0.5 } }),

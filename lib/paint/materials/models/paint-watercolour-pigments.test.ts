@@ -25,7 +25,7 @@ function pigmentReferenceTable(): string {
 }
 
 test("the paint skill's Pigments table is the pigment table: each pigment over white and dried in gouache, their lightness, and its habits", () => {
-  const page = readFileSync(new URL('../../../../skills/paint/references/techniques.md', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../../../../skills/paint/references/moves.md', import.meta.url), 'utf8');
   const table = pigmentReferenceTable();
-  assert.ok(page.includes(table), `skills/paint/references/techniques.md's Pigments should read, as the pigment table now does:\n${table}`);
+  assert.ok(page.includes(table), `skills/paint/references/moves.md's Pigments should read, as the pigment table now does:\n${table}`);
 });

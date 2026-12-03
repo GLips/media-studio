@@ -10,8 +10,8 @@ import { stampDrying, stampPaintMedia } from './stamp-wetness.ts';
 import { compileStampWetness } from './stamp-wash-waits.ts';
 import { stampRoundTipsOf, stampRoundTipStatedProfile } from './stamp-tip-support.ts';
 import { WATERCOLOUR_PIGMENTS } from '#lib/paint/materials/models/paint-watercolour-pigments.ts';
-import { stampDrawnLine, stampGradedWash } from './stamp-technique-catalogue.ts';
-import { stampBloom, stampCharge, stampBackrun } from './stamp-wet-techniques.ts';
+import { stampDrawnLine, stampGradedWash } from './stamp-move-catalogue.ts';
+import { stampBloom, stampCharge, stampBackrun } from './stamp-wet-moves.ts';
 
 const WET: StampPaintEnvironment = { paper: { color: '#ffffff' }, mixing: { kind: 'pigment', medium: PAINT_MEDIA.watercolour, pigments: WATERCOLOUR_PIGMENTS } };
 
@@ -20,7 +20,7 @@ const brush: StampBrush = {
   name: 'Round',
   blend: 'normal',
   accumulation: { kind: 'glaze', build: 0 },
-  tip: { image: { style: 'wash', pack: 'vvds', file: 'tips/round.png' }, roundness: 1, sampling: 'isotropic' },
+  tip: { image: { kit: 'wash', pack: 'vvds', file: 'tips/round.png' }, roundness: 1, sampling: 'isotropic' },
   spacing: 0.1,
   stepping: 'spread',
   dynamics: stampLinearDynamics({}),
@@ -113,7 +113,7 @@ test("the report's dryings are the wash's own, closed where the paper set, whate
   assert.deepEqual(dryings((wash) => wash.wait({ seconds: 1 })), [{ closes: 'end', deposits: 2, rim: 1 }]);
 });
 
-test("an authored when that can't act is warned of, and strict fails on it; a technique's own default condition isn't", () => {
+test("an authored when that can't act is warned of, and strict fails on it; a move's own default condition isn't", () => {
   const well: StampWell = { paint: { kind: 'color', color: '#aa4422' } };
   const touches = { placement: { kind: 'area' as const, region: sky }, touches: 3, well, brush, size: [20, 20] as const, length: [30, 30] as const };
   // A flood on dry paper lands at the brush's water, already no shinier than shiny: the condition waits 0 s.
@@ -138,7 +138,7 @@ test("an authored when that can't act is warned of, and strict fails on it; a te
   assert.ok(!stampWetReportWarnings(late).some((line) => line.includes('does nothing')));
 });
 
-test("when: 'set' dries the whole passage before the operation, as wait('set') does, in any technique", () => {
+test("when: 'set' dries the whole passage before the operation, as wait('set') does, in any move", () => {
   const line = [{ x: 100, y: 100 }, { x: 300, y: 140 }];
   const report = (body: (wash: StampPassageScope) => void) => {
     const { waits, dryings } = reported(body).washes[0];

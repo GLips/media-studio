@@ -3,8 +3,8 @@
 // lib/platform/photoshop/engine/photoshop-app.ts, which owns it for the run and puts Graham's settings back after;
 // the painting itself is photoshop-capture.jsxinc, one script per sheet of the plan (models/photoshop-capture-plan.ts).
 //
-// Captures are private assets beside the packs: a probe run in work/styles/<style>/brushes/photoshop-probes/<run>/,
-// a pack's references in work/styles/<style>/brushes/<pack>/reference/, replaced on each run.
+// Captures are private assets beside the packs: a probe run in work/paint-kits/<kit>/brushes/photoshop-probes/<run>/,
+// a pack's references in work/paint-kits/<kit>/brushes/<pack>/reference/, replaced on each run.
 
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -141,12 +141,12 @@ export async function capturePhotoshopProbes({ dir: root, only, repeat = [], log
   return { dir, manifest, restore };
 }
 
-export type PhotoshopReferenceCaptureOptions = { abr: string; stylesDir: string; style: string; pack: string; only?: readonly string[]; log: Log };
+export type PhotoshopReferenceCaptureOptions = { abr: string; kitsDir: string; kit: string; pack: string; only?: readonly string[]; log: Log };
 
 /** Loads `abr` into Photoshop and captures every brush in it (or `only` those) into the pack's reference/. */
-export async function capturePhotoshopReferences({ abr, stylesDir, style, pack, only, log }: PhotoshopReferenceCaptureOptions): Promise<{ dir: string; manifest: PhotoshopCaptureManifest; restore: PhotoshopSettingsRestore }> {
+export async function capturePhotoshopReferences({ abr, kitsDir, kit, pack, only, log }: PhotoshopReferenceCaptureOptions): Promise<{ dir: string; manifest: PhotoshopCaptureManifest; restore: PhotoshopSettingsRestore }> {
   const started = new Date(), run = runId(started);
-  const dir = join(stylesDir, style, 'brushes', pack, 'reference');
+  const dir = join(kitsDir, kit, 'brushes', pack, 'reference');
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
 
@@ -169,7 +169,7 @@ export async function capturePhotoshopReferences({ abr, stylesDir, style, pack, 
       seconds: { total, paint: painted.paintMs / 1000, perCapture: total / cells },
       photoshop: { version, colorSettings: loaded.colorSettings, blending: blending(loaded.colorSettings) },
       document: PHOTOSHOP_CAPTURE_DOCUMENT,
-      source: { abr: basename(abr), pack, style },
+      source: { abr: basename(abr), pack, kit },
       items: Object.fromEntries(Object.entries(painted.applied).map(([key, applied]) => [key, { ...items[key], applied }])),
       sheets: painted.sheets,
       notCaptured: PHOTOSHOP_NOT_CAPTURED,

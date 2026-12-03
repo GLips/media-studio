@@ -38,7 +38,7 @@ const ringedDocument = (rings: readonly ReturnType<typeof square>[], diameterPx 
   widthPx: 300, heightPx: 300, paper: { color: '#ffffff', absorbency: 0.5 }, medium: 'watercolour',
   layers: [{ key: 'target', washes: [{ key: 'rings', applications: [{
     kind: 'fill', area: { region: { kind: 'polygon', rings } },
-    brush: { style: 'watercolor', brush: 'wash' }, diameterPx, seed: 'rings', charge: { kind: 'paint', mix: { parts: [{ pigment: '#335577', amount: 1 }], strength: 0.6 } },
+    brush: { kit: 'watercolor', brush: 'wash' }, diameterPx, seed: 'rings', charge: { kind: 'paint', mix: { parts: [{ pigment: '#335577', amount: 1 }], strength: 0.6 } },
   }] }] }],
 });
 
@@ -62,14 +62,14 @@ const strokedDocument = (profile: (along: number) => number, from = { x: 20, y: 
   widthPx: 200, heightPx: 120, paper: { color: '#ffffff', absorbency: 0.5 }, medium: 'watercolour',
   layers: [{ key: 'ink', washes: [{ key: 'line', applications: [{
     kind: 'stroke', subpaths: [[from, to]], hand: { profile },
-    brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 16, seed: 'line', charge: { kind: 'paint', mix: { parts: [{ pigment: '#223344', amount: 1 }], strength: 0.8 } },
+    brush: { kit: 'watercolor', brush: 'wash' }, diameterPx: 16, seed: 'line', charge: { kind: 'paint', mix: { parts: [{ pigment: '#223344', amount: 1 }], strength: 0.8 } },
   }] }] }],
 });
 
 test('a canvas prefix lends its compiled dry film to delivery under a group, but a new medium recompiles it', () => {
   const doc = strokedDocument(() => 1);
   const ink: Layer = { key: 'ink', washes: [{ key: 'line', wetHistory: false, applications: [{
-    kind: 'stroke', subpaths: [[{ x: 20, y: 60 }, { x: 180, y: 60 }]], brush: { style: 'watercolor', brush: 'wash' },
+    kind: 'stroke', subpaths: [[{ x: 20, y: 60 }, { x: 180, y: 60 }]], brush: { kit: 'watercolor', brush: 'wash' },
     diameterPx: 16, seed: 'line', charge: { kind: 'paint', mix: { parts: [{ pigment: '#223344', amount: 1 }], strength: 0.8 } },
   }] }] };
   const prefix = paintingCanvasPrefix(painting({ default: () => ({ ...doc, layers: [ink] }) }), brushOf, { x0: 0, y0: 0, cell: 1, rows: 1, columns: 1 });
@@ -128,7 +128,7 @@ test("a stroke's hand curve enters its key through the stamps it lays: two curve
 /** A layer laying one dab. */
 const dab = (key: string): Layer => ({
   key, washes: [{ key: `${key}-wash`, applications: [{
-    kind: 'stamps', placements: [{ x: 50, y: 50 }], brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 20, seed: key,
+    kind: 'stamps', placements: [{ x: 50, y: 50 }], brush: { kit: 'watercolor', brush: 'wash' }, diameterPx: 20, seed: key,
     charge: { kind: 'paint', mix: { parts: [{ pigment: '#335577', amount: 1 }], strength: 0.6 } },
   }] }],
 });
@@ -218,7 +218,7 @@ test("banded for its solve, a stroke run past a tile's corner lays its copies a 
 
 /** A stroke across the page reserving `reserves`. */
 const reservingStroke = (key: string, reserves: readonly { kind: 'region'; region: { kind: 'polygon'; rings: readonly ReturnType<typeof square>[] } }[]) => ({
-  key, kind: 'stroke', subpaths: [[{ x: 20, y: 20 }, { x: 280, y: 280 }]], reserves, brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 12, seed: key,
+  key, kind: 'stroke', subpaths: [[{ x: 20, y: 20 }, { x: 280, y: 280 }]], reserves, brush: { kit: 'watercolor', brush: 'wash' }, diameterPx: 12, seed: key,
   charge: { kind: 'paint', mix: { parts: [{ pigment: '#335577', amount: 1 }], strength: 0.6 } },
 } as const);
 

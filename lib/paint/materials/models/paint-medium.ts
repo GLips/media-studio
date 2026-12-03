@@ -150,7 +150,7 @@ export const TITANIUM_WHITE: PaintPigmentAppearance = { id: 'titaniumWhite', nam
 
 /** The media the engine paints in. */
 export const PAINT_MEDIA = {
-  // Tuned by eye against the watercolor style's references (vid-109), not measured: a clear glaze keeps stacked
+  // Tuned by eye against the watercolor kit's references (vid-109), not measured: a clear glaze keeps stacked
   // darks deep, granulation reads as speckle rather than sandpaper, drying lightens only a little. Its wetting is a
   // first guess (vid-117): paint travels, a sheet dries in minutes, unstaining pigment lifts some way.
   watercolour: {

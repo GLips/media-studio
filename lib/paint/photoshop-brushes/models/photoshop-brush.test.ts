@@ -13,7 +13,7 @@ import type { PhotoshopDescriptor } from './photoshop-descriptor.ts';
 import { photoshopPaintablePreset, readPhotoshopPreset } from './photoshop-preset.ts';
 import { normalizeProcreateBrush, type ProcreateReading } from '#lib/paint/procreate-brushes/models/procreate-brush.ts';
 
-const asset = (file: string) => ({ style: 'wash', pack: 'mixed', file });
+const asset = (file: string) => ({ kit: 'wash', pack: 'mixed', file });
 const pct = (value: number) => ({ _unit: '#Prc', value });
 const px = (value: number) => ({ _unit: '#Pxl', value });
 const long = (value: number) => ({ _long: value });

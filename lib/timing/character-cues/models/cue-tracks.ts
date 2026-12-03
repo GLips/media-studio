@@ -5,7 +5,7 @@
 // Everything here is a pure function of the score and the time sampled: snapshots and move entries are memoised, but
 // what they hold doesn't depend on which frame asked first.
 
-import { lookCadence, type LookCatalog } from '#lib/paint/looks/models/look-catalog.ts';
+import { lookCadence, type LookCatalog } from '#lib/paint/techniques/models/look-catalog.ts';
 import { CUE_TIME_SLACK, drawingSchedule, type DrawingPhase, type DrawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import { cueBlendCurve, type CueBlend, type CueBlendCurve } from './cue-blend.ts';
 import { isCueChoiceMove, type AnyCueCharacter, type CueCharacterState } from './cue-character.ts';

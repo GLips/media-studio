@@ -2,7 +2,8 @@
 // and thins out past it with the paint, so the figure's whites stay and its bleed ends as a soft glaze over what's
 // behind it when it's laid over footage or another plane.
 
-import type { Key, LayerNode, Paper } from '#lib/paint/document/models/painting-document.ts';
+import type { Key, LayerNode } from '#lib/paint/document/models/painting-document.ts';
+import type { Paper } from '#lib/paint/paint-kit/models/paint-kit.ts';
 import type { Subject } from '#lib/paint/subject/models/subject.ts';
 import { subjectAreaRegion } from './subject-document-geometry.ts';
 import { subjectUnitPx } from './painters/subject-paint-plan.ts';

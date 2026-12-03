@@ -1,5 +1,5 @@
 {
-  "lib/paint/style": "StampPainting paints a style's paintings with the renderer, on the paper and with the mixing the style sets.",
+  "lib/paint/paint-kit": "StampPainting paints a paint kit's paintings with the renderer, on the paper and with the mixing the paint kit sets.",
   "lib/paint/brush-fidelity": "A brush is painted by the engine, along its target's stroke, to be measured against its app's target.",
   "lib/paint/studies": "A study is a painting of small passages, painted by the engine for a person to judge.",
   "lib/paint/gate": "The GPU gate runs the renderer's formulas and paintings, held to accepted baselines and their CPU twins.",
@@ -12,5 +12,5 @@
   "lib/paint/paper-kit": "A construction's outlines and slots are polygons in print px, tested inside and crossing as regions are; the diorama light is a paint light.",
   "lib/paint/subject": "A subject's geometry is the engine's points, rings and boxes, checked by its ring tests before any painter fills it.",
   "lib/paint/subject-painting": "A painter measures a subject's rings with the engine's ring tests: which part's edge meets which, and which side of an edge is inside.",
-  "lib/paint/looks": "Look tests compare the chained sheet solve keys of resolved drawings."
+  "lib/paint/techniques": "Look tests compare the chained sheet solve keys of resolved drawings."
 }

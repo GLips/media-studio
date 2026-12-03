@@ -35,7 +35,7 @@ PaintingDocument {widthPx, heightPx, paper, medium, dryingScale?, wrap?, layers}
 ```
 
 `medium` is `'watercolour' | 'gouache' | 'crayon'`, set on the document and overridable per layer or group, never per
-wash. A brush is `{style, brush}`, the style's own name for it: the style is spelt `'watercolor'`, the medium
+wash. A brush is `{kit, brush}`, the paint kit's own name for it: the paint kit is spelt `'watercolor'`, the medium
 `'watercolour'`. Any brush paints in any medium.
 
 **Keys** name the tree and are unique across the whole document (`hill` the layer, `hill-wash`, `hill-flood`), with no

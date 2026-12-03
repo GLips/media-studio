@@ -1,6 +1,6 @@
 // render-drawings-watch.ts: what a resident drawings pool (render-drawings-daemon.ts) depends on, and whether any of
 // it changed. Its workers loaded the project's whole video, but a drawing depends only on the studio's code, its
-// painting's own imports and the workspace's styles (read as files, not imported, as a drawing compiles): a scene
+// painting's own imports and the workspace's kits (read as files, not imported, as a drawing compiles): a scene
 // edited leaves the pool warm, any of those edited replaces it. Node only.
 
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -40,8 +40,8 @@ const listed = (dir: string, keep: (file: string) => boolean) => (existsSync(dir
   .filter((file) => keep(file) && !relative(dir, file).split(sep).some((part) => part === 'node_modules' || part === 'out' || part.startsWith('.')));
 
 /**
- * The painting sources in `project`'s folder, wherever they sit, and every file of the workspace's styles in
- * `stylesDir`, as a list a pool compares and watches: a painting or a brush pack added is one its workers never read.
+ * The painting sources in `project`'s folder, wherever they sit, and every file of the workspace's kits in
+ * `kitsDir`, as a list a pool compares and watches: a painting or a brush pack added is one its workers never read.
  */
-export const renderDrawingsFilesListed = (project: string, stylesDir: string): string[] =>
-  [...listed(project, (file) => file.endsWith(PAINTING_SOURCE_SUFFIX)), ...listed(stylesDir, () => true)].toSorted();
+export const renderDrawingsFilesListed = (project: string, kitsDir: string): string[] =>
+  [...listed(project, (file) => file.endsWith(PAINTING_SOURCE_SUFFIX)), ...listed(kitsDir, () => true)].toSorted();

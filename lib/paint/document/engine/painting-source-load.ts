@@ -1,20 +1,20 @@
 // painting-source-load.ts: a painting source loaded by path in Node and checked as `studio paint check` reports it:
 // its values from the command's `name=value` text, read by its schema; every problem found without solving, its
-// brushes and paper assets against the styles in work/styles/ (inside a project, those its project.ts names); and,
+// brushes and paper assets against the kits in work/paint-kits/ (inside a project, those its project.ts names); and,
 // when it has no error, its evaluation to summarise or, for `studio paint diff`, to compare with another. A wrapped
 // document's diff reads its brushes, as a still does.
 
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { listProjectSceneFiles, readProjectDeclaration, STUDIO_STYLES_DIR, studioProjectOfFile } from '#lib/platform/project/engine/studio-project.ts';
-import { projectStyleNames } from '#lib/paint/style/engine/project-styles.ts';
-import { readWorkspacePigmentStyle, type WorkspacePigmentStyle } from '#lib/paint/style/engine/workspace-pigment-style.ts';
+import { listProjectSceneFiles, readProjectDeclaration, STUDIO_PAINT_KITS_DIR, studioProjectOfFile } from '#lib/platform/project/engine/studio-project.ts';
+import { projectPaintKitNames } from '#lib/paint/paint-kit/engine/project-paint-kits.ts';
+import { readWorkspacePigmentKit, type WorkspacePigmentKit } from '#lib/paint/paint-kit/engine/workspace-pigment-kit.ts';
 import { paintingBrushRefs } from '../models/painting-brush-refs.ts';
 import type { PaintingBrushOf } from '../models/painting-deposit-compile.ts';
 import { paintingEvaluationDiff, type PaintingEvaluationDiff } from '../models/painting-evaluation-diff.ts';
 import { paintingValuesFromText, type PropertySchema } from '../models/painting-properties.ts';
 import { evaluatePaintingSource, PAINTING_SOURCE_SUFFIX, type PaintingEvaluation, type PaintingSourceEvaluation, type PaintingSourceModule } from '../models/painting-source.ts';
-import { paintingStyleCatalogue } from '../models/painting-styles.ts';
+import { paintingKitCatalogue } from '../models/painting-paint-kits.ts';
 
 /** A `*.painting.ts` module as Node imports it: a default export that's a function, and an object for properties. */
 function isPaintingSourceModule(loaded: unknown): loaded is PaintingSourceModule<PropertySchema> {
@@ -40,15 +40,15 @@ export async function loadPaintingSource(file: string): Promise<PaintingSourceMo
 }
 
 /**
- * The source at `file` checked at the values `texts` give by name, against this machine's styles: inside a project
+ * The source at `file` checked at the values `texts` give by name, against this machine's kits: inside a project
  * (work/projects/<p>/), only those its project.ts names, as its bundle serves them.
  */
 export async function checkPaintingSourceFile(file: string, texts: Readonly<Record<string, string>>): Promise<PaintingSourceEvaluation> {
   const source = await loadPaintingSource(file);
   const values = paintingValuesFromText(source.properties ?? {}, texts);
-  const { default: styles } = await import('#lib/paint/style/engine/node-stamp-paint-styles.ts');
+  const { default: kits } = await import('#lib/paint/paint-kit/engine/node-paint-kits.ts');
   const project = studioProjectOfFile(file);
-  const catalogue = paintingStyleCatalogue(styles, project === null ? null : projectStyleNames(project));
+  const catalogue = paintingKitCatalogue(kits, project === null ? null : projectPaintKitNames(project));
   const { checkWithPaintingCanvases } = await import('./painting-canvas-check.ts');
   return checkWithPaintingCanvases(() => evaluatePaintingSource(source, values, catalogue));
 }
@@ -64,25 +64,25 @@ export type PaintingSourceFileDiff = {
 };
 
 /**
- * The workspace's pigment styles `evaluations` name, by name: their brushes', paper photographs' and grains'. `use`
- * names what needs them in errors. Throws for a style missing, or painting in flat colour.
+ * The workspace's pigment kits `evaluations` name, by name: their brushes', paper photographs' and grains'. `use`
+ * names what needs them in errors. Throws for a kit missing, or painting in flat colour.
  */
-export async function readPaintingSourceStyles(evaluations: readonly PaintingEvaluation[], use: string): Promise<ReadonlyMap<string, WorkspacePigmentStyle>> {
+export async function readPaintingSourceKits(evaluations: readonly PaintingEvaluation[], use: string): Promise<ReadonlyMap<string, WorkspacePigmentKit>> {
   const names = new Set(evaluations.flatMap(({ tree }) => [
-    ...paintingBrushRefs(tree).map(({ style }) => style),
-    ...tree.sheets.flatMap(({ paper: { image, grain } }) => [image, grain?.image].flatMap((asset) => (asset ? [asset.style] : []))),
+    ...paintingBrushRefs(tree).map(({ kit }) => kit),
+    ...tree.sheets.flatMap(({ paper: { image, grain } }) => [image, grain?.image].flatMap((asset) => (asset ? [asset.kit] : []))),
   ]));
-  return new Map(await Promise.all([...names].map(async (name) => [name, await readWorkspacePigmentStyle(STUDIO_STYLES_DIR, name, use)] as const)));
+  return new Map(await Promise.all([...names].map(async (name) => [name, await readWorkspacePigmentKit(STUDIO_PAINT_KITS_DIR, name, use)] as const)));
 }
 
-/** `styles`' brushes as a compile resolves them. */
-export const paintingStylesBrushOf = (styles: ReadonlyMap<string, WorkspacePigmentStyle>): PaintingBrushOf => ({ style, brush }) => styles.get(style)!.brushOf(brush);
+/** `paint-kits`' brushes as a compile resolves them. */
+export const paintingKitsBrushOf = (kits: ReadonlyMap<string, WorkspacePigmentKit>): PaintingBrushOf => ({ kit, brush }) => kits.get(kit)!.brushOf(brush);
 
 /** `before` and `after` evaluated and compared: two values of one source, or one source before and after an edit. */
 export async function diffPaintingSourceFiles(before: PaintingSourceFileSide, after: PaintingSourceFileSide): Promise<PaintingSourceFileDiff> {
   const a = await checkPaintingSourceFile(before.file, before.texts), b = await checkPaintingSourceFile(after.file, after.texts);
   if (!a.evaluation || !b.evaluation) return { before: a, after: b, diff: null };
   const evaluations = [a.evaluation, b.evaluation];
-  const brushOf = evaluations.some(({ document }) => document.wrap !== undefined) ? paintingStylesBrushOf(await readPaintingSourceStyles(evaluations, 'paint diff')) : null;
+  const brushOf = evaluations.some(({ document }) => document.wrap !== undefined) ? paintingKitsBrushOf(await readPaintingSourceKits(evaluations, 'paint diff')) : null;
   return { before: a, after: b, diff: paintingEvaluationDiff(a.evaluation, b.evaluation, brushOf) };
 }

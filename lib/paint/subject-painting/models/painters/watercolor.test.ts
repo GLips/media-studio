@@ -58,7 +58,7 @@ const frog = (armShows = true, bib = false, belly: 'skin' | 'sand' = 'skin') => 
   illumination: { convention: 'view-x-right-y-down-z-toward-viewer', key: { direction: { x: keyLight.x / keyLength, y: keyLight.y / keyLength, z: keyLight.z / keyLength }, intensity: 1 }, fills: [] },
 });
 
-const brush = (name: string) => ({ style: 'test', brush: name });
+const brush = (name: string) => ({ kit: 'test', brush: name });
 const watercolorBinding: WatercolorSubjectBinding = {
   brushes: { wash: brush('wash'), wet: brush('wet'), mark: brush('mark'), texture: brush('texture'), detail: brush('detail'), line: brush('line') },
   pigments: { cool: '#3050a0', warm: '#6a4a30', sky: '#5090c0' },

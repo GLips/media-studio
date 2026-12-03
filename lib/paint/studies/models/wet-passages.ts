@@ -1,6 +1,6 @@
 // wet-passages.ts: the reference passages, six small watercolour situations painted with a wash's ops as a painter
 // would (a wash, its paper wetted first, water, soften, bloom, lift, wait), so a person can judge wet paint by eye in
-// each medium (vid-117). Each is a recipe on a cell of its own, in a style's brushes and pigments; the passage sheet
+// each medium (vid-117). Each is a recipe on a cell of its own, in a kit's brushes and pigments; the passage sheet
 // (engine/wet-passage-sheet.ts) paints every passage in every medium.
 //
 // Negative space: no effect is asked for by name. A soft edge is water along an edge, a lifted cloud a tissue dabbed
@@ -14,7 +14,7 @@ import type { PaintMaterial } from '#lib/paint/materials/models/paint-material.t
 import type { StampRegion } from '#lib/paint/painting/models/stamp-region.ts';
 import type { StampPigmentMixing } from '#lib/paint/painting/models/stamp-pigment-paint.ts';
 import type { StampPaintPackUrls } from '#lib/paint/brush-packs/models/stamp-paint-pack-urls.ts';
-import { stampSoften } from '#lib/paint/painting/models/stamp-wet-techniques.ts';
+import { stampSoften } from '#lib/paint/painting/models/stamp-wet-moves.ts';
 
 /** A passage's cell, in pixels. */
 export const WET_PASSAGE_CELL = { width: 360, height: 260 };
@@ -25,7 +25,7 @@ export const WET_PASSAGE_CELL = { width: 360, height: 260 };
  */
 export type WetPassageBrushes = { fill: StampBrush; drop: StampBrush; water: StampBrush; lift: StampBrush };
 
-/** What a passage paints with: its style's brushes by role, and its paper and paint, the environment its recipe is written against. */
+/** What a passage paints with: its kit's brushes by role, and its paper and paint, the environment its recipe is written against. */
 export type WetPassageKit = { brushes: WetPassageBrushes; paper: StampPaintPaper; mixing: StampPigmentMixing };
 
 /** A medium's passages as the sheet's page is handed them: its kit and its packs' URLs. */
@@ -41,7 +41,7 @@ export type WetPassage = { id: string; title: string; shows: string; lookFor: st
 export function wetPassageMixture(kit: WetPassageKit, amounts: Readonly<Record<string, number>>): PaintMaterial {
   const parts = Object.entries(amounts).map(([id, amount]) => {
     const pigment = kit.mixing.pigments[id];
-    if (!pigment) throw new Error(`wet passages: the style has no pigment ${id}`);
+    if (!pigment) throw new Error(`wet passages: the kit has no pigment ${id}`);
     return { pigment, amount };
   });
   return { kind: 'mixture', parts, strength: Math.min(1, parts.reduce((sum, { amount }) => sum + amount, 0)) };

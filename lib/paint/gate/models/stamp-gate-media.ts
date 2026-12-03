@@ -17,7 +17,7 @@ import type { StampGateWashCheck } from './stamp-gate-layer.ts';
 export const STAMP_GATE_MEDIA_IDS = ['media/mixed'] as const;
 
 const SIZE = { width: 240, height: 160 };
-const PAPER: StampPaintPaper = { color: '#f6f1e6', grain: { image: { style: 'gate', pack: 'gate', file: 'grain.png' }, scale: 0.15, depth: 0.5 } };
+const PAPER: StampPaintPaper = { color: '#f6f1e6', grain: { image: { kit: 'gate', pack: 'gate', file: 'grain.png' }, scale: 0.15, depth: 0.5 } };
 const mixingIn = (medium: PaintMedium): StampPigmentMixing => ({ kind: 'pigment', medium, pigments: W });
 const mixture = (strength: number, ...parts: { pigment: PaintPigmentAppearance; amount: number }[]): PaintMaterial => ({ kind: 'mixture', parts, strength });
 

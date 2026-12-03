@@ -56,8 +56,8 @@ function handLayer(pose: number): LayerGroup {
   return {
     key: 'hand', sheet: { kind: 'own', paper, card: { figure: outline, fadePx: 3 } },
     children: [{ key: 'hand-paint', washes: [{ key: 'hand-wash', applications: [
-      { key: 'palm', kind: 'fill', area: { region: stampGateHeronPolygon(x0, PALM.y0, x1, PALM.y0, x1, PALM.y1, x0, PALM.y1) }, brush: { style: 'gate', brush: 'round' }, diameterPx: 8, seed: 'palm', charge: paint(0.8) },
-      { key: 'fingers', kind: 'stroke', subpaths: fingers, brush: { style: 'gate', brush: 'round' }, diameterPx: 5, seed: 'fingers', charge: paint(0.8) },
+      { key: 'palm', kind: 'fill', area: { region: stampGateHeronPolygon(x0, PALM.y0, x1, PALM.y0, x1, PALM.y1, x0, PALM.y1) }, brush: { kit: 'gate', brush: 'round' }, diameterPx: 8, seed: 'palm', charge: paint(0.8) },
+      { key: 'fingers', kind: 'stroke', subpaths: fingers, brush: { kit: 'gate', brush: 'round' }, diameterPx: 5, seed: 'fingers', charge: paint(0.8) },
     ] }] }],
   };
 }

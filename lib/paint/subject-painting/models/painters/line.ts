@@ -8,7 +8,8 @@
 //
 // Passes: `fill` (parts' blacks), `contour`, `features` (a pupil's black too), read from one edge reading.
 
-import type { BrushRef, DirectApplication, LayerNode, Subpath } from '#lib/paint/document/models/painting-document.ts';
+import type { DirectApplication, LayerNode, Subpath } from '#lib/paint/document/models/painting-document.ts';
+import type { BrushRef } from '#lib/paint/brush/models/stamp-brush.ts';
 import { stampPolygonBox, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 import type { SubjectWithEvidence } from '#lib/paint/subject/models/subject-check.ts';
 import { subjectKeyPageDirection } from '#lib/paint/subject/models/subject-evidence.ts';
@@ -47,9 +48,6 @@ export type LineSubjectOptions = {
    */
   readonly overshoot: number;
 };
-
-/** The brushes a style binds for each tool. Engine painters never import a style; `work/styles/<name>/` binds them. */
-export type LineSubjectBrushes = { readonly [T in LineTool]: BrushRef };
 
 /** The line painter's options when a painting gives none: ink at full detail, near-black spotted solid, each stroke run on past its ends about a line's width, as fast inking does. */
 export const LINE_SUBJECT_DEFAULTS: LineSubjectOptions = { tool: 'ink', lineWeight: 1, detail: 1, lineColor: '#1c1a19', spotBlacks: true, overshoot: 1.2 };
@@ -202,7 +200,7 @@ type LineMarks = {
 
 const boxCentre = ({ x0, y0, x1, y1 }: { x0: number; y0: number; x1: number; y1: number }): StampPoint => ({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 });
 
-function lineApplications(scene: LineScene, brushes: LineSubjectBrushes, options: LineSubjectOptions, marks: LineMarks, paintKey: LineContext['paintKey']): DirectApplication[] {
+function lineApplications(scene: LineScene, brush: BrushRef, options: LineSubjectOptions, marks: LineMarks, paintKey: LineContext['paintKey']): DirectApplication[] {
   const { tool } = options;
   const widthPx = scene.basePx * options.lineWeight;
   const diameterPx = Math.max(2, Math.round(widthPx * WEIGHT_HEADROOM));
@@ -214,10 +212,10 @@ function lineApplications(scene: LineScene, brushes: LineSubjectBrushes, options
   const spot: DirectApplication[] = marks.spot ? [{
     key: spotKey, kind: 'fill', area: { region: subjectAreaRegion(marks.spot.area) },
     ...(marks.spot.reserved.length && { reserves: marks.spot.reserved.map((area) => ({ kind: 'region' as const, region: subjectAreaRegion(area) })) }),
-    brush: brushes[tool], seed: spotKey, charge, ...TOOL_SPOT_FILLS[tool](widthPx),
+    brush, seed: spotKey, charge, ...TOOL_SPOT_FILLS[tool](widthPx),
   }] : [];
   const strokes: DirectApplication[] = subpaths.length ? [{
-    key: strokesKey, kind: 'stroke', subpaths, brush: brushes[tool], diameterPx, seed: strokesKey, charge,
+    key: strokesKey, kind: 'stroke', subpaths, brush, diameterPx, seed: strokesKey, charge,
     hand: { curvature: 0.15, wobble: TOOL_HANDS[tool].wobble },
   }] : [];
   return [...spot, ...strokes];
@@ -252,11 +250,11 @@ function readLineScene(subject: Subject, silhouette: SubjectArea): LineScene {
 }
 
 /**
- * One pass of `subject` in line, with a style's ink and pencil brushes. Reads surface evidence for depth and occlusion
+ * One pass of `subject` in line, in `brush` (a technique's line role, ink or pencil as its tool says). Reads surface evidence for depth and occlusion
  * and illumination for which side a line faces when the subject carries them, and draws a plain hierarchy when not.
  * Reads a material's colour only to decide what to spot black.
  */
-export function paintLineSubject(subject: SubjectWithEvidence<never>, brushes: LineSubjectBrushes, pass: LineSubjectPass, options: LineSubjectOptions): LayerNode[] {
+export function paintLineSubject(subject: SubjectWithEvidence<never>, brush: BrushRef, pass: LineSubjectPass, options: LineSubjectOptions): LayerNode[] {
   requireSubjectPainterOptions('line', lineOptionProblems(options));
   const context = subjectPainterContext(subject, options), { paintKey } = context;
   if (subject.silhouette.kind === 'hidden') return [];
@@ -267,7 +265,7 @@ export function paintLineSubject(subject: SubjectWithEvidence<never>, brushes: L
   // How far a line handing its edge over inks on: past the gap the edge tolerance leaves between two lines' ends.
   const handoverReach = 2 * scene.edges.tolerance;
   const sideWeight = (owner: PartId) => (subject.parts.get(owner)?.side === 'far' ? 0.8 : 1);
-  const painted = (marks: LineMarks) => lineLayers(marks, lineApplications(scene, brushes, options, marks, paintKey), paintKey);
+  const painted = (marks: LineMarks) => lineLayers(marks, lineApplications(scene, brush, options, marks, paintKey), paintKey);
 
   const fill = () => visibleSubjectParts(subject).flatMap((part) => {
     if (!isSpotBlack(context, part.ref)) return [];

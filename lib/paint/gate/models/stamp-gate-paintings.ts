@@ -34,7 +34,7 @@ export type StampGatePainting = {
   frameAt?: (t: number) => StampPaintFrameState;
 };
 
-export const stampGateAsset = (file: string): StampBrushAsset => ({ style: 'gate', pack: 'gate', file });
+export const stampGateAsset = (file: string): StampBrushAsset => ({ kit: 'gate', pack: 'gate', file });
 const color = (value: StampPaintColor): PaintMaterial => ({ kind: 'color', color: value });
 export const stampGatePolygon = (...xy: number[]): StampRegion => ({ kind: 'polygon', points: xy.flatMap((v, i) => (i % 2 ? [] : [{ x: v, y: xy[i + 1] }])) });
 /** The rectangle from (`x0`, `y0`) to (`x1`, `y1`), as a polygon. */

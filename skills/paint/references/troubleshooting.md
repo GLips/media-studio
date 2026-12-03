@@ -5,7 +5,7 @@ its fix: do what it says. This page is for what a message can't say.
 
 ## The ladder: cheapest look first
 
-1. `studio paint check <source> [--set …]`: shape, keys, mixes, brushes and assets against the project's styles, and
+1. `studio paint check <source> [--set …]`: shape, keys, mixes, brushes and assets against the project's paint kits, and
    `on`s that can *never* hold, without the GPU. Each line: `<owner>.<field>: <message> [x0,y0 → x1,y1]`, the box in
    document px.
 2. `studio paint check <source> --solve [--at <s>]`: solves on the GPU and prints, sheet by sheet, each wash's start,
@@ -55,7 +55,7 @@ A refusal prints after the check's summary and names the first five applications
   is as you need, or drop the `on`.
 - **Decided within rounding** (warning): the `on` holds by a hair, and another GPU may place it a step apart. Make it
   wetter or drier by a little.
-- **A fill refused for want of a profile**: run the command it names (`studio brushes import --style <s> --pack <p>`,
+- **A fill refused for want of a profile**: run the command it names (`studio brushes import --kit <s> --pack <p>`,
   no archive), which measures only what's missing.
 
 ## Shots that warn or refuse

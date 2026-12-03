@@ -27,7 +27,7 @@ import { stampGateDryBrushCase } from './stamp-gate-dry-brush.ts';
 import { stampGateLiftColourCase } from './stamp-gate-lift-colour.ts';
 import { STAMP_GATE_BACKRUN_EDGE, STAMP_GATE_BLOOM_DROP, STAMP_GATE_RIM_PUDDLE, STAMP_GATE_WET_DROP } from './stamp-gate-water-marks.ts';
 import { STAMP_GATE_CONSERVED_TOLERANCE, STAMP_GATE_LAYER_TOLERANCE, stampGateSlotAmounts, stampGateTotal, type StampGateLayer, type StampGateWashCheck } from './stamp-gate-layer.ts';
-import { stampBloom, stampSoften } from '#lib/paint/painting/models/stamp-wet-techniques.ts';
+import { stampBloom, stampSoften } from '#lib/paint/painting/models/stamp-wet-moves.ts';
 
 export type StampGateWashMedium = 'watercolour' | 'gouache' | 'crayon';
 
@@ -61,7 +61,7 @@ const PAPER: StampPaintPaper = { color: '#f6f1e6' };
 const ROUND = stampGateBrush('Round', { flow: 0.5 });
 const SOFT = stampGateBrush('Soft', { flow: 0.3 });
 /** A tip fading from its middle to its edge, which on wet paper lays a feathered edge as wide as a rim's band. */
-const FEATHER = stampGateBrush('Feather', { flow: 0.3, tip: { image: { style: 'gate', pack: 'gate', file: 'contact.png' }, roundness: 1, sampling: 'isotropic' } });
+const FEATHER = stampGateBrush('Feather', { flow: 0.3, tip: { image: { kit: 'gate', pack: 'gate', file: 'contact.png' }, roundness: 1, sampling: 'isotropic' } });
 
 /** One pigment at full strength, so no white joins it in a medium that lightens with white. */
 const pure = (pigment: PaintPigmentAppearance): PaintMaterial => ({ kind: 'mixture', parts: [{ pigment, amount: 1 }], strength: 1 });

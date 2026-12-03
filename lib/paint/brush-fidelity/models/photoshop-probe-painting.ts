@@ -46,7 +46,7 @@ export type PhotoshopProbeCellTrace = {
 };
 
 /** Each probe's images are filed under its name, so one painting holds every probe on a sheet. */
-const probeAsset = (probe: string, file: string): StampBrushAsset => ({ style: 'probe', pack: 'probes', file: `${probe}/${file}` });
+const probeAsset = (probe: string, file: string): StampBrushAsset => ({ kit: 'probe', pack: 'probes', file: `${probe}/${file}` });
 
 /** A rig sample by the id a probe names. */
 function probeSample(id: string) {

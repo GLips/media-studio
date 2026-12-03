@@ -9,13 +9,13 @@ import type { ProjectDeclaration } from '../models/capability.ts';
 
 export const STUDIO_ROOT = resolve(import.meta.dirname, '../../../..');
 /**
- * Your own work: projects, brand kits, painting styles and hosts.json, in a git repository of its own that the studio's repository
+ * Your own work: projects, brand kits, paint kits and hosts.json, in a git repository of its own that the studio's repository
  * ignores (lib/platform/project/engine/studio-workspace.ts). A fresh clone has none until `studio workspace init`.
  */
 export const STUDIO_WORKSPACE_DIR = join(STUDIO_ROOT, 'work');
 export const STUDIO_PROJECTS_DIR = join(STUDIO_WORKSPACE_DIR, 'projects');
 export const STUDIO_BRANDS_DIR = join(STUDIO_WORKSPACE_DIR, 'brands');
-export const STUDIO_STYLES_DIR = join(STUDIO_WORKSPACE_DIR, 'styles');
+export const STUDIO_PAINT_KITS_DIR = join(STUDIO_WORKSPACE_DIR, 'paint-kits');
 
 /** The project folders' names; none in a workspace with no projects yet. */
 export function listStudioProjects(): string[] {
@@ -51,7 +51,7 @@ export function resolveStudioProjectWith(arg: string, file: string): string {
 
 /**
  * What the project's project.ts declares (its capability, which check:arch holds to what it binds, its shared modules
- * and styles), or undefined for an older project with none.
+ * and kits), or undefined for an older project with none.
  */
 export async function readProjectDeclaration(project: string): Promise<ProjectDeclaration | undefined> {
   const file = join(project, 'project.ts');

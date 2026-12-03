@@ -6,7 +6,8 @@
 // A fill of several outer rings floods (or shades) each, its seed suffixed by the ring after the first, and lands as
 // one deposit within its ringed area, so holes stay bare.
 
-import type { StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
+import type { BrushRef, StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
+import { stampBrushSizedDiameterOrThrow } from '#lib/paint/brush/models/stamp-brush-profile.ts';
 import type { StampStrokePoint } from '#lib/paint/brush/models/stamp-placement.ts';
 import type { PaintMaterial } from '#lib/paint/materials/models/paint-material.ts';
 import type { PaintMedium } from '#lib/paint/materials/models/paint-medium.ts';
@@ -21,11 +22,11 @@ import type { CompiledStampDeposit, CompiledStampMask } from '#lib/paint/paintin
 import type { StampResolvedGeometry } from '#lib/paint/painting/models/stamp-paint-recipe-types.ts';
 import type { StampSheetAnchors } from '#lib/paint/painting/models/stamp-sheet-program.ts';
 import { compilePaintingArea, paintingFloodEdge, paintingOuterRings, paintingRegionRings } from './painting-area-compile.ts';
-import type { AnyApplication, Amount, BrushRef, Charge, Clip, FillGeometry, Footprint, MarkFootprint, Mix, Resist, Subpath } from './painting-document.ts';
+import type { AnyApplication, Amount, Charge, Clip, FillGeometry, Footprint, MarkFootprint, Mix, Resist, Subpath } from './painting-document.ts';
 import { paintingMixture } from './painting-mix.ts';
 
 /**
- * The brush a document's ref names, resolved from its style; throws for one it lacks. Compiles are kept by its
+ * The brush a document's ref names, resolved from its kit; throws for one it lacks. Compiles are kept by its
  * identity (compilePaintingSelection), and poses by the programs they make: hold one for an evaluation's life, or
  * every call compiles and poses anew.
  */
@@ -53,7 +54,7 @@ function paintingFootprintMark(footprint: MarkFootprint, brushOf: PaintingBrushO
   const geometry: StampMarkGeometry = footprint.kind === 'stroke'
     ? { kind: 'stroke', path: paintingStrokePath(footprint.subpaths), ...(footprint.hand && { hand: footprint.hand }) }
     : { kind: 'stamps', at: footprint.placements };
-  return { key: footprint.seed, brush: brushOf(footprint.brush), diameter: footprint.diameterPx, geometry };
+  return { key: footprint.seed, brush: brushOf(footprint.brush), diameter: stampBrushSizedDiameterOrThrow(footprint.brush, footprint.diameterPx, brushOf), geometry };
 }
 
 /** What reserves and resists compile to: the fluid's latest op over those before it, and its ops that stay on the paper. */
@@ -123,7 +124,7 @@ function applicationFluid(application: AnyApplication, { id, brushOf, fluids }: 
 export function compilePaintingDeposit(application: AnyApplication, owner: string, setting: PaintingDepositSetting): PaintingCompiledDeposit {
   const { id, wet, brushOf } = setting;
   const brush = brushOf(application.brush), action = paintingAction(application.charge);
-  const tool = { brush, diameter: application.diameterPx, ...(application.charge.kind === 'paint' && application.charge.opacityCap !== undefined && { opacity: application.charge.opacityCap }) };
+  const tool = { brush, diameter: stampBrushSizedDiameterOrThrow(application.brush, application.diameterPx, brushOf), ...(application.charge.kind === 'paint' && application.charge.opacityCap !== undefined && { opacity: application.charge.opacityCap }) };
   const fluid = applicationFluid(application, setting);
   const clips = (application.clips ?? []).map((clip, i) => applicationClip(clip, `${owner}.clips[${i}]`, setting.clips));
   const anchoredClips = new Set((application.clips ?? []).flatMap((clip, i) => (clip.anchor === 'paper' ? [i] : [])));

@@ -52,7 +52,7 @@ const GLOBAL_OBJECTS = new Set(['globalThis', 'self']);
 
 /** Positions a model may pass through: pure until shown otherwise, and scanned in turn. A library item's JSON is data. */
 const isScannable = (position: StudioPosition) =>
-  position.kind === 'models' || position.kind === 'library-item' || position.kind === 'style' || position.kind === 'brand-kit' ||
+  position.kind === 'models' || position.kind === 'library-item' || position.kind === 'paint-kit' || position.kind === 'technique' || position.kind === 'brand-kit' ||
   (position.kind === 'project' && ['model', 'painting-source', 'storyboard', 'shared', 'unclassified', 'media', 'sfx', 'brand'].includes(position.role));
 
 const isModel = (position: StudioPosition) =>

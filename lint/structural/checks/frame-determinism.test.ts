@@ -11,7 +11,7 @@ test('ambient randomness and clocks are caught however they are reached, in code
       "const { random } = Math;", "const t = globalThis.performance['now']();", 'const id = crypto.randomUUID();',
       'const now = new Date();', 'const stamp = Date();', 'const bytes = window.crypto.getRandomValues(new Uint8Array(4));',
     ].join('\n'),
-    'work/styles/ink/style.ts': 'export const seed = performance.now();\n',
+    'work/paint-kits/ink/paint-kit.ts': 'export const seed = performance.now();\n',
     // Adversarial: an alias, Node's `global`, a clock inside an enum, which runs.
     'lib/picture/stamp-paint/studio/paint.ts': [
       'const M = Math;', 'export const r = M.random();', 'const t = global.performance.timeOrigin;', 'enum Seed { At = Date.now() }',
@@ -39,9 +39,9 @@ test('ambient randomness and clocks are caught however they are reached, in code
     'lib/picture/stamp-paint/studio/paint.ts:Date.now',
     'lib/picture/stamp-paint/studio/paint.ts:Math aliased',
     'lib/picture/stamp-paint/studio/paint.ts:performance.timeOrigin',
+    'work/paint-kits/ink/paint-kit.ts:performance.now',
     'work/projects/p/scenes/intro.tsx:Date.now',
     'work/projects/p/scenes/intro.tsx:Math.random',
     'work/projects/p/scenes/intro/sky.ts:Math.random',
-    'work/styles/ink/style.ts:performance.now',
   ]);
 });

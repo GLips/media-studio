@@ -8,7 +8,8 @@ import type { PaintSimilarity } from '#lib/paint/animation/models/paint-similari
 import meadow from '#lib/paint/document/models/meadow.painting.ts';
 import { compilePaintingSelection, type PaintingSelectionCompiled } from '#lib/paint/document/models/painting-document-compile.ts';
 import { paintingSheetPosed, paintingSimilarityPose, type PaintingPoses } from '#lib/paint/document/models/painting-pose.ts';
-import type { BrushRef, PaintingDocument, Region, Subpath } from '#lib/paint/document/models/painting-document.ts';
+import type { PaintingDocument, Region, Subpath } from '#lib/paint/document/models/painting-document.ts';
+import type { BrushRef } from '#lib/paint/brush/models/stamp-brush.ts';
 import type { PropertySchema, PropertyValues } from '#lib/paint/document/models/painting-properties.ts';
 import { painting, type PaintingEvaluation, type PaintingSourceModule } from '#lib/paint/document/models/painting-source.ts';
 import { PAINT_MEDIA } from '#lib/paint/materials/models/paint-medium.ts';
@@ -50,7 +51,7 @@ export const stampGateSheetProgram = <S extends PropertySchema>(source: Painting
   compilePaintingSelection(painting(source, values), stampGateSheetBrushOf).sheets[0].program;
 
 /** The gate sheets' brush as their documents name it, and the two mixes they paint in. */
-export const STAMP_GATE_ROUND_REF: BrushRef = { style: 'gate', brush: 'round' };
+export const STAMP_GATE_ROUND_REF: BrushRef = { kit: 'gate', brush: 'round' };
 const { cerulean, ultramarine, burntSienna } = WATERCOLOUR_PIGMENTS;
 export const STAMP_GATE_POOL_MIX = { parts: [{ pigment: cerulean, amount: 1 }, { pigment: ultramarine, amount: 0.3 }], strength: 0.5 };
 export const STAMP_GATE_EARTH_MIX = { parts: [{ pigment: burntSienna, amount: 1 }], strength: 0.8 };

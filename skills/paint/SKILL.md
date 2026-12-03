@@ -1,6 +1,6 @@
 ---
 name: paint
-description: Painting for a video or a still, in watercolour, gouache or crayon, pencil and ink lines among them, from a painting document (`*.painting.ts`) shown by `<PaintedShot>`. Use to paint a picture or a painted shot, to animate one, for cut paper (cards, folds, pop-ups), when a wash or a painted render looks wrong, or to find the styles you can paint in.
+description: Painting for a video or a still, in watercolour, gouache or crayon, pencil and ink lines among them, from a painting document (`*.painting.ts`) shown by `<PaintedShot>`. Use to paint a picture or a painted shot, to animate one, for cut paper (cards, folds, pop-ups), when a wash or a painted render looks wrong, or to find the paint kits you can paint in.
 ---
 
 # Painting
@@ -27,17 +27,17 @@ Moving, fading, revealing and posing finished paint costs a frame; a new propert
 
 ## Workflow
 
-1. **Find a style.** `ls "$(studio home)/work/styles/"` (folders spell a style `watercolor`), then read its
+1. **Find a paint kit.** `ls "$(studio home)/work/paint-kits/"` (folders spell a paint kit `watercolor`), then read its
    `<name>.md`. Done when the project's
-   `project.ts` names it in `styles`, or you've told the user there's no painted look on this machine
-   ([styles.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/styles.md)).
+   `project.ts` names it in `paintKits`, or you've told the user there's no painted look on this machine
+   ([paint-kits.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/paint-kits.md)).
 2. **Plan colour and light**: which lights are reserved paper, what mixes in one layer, what glazes over what, which
    washes later work waits on. Done when each light and each wet-in-wet moment has its application written down
-   ([techniques.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/techniques.md)).
+   ([moves.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/moves.md)).
 3. **Write the source** in the scene's folder. A first painting:
    [first-painting.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/first-painting.md); how water, `on`,
    layers and sheets behave: [painting-model.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/painting-model.md).
-   A character, a 3D model's too, is painted by a look, whose marks may leave its edge: start from the nearest in
+   A character, a 3D model's too, is painted by a technique, whose marks may leave its edge: start from the nearest in
    [subject-painting.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/subject-painting.md). Only artwork a model
    wears (a label) is a texture.
 4. **Check, solve, look.** `studio paint check <source>` until clean; `--solve` until every landing time is the one

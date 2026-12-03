@@ -13,7 +13,7 @@ import type {
 } from './stamp-paint-recipe-types.ts';
 
 /**
- * Writes a recipe against `environment` (a resolved style is one) by calling `body`, which declares groups, their
+ * Writes a recipe against `environment` (a resolved kit is one) by calling `body`, which declares groups, their
  * passages and the passages' paint in painting order. Each group paints in its own mixing's medium or the painting's,
  * which every operation is checked against as it's written.
  */

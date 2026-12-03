@@ -1,6 +1,6 @@
 // stamp-wash-effects.ts: a passage's waits, as written into a recipe (stamp-paint-passage.ts) by a state wait or an
 // operation's condition, and the schedule of a passage with wet history as compiled. A wet effect (a bloom's, a
-// charge's, a backrun's: stamp-wet-techniques.ts) is a condition that names what asked for it, for the wet report.
+// charge's, a backrun's: stamp-wet-moves.ts) is a condition that names what asked for it, for the wet report.
 
 import { stampDepositNameText, type StampDepositName } from './stamp-deposit-identity.ts';
 import type { CompiledStampDeposit, CompiledStampMask } from './stamp-paint-recipe-compile.ts';
@@ -22,7 +22,7 @@ export type StampCondition = StampSheen | 'set';
 export type StampWashWait = StampCondition | { seconds: number };
 
 /**
- * A wet effect a technique's condition asks for, which the wet report (stamp-wet-report.ts) judges: a bloom's drop,
+ * A wet effect a move's condition asks for, which the wet report (stamp-wet-report.ts) judges: a bloom's drop,
  * a backrun, a `charge` of paint into paint still workable (to mingle), a damp brush's `soften`, a tissue's `lift`.
  */
 export type StampWetEffectKind = 'bloom' | 'backrun' | 'charge' | 'soften' | 'lift';
@@ -30,7 +30,7 @@ export type StampWetEffectKind = 'bloom' | 'backrun' | 'charge' | 'soften' | 'li
 export type StampWaitEffect = { kind: StampWetEffectKind; id: string };
 /**
  * A wait as written, judging the whole passage (`wash`), the deposits a condition stands before, by name, or a
- * region; a wait('set') may carry its drying's `rim`. `authored`: a call asked for it, not a technique's default
+ * region; a wait('set') may carry its drying's `rim`. `authored`: a call asked for it, not a move's default
  * condition, so the wet report warns when it changes nothing (stampWetReportWarnings).
  */
 export type StampWrittenWait = {

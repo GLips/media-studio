@@ -15,7 +15,7 @@ const canLabel = (wrap: StampWrap | null) => painting({
     return {
       widthPx: 256, heightPx: 96, paper: { color: '#f4f2ed', absorbency: 0.5 }, medium: 'watercolour', ...(wrap && { wrap }),
       layers: [{ key: 'band', washes: [{ key: 'band-wash', applications: [{
-        kind: 'stroke', subpaths: [[{ x: 200, y: 48 }, { x: 300, y: 48 }]], brush: { style: 'watercolor', brush: 'wash' }, diameterPx: 16,
+        kind: 'stroke', subpaths: [[{ x: 200, y: 48 }, { x: 300, y: 48 }]], brush: { kit: 'watercolor', brush: 'wash' }, diameterPx: 16,
         seed: 'band', charge: { kind: 'paint', mix: { parts: [{ pigment: '#3a4a6b', amount: 1 }], strength: 0.6 } },
       }] }] }],
     };

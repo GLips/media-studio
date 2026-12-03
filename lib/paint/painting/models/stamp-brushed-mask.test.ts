@@ -12,8 +12,8 @@ import { compileStampBrushedMask, stampPaintingBrushedMasks } from './stamp-brus
 const WET: StampPaintEnvironment = { paper: { color: '#ffffff' }, mixing: { kind: 'pigment', medium: PAINT_MEDIA.watercolour, pigments: WATERCOLOUR_PIGMENTS } };
 const brush: StampBrush = {
   name: 'Round', blend: 'normal', accumulation: { kind: 'glaze', build: 0 },
-  tip: { image: { style: 'wash', pack: 'vvds', file: 'tips/round.png' }, roundness: 1, sampling: 'isotropic' },
-  grain: { kind: 'canvas', image: { style: 'wash', pack: 'vvds', file: 'grain.png' }, scale: 0.5, depth: 0.8, brightness: 0, contrast: 0, contrastPivot: 'midGrey', tiling: 'repeat', offsetJitter: 1, blend: { family: 'texture', mode: 'multiply' } },
+  tip: { image: { kit: 'wash', pack: 'vvds', file: 'tips/round.png' }, roundness: 1, sampling: 'isotropic' },
+  grain: { kind: 'canvas', image: { kit: 'wash', pack: 'vvds', file: 'grain.png' }, scale: 0.5, depth: 0.8, brightness: 0, contrast: 0, contrastPivot: 'midGrey', tiling: 'repeat', offsetJitter: 1, blend: { family: 'texture', mode: 'multiply' } },
   spacing: 0.1, stepping: 'spread', dynamics: stampLinearDynamics({ size: { random: 0.3 } }), scatter: { count: 2, radius: 0.2, lateral: 0.2 },
   rotation: { angle: 0, randomStart: false }, flip: { x: false, y: false }, blur: { amount: 0, jitter: 0 },
   taper: { start: 0.2, end: 0.2, size: 0.3, opacity: 0.5, shape: 0, pressure: 0 }, falloff: 0, flow: 1,

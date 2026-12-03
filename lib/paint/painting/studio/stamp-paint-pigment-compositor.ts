@@ -1,4 +1,4 @@
-// stamp-paint-pigment-compositor.ts: the StampPaintCompositor for a style that paints in pigment (vid-83).
+// stamp-paint-pigment-compositor.ts: the StampPaintCompositor for a kit that paints in pigment (vid-83).
 //
 // A group's layer holds coverage, each palette pigment's amount (stamp-pigment-paint.ts) and, with a wash, last, its
 // open share: how much of the paint hasn't set. A wash's deposit lands, wets or lifts as its landing is

@@ -10,10 +10,17 @@
 import { drawStampBristleTip, STAMP_BRISTLE_CONTACT_RANGE, stampBristleTipSpan, type StampBristleTip } from './stamp-bristle-tip.ts';
 
 /**
- * An image among a style's assets: `work/styles/<style>/brushes/<pack>/<file>`, `file` as the pack's manifest lists
- * it. Whole, so a painting using two styles names each image without doubt. Dark is paint.
+ * An image among a kit's assets: `work/paint-kits/<kit>/brushes/<pack>/<file>`, `file` as the pack's manifest lists
+ * it. Whole, so a painting using two kits names each image without doubt. Dark is paint.
  */
-export type StampBrushAsset = { style: string; pack: string; file: string };
+export type StampBrushAsset = { kit: string; pack: string; file: string };
+
+/**
+ * A brush by its kit's own name for it (the paint skill's brush table). It paints in any medium. `sizedAs` names the
+ * brush a deposit's diameter was stated for, when a technique's binding swapped this one in for it: the deposit paints
+ * at the diameter that gives this brush the same visible width (stampBrushSizedDiameter).
+ */
+export type BrushRef = { readonly kit: string; readonly brush: string; readonly sizedAs?: { readonly kit: string; readonly brush: string } };
 
 export type StampBlend = 'normal' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'colorBurn';
 
@@ -377,7 +384,7 @@ export type StampBrushLayer<Image = StampBrushAsset> = StampBrushStamping<Image>
 /**
  * Wet media or dry, as art supplies are sorted. Wet paint floods and levels into a film, so a fill of it is a flood;
  * dry media (crayon, pencil, pastel) catch on the paper's tooth mark by mark, so a fill of them is strokes. Not a
- * style's PaintMedium, the paint a pigment style mixes in.
+ * kit's PaintMedium, the paint a pigment kit mixes in.
  */
 export type StampBrushMedia = 'wet' | 'dry';
 
@@ -409,7 +416,7 @@ export type StampBrushProfileSample = { diameter: number; edge: StampBrushEdgeSa
 
 /**
  * What a profile was measured from: the protocol, the brush's settings as read (stampBrushProfileSettingsHash), its
- * images' bytes and the medium its probes paint in, its style's paper and paint (sha256 each, checked by the
+ * images' bytes and the medium its probes paint in, its kit's paper and paint (sha256 each, checked by the
  * importer, as the images and the manifest are published together).
  */
 export type StampBrushProfileKey = { protocol: number; settings: string; assets: string; medium: string };
@@ -423,8 +430,8 @@ export type StampBrushMeasuredProfile = {
 };
 
 /**
- * Whether a brush can plan a fill, settled once where it's resolved (its pack's and style's boundary, or a stated
- * profile): measured, and current for its settings, protocol and style; refused, saying why; or unmeasured, a brush
+ * Whether a brush can plan a fill, settled once where it's resolved (its pack's and kit's boundary, or a stated
+ * profile): measured, and current for its settings, protocol and kit; refused, saying why; or unmeasured, a brush
  * read from its source alone.
  */
 export type StampBrushProfile = StampBrushMeasuredProfile | { kind: 'refused'; why: string } | { kind: 'unmeasured' };
@@ -436,7 +443,7 @@ export type StampBrush<Image = StampBrushAsset> = StampBrushLayer<Image> & {
   /** Its name in its pack, as the manifest keys it. Part of no seed: renaming a brush changes no painting's randomness. */
   name: string;
   /**
-   * Wet or dry media, which a fill's application defaults to. A style declares it (StampPaintStyle); a pack's brush
+   * Wet or dry media, which a fill's application defaults to. A kit declares it (PaintKit); a pack's brush
    * read alone has none, as Photoshop's brushes don't say, and a fill with it must state its application.
    */
   media?: StampBrushMedia;

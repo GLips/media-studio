@@ -39,7 +39,8 @@
   "imports": {
     "#lib/*": "./lib/*",
     "#studio": "./lib/api.ts",
-    "#styles/*": "./work/styles/*",
+    "#paint-kits/*": "./work/paint-kits/*",
+    "#techniques/*": "./work/techniques/*",
     "#brands/*": "./work/brands/*",
     "#web/*": "./web/src/*",
     "#library/*": "./work/library/items/*"

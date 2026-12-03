@@ -1,7 +1,7 @@
 // brush-fidelity-page.ts: the brush fidelity page, run by lib/paint/brush-fidelity/engine/brush-fidelity-score.ts
 // through withBrowserModulePage for the sheet, the reading fit and the diagnostic. It paints a brush with the studio's
 // GPU renderer as its target was painted (brush-fidelity-target.ts), measures that and the target alike, and lays out a
-// row of the sheet. A brush's assets are under the styles folder, served at /files/, at the URLs Node resolved
+// row of the sheet. A brush's assets are under the kits folder, served at /files/, at the URLs Node resolved
 // (stamp-paint-pack-urls.ts); a target comes as a URL, a preview's under /files/ and a reference's as a data URL.
 
 import { PROCREATE_PREVIEW_SIZE } from '#lib/paint/procreate-brushes/models/procreate-preview-stroke.ts';

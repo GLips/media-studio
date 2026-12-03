@@ -52,10 +52,10 @@ export const writeBrushFidelityReport = (file: string, report: BrushFidelityRepo
  * nothing to measure). A report of another source, reading or scorer is refused, not warned about: it measured other
  * brushes or another way. Redrawing takes minutes; a fit regressed against a stale baseline is never found.
  */
-export function readBrushFidelityBaselines(stylesDir: string, style: string, pack: string): Map<string, number> {
-  const dir = join(stylesDir, style, 'brushes', pack), manifest = readStampPaintPackDir(dir), file = brushFidelityReportFile(dir);
-  const redraw = `draw it again: npm run brushes:sheet -- --style ${style} --pack ${pack}`;
-  if (!existsSync(file)) throw new Error(`brushes: ${style}/${pack} has no sheet to hold the fit to (${file}); ${redraw}`);
+export function readBrushFidelityBaselines(kitsDir: string, kit: string, pack: string): Map<string, number> {
+  const dir = join(kitsDir, kit, 'brushes', pack), manifest = readStampPaintPackDir(dir), file = brushFidelityReportFile(dir);
+  const redraw = `draw it again: npm run brushes:sheet -- --kit ${kit} --pack ${pack}`;
+  if (!existsSync(file)) throw new Error(`brushes: ${kit}/${pack} has no sheet to hold the fit to (${file}); ${redraw}`);
   const report = readBrushFidelityReport(file), stale = brushFidelityIdentityDifferences(report.identity, currentBrushFidelityIdentity(manifest));
   if (stale.length) throw new Error(`brushes: ${file} scored other brushes or scored them otherwise (${stale.join('; ')}); ${redraw}`);
   const outcomes = new Map(report.entries.map((e) => [e.brush, e.outcome]));
@@ -72,31 +72,31 @@ export function readBrushFidelityBaselines(stylesDir: string, style: string, pac
 }
 
 /** A targeted brush of a pack with its source, as its app's importer reads it. */
-export type BrushFidelityTargetedBrush<Source> = { style: string; pack: string; packUrl: string; name: string; source: Source; target: BrushFidelityMeasurableTarget };
+export type BrushFidelityTargetedBrush<Source> = { kit: string; pack: string; packUrl: string; name: string; source: Source; target: BrushFidelityMeasurableTarget };
 
 /** Each targeted brush of `read`'s pack with its source, typed by the app `brushes` was narrowed to. */
 function targetedBrushes<Source>(
-  style: string, pack: string, { packDir, manifest, url }: ServedStampPaintPack, brushes: Readonly<Record<string, Source>>,
+  kit: string, pack: string, { packDir, manifest, url }: ServedStampPaintPack, brushes: Readonly<Record<string, Source>>,
 ): BrushFidelityTargetedBrush<Source>[] {
   const targets = readBrushFidelityTargets(packDir, manifest);
   return Object.entries(brushes).flatMap(([name, source]) => {
     const target = targets[name];
-    return target.kind === 'none' ? [] : [{ style, pack, packUrl: url, name, source, target }];
+    return target.kind === 'none' ? [] : [{ kit, pack, packUrl: url, name, source, target }];
   });
 }
 
-/** Each targeted brush of `packs` (each `<style>/<pack>`, all of one app) with its source and target, by their app. */
-export function readBrushFidelityPacks(stylesDir: string, packs: readonly { style: string; pack: string }[]):
+/** Each targeted brush of `packs` (each `<kit>/<pack>`, all of one app) with its source and target, by their app. */
+export function readBrushFidelityPacks(kitsDir: string, packs: readonly { kit: string; pack: string }[]):
   | { app: 'procreate'; brushes: BrushFidelityTargetedBrush<ProcreatePackBrush>[] }
   | { app: 'photoshop'; brushes: BrushFidelityTargetedBrush<PhotoshopPackBrush>[] } {
   const procreate: BrushFidelityTargetedBrush<ProcreatePackBrush>[] = [], photoshop: BrushFidelityTargetedBrush<PhotoshopPackBrush>[] = [];
   const apps = new Set<StampPaintPack['app']>();
-  for (const { style, pack } of packs) {
-    const read = readServedStampPaintPack(stylesDir, style, pack), { manifest } = read;
+  for (const { kit, pack } of packs) {
+    const read = readServedStampPaintPack(kitsDir, kit, pack), { manifest } = read;
     apps.add(manifest.app);
-    if (manifest.app === 'procreate') procreate.push(...targetedBrushes(style, pack, read, manifest.brushes));
-    else photoshop.push(...targetedBrushes(style, pack, read, manifest.brushes));
+    if (manifest.app === 'procreate') procreate.push(...targetedBrushes(kit, pack, read, manifest.brushes));
+    else photoshop.push(...targetedBrushes(kit, pack, read, manifest.brushes));
   }
-  if (apps.size !== 1) throw new Error(`brushes: ${packs.map(({ style, pack }) => `${style}/${pack}`).join(', ')} mix ${[...apps].join(' and ')} packs; a reading is one app's`);
+  if (apps.size !== 1) throw new Error(`brushes: ${packs.map(({ kit, pack }) => `${kit}/${pack}`).join(', ')} mix ${[...apps].join(' and ')} packs; a reading is one app's`);
   return apps.has('photoshop') ? { app: 'photoshop', brushes: photoshop } : { app: 'procreate', brushes: procreate };
 }

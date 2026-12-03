@@ -1,7 +1,7 @@
 // paint-watercolour-pigments.ts: a watercolour palette as a painter describes it: a full-strength swatch over white
 // and over black, a thin wash's tint where the swatch alone thins wrong, and habits on paper. Fitted to stated facts
 // about how these paints look, thin and mix (vid-109's fit, 38 facts with their reasons), not measured; no measured
-// or licensed data. Chosen for the watercolor style's references: teals, blues, greens, warm rocks and pine darks,
+// or licensed data. Chosen for the watercolor kit's references: teals, blues, greens, warm rocks and pine darks,
 // which come from phthalo green + sienna and ultramarine + umber, not a black.
 
 import type { PaintPigmentAppearance } from './paint-pigment.ts';

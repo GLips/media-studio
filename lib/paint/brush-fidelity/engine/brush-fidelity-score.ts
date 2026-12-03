@@ -16,8 +16,8 @@ const FIDELITY_PAGE = fileURLToPath(new URL('../studio/brush-fidelity-page.ts', 
 /** Rounds of fitting the diameter to the preview's thickness; thickness follows diameter closely, so two land within a few percent. */
 const DIAMETER_FITS = 3;
 
-/** The fidelity page, run with the styles folder served at /files/. */
-export const withBrushFidelityPage = <T>(stylesDir: string, use: (call: BrowserModuleCall) => Promise<T>) => withBrowserModulePage({ entry: FIDELITY_PAGE, filesDir: stylesDir }, use);
+/** The fidelity page, run with the kits folder served at /files/. */
+export const withBrushFidelityPage = <T>(kitsDir: string, use: (call: BrowserModuleCall) => Promise<T>) => withBrowserModulePage({ entry: FIDELITY_PAGE, filesDir: kitsDir }, use);
 
 /** `target`'s measure from its image (brushFidelityTargetSrc); null when nothing in it counts as stroke. */
 export const measureBrushFidelityTarget = (call: BrowserModuleCall, target: BrushFidelityTarget, src: string) => call<StrokeCoverageProfile | null>('measureStrokeTarget', src, target);

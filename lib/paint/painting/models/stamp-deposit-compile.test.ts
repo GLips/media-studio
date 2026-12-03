@@ -19,7 +19,7 @@ const nearest = <P extends { x: number; y: number }>(points: readonly P[], x: nu
 const brush: StampBrush = {
   profile: STAMP_BRUSH_UNMEASURED,
   name: 'Round', blend: 'normal', accumulation: { kind: 'glaze', build: 0 },
-  tip: { image: { style: 's', pack: 'p', file: 'tip.png' }, roundness: 1, sampling: 'isotropic' },
+  tip: { image: { kit: 's', pack: 'p', file: 'tip.png' }, roundness: 1, sampling: 'isotropic' },
   spacing: 0.1,
   stepping: 'spread',
   dynamics: stampLinearDynamics({ size: { pressure: 1 } }),

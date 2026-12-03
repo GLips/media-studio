@@ -47,6 +47,15 @@ function prepareDependencies(root: string, studio: string) {
   writeFileSync(ready, provider);
 }
 
+/**
+ * Where a pinned workspace keeps asset `path`: one pinned before paint kits had their own folder keeps a kit's brushes
+ * under styles/<kit>/, where its engine reads them.
+ */
+function pinnedAssetPath(work: string, path: string): string {
+  const kit = /^paint-kits\/([^/]+)\/(.*)$/.exec(path);
+  return kit && !existsSync(join(work, 'paint-kits', kit[1])) && existsSync(join(work, 'styles', kit[1])) ? `styles/${kit[1]}/${kit[2]}` : path;
+}
+
 function prepareSharedWorkspace(root: string, source: string, revision: string) {
   const work = join(root, 'work');
   if (!existsSync(join(work, '.git'))) git(source, 'worktree', 'add', '--quiet', '--no-checkout', '--detach', work, revision);
@@ -55,10 +64,12 @@ function prepareSharedWorkspace(root: string, source: string, revision: string) 
     writeFileSync(join(root, '.workspace-ready'), '');
   }
   // Brushes, fonts and media are licensed or generated inputs outside git. Link those assets only.
-  const assets = git(source, 'ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z', '--', 'brands', 'styles', 'library', '*.local.json');
+  const assets = git(source, 'ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z', '--', 'brands', 'paint-kits', 'library', '*.local.json');
   for (const path of assets.split('\0').filter(Boolean)) {
-    const target = join(work, path.replace(/\/$/, ''));
-    if (lstatSync(target, { throwIfNoEntry: false })) continue;
+    const target = join(work, pinnedAssetPath(work, path.replace(/\/$/, '')));
+    // A link made before its asset moved (a kit's brushes to paint-kits/) dangles; it's made again.
+    if (existsSync(target)) continue;
+    if (lstatSync(target, { throwIfNoEntry: false })) rmSync(target);
     mkdirSync(dirname(target), { recursive: true });
     symlinkSync(join(source, path), target);
   }

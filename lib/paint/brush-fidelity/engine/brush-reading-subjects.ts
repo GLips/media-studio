@@ -11,7 +11,7 @@ import type { StrokeCoverageProfile } from '../models/stroke-measure.ts';
 import { measureBrushFidelityTarget, scoreBrushFidelity } from './brush-fidelity-score.ts';
 import { brushFidelityTargetSrc, readBrushFidelityPacks, type BrushFidelityTargetedBrush } from './brush-fidelity-targets.ts';
 
-export type BrushFidelityPackId = { style: string; pack: string };
+export type BrushFidelityPackId = { kit: string; pack: string };
 
 /** A targeted brush of the packs, with its source as its app reads it and its target's measure. */
 export type BrushReadingSubject<Source> = BrushFidelityTargetedBrush<Source> & { measured: StrokeCoverageProfile | null; heldOut: boolean };
@@ -28,11 +28,11 @@ async function measureBrushReadingSubjects<R extends BrushReading, Source>(
 }
 
 /** Every targeted brush of `packs`, measured on `call`'s page, as their shared app reads them. */
-export async function readBrushReadingSubjects(call: BrowserModuleCall, stylesDir: string, packs: readonly BrushFidelityPackId[]): Promise<
+export async function readBrushReadingSubjects(call: BrowserModuleCall, kitsDir: string, packs: readonly BrushFidelityPackId[]): Promise<
   | { app: 'procreate'; subjects: BrushReadingSubject<ProcreatePackBrush>[] }
   | { app: 'photoshop'; subjects: BrushReadingSubject<PhotoshopPackBrush>[] }
 > {
-  const read = readBrushFidelityPacks(stylesDir, packs);
+  const read = readBrushFidelityPacks(kitsDir, packs);
   return read.app === 'procreate'
     ? { app: read.app, subjects: await measureBrushReadingSubjects(call, read.brushes, BRUSH_READINGS.procreate) }
     : { app: read.app, subjects: await measureBrushReadingSubjects(call, read.brushes, BRUSH_READINGS.photoshop) };
@@ -46,7 +46,7 @@ export function brushReadingScorer<R extends BrushReading, Source>(call: Browser
     const brush = reading.read(subject.name, subject.source, candidate, subject.target), key = `${subject.pack}|${subject.name}|${JSON.stringify(brush)}`;
     const known = scored.get(key);
     if (known !== undefined) return known;
-    const result = await scoreBrushFidelity(call, brush, subject.target, subject.measured, false, { [stampPaintPackKey(subject.style, subject.pack)]: subject.packUrl });
+    const result = await scoreBrushFidelity(call, brush, subject.target, subject.measured, false, { [stampPaintPackKey(subject.kit, subject.pack)]: subject.packUrl });
     switch (result.kind) {
       case 'scored': case 'emptyRender': scored.set(key, result.score); return result.score;
       // A subject's target is measured (checked above), so neither can come back.

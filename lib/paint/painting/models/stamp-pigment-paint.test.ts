@@ -21,7 +21,7 @@ const placeStrokeStamps = (...args: Parameters<typeof placedStrokeMarks>) => sta
 const brush: StampBrush = {
   profile: STAMP_BRUSH_UNMEASURED,
   name: 'Round', blend: 'normal', accumulation: { kind: 'buildToOpacity' },
-  tip: { image: { style: 's', pack: 'p', file: 'tip.png' }, roundness: 1, sampling: 'isotropic' },
+  tip: { image: { kit: 's', pack: 'p', file: 'tip.png' }, roundness: 1, sampling: 'isotropic' },
   spacing: 0.25, stepping: 'eachStamp', dynamics: stampLinearDynamics({}), scatter: { count: 1, radius: 0, lateral: 0 },
   rotation: { angle: 0, randomStart: false }, flip: { x: false, y: false }, blur: { amount: 0, jitter: 0 },
   taper: { start: 0, end: 0, size: 1, opacity: 1, shape: 0, pressure: 0 }, falloff: 0, flow: 1,
@@ -36,7 +36,7 @@ const washOf = (materials: StampPaintMaterial[]) => compileStampPaintRecipe(stam
   materials.forEach((material, i) => pass.stamps(`s${i}`, { brush, well: { paint: material }, size: 10, at: [{ x: 5, y: 5 }] }));
 }))));
 
-test("a wash's palette holds each pigment once, whichever deposits lay it, and refuses one its style lacks or more than a wash holds", () => {
+test("a wash's palette holds each pigment once, whichever deposits lay it, and refuses one its kit lacks or more than a wash holds", () => {
   const paint = pigmentPaint(washOf([
     { kind: 'mixture', parts: [{ pigment: W.ultramarine, amount: 1 }, { pigment: W.burntSienna, amount: 1 }], strength: 1 },
     { kind: 'color', color: '#C8305F' },
@@ -50,7 +50,7 @@ test("a wash's palette holds each pigment once, whichever deposits lay it, and r
   const colours = Array.from({ length: STAMP_PIGMENT_GROUP_SLOTS + 1 }, (_, i): PaintMaterial => ({ kind: 'color', color: `#${(i * 16).toString(16).padStart(2, '0')}4080` }));
   assert.throws(() => pigmentPaint(washOf(colours), watercolour), /13 pigments, over the 12 a wash holds/);
   const sienna: PaintMaterial = { kind: 'mixture', parts: [{ pigment: W.burntSienna, amount: 1 }], strength: 1 };
-  assert.throws(() => pigmentPaint(washOf([sienna]), { ...watercolour, pigments: { ultramarine: W.ultramarine } }), /burntSienna, which isn't among its style's pigments/);
+  assert.throws(() => pigmentPaint(washOf([sienna]), { ...watercolour, pigments: { ultramarine: W.ultramarine } }), /burntSienna, which isn't among its kit's pigments/);
 });
 
 test('a knockout counts the loaded bristle light among its sixteen underlying pigments', () => {

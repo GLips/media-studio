@@ -24,9 +24,9 @@
   (`skills/<name>/`), which run from other projects' directories and so name `studio` verbs and `#studio` exports,
   never repo paths or `docs/`. `docs/` is for working on the studio itself: `brush-engine.md` (paint's features and
   how a painting is drawn), `render-bench.md` (timing renders, traces, the solved-paint cache), `remote.md` (Modal),
-  `photoshop-capture.md` (the Photoshop capture rig), `private-styles.md` (importing and fitting brush packs).
-- `work/` holds your projects (`work/projects/<p>/`), brand kits (`work/brands/<name>/`), private painting styles
-  (`work/styles/<name>/`) and `hosts.json`. The studio's git ignores it; it's a git repository of its own, made by
+  `photoshop-capture.md` (the Photoshop capture rig), `private-paint-kits.md` (importing and fitting brush packs).
+- `work/` holds your projects (`work/projects/<p>/`), brand kits (`work/brands/<name>/`), paint kits
+  (`work/paint-kits/<name>/`), techniques (`work/techniques/<name>/`) and `hosts.json`. The studio's git ignores it; it's a git repository of its own, made by
   `studio workspace init` (run it first). Its commits run `.githooks-workspace/pre-commit`: `check:arch --scope
   workspace`, `lint --scope workspace`, the full typecheck, `npm run test:workspace`.
 - `lib/` is areas (`timing`, `picture`, `paint`, `footage`, `output`, `platform`) of feature folders, each holding

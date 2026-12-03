@@ -1,5 +1,5 @@
 // import-photoshop-pack.ts: `studio brushes import` for Photoshop. Turns an .abr, a .tpl, or a zip of either into
-// work/styles/<style>/brushes/<pack>/, laid out as a Procreate pack: each brush's tip, dual tip and texture as
+// work/paint-kits/<kit>/brushes/<pack>/, laid out as a Procreate pack: each brush's tip, dual tip and texture as
 // dark-is-paint, and a manifest (StampPaintPack) of each brush's preset, images and source file. Photoshop files carry
 // no rendered previews, so the manifest's stay empty; Photoshop's renders come from the capture rig.
 //
@@ -57,7 +57,7 @@ function erodibleHeights(tip: PhotoshopDescriptor | undefined, gridSize: number,
 }
 
 /** Writes a Photoshop pack's images into `dir`, a new generation, and returns its manifest for the profiles to be measured into. */
-export function writePhotoshopPackAssets({ archive, style, pack }: ImportStampPaintPackOptions, dir: string): StoredStampPaintPack {
+export function writePhotoshopPackAssets({ archive, kit, pack }: ImportStampPaintPackOptions, dir: string): StoredStampPaintPack {
   const brushFiles = readBrushFiles(archive);
   for (const sub of ['tips', 'grains']) mkdirSync(join(dir, sub), { recursive: true });
 
@@ -71,7 +71,7 @@ export function writePhotoshopPackAssets({ archive, style, pack }: ImportStampPa
     for (let n = 2; files.has(file); n++) file = `${folder}/${slug}-${n}.${extension}`;
     body(join(dir, file));
     files.add(file);
-    const asset = { style, pack, file };
+    const asset = { kit, pack, file };
     written.set(key, asset);
     return asset;
   };

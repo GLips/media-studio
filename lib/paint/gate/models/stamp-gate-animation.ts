@@ -27,7 +27,7 @@ import type { PaintMaterial } from '#lib/paint/materials/models/paint-material.t
 import { stampGateBendCarried } from './stamp-gate-bend.ts';
 import { STAMP_GATE_IMAGES, stampGateBrush, stampGatePolygon, type StampGatePainting } from './stamp-gate-paintings.ts';
 import type { StampGateWashCheck } from './stamp-gate-layer.ts';
-import { stampBloom } from '#lib/paint/painting/models/stamp-wet-techniques.ts';
+import { stampBloom } from '#lib/paint/painting/models/stamp-wet-moves.ts';
 
 /** The frame rate the animations are drawn at: the animation clock's, so a boil on twos repaints every second frame drawn. */
 export const STAMP_GATE_ANIMATION_FPS = PAINT_ANIMATION_FPS;
@@ -51,15 +51,15 @@ export const STAMP_GATE_CLOUD_BOX = { x0: 15, x1: 150, y0: 25, y1: 118 };
 export const STAMP_GATE_GROUND_FROM_ROW = 132;
 
 // A grained paper, so a cloud whose texture swam over it would show.
-const PAPER: StampPaintPaper = { color: '#fbf7ee', grain: { image: { style: 'gate', pack: 'gate', file: 'grain.png' }, scale: 0.2, depth: 0.7 } };
+const PAPER: StampPaintPaper = { color: '#fbf7ee', grain: { image: { kit: 'gate', pack: 'gate', file: 'grain.png' }, scale: 0.2, depth: 0.7 } };
 const WATERCOLOUR: StampPaintEnvironment = { paper: PAPER, mixing: { kind: 'pigment', medium: PAINT_MEDIA.watercolour, pigments: W } };
 /** The grained paper's photograph under it, for a cut-out's own paper to stand apart from. */
-const PHOTOGRAPHED: StampPaintEnvironment = { ...WATERCOLOUR, paper: { ...PAPER, image: { style: 'gate', pack: 'gate', file: 'photograph.png' } } };
+const PHOTOGRAPHED: StampPaintEnvironment = { ...WATERCOLOUR, paper: { ...PAPER, image: { kit: 'gate', pack: 'gate', file: 'photograph.png' } } };
 /** A brush whose marks are drawn at random, so a boil's re-seeding shows. */
 const RANDOM = stampGateBrush('Random', {
   media: 'wet',
   dynamics: stampLinearDynamics({ size: { random: 0.3 } }), scatter: { count: 2, radius: 0.3, lateral: 0.3 }, rotation: { angle: 0, randomStart: true },
-  grain: { kind: 'canvas', image: { style: 'gate', pack: 'gate', file: 'grain.png' }, blend: { family: 'texture', mode: 'multiply' }, scale: 1.5, depth: 0.6, brightness: 0, contrast: 0, contrastPivot: 'midGrey', tiling: 'repeat', offsetJitter: 1 },
+  grain: { kind: 'canvas', image: { kit: 'gate', pack: 'gate', file: 'grain.png' }, blend: { family: 'texture', mode: 'multiply' }, scale: 1.5, depth: 0.6, brightness: 0, contrast: 0, contrastPivot: 'midGrey', tiling: 'repeat', offsetJitter: 1 },
 });
 const mixture = (...parts: { pigment: PaintPigmentAppearance; amount: number }[]): PaintMaterial => ({ kind: 'mixture', parts, strength: 0.8 });
 

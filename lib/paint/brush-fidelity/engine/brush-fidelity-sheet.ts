@@ -1,7 +1,7 @@
 // brush-fidelity-sheet.ts: `npm run brushes:sheet`. Each brush of an imported pack is painted on the GPU as its
 // Procreate preview or Photoshop reference was and scored against it (brush-fidelity-score.ts); a brush with neither
 // is painted unscored. Writes rows, a half-size sheet.jpg and report.json (stamped with source, reading and scorer)
-// to brushes/<pack>/fidelity/. A whole pack drawn in place also writes grades to the style's fidelity-grades.json,
+// to brushes/<pack>/fidelity/. A whole pack drawn in place also writes grades to the kit's fidelity-grades.json,
 // which git keeps, so a painter reads them without drawing the sheet.
 //
 // The sheet embeds the pack's previews, so it stays under brushes/, which git ignores. An import leaves fidelity/ be,
@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { runFfmpeg } from '#lib/platform/ffmpeg/engine/ffmpeg.ts';
 import type { StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
 import { readBrushFidelityBrushes } from '../models/brush-readings.ts';
-import { STAMP_PAINT_FIDELITY_GRADES, type StampPaintStyleFidelity, type StampPaintStyleGrades } from '../models/brush-fidelity-style.ts';
+import { STAMP_PAINT_FIDELITY_GRADES, type PaintKitFidelity, type PaintKitGrades } from '../models/brush-fidelity-paint-kit.ts';
 import {
   BRUSH_FIDELITY_REPORT_VERSION, brushFidelityOutcomeScore, currentBrushFidelityIdentity, type BrushFidelityOutcome, type BrushFidelityReportEntry,
 } from '../models/brush-fidelity-report.ts';
@@ -33,9 +33,9 @@ export type BrushFidelitySheet = { dir: string; sheets: string[]; entries: Brush
 const slugOf = (preview: string | undefined, name: string) => (preview ? basename(preview, '.png') : name.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 
-async function readStyleFidelity(styleDir: string): Promise<StampPaintStyleFidelity> {
-  const file = join(styleDir, 'fidelity.ts');
-  return existsSync(file) ? (await import(pathToFileURL(file).href) as { default: StampPaintStyleFidelity }).default : {};
+async function readPaintKitFidelity(kitDir: string): Promise<PaintKitFidelity> {
+  const file = join(kitDir, 'fidelity.ts');
+  return existsSync(file) ? (await import(pathToFileURL(file).href) as { default: PaintKitFidelity }).default : {};
 }
 
 function describeBrush(brush: StampBrush): string {
@@ -60,15 +60,15 @@ function describeComparison(c: StrokeProfileComparison): string {
 }
 
 /**
- * Draws the sheet for `pack` of `style` (every brush, or only `only`, by name) into `out` (brushes/<pack>/fidelity/ by
+ * Draws the sheet for `pack` of `kit` (every brush, or only `only`, by name) into `out` (brushes/<pack>/fidelity/ by
  * default), replacing what's there.
  */
-export async function writeBrushFidelitySheet({ stylesDir, style, pack, out, only }: {
-  stylesDir: string; style: string; pack: string; out?: string; only?: readonly string[];
+export async function writeBrushFidelitySheet({ kitsDir, kit, pack, out, only }: {
+  kitsDir: string; kit: string; pack: string; out?: string; only?: readonly string[];
 }): Promise<BrushFidelitySheet> {
-  const styleDir = join(stylesDir, style), { packDir, manifest, url } = readServedStampPaintPack(stylesDir, style, pack), packUrls = { [stampPaintPackKey(style, pack)]: url };
+  const kitDir = join(kitsDir, kit), { packDir, manifest, url } = readServedStampPaintPack(kitsDir, kit, pack), packUrls = { [stampPaintPackKey(kit, pack)]: url };
   const targets = readBrushFidelityTargets(packDir, manifest), brushes = readBrushFidelityBrushes(manifest, targets);
-  const notes = (await readStyleFidelity(styleDir))[pack] ?? {};
+  const notes = (await readPaintKitFidelity(kitDir))[pack] ?? {};
   const names = Object.keys(brushes).filter((name) => !only || only.includes(name));
   const missing = only?.filter((name) => !brushes[name]) ?? [];
   if (missing.length) throw new Error(`brushes sheet: ${pack} has no brush ${missing.map((name) => JSON.stringify(name)).join(', ')}`);
@@ -76,7 +76,7 @@ export async function writeBrushFidelitySheet({ stylesDir, style, pack, out, onl
   const dir = out ?? join(packDir, 'fidelity');
   rmSync(join(dir, 'rows'), { recursive: true, force: true });
   mkdirSync(join(dir, 'rows'), { recursive: true });
-  const entries = await withBrushFidelityPage(stylesDir, async (call) => {
+  const entries = await withBrushFidelityPage(kitsDir, async (call) => {
     const done: BrushFidelityReportEntry[] = [];
     for (const name of names) {
       const brush = brushes[name], target = targets[name], src = target.kind === 'none' ? undefined : brushFidelityTargetSrc(target, url), label = BRUSH_FIDELITY_TARGET_LABELS[target.kind];
@@ -107,13 +107,13 @@ export async function writeBrushFidelitySheet({ stylesDir, style, pack, out, onl
   });
   const total = entries.reduce((sum, e) => sum + (brushFidelityOutcomeScore(e.outcome) ?? 0), 0);
   writeBrushFidelityReport(join(dir, 'report.json'), {
-    version: BRUSH_FIDELITY_REPORT_VERSION, style, pack, identity: currentBrushFidelityIdentity(manifest), grades: STROKE_SCORE_GRADES, total,
+    version: BRUSH_FIDELITY_REPORT_VERSION, kit, pack, identity: currentBrushFidelityIdentity(manifest), grades: STROKE_SCORE_GRADES, total,
     entries: entries.map((e) => ({ ...e, row: basename(e.row) })),
   });
   let scores: string | undefined;
   if (!out && !only) {
-    scores = join(styleDir, STAMP_PAINT_FIDELITY_GRADES);
-    const all: StampPaintStyleGrades = existsSync(scores) ? JSON.parse(readFileSync(scores, 'utf8')) : {};
+    scores = join(kitDir, STAMP_PAINT_FIDELITY_GRADES);
+    const all: PaintKitGrades = existsSync(scores) ? JSON.parse(readFileSync(scores, 'utf8')) : {};
     all[pack] = Object.fromEntries(entries.flatMap((e) => {
       const score = brushFidelityOutcomeScore(e.outcome);
       return score === undefined ? [] : [[e.brush, { grade: strokeFidelityGrade(score), score: Math.round(score * 1000) / 1000 }]];

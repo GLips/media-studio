@@ -1,6 +1,6 @@
-// subject-painter.ts: what the built-in looks' painters share: the paint-key builder every mark is addressed by, and
-// the context a painter paints from (the subject, its options, keys under its id). A painter is internal to its look;
-// work/ paints a medium of its own as a lookDraw, with these same keys.
+// subject-painter.ts: what the built-in techniques' painters share: the paint-key builder every mark is addressed by, and
+// the context a painter paints from (the subject, its options, keys under its id). A painter is internal to its technique;
+// work/ paints a medium of its own as a techniqueDraw, with these same keys.
 
 import type { LayerNode } from '#lib/paint/document/models/painting-document.ts';
 import { recordPaintingLayerOrigin } from '#lib/paint/document/models/painting-layer-origin.ts';
