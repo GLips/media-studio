@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, SphereGeometry, type Object3D } from 'three';
+import { shotCameraLookingAt } from '#lib/picture/shot-camera/models/shot-camera.ts';
+import { defineSubjectFromThree, type SubjectThreeAnnotation } from '#lib/paint/subject/models/subject-three.ts';
+import { findSubjectPart } from '#lib/paint/subject/models/subject.ts';
+import { checkPatchwork, patchworkFaults } from './patchwork-check.ts';
+import { surfacePatchwork, type Patchwork } from './surface-patchwork.ts';
+import { surfacePatchCut, type SurfacePatchCutSettings } from './surface-patch-cut.ts';
+
+const camera = shotCameraLookingAt({ frame: { width: 320, height: 320 }, fov: 40, near: 0.1, far: 100 }, { position: [3, 2, 12], target: [0, 0, 0] });
+const minimums = { minArea: 120, minWidth: 6, minBorder: 6 };
+const cut: SurfacePatchCutSettings = { seed: 'test', rule: part => (part === 'button' ? { kind: 'absorbed' } : { kind: 'cut', area: 2 }) };
+
+/**
+ * A box body with a button and a painted-on band across its face, and an arm swung `swing` radians from its side,
+ * `armLength` long at rest.
+ */
+function figure(swing: number, armLength = 4) {
+  const material = new MeshBasicMaterial();
+  const body = Object.assign(new Mesh(new BoxGeometry(4, 5, 3), material), { name: 'body' });
+  const button = Object.assign(new Mesh(new SphereGeometry(0.25), material), { name: 'button' });
+  button.position.set(0.5, 1, 1.55);
+  const band = Object.assign(new Mesh(new BoxGeometry(4.02, 0.8, 3.02), material), { name: 'band' });
+  band.position.y = -1;
+  const shoulder = Object.assign(new Group(), { name: 'shoulder' });
+  shoulder.position.set(2.6, 2, 0);
+  shoulder.rotation.z = swing;
+  const arm = Object.assign(new Mesh(new CylinderGeometry(0.5, 0.5, armLength, 16, 4), material), { name: 'arm' });
+  arm.position.y = -2;
+  shoulder.add(arm);
+  const root = Object.assign(new Group(), { name: 'figure' });
+  root.add(body, band, button, shoulder);
+  return defineSubjectFromThree({
+    id: 'figure', root, camera, cellPx: 1.5,
+    annotations: new Map<Object3D, SubjectThreeAnnotation<'body' | 'button' | 'arm', 'band'>>([
+      [body, { kind: 'part', part: 'body' }], [band, { kind: 'region', feature: 'band' }], [button, { kind: 'part', part: 'button' }], [arm, { kind: 'part', part: 'arm' }],
+    ]),
+    materials: [{ id: 'clay', localColor: '#a0522d' }, { id: 'cream', localColor: '#f4ecd0' }],
+    parts: [{ id: 'body', material: 'clay' }, { id: 'button', material: 'clay' }, { id: 'arm', material: 'clay' }],
+    features: [{ kind: 'region', id: 'band', owner: 'body', material: 'cream' }],
+  });
+}
+
+const mapOf = (swing: number) => {
+  const subject = figure(swing);
+  return surfacePatchwork(subject, { ...minimums, cut: surfacePatchCut(subject.surface!, cut), regionPatches: ['band'] });
+};
+
+const bodyPatches = (map: Patchwork) => new Set(map.pieces.filter(p => p.patch.part === 'body').map(p => p.patch.key));
+const bandPatches = (map: Patchwork) => map.pieces.filter(p => p.patch.region === 'band');
+const square = (x: number, y: number, size: number) => [{ x, y }, { x: x + size, y }, { x: x + size, y: y + size }, { x, y: y + size }];
+
+test('every pose keeps the patchwork\'s minimums, and a part the pose leaves still keeps its patches', () => {
+  const rest = mapOf(0), raised = mapOf(-1.2);
+  for (const [map, label] of [[rest, 'rest'], [raised, 'raised']] as const) checkPatchwork(map, minimums, label);
+  assert.ok(bodyPatches(rest).size >= 6, 'the box is cut into several patches');
+  // The arm swings away from the box's face, so the body shows the same patches either way.
+  assert.deepEqual(bodyPatches(raised), bodyPatches(rest));
+});
+
+test('a region ruled a patch is a patch of its own, cut along its edge from the patches beneath it', () => {
+  const map = mapOf(0), band = bandPatches(map);
+  assert.ok(band.length >= 2, 'the band crosses several of the body\'s patches');
+  assert.ok(band.every(p => p.patch.part === 'body'));
+  // Each piece of band is cut from one body patch, so it names that patch: the band's patches are as stable as the body's.
+  const beneath = new Set(band.map(p => p.patch.key.slice(0, p.patch.key.lastIndexOf(','))));
+  assert.equal(beneath.size, band.length);
+});
+
+test('a part ruled whole is one patch over all its meshes and corners, as a face', () => {
+  const subject = figure(-1.2), whole: SurfacePatchCutSettings = { ...cut, rule: part => (part === 'body' ? { kind: 'whole' } : cut.rule(part)) };
+  const map = surfacePatchwork(subject, { ...minimums, cut: surfacePatchCut(subject.surface!, whole) });
+  checkPatchwork(map, minimums, 'whole body');
+  // The box shows its front, side and top, and the band's mesh sits over them: one patch all the same.
+  assert.equal(bodyPatches(map).size, 1);
+});
+
+test('a piece that rests elsewhere than where its patches were cut is refused, not cut anew', () => {
+  const draw = (armLength: number) => { const subject = figure(0, armLength); return surfacePatchwork(subject, { ...minimums, cut: surfacePatchCut(subject.surface!, cut) }); };
+  draw(4);
+  // The same mesh, rebuilt longer: its patches would reshuffle by whichever drawing came first.
+  assert.throws(() => draw(4.5), /rests elsewhere in this drawing than in the one it was cut on/);
+});
+
+test('detail ruled absorbed goes into the patch around it, with no border of its own', () => {
+  const map = mapOf(0);
+  assert.equal(findSubjectPart(figure(0), 'button')?.visibility.kind, 'visible');
+  assert.equal(map.pieces.filter(p => p.patch.part === 'button').length, 0);
+});
+
+test('the patchwork check names dead ends, self borders, narrow pieces and small pieces, and refuses a drawing with any', () => {
+  const map: Patchwork = {
+    pieces: [{ patch: { kind: 'patch', key: 'a', part: 'p', seed: 1 }, area: 400, rings: [square(0, 0, 20)] },
+      { patch: { kind: 'patch', key: 'b', part: 'p', seed: 2 }, area: 60, rings: [square(20, 0, 3)] }],
+    junctions: [{ x: 10, y: 0 }, { x: 10, y: 8 }],
+    borders: [
+      // A dead end into piece a, and two parallel borders 2 px apart for 20 px.
+      { points: [{ x: 10, y: 0 }, { x: 10, y: 8 }], left: 0, right: 0, closed: false, from: 0, to: 1 },
+      { points: [{ x: 20, y: 0 }, { x: 20, y: 20 }], left: 0, right: 1, closed: true },
+      { points: [{ x: 22, y: 0 }, { x: 22, y: 20 }], left: 1, right: -1, closed: true },
+    ],
+  };
+  const faults = patchworkFaults(map, minimums);
+  assert.equal(faults.deadEnd.length, 2);
+  assert.equal(faults.selfBorder.length, 1);
+  assert.ok(faults.narrow.length > 0);
+  assert.equal(faults.smallPiece.length, 1);
+  assert.throws(() => checkPatchwork(map, minimums, 'hand-made'), /hand-made: breaks the patchwork's minimums: deadEnd ×2/);
+});

@@ -1,16 +1,16 @@
-// technique-pane-cames.ts: the lead between a drawing's pieces of glass, traced from its piece raster as one planar network
-// on the corners of the sample grid: joints only where three or more pieces meet, each came between two of them, then
-// joints a hair apart joined as a glazier would. Each piece's outline is chained from its own cames, so glass and lead
-// share every edge exactly.
+// patchwork-borders.ts: the borders between a drawing's pieces, traced from its piece raster as one planar network on
+// the corners of the sample grid: junctions only where three or more pieces meet, each border between two of them,
+// then junctions a hair apart merged into one. Each piece's outline is chained from its own borders, so pieces and
+// borders share every edge exactly.
 
 import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 
 /**
- * A came: lead between piece `left` and piece `right` (indices into the map's pieces, -1 for outside the subject),
- * running `from` one joint `to` another (indices into its joints), or round a closed loop, with no joint, when
- * `closed`. Walking along it, `left` lies to the left on a y-down page.
+ * A border between piece `left` and piece `right` (indices into the patchwork's pieces, -1 for outside the subject),
+ * running `from` one junction `to` another (indices into its junctions), or round a closed loop, with no junction,
+ * when `closed`. Walking along it, `left` lies to the left on a y-down page.
  */
-export type TechniqueCame = { readonly points: readonly StampPoint[]; readonly left: number; readonly right: number } & (
+export type PatchworkBorder = { readonly points: readonly StampPoint[]; readonly left: number; readonly right: number } & (
   | { readonly closed: false; readonly from: number; readonly to: number }
   | { readonly closed: true }
 );
@@ -47,8 +47,8 @@ function thinned(points: readonly StampPoint[], tolerance: number): StampPoint[]
   return [...thinned(points.slice(0, at + 1), tolerance).slice(0, -1), ...thinned(points.slice(at), tolerance)];
 }
 
-/** The network of boundaries between pieces on the corners of the sample grid: its joints and cames. */
-export function traceCames(piece: Int32Array, grid: Grid & { readonly x0: number; readonly y0: number; readonly cell: number }) {
+/** The network of boundaries between pieces on the corners of the sample grid: its junctions and borders. */
+export function tracePatchworkBorders(piece: Int32Array, grid: Grid & { readonly x0: number; readonly y0: number; readonly cell: number }) {
   const { columns, rows, x0, y0, cell } = grid, wide = columns + 1;
   const at = (i: number, j: number) => (i >= 0 && j >= 0 && i < columns && j < rows ? piece[j * columns + i] : -1);
   // Vertical side v = j·wide + i runs down from corner (i, j) between samples (i−1, j) and (i, j); horizontal side
@@ -69,13 +69,13 @@ export function traceCames(piece: Int32Array, grid: Grid & { readonly x0: number
     return out.filter(boundary);
   };
   const position = (c: number) => ({ x: x0 + (c % wide - 0.5) * cell, y: y0 + (Math.floor(c / wide) - 0.5) * cell });
-  const visited = new Uint8Array(sides), joints: StampPoint[] = [], jointOf = new Map<number, number>();
-  const jointAt = (c: number) => {
-    let id = jointOf.get(c);
-    if (id === undefined) { id = joints.length; jointOf.set(c, id); joints.push(position(c)); }
+  const visited = new Uint8Array(sides), junctions: StampPoint[] = [], junctionOf = new Map<number, number>();
+  const junctionAt = (c: number) => {
+    let id = junctionOf.get(c);
+    if (id === undefined) { id = junctions.length; junctionOf.set(c, id); junctions.push(position(c)); }
     return id;
   };
-  const cames: TechniqueCame[] = [];
+  const borders: PatchworkBorder[] = [];
   const walk = (start: number, first: number) => {
     const [a, , l, r] = ends(first), forward = a === start;
     const left = forward ? l : r, right = forward ? r : l, points = [position(start)];
@@ -92,7 +92,7 @@ export function traceCames(piece: Int32Array, grid: Grid & { readonly x0: number
     }
     const closed = corner === start && incident(start).length === 2;
     const line = smoothed(closed ? points.slice(0, -1) : points, closed, 0.2 * cell);
-    cames.push(closed ? { points: line, left, right, closed } : { points: line, left, right, closed, from: jointAt(start), to: jointAt(corner) });
+    borders.push(closed ? { points: line, left, right, closed } : { points: line, left, right, closed, from: junctionAt(start), to: junctionAt(corner) });
   };
   for (let c = 0; c < wide * (rows + 1); c++) {
     const out = incident(c);
@@ -100,47 +100,48 @@ export function traceCames(piece: Int32Array, grid: Grid & { readonly x0: number
     for (const side of out) if (!visited[side]) walk(c, side);
   }
   for (let s = 0; s < sides; s++) if (!visited[s] && boundary(s)) walk(ends(s)[0], s);
-  return { cames, joints };
+  return { borders, junctions };
 }
 
 /**
- * Joints joined by a came shorter than `minCame` become one, where all their cames meet, and that came goes: three
- * pieces meeting a hair from a fourth is one joint of four to a glazier. Joints are renumbered densely.
+ * Junctions joined by a border shorter than `minBorder` become one, where all their borders meet, and that border
+ * goes: three pieces meeting a hair from a fourth is one junction of four, not a raster's stutter. Junctions are
+ * renumbered densely.
  */
-export function contractShortCames(cames: readonly TechniqueCame[], joints: readonly StampPoint[], minCame: number) {
-  const parent = Int32Array.from(joints, (_, j) => j);
+export function mergeCloseJunctions(borders: readonly PatchworkBorder[], junctions: readonly StampPoint[], minBorder: number) {
+  const parent = Int32Array.from(junctions, (_, j) => j);
   const root = (j: number): number => (parent[j] === j ? j : (parent[j] = root(parent[j])));
-  const short = (came: TechniqueCame) => !came.closed && came.from !== came.to
-    && came.points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - came.points[i].x, p.y - came.points[i].y), 0) < minCame;
-  for (const came of cames) {
-    if (!short(came) || came.closed) continue;
-    const a = root(came.from), b = root(came.to);
+  const short = (border: PatchworkBorder) => !border.closed && border.from !== border.to
+    && border.points.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.x - border.points[i].x, p.y - border.points[i].y), 0) < minBorder;
+  for (const border of borders) {
+    if (!short(border) || border.closed) continue;
+    const a = root(border.from), b = root(border.to);
     parent[Math.max(a, b)] = Math.min(a, b);
   }
   const sums = new Map<number, { x: number; y: number; n: number }>();
-  joints.forEach((p, j) => {
+  junctions.forEach((p, j) => {
     const sum = sums.get(root(j)) ?? { x: 0, y: 0, n: 0 };
     sums.set(root(j), { x: sum.x + p.x, y: sum.y + p.y, n: sum.n + 1 });
   });
   const dense = new Map([...sums.keys()].map((r, i) => [r, i]));
   const merged = [...sums.values()].map(({ x, y, n }) => ({ x: x / n, y: y / n }));
-  const kept = cames.flatMap((came): TechniqueCame[] => {
-    if (came.closed) return [came];
-    const from = dense.get(root(came.from))!, to = dense.get(root(came.to))!;
-    if (from === to && short(came)) return [];
-    return [{ ...came, from, to, points: [merged[from], ...came.points.slice(1, -1), merged[to]] }];
+  const kept = borders.flatMap((border): PatchworkBorder[] => {
+    if (border.closed) return [border];
+    const from = dense.get(root(border.from))!, to = dense.get(root(border.to))!;
+    if (from === to && short(border)) return [];
+    return [{ ...border, from, to, points: [merged[from], ...border.points.slice(1, -1), merged[to]] }];
   });
-  return joinThroughJoints(kept, merged);
+  return joinThroughJunctions(kept, merged);
 }
 
 /**
- * A joint two cames meet at (all a contraction left of a meeting) is no joint: they run on as one came, or close
- * into a loop when they are one came. Unused joints are dropped and the rest renumbered.
+ * A junction two borders meet at (all a merge left of a meeting) is no junction: they run on as one border, or close
+ * into a loop when they are one border. Unused junctions are dropped and the rest renumbered.
  */
-function joinThroughJoints(cames: readonly TechniqueCame[], joints: readonly StampPoint[]) {
-  let live = [...cames];
-  for (let j = 0; j < joints.length; j++) {
-    const at = live.flatMap((came, c) => (came.closed ? [] : [...(came.from === j ? [c] : []), ...(came.to === j ? [c] : [])]));
+function joinThroughJunctions(borders: readonly PatchworkBorder[], junctions: readonly StampPoint[]) {
+  let live = [...borders];
+  for (let j = 0; j < junctions.length; j++) {
+    const at = live.flatMap((border, c) => (border.closed ? [] : [...(border.from === j ? [c] : []), ...(border.to === j ? [c] : [])]));
     if (at.length !== 2) continue;
     const [a, b] = at.map(c => live[c]);
     if (a.closed || b.closed) continue;
@@ -151,30 +152,30 @@ function joinThroughJoints(cames: readonly TechniqueCame[], joints: readonly Sta
     // Orient a to end at j and b to start there; b reversed swaps its sides.
     const first = a.to === j ? a : { ...a, points: a.points.toReversed(), from: a.to, to: a.from, left: a.right, right: a.left };
     const second = b.from === j ? b : { ...b, points: b.points.toReversed(), from: b.to, to: b.from, left: b.right, right: b.left };
-    const joined: TechniqueCame = { points: [...first.points, ...second.points.slice(1)], left: first.left, right: first.right, closed: false, from: first.from, to: second.to };
+    const joined: PatchworkBorder = { points: [...first.points, ...second.points.slice(1)], left: first.left, right: first.right, closed: false, from: first.from, to: second.to };
     live = live.filter((_, c) => c !== at[0] && c !== at[1]);
     live.push(joined);
   }
-  const used = [...new Set(live.flatMap(came => (came.closed ? [] : [came.from, came.to])))].toSorted((x, y) => x - y);
+  const used = [...new Set(live.flatMap(border => (border.closed ? [] : [border.from, border.to])))].toSorted((x, y) => x - y);
   const renumber = new Map(used.map((j, i) => [j, i]));
   return {
-    cames: live.map((came): TechniqueCame => (came.closed ? came : Object.assign({}, came, { from: renumber.get(came.from)!, to: renumber.get(came.to)! }))),
-    joints: used.map(j => joints[j]),
+    borders: live.map((border): PatchworkBorder => (border.closed ? border : Object.assign({}, border, { from: renumber.get(border.from)!, to: renumber.get(border.to)! }))),
+    junctions: used.map(j => junctions[j]),
   };
 }
 
-/** Each piece's rings, chained from the cames on its border, each walked with the piece on its left. */
-export function pieceRings(cames: readonly TechniqueCame[], count: number) {
+/** Each piece's rings, chained from the borders around it, each walked with the piece on its left. */
+export function patchworkPieceRings(borders: readonly PatchworkBorder[], count: number) {
   type Run = { points: readonly StampPoint[]; from: number; to: number };
   const runs = Array.from({ length: count }, (): Run[] => []), rings = Array.from({ length: count }, (): StampPoint[][] => []);
-  for (const came of cames) {
-    if (came.closed) {
-      if (came.left >= 0) rings[came.left].push([...came.points]);
-      if (came.right >= 0) rings[came.right].push(came.points.toReversed());
+  for (const border of borders) {
+    if (border.closed) {
+      if (border.left >= 0) rings[border.left].push([...border.points]);
+      if (border.right >= 0) rings[border.right].push(border.points.toReversed());
       continue;
     }
-    if (came.left >= 0) runs[came.left].push({ points: came.points, from: came.from, to: came.to });
-    if (came.right >= 0) runs[came.right].push({ points: came.points.toReversed(), from: came.to, to: came.from });
+    if (border.left >= 0) runs[border.left].push({ points: border.points, from: border.from, to: border.to });
+    if (border.right >= 0) runs[border.right].push({ points: border.points.toReversed(), from: border.to, to: border.from });
   }
   runs.forEach((own, p) => {
     const unused = new Set(own);

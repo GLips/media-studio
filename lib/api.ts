@@ -125,11 +125,11 @@ export { techniquePictureSurface, techniqueSurfaceSites, type TechniqueSurfaceFi
 export type { TechniqueSurfaceFootprint } from '#lib/paint/techniques/models/technique-surface-footprints.ts';
 export { techniqueSurfaceBanks, techniqueSurfaceBirths, techniqueSurfaceSlot } from '#lib/paint/techniques/models/technique-surface-strokes.ts';
 export { techniquePlanes, techniqueSheets, type TechniquePosedSubject } from '#lib/paint/techniques/models/technique-planes.ts';
-// Glass and lead: a subject's surface cut into panes once at rest, and each drawing's lead network between them.
-export { techniqueSurfacePaneCut, type TechniquePaneCutSettings, type TechniquePaneOf, type TechniquePaneRule, type TechniqueSurfacePane } from '#lib/paint/techniques/models/technique-surface-panes.ts';
-export { techniquePaneMap, type TechniqueGlassPiece, type TechniquePaneMap, type TechniquePaneMapSettings } from '#lib/paint/techniques/models/technique-pane-map.ts';
-export type { TechniqueCame } from '#lib/paint/techniques/models/technique-pane-cames.ts';
-export { checkTechniqueLeading, techniqueLeadFaults, type TechniqueLeadFaults, type TechniqueLeadRules } from '#lib/paint/techniques/models/technique-lead-check.ts';
+// Patchwork: a subject's surface cut into patches once at rest, and each drawing's network of borders between them.
+export { surfacePatchCut, type SurfacePatchCutSettings, type SurfacePatchOf, type SurfacePatchRule, type SurfacePatch } from '#lib/paint/patchwork/models/surface-patch-cut.ts';
+export { surfacePatchwork, type PatchworkPiece, type Patchwork, type SurfacePatchworkSettings } from '#lib/paint/patchwork/models/surface-patchwork.ts';
+export { mergeCloseJunctions, patchworkPieceRings, type PatchworkBorder } from '#lib/paint/patchwork/models/patchwork-borders.ts';
+export { checkPatchwork, patchworkFaults, type PatchworkFaults, type PatchworkMinimums } from '#lib/paint/patchwork/models/patchwork-check.ts';
 export { defineLookCatalog, type LookCatalog, type LookDescription, type LookPaletteOf, type LookSampling } from '#lib/paint/techniques/models/look-catalog.ts';
 export {
   checkGltfCueManifest, gltfCueCharacter, type GltfClipMove, type GltfClipPose, type GltfClipSample, type GltfCueManifest, type GltfCueState, type GltfMorphPatch,

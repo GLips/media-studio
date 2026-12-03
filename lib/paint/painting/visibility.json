@@ -12,5 +12,6 @@
   "lib/paint/paper-kit": "A construction's outlines and slots are polygons in print px, tested inside and crossing as regions are; the diorama light is a paint light.",
   "lib/paint/subject": "A subject's geometry is the engine's points, rings and boxes, checked by its ring tests before any painter fills it.",
   "lib/paint/subject-painting": "A painter measures a subject's rings with the engine's ring tests: which part's edge meets which, and which side of an edge is inside.",
-  "lib/paint/techniques": "Look tests compare the chained sheet solve keys of resolved drawings."
+  "lib/paint/techniques": "Look tests compare the chained sheet solve keys of resolved drawings.",
+  "lib/paint/patchwork": "A patchwork's pieces and borders are the engine's points and rings, measured by its ring area."
 }

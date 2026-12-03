@@ -49,7 +49,7 @@ export type SubjectSurfaceProjector = {
   readonly project: (address: SubjectSurfaceAddress) => SubjectSurfaceProjection | undefined;
   /**
    * Optional: every addressable piece's rest triangles, the same in every pose, for work cut once on the model rather
-   * than on a drawing (techniqueSurfacePaneCut). A piece whose addresses aren't its vertices' rest positions is left out.
+   * than on a drawing (surfacePatchCut). A piece whose addresses aren't its vertices' rest positions is left out.
    */
   readonly restSurface?: () => readonly SubjectRestPiece[];
 };

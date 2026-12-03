@@ -1,37 +1,37 @@
-// technique-pane-map.ts: one drawing's window: the subject's panes as this pose shows them, and the lead between them.
-// Each covered sample takes its pane from the cut made once at rest (technique-surface-panes.ts); a part ruled painted
-// takes the pane around it. Settling glazes glass too small or thin to cut into its neighbours. The cames are the
-// boundaries between what's left, traced as one planar network, then mended against the lead check's own faults
-// until it passes; a map mending can't clear is refused, never handed back. Each pane's outline is chained from its
-// own cames, so glass and lead share every edge.
+// surface-patchwork.ts: one drawing's patchwork: the subject's patches as this pose shows them, and the borders between
+// them. Each covered sample takes its patch from the cut made once at rest (surface-patch-cut.ts); a part ruled
+// absorbed takes the patch around it. Settling merges pieces too small or thin to cut into their neighbours. The
+// borders are the boundaries between what's left, traced as one planar network, then mended against the patchwork
+// check's own faults until it passes; a patchwork mending can't clear is refused, never handed back. Each piece's
+// outline is chained from its own borders, so pieces and borders share every edge.
 import { stampRingArea, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 import type { Subject } from '#lib/paint/subject/models/subject.ts';
 import type { SubjectSampleLayout, SubjectSurfaceAddress } from '#lib/paint/subject/models/subject-evidence.ts';
-import { checkTechniqueLeading, techniqueLeadFaults, techniqueLeadNarrows, type TechniqueLeadRules } from './technique-lead-check.ts';
-import { contractShortCames, pieceRings, traceCames, type TechniqueCame } from './technique-pane-cames.ts';
-import type { TechniquePaneOf, TechniqueSurfacePane } from './technique-surface-panes.ts';
+import { checkPatchwork, patchworkFaults, patchworkNarrows, type PatchworkMinimums } from './patchwork-check.ts';
+import { mergeCloseJunctions, patchworkPieceRings, tracePatchworkBorders, type PatchworkBorder } from './patchwork-borders.ts';
+import type { SurfacePatchOf, SurfacePatch } from './surface-patch-cut.ts';
 import { randomSeedFromKey } from '#lib/picture/motion/models/random.ts';
 
 /**
- * `paneOf` (techniqueSurfacePaneCut) says which pane each address lies in. `glassRegions`: region features (a bar's
- * stripes) that are glass of their own colour, each splitting the panes beneath it along its edge; every other region
- * is painted onto the glass. The rules are those checkTechniqueLeading holds the map to.
+ * `cut` (surfacePatchCut) says which patch each address lies in. `regionPatches`: region features (a bar's stripes)
+ * that are patches of their own, each splitting the patches beneath it along its edge; every other region lies on its
+ * patch. The minimums are those checkPatchwork holds the patchwork to.
  */
-export type TechniquePaneMapSettings = TechniqueLeadRules & {
-  readonly paneOf: (address: SubjectSurfaceAddress) => TechniquePaneOf;
-  readonly glassRegions?: readonly string[];
+export type SurfacePatchworkSettings = PatchworkMinimums & {
+  readonly cut: (address: SubjectSurfaceAddress) => SurfacePatchOf;
+  readonly regionPatches?: readonly string[];
 };
 
 /**
- * A piece of glass as this drawing shows it: its pane, and its outline as rings read even-odd. One pane split by an
- * occluder shows as several pieces, each held to the minimum size on its own.
+ * A piece as this drawing shows it: its patch, and its outline as rings read even-odd. One patch split by an occluder
+ * shows as several pieces, each held to the minimum size on its own.
  */
-export type TechniqueGlassPiece = { readonly pane: TechniqueSurfacePane; readonly area: number; readonly rings: readonly (readonly StampPoint[])[] };
+export type PatchworkPiece = { readonly patch: SurfacePatch; readonly area: number; readonly rings: readonly (readonly StampPoint[])[] };
 
-export type TechniquePaneMap = { readonly pieces: readonly TechniqueGlassPiece[]; readonly cames: readonly TechniqueCame[]; readonly joints: readonly StampPoint[] };
+export type Patchwork = { readonly pieces: readonly PatchworkPiece[]; readonly borders: readonly PatchworkBorder[]; readonly junctions: readonly StampPoint[] };
 
-const PAINTED = -2, HOLE = -3;
-/** The view normal's z under which the surface is turned too far edge-on to show glass of its own. */
+const ABSORBED = -2, HOLE = -3;
+/** The view normal's z under which the surface is turned too far edge-on to show a patch of its own. */
 const GRAZING = 0.3;
 
 type Grid = { readonly columns: number; readonly rows: number };
@@ -68,7 +68,7 @@ function spread(label: Int32Array, marker: number, { columns }: Grid, island: (k
 
 /**
  * Outside the subject, a gap narrower than `minWidth` between covered samples (a slot between a bar and the slate, a
- * notch at an armpit) is glazed with the nearer side's pane: a came either side of a hair of nothing is no window.
+ * notch at an armpit) takes the nearer side's patch: a border either side of a hair of nothing is no window.
  */
 function closeGaps(label: Int32Array, { columns, rows }: Grid, cell: number, minWidth: number) {
   const before = label.slice(), steps = [[1, 0], [0, 1], [1, 1], [1, -1]] as const;
@@ -90,8 +90,8 @@ function closeGaps(label: Int32Array, { columns, rows }: Grid, cell: number, min
 }
 
 /**
- * Where a label touches itself only diagonally across a 2 × 2 block, two cames would kiss at a point. Each pinch is
- * resolved by taking glass away, never adding it (a pinched corner goes to a neighbour, or the outside), so the
+ * Where a label touches itself only diagonally across a 2 × 2 block, two borders would kiss at a point. Each pinch is
+ * resolved by taking a piece's samples away, never adding them (a pinched corner goes to a neighbour, or the outside), so the
  * passes settle.
  */
 function unpinch(label: Int32Array, { columns, rows }: Grid) {
@@ -154,7 +154,7 @@ function chamfer(distance: Float64Array, piece: Int32Array, { columns, rows }: G
 }
 
 /**
- * Samples no disc `minWidth` across fits over within their piece: slivers, tails and necks, the glass a glazier can't
+ * Samples no disc `minWidth` across fits over within their piece: slivers, tails and necks, too thin to
  * cut (a morphological opening's leftovers). A piece too thin anywhere is all of them.
  */
 function thinSamples(piece: Int32Array, grid: Grid, cell: number, minWidth: number) {
@@ -164,11 +164,11 @@ function thinSamples(piece: Int32Array, grid: Grid, cell: number, minWidth: numb
     return p >= 0 && (other(i - 1, j, p) || other(i + 1, j, p) || other(i, j - 1, p) || other(i, j + 1, p)) ? 1 : Infinity;
   }), piece, grid);
   // A run of n samples reaches ⌈n/2⌉ at its middle, so a centre reaching `radius` is the middle of one a sample wider
-  // than minWidth, the margin smoothing its cames takes; whatever lies within its disc is thick.
+  // than minWidth, the margin smoothing its borders takes; whatever lies within its disc is thick.
   const radius = Math.ceil((minWidth / cell + 1) / 2);
   const fromCentre = chamfer(Float64Array.from(reach, r => (r >= radius ? 0 : Infinity)), piece, grid);
   // Every corner of a piece is narrower than any disc at its tip. Where three pieces (or two and the outside) meet,
-  // that narrowing is the joint's, which a glazier cuts, so only glass away from joints counts as thin.
+  // that narrowing is the junction's, not the piece's, so only samples away from junctions count as thin.
   const junction = new Float64Array(piece.length).fill(Infinity);
   for (let j = 0; j + 1 < rows; j++) for (let i = 0; i + 1 < columns; i++) {
     const block = [j * columns + i, j * columns + i + 1, (j + 1) * columns + i, (j + 1) * columns + i + 1];
@@ -179,7 +179,7 @@ function thinSamples(piece: Int32Array, grid: Grid, cell: number, minWidth: numb
 }
 
 /** How many sample sides each piece shares with each other piece. */
-function borders(piece: Int32Array, count: number, { columns }: Grid) {
+function sharedSides(piece: Int32Array, count: number, { columns }: Grid) {
   const shared = Array.from({ length: count }, () => new Map<number, number>());
   const add = (a: number, b: number) => {
     if (a < 0 || b < 0 || a === b) return;
@@ -195,19 +195,19 @@ function borders(piece: Int32Array, count: number, { columns }: Grid) {
 
 /** Share of a piece's samples it may leave thin (a corner's tip, a short tail) before the piece counts as a sliver. */
 const SLIVER_SHARE = 0.3;
-// Rounds of mending the traced lead's faults (most drawings pass within five); a place is mended this many times
-// before its piece is glazed away whole, unless the piece is this many minimum areas or more.
-const MOST_REPAIRS = 24, MENDS_BEFORE_GLAZING = 3, LARGEST_GLAZED = 8;
+// Rounds of mending the traced borders' faults (most drawings pass within five); a place is mended this many times
+// before its piece is merged away whole, unless the piece is this many minimum areas or more.
+const MOST_REPAIRS = 24, MENDS_BEFORE_MERGING = 3, LARGEST_MERGED = 8;
 
 /**
- * Glaze each of `pieces` into its neighbour of longest shared border, smallest first, keeping to its own part when a
- * neighbour of that part touches it (the lead where one part covers another stays); one touching no other glass is
- * dropped. A piece both gives and takes at most once a call, so merges never chain within it.
+ * Merge each of `pieces` into its heir: the neighbour of longest shared border, smallest first, keeping to its own part
+ * when a neighbour of that part touches it (the border where one part covers another stays); one touching no other
+ * piece is dropped. A piece both gives and takes at most once a call, so merges never chain within it.
  */
-function glaze(label: Int32Array, piece: Int32Array, labels: readonly number[], pieces: readonly number[], grid: Grid, partOf: (label: number) => string) {
+function mergePieces(label: Int32Array, piece: Int32Array, labels: readonly number[], pieces: readonly number[], grid: Grid, partOf: (label: number) => string) {
   const samples = new Uint32Array(labels.length);
   for (const p of piece) if (p >= 0) samples[p]++;
-  const shared = borders(piece, labels.length, grid), relabel = new Map<number, number>(), touched = new Set<number>();
+  const shared = sharedSides(piece, labels.length, grid), relabel = new Map<number, number>(), touched = new Set<number>();
   for (const p of pieces.toSorted((x, y) => samples[x] - samples[y])) {
     if (touched.has(p)) continue;
     const part = partOf(labels[p]), kin = [...shared[p]].filter(([other]) => partOf(labels[other]) === part);
@@ -232,7 +232,7 @@ function thinRuns(piece: Int32Array, thin: Uint8Array, { columns }: Grid) {
   const run = new Int32Array(piece.length).fill(-1), into: number[] = [];
   for (let start = 0; start < piece.length; start++) {
     if (!thin[start] || run[start] >= 0) continue;
-    const id = into.length, own = piece[start], flood = [start], border = new Map<number, number>();
+    const id = into.length, own = piece[start], flood = [start], shared = new Map<number, number>();
     run[start] = id;
     for (let head = 0; head < flood.length; head++) {
       const k = flood[head], x = k % columns;
@@ -240,18 +240,18 @@ function thinRuns(piece: Int32Array, thin: Uint8Array, { columns }: Grid) {
         const other = n === -2 || n < 0 || n >= piece.length ? -1 : piece[n];
         if (other === own) {
           if (thin[n] && run[n] < 0) { run[n] = id; flood.push(n); }
-        } else if (other >= 0) border.set(other, (border.get(other) ?? 0) + 1);
+        } else if (other >= 0) shared.set(other, (shared.get(other) ?? 0) + 1);
       }
     }
     let best = -1, longest = 0;
-    for (const [other, length] of border) if (length > longest) { longest = length; best = other; }
+    for (const [other, length] of shared) if (length > longest) { longest = length; best = other; }
     into.push(best);
   }
   return { run, into };
 }
 
 /**
- * Outside enclosed by glass and under `fewest` samples (a pinhole a pinch or a mend left) takes the glass round it.
+ * Outside enclosed by pieces and under `fewest` samples (a pinhole a pinch or a mend left) takes the piece round it.
  * Whether any did.
  */
 function fillHoles(label: Int32Array, grid: Grid, fewest: number) {
@@ -280,11 +280,11 @@ function fillHoles(label: Int32Array, grid: Grid, fewest: number) {
 }
 
 /**
- * Settle the glass toward the minimum: round by round, each piece under `minArea`, or a sliver (mostly thin), is
- * glazed away; then each thin run in a sound piece goes to the piece it borders longest, and the slivers that leaves
- * are glazed in turn. Returns the pieces; techniquePaneMap repairs what the traced lead still shows.
+ * Settle the pieces toward the minimum: round by round, each piece under `minArea`, or a sliver (mostly thin), is
+ * merged away; then each thin run in a sound piece goes to the piece it borders longest, and the slivers that leaves
+ * are merged in turn. Returns the pieces; surfacePatchwork repairs what the traced borders still show.
  */
-function settle(label: Int32Array, grid: Grid, cell: number, { minArea, minWidth }: TechniquePaneMapSettings, partOf: (label: number) => string, cutThin: boolean) {
+function settle(label: Int32Array, grid: Grid, cell: number, { minArea, minWidth }: SurfacePatchworkSettings, partOf: (label: number) => string, cutThin: boolean) {
   for (let cutRuns = cutThin; ;) {
     unpinch(label, grid);
     if (fillHoles(label, grid, Math.ceil(minArea / (cell * cell)))) continue;
@@ -292,7 +292,7 @@ function settle(label: Int32Array, grid: Grid, cell: number, { minArea, minWidth
     const samples = new Uint32Array(labels.length), thinShare = new Uint32Array(labels.length);
     piece.forEach((p, k) => { if (p >= 0) { samples[p]++; thinShare[p] += thin[k]; } });
     const bad = labels.map((_, p) => p).filter(p => samples[p] * cell * cell < minArea || thinShare[p] > SLIVER_SHARE * samples[p]);
-    if (bad.length) { glaze(label, piece, labels, bad, grid, partOf); continue; }
+    if (bad.length) { mergePieces(label, piece, labels, bad, grid, partOf); continue; }
     // Cutting runs again would whittle each wedge into a new wedge; once is the square cut.
     if (!cutRuns || !thin.includes(1)) return { piece, labels };
     cutRuns = false;
@@ -319,64 +319,64 @@ function areaMask(rings: readonly (readonly StampPoint[])[], { columns, rows, x0
 }
 
 /**
- * The window `subject` shows in this drawing: its covered samples glazed with the panes `settings.paneOf` cuts, small
- * and thin pieces glazed into their neighbours, the lead network between them, and each piece's outline on it. Throws
- * (checkTechniqueLeading) rather than hand back lead that breaks the rules.
+ * The patchwork `subject` shows in this drawing: its covered samples labelled with the patches `settings.cut` says,
+ * small and thin pieces merged into their neighbours, the network of borders between them, and each piece's outline
+ * on it. Throws (checkPatchwork) rather than hand back borders that break the minimums.
  */
-export function techniquePaneMap(subject: Subject, settings: TechniquePaneMapSettings): TechniquePaneMap {
+export function surfacePatchwork(subject: Subject, settings: SurfacePatchworkSettings): Patchwork {
   const surface = subject.surface;
-  if (!surface?.projector) throw new Error(`pane map: ${subject.id} has no surface projector to address its samples on`);
+  if (!surface?.projector) throw new Error(`patchwork: ${subject.id} has no surface projector to address its samples on`);
   const { layout, part } = surface, { columns, x0, y0, cell } = layout, parts = [...subject.parts.keys()];
-  const panes: TechniqueSurfacePane[] = [], keys = new Map<string, number>(), label = new Int32Array(part.length).fill(-1);
-  const paneId = (pane: TechniqueSurfacePane) => {
-    let id = keys.get(pane.key);
-    if (id === undefined) { id = panes.length; keys.set(pane.key, id); panes.push(pane); }
+  const patches: SurfacePatch[] = [], keys = new Map<string, number>(), label = new Int32Array(part.length).fill(-1);
+  const patchId = (patch: SurfacePatch) => {
+    let id = keys.get(patch.key);
+    if (id === undefined) { id = patches.length; keys.set(patch.key, id); patches.push(patch); }
     return id;
   };
-  const regions = (settings.glassRegions ?? []).flatMap((id) => {
+  const regions = (settings.regionPatches ?? []).flatMap((id) => {
     const feature = [...subject.features.values()].find(f => f.id === id);
-    if (feature?.kind !== 'region') throw new Error(`pane map: ${subject.id} has no region feature '${id}' to glaze`);
+    if (feature?.kind !== 'region') throw new Error(`patchwork: ${subject.id} has no region feature '${id}' to cut as a patch`);
     return feature.visibility.kind === 'visible' ? [{ id, inside: areaMask(feature.visibility.geometry.rings, layout) }] : [];
   });
   for (let k = 0; k < part.length; k++) {
     if (part[k] < 0) continue;
     const address = surface.projector.addressAt({ x: x0 + k % columns * cell, y: y0 + Math.floor(k / columns) * cell });
-    // A projector addresses every covered sample (SubjectSurfaceProjector); one that misses one leaves it to its pane.
-    const of = address && settings.paneOf(address);
-    // Surface turned edge-on shows as a sliver of whatever pane it is cut into: it takes the pane beside it instead.
-    if (of?.kind !== 'pane' || Math.abs(surface.normals[3 * k + 2]) < GRAZING) { label[k] = PAINTED; continue; }
+    // A projector addresses every covered sample (SubjectSurfaceProjector); one that misses one leaves it to its patch.
+    const of = address && settings.cut(address);
+    // Surface turned edge-on shows as a sliver of whatever patch it is cut into: it takes the patch beside it instead.
+    if (of?.kind !== 'patch' || Math.abs(surface.normals[3 * k + 2]) < GRAZING) { label[k] = ABSORBED; continue; }
     const region = regions.findLast(({ inside }) => inside[k]);
-    label[k] = paneId(region ? { ...of, key: JSON.stringify([of.key, region.id]), seed: randomSeedFromKey(`${of.seed}|${region.id}`), feature: region.id } : of);
+    label[k] = patchId(region ? { ...of, key: JSON.stringify([of.key, region.id]), seed: randomSeedFromKey(`${of.seed}|${region.id}`), region: region.id } : of);
   }
-  spread(label, PAINTED, layout, (k) => {
+  spread(label, ABSORBED, layout, (k) => {
     const owner = parts[part[k]] ?? '';
-    // Keyed by its part alone, as nothing else names it the same from drawing to drawing, so its glass holds still.
+    // Keyed by its part alone, as nothing else names it the same from drawing to drawing, so its patch holds still.
     const key = JSON.stringify([subject.id, owner, 'painted island']);
-    return paneId({ kind: 'pane', key, part: owner, seed: randomSeedFromKey(key) });
+    return patchId({ kind: 'patch', key, part: owner, seed: randomSeedFromKey(key) });
   });
   closeGaps(label, layout, cell, settings.minWidth);
-  const seen = new Map<string, number>(), partOf = (id: number) => panes[id].part;
+  const seen = new Map<string, number>(), partOf = (id: number) => patches[id].part;
   for (let repair = 0; ; repair++) {
     const { piece, labels } = settle(label, layout, cell, settings, partOf, repair === 0);
-    const traced = traceCames(piece, layout), { cames, joints } = contractShortCames(traced.cames, traced.joints, settings.minCame);
-    const rings = pieceRings(cames, labels.length), samples = new Uint32Array(labels.length);
+    const traced = tracePatchworkBorders(piece, layout), { borders, junctions } = mergeCloseJunctions(traced.borders, traced.junctions, settings.minBorder);
+    const rings = patchworkPieceRings(borders, labels.length), samples = new Uint32Array(labels.length);
     for (const p of piece) if (p >= 0) samples[p]++;
-    const map: TechniquePaneMap = { pieces: labels.map((pane, p) => ({ pane: panes[pane], area: samples[p] * cell * cell, rings: rings[p] })), cames, joints };
+    const map: Patchwork = { pieces: labels.map((patch, p) => ({ patch: patches[patch], area: samples[p] * cell * cell, rings: rings[p] })), borders, junctions };
     // The check's own faults steer the repair; whatever they can't clear, the check refuses.
     if (repair === MOST_REPAIRS || !mend(label, piece, labels, map, settings, layout, seen, partOf)) {
-      checkTechniqueLeading(map, settings, subject.id);
+      checkPatchwork(map, settings, subject.id);
       return map;
     }
   }
 }
 
 /**
- * Mend the glass where `map` breaks `rules`. A narrow place first loses its thin run, as settle cuts one; each round
+ * Mend the pieces where `map` breaks `minimums`. A narrow place first loses its thin run, as settle cuts one; each round
  * it comes back (`seen` counts them) a wider disc of the narrow piece goes to its neighbour; then the piece goes. So
- * does a small piece, or the smaller side of a faulty came. Whether anything changed.
+ * does a small piece, or the smaller side of a faulty border. Whether anything changed.
  */
-function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], map: TechniquePaneMap, rules: TechniqueLeadRules, layout: SubjectSampleLayout, seen: Map<string, number>, partOf: (label: number) => string) {
-  const { minArea, minWidth } = rules, faults = techniqueLeadFaults(map, rules), narrows = techniqueLeadNarrows(map, rules);
+function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], map: Patchwork, minimums: PatchworkMinimums, layout: SubjectSampleLayout, seen: Map<string, number>, partOf: (label: number) => string) {
+  const { minArea, minWidth } = minimums, faults = patchworkFaults(map, minimums), narrows = patchworkNarrows(map, minimums);
   const { columns, rows, x0, y0, cell } = layout, whole = new Set<number>(), reach = Math.ceil(minWidth / cell);
   const thinCut = thinRuns(piece, thinSamples(piece, layout, cell, minWidth), layout), cut = new Set<number>();
   const runNear = (ci: number, cj: number) => {
@@ -393,8 +393,8 @@ function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], m
     // A neck that comes back after it was cut is a whole piece too narrow to keep.
     const key = `${Math.round(site.x / (3 * minWidth))},${Math.round(site.y / (3 * minWidth))}`, times = (seen.get(key) ?? 0) + 1;
     met.add(key);
-    // Glazing a big piece whole would swallow a part's worth of panes; past that size the check reports the place.
-    if (times > MENDS_BEFORE_GLAZING) { if (own >= 0 && map.pieces[own].area < LARGEST_GLAZED * minArea) whole.add(own); continue; }
+    // Merging a big piece whole would swallow a part's worth of patches; past that size the check reports the place.
+    if (times > MENDS_BEFORE_MERGING) { if (own >= 0 && map.pieces[own].area < LARGEST_MERGED * minArea) whole.add(own); continue; }
     // First, cut square across the thin run there, as settle does; each time a place comes back, a wider disc.
     const run = times === 1 ? runNear(ci, cj) : -1;
     if (run >= 0) {
@@ -419,13 +419,13 @@ function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], m
   }
   // A place counts once a round, however many sites along it the check found.
   for (const key of met) seen.set(key, (seen.get(key) ?? 0) + 1);
-  map.pieces.forEach((glass, p) => { if (Math.abs(glass.rings.reduce((sum, ring) => sum + stampRingArea(ring), 0)) < minArea) whole.add(p); });
-  const near = (site: StampPoint) => map.cames.find(came => came.points.some(q => Math.hypot(q.x - site.x, q.y - site.y) < cell));
-  for (const site of [...faults.fragment, ...faults.crossing, ...faults.stub, ...faults.falseJoint, ...faults.separatesNothing]) {
+  map.pieces.forEach((shown, p) => { if (Math.abs(shown.rings.reduce((sum, ring) => sum + stampRingArea(ring), 0)) < minArea) whole.add(p); });
+  const near = (site: StampPoint) => map.borders.find(border => border.points.some(q => Math.hypot(q.x - site.x, q.y - site.y) < cell));
+  for (const site of [...faults.shortBorder, ...faults.crossing, ...faults.deadEnd, ...faults.idleJunction, ...faults.selfBorder]) {
     const sides = [near(site)?.left ?? -1, near(site)?.right ?? -1].filter(p => p >= 0);
-    // A came's sides are pieces: glazing the smaller one away removes the came.
+    // A border's sides are pieces: merging the smaller one away removes the border.
     if (sides.length) whole.add(sides.reduce((x, y) => (map.pieces[x].area <= map.pieces[y].area ? x : y)));
   }
-  if (whole.size) glaze(label, piece, labels, [...whole], layout, partOf);
+  if (whole.size) mergePieces(label, piece, labels, [...whole], layout, partOf);
   return changed || whole.size > 0;
 }

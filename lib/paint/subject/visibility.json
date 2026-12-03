@@ -1,4 +1,5 @@
 {
   "lib/paint/subject-painting": "A painter paints a subject: its parts, features, materials, frames and evidence, selected and owned through the subject's ids.",
-  "lib/paint/techniques": "Look draws consume subject evidence."
+  "lib/paint/techniques": "Look draws consume subject evidence.",
+  "lib/paint/patchwork": "A patchwork cuts a subject's surface into patches, on its surface addresses, rest pieces and sample layout."
 }

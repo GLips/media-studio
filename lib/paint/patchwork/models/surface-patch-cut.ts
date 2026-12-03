@@ -1,37 +1,37 @@
-// technique-surface-panes.ts: a subject's surface cut into panes once, on the model at rest, as a glazier cuts a cartoon.
-// Each piece splits at its sharp creases into facets (a box's faces), and each facet into about one pane per `area`
-// rest units², by seeded k-means over area samples. A pane is every point nearer its seed than any other seed of its
-// facet, so which pane an address lies in is a pure function of its rest position: the same in every pose and
+// surface-patch-cut.ts: a subject's surface cut into patches once, on the model at rest, as a glazier cuts a cartoon.
+// Each piece splits at its sharp creases into facets (a box's faces), and each facet into about one patch per `area`
+// rest units², by seeded k-means over area samples. A patch is every point nearer its seed than any other seed of its
+// facet, so which patch an address lies in is a pure function of its rest position: the same in every pose and
 // whatever order drawings are made in.
 
 import type { SubjectRestPiece, SubjectSurfaceAddress, SurfaceEvidence } from '#lib/paint/subject/models/subject-evidence.ts';
 import { randomSeedFromKey, seededRandom } from '#lib/picture/motion/models/random.ts';
 
 /**
- * How a part is glazed: `cut` into panes of about `area` rest units² each, `whole` (one pane for all of it, however
- * many meshes and corners it spans, as a face pane that expressions are painted on), or `painted` onto the pane around
- * it, never leaded (detail too small to cut).
+ * How a part is cut: `cut` into patches of about `area` rest units² each, `whole` (one patch for all of it, however
+ * many meshes and corners it spans, as a face that expressions are drawn on), or `absorbed` into the patch around it,
+ * with no border of its own (detail too small to cut).
  */
-export type TechniquePaneRule = { readonly kind: 'cut'; readonly area: number } | { readonly kind: 'whole' } | { readonly kind: 'painted' };
+export type SurfacePatchRule = { readonly kind: 'cut'; readonly area: number } | { readonly kind: 'whole' } | { readonly kind: 'absorbed' };
 
 /**
- * `seed` deals the cut; `rule` glazes each part by id. `creaseDeg`: the angle between neighbouring triangles past which
- * a piece's surface turns a corner and its panes stop there, 40° when left out.
+ * `seed` deals the cut; `rule` says how each part, by id, is cut. `creaseDeg`: the angle between neighbouring triangles past which
+ * a piece's surface turns a corner and its patches stop there, 40° when left out.
  */
-export type TechniquePaneCutSettings = { readonly seed: string; readonly rule: (part: string) => TechniquePaneRule; readonly creaseDeg?: number };
+export type SurfacePatchCutSettings = { readonly seed: string; readonly rule: (part: string) => SurfacePatchRule; readonly creaseDeg?: number };
 
 /**
- * The pane an address lies in: `key` names it across drawings, `seed` a stable 32-bit word for its glass's texture.
- * `feature`: the region (a stripe) whose glass this is, cut from the part's pane beneath it (TechniquePaneMapSettings).
+ * The patch an address lies in: `key` names it across drawings, `seed` a stable 32-bit word for its texture.
+ * `region`: the region (a stripe) this patch is, cut from the part's patch beneath it (SurfacePatchworkSettings).
  */
-export type TechniqueSurfacePane = { readonly kind: 'pane'; readonly key: string; readonly part: string; readonly seed: number; readonly feature?: string };
-export type TechniquePaneOf = TechniqueSurfacePane | { readonly kind: 'painted'; readonly part: string };
+export type SurfacePatch = { readonly kind: 'patch'; readonly key: string; readonly part: string; readonly seed: number; readonly region?: string };
+export type SurfacePatchOf = SurfacePatch | { readonly kind: 'absorbed'; readonly part: string };
 
-type FacetCut = { readonly seeds: Float64Array; readonly panes: readonly TechniqueSurfacePane[] };
+type FacetCut = { readonly seeds: Float64Array; readonly patches: readonly SurfacePatch[] };
 type PieceCut = { readonly rest: Float32Array; readonly facetOf: Int32Array; readonly facets: readonly FacetCut[] };
 
-// Samples per pane for k-means, and the bounds on a facet's samples.
-const SAMPLES_PER_PANE = 40, LEAST_SAMPLES = 48, MOST_SAMPLES = 4000, LLOYD_ROUNDS = 12;
+// Samples per patch for k-means, and the bounds on a facet's samples.
+const SAMPLES_PER_PATCH = 40, LEAST_SAMPLES = 48, MOST_SAMPLES = 4000, LLOYD_ROUNDS = 12;
 
 /** Each triangle's normal and area at rest; a degenerate triangle's normal is 0. */
 function restTriangles({ positions, corners }: SubjectRestPiece) {
@@ -94,7 +94,7 @@ const distance2 = (points: Float64Array, i: number, seeds: Float64Array, s: numb
 /** `n` seeds spread evenly over the facet's triangles: k-means++ then Lloyd rounds on area-weighted samples. */
 function facetSeeds(piece: SubjectRestPiece, triangles: readonly number[], areas: Float64Array, n: number, random: () => number) {
   const { positions, corners } = piece, total = triangles.reduce((sum, t) => sum + areas[t], 0);
-  const count = Math.min(MOST_SAMPLES, Math.max(LEAST_SAMPLES, SAMPLES_PER_PANE * n)), points = new Float64Array(3 * count);
+  const count = Math.min(MOST_SAMPLES, Math.max(LEAST_SAMPLES, SAMPLES_PER_PATCH * n)), points = new Float64Array(3 * count);
   let t = 0, reached = areas[triangles[0]];
   // Stratified along the facet's cumulative area, so every triangle gets its share.
   for (let i = 0; i < count; i++) {
@@ -138,18 +138,18 @@ function nearestSeed(seeds: Float64Array, x: number, y: number, z: number) {
   return best;
 }
 
-function cutPiece(subject: string, piece: SubjectRestPiece, area: number, settings: TechniquePaneCutSettings): PieceCut {
+function cutPiece(subject: string, piece: SubjectRestPiece, area: number, settings: SurfacePatchCutSettings): PieceCut {
   const { count, normals, areas } = restTriangles(piece);
   const { facetOf, members } = facetsOf(piece, normals, areas, count, settings.creaseDeg ?? 40);
   const facets = members.map((triangles, facet): FacetCut => {
     const facetArea = triangles.reduce((sum, t) => sum + areas[t], 0);
     const n = Math.max(1, Math.round(facetArea / area));
     const seeds = facetSeeds(piece, triangles, areas, n, seededRandom(JSON.stringify([settings.seed, subject, piece.piece, facet])));
-    const panes = Array.from({ length: n }, (_, s): TechniqueSurfacePane => {
+    const patches = Array.from({ length: n }, (_, s): SurfacePatch => {
       const key = JSON.stringify([subject, piece.part, piece.piece, facet, s]);
-      return { kind: 'pane', key, part: piece.part, seed: randomSeedFromKey(`${settings.seed}|${key}`) };
+      return { kind: 'patch', key, part: piece.part, seed: randomSeedFromKey(`${settings.seed}|${key}`) };
     });
-    return { seeds, panes };
+    return { seeds, patches };
   });
   return { rest: piece.positions, facetOf, facets };
 }
@@ -159,39 +159,39 @@ const REST_TOLERANCE = 1e-5;
 const sameRest = (a: Float32Array, b: Float32Array) => a === b || (a.length === b.length && a.every((value, i) => Math.abs(value - b[i]) <= REST_TOLERANCE * Math.max(1, Math.abs(value))));
 
 // Cuts by settings, then by subject and piece: a pose's subject is new each drawing, its pieces and their rest aren't.
-const cuts = new WeakMap<TechniquePaneCutSettings, Map<string, PieceCut>>();
+const cuts = new WeakMap<SurfacePatchCutSettings, Map<string, PieceCut>>();
 
 /**
- * The pane each address of `surface` lies in, cut once per subject and piece on its rest triangles (the projector's
- * restSurface) under `settings`, and kept for every later pose. A part ruled `painted` has no panes.
+ * The patch each address of `surface` lies in, cut once per subject and piece on its rest triangles (the projector's
+ * restSurface) under `settings`, and kept for every later pose. A part ruled `absorbed` has no patches.
  */
-export function techniqueSurfacePaneCut(surface: SurfaceEvidence, settings: TechniquePaneCutSettings): (address: SubjectSurfaceAddress) => TechniquePaneOf {
+export function surfacePatchCut(surface: SurfaceEvidence, settings: SurfacePatchCutSettings): (address: SubjectSurfaceAddress) => SurfacePatchOf {
   const rest = new Map((surface.projector?.restSurface?.() ?? []).map(piece => [piece.piece, piece]));
   const known = cuts.get(settings) ?? new Map<string, PieceCut>();
   cuts.set(settings, known);
   const held = new Set<string>();
   return (address) => {
     const rule = settings.rule(address.part);
-    if (rule.kind === 'painted') return { kind: 'painted', part: address.part };
+    if (rule.kind === 'absorbed') return { kind: 'absorbed', part: address.part };
     if (rule.kind === 'whole') {
       const key = JSON.stringify([address.subject, address.part]);
-      return { kind: 'pane', key, part: address.part, seed: randomSeedFromKey(`${settings.seed}|${key}`) };
+      return { kind: 'patch', key, part: address.part, seed: randomSeedFromKey(`${settings.seed}|${key}`) };
     }
-    if (!(rule.area > 0 && Number.isFinite(rule.area))) throw new Error(`pane cut of ${address.part}: a pane area is positive and finite`);
+    if (!(rule.area > 0 && Number.isFinite(rule.area))) throw new Error(`patch cut of ${address.part}: a patch area is positive and finite`);
     const key = JSON.stringify([address.subject, address.piece]);
     let cut = known.get(key);
     if (!cut || !held.has(key)) {
       const piece = rest.get(address.piece);
-      if (!piece) throw new Error(`pane cut: ${address.subject}'s piece ${address.piece} (${address.part}) has no rest triangles; its projector's restSurface leaves it out, so rule it painted`);
+      if (!piece) throw new Error(`patch cut: ${address.subject}'s piece ${address.piece} (${address.part}) has no rest triangles; its projector's restSurface leaves it out, so rule it absorbed`);
       if (!cut) known.set(key, (cut = cutPiece(address.subject, piece, rule.area, settings)));
-      // A cut is a function of the rest it was made on: a piece whose rest moves between drawings would reshuffle its panes.
-      else if (!sameRest(cut.rest, piece.positions)) throw new Error(`pane cut: ${address.subject}'s piece ${address.piece} (${address.part}) rests elsewhere in this drawing than in the one it was cut on; give a mesh rebuilt per pose a restPosition attribute`);
+      // A cut is a function of the rest it was made on: a piece whose rest moves between drawings would reshuffle its patches.
+      else if (!sameRest(cut.rest, piece.positions)) throw new Error(`patch cut: ${address.subject}'s piece ${address.piece} (${address.part}) rests elsewhere in this drawing than in the one it was cut on; give a mesh rebuilt per pose a restPosition attribute`);
       held.add(key);
     }
     const triangle = address.coordinates[0] / 3;
     const facet = cut.facets[cut.facetOf[triangle]];
-    if (!Number.isInteger(triangle) || !facet) throw new Error(`pane cut: address on ${address.piece} names corner ${address.coordinates[0]}, not one of its triangles`);
+    if (!Number.isInteger(triangle) || !facet) throw new Error(`patch cut: address on ${address.piece} names corner ${address.coordinates[0]}, not one of its triangles`);
     const [x, y, z] = address.rest;
-    return facet.panes[nearestSeed(facet.seeds, x, y, z)];
+    return facet.patches[nearestSeed(facet.seeds, x, y, z)];
   };
 }
