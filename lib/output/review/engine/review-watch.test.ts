@@ -24,7 +24,7 @@ const SETTLE_MS = 900;
 
 test("a watch sleeps through the agent's own writes and wakes once for a burst of reviewer notes, then not again for them", async () => {
   await withStudioTemp('review-watch', async (projectDir) => {
-    const watching = waitForReviewChange({ projectDir, settleMs: SETTLE_MS });
+    const watching = waitForReviewChange({ projectDir, name: 'agent', settleMs: SETTLE_MS });
     note(projectDir, 'agent', 'which logo, the outline or the fill?');
     await sleep(300);
     note(projectDir, 'reviewer', 'the second strike lands soft');
@@ -37,14 +37,14 @@ test("a watch sleeps through the agent's own writes and wakes once for a burst o
     assert.deepEqual(woke.changed.map((t) => t.entries[0].text), ['the second strike lands soft', 'hold the end card a beat longer']);
     assert.ok(Date.now() - second >= SETTLE_MS);
 
-    assert.deepEqual(await waitForReviewChange({ projectDir, settleMs: SETTLE_MS, timeoutMs: 500 }), { timeout: true });
+    assert.deepEqual(await waitForReviewChange({ projectDir, name: 'agent', settleMs: SETTLE_MS, timeoutMs: 500 }), { timeout: true });
   });
 });
 
 test('followed watches report each reviewer act once, across rounds, and a note a merge brings in however old', async () => {
   await withStudioTemp('review-watch-follow', async (projectDir) => {
     const round = async () => {
-      const woke = await waitForReviewChange({ projectDir, settleMs: 50 });
+      const woke = await waitForReviewChange({ projectDir, name: 'agent', settleMs: 50 });
       assert.ok(!('timeout' in woke));
       return woke.acts.map(({ event }) => formatReviewWatchEvent('demo', event).split(' · ').slice(0, 2).join(' · '));
     };
@@ -62,5 +62,18 @@ test('followed watches report each reviewer act once, across rounds, and a note 
     applyReviewOps(mainAt(projectDir), [{ op: 'thread.reply', id: soft, text: 'still soft' }], 'reviewer');
     applyReviewOps(mainAt(projectDir), [{ op: 'thread.reply', id: card, text: '', transition: 'resolved' }], 'reviewer');
     assert.deepEqual(await round(), [`#${branch.id} note · open`, `#${soft} reopen · reopened`, `#${card} resolve · resolved`]);
+  });
+});
+
+test('watchers under different names each get every act, whichever saw it first', async () => {
+  await withStudioTemp('review-watch-parallel', async (projectDir) => {
+    const pick = (name: string) => waitForReviewChange({ projectDir, name, settleMs: 50 })
+      .then((woke) => ('timeout' in woke ? [] : woke.changed.map((t) => t.entries[0].text)));
+    const oil = pick('oil'), feltTip = pick('felt-tip');
+    note(projectDir, 'reviewer', 'full boil');
+    assert.deepEqual(await Promise.all([oil, feltTip]), [['full boil'], ['full boil']]);
+    // A watcher that starts after another delivered the act still gets it; a rerun under a used name doesn't.
+    assert.deepEqual(await pick('stained-glass'), ['full boil']);
+    assert.deepEqual(await waitForReviewChange({ projectDir, name: 'oil', settleMs: 50, timeoutMs: 300 }), { timeout: true });
   });
 });

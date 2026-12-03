@@ -20,6 +20,7 @@ function durationFlagMs(flag: string, value: string): number {
 
 const reviewWatchArgs = {
   project: studioProjectArg,
+  as: { type: 'string', valueHint: 'vid-267', description: "This watcher's name, such as your ticket: a rerun under it resumes where it left off; watchers under other names each get every act" },
   settle: { type: 'string', default: '3s', description: 'Quiet to wait for after the first change, so a burst of notes comes as one' },
   follow: { type: 'boolean', description: 'Keep running, a line per reviewer act: run it under Claude Code\'s Monitor tool' },
   timeout: { type: 'string', valueHint: '30m', description: `Give up after this long with no change, exiting ${REVIEW_WATCH_TIMEOUT_EXIT}; waits for good by default` },
@@ -31,11 +32,12 @@ export const reviewWatchCommand = defineCommand({
   meta: {
     name: 'watch',
     description: "Wake on the reviewer's changes: a line per act for good (--follow), or the next change in full, then exit.",
-    about: "One watcher a project; it remembers what it delivered, so nothing is repeated or missed across runs (notes a merged branch brings in included), and a first run reports the whole backlog. The agent's own replies and `keep` notes never wake it. --follow never exits: each line names a note or decision and the command that prints it whole; run it under Claude Code's Monitor tool, which wakes you on each line. Without it, prints the change as `studio review notes` does and exits 0, so run it in the background and again after each wake; on --timeout with no change, exits 2.",
+    about: "Each watcher is named with --as and remembers what it delivered under that name, so nothing is repeated or missed across its runs (notes a merged branch brings in included), and a first run under a new name reports the whole backlog. Agents working in parallel each watch under their own name and each get every act. The agent's own replies and `keep` notes never wake it. --follow never exits: each line names a note or decision and the command that prints it whole; run it under Claude Code's Monitor tool, which wakes you on each line. Without it, prints the change as `studio review notes` does and exits 0, so run it in the background and again after each wake; on --timeout with no change, exits 2.",
   },
   args: reviewWatchArgs,
   async run({ args, rawArgs }) {
     refuseUnknownCommandFlags(rawArgs, reviewWatchArgs);
+    if (!args.as) throw new Error('name this watcher with --as <name>, such as your ticket: a rerun under the name resumes where it left off');
     if (args.follow && args.timeout !== undefined) throw new Error('--follow runs for good: leave out --timeout');
     if (args.follow && args.render !== undefined) throw new Error('--follow prints a line per act, placed on no render: leave out --render, and give it to notes');
     const settleMs = durationFlagMs('settle', args.settle);
@@ -50,7 +52,7 @@ export const reviewWatchCommand = defineCommand({
     if (args.follow) {
       const { formatReviewWatchEvent } = await import('#lib/output/review/models/review-watch-events.ts');
       process.stderr.write(`following ${project}'s review: a line per reviewer act\n`);
-      for await (const change of watchReviewChanges({ projectDir: dir, settleMs })) {
+      for await (const change of watchReviewChanges({ projectDir: dir, name: args.as, settleMs })) {
         if ('timeout' in change) throw new Error('a watch with no --timeout timed out');
         for (const { event } of change.acts) console.log(args.json ? JSON.stringify(event) : formatReviewWatchEvent(project, event));
       }
@@ -59,7 +61,7 @@ export const reviewWatchCommand = defineCommand({
     // the first render there is none, and the plan's notes are placed on the storyboard alone.
     const renderPath = handoffs.reviewHandoffRenderOf(at, args.render);
     process.stderr.write(`watching ${project}'s review${timeoutMs === undefined ? '' : ` for ${args.timeout}`}\n`);
-    const change = await waitForReviewChange({ projectDir: dir, settleMs, ...(timeoutMs !== undefined && { timeoutMs }) });
+    const change = await waitForReviewChange({ projectDir: dir, name: args.as, settleMs, ...(timeoutMs !== undefined && { timeoutMs }) });
     if ('timeout' in change) {
       console.error('no change from the reviewer');
       process.exitCode = REVIEW_WATCH_TIMEOUT_EXIT;

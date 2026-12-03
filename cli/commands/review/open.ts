@@ -66,7 +66,7 @@ export const reviewOpenCommand = defineCommand({
     process.stderr.write([
       `reviewing ${target.project} on ${url}, ${describeStudioAppPlace(app)}`,
       ...(target.artifacts.length ? ['its renders and stills, newest first:', ...target.artifacts.map((a) => `  ${a.modified}  ${a.path}`)] : [`${target.project} has made nothing to review yet`]),
-      `an agent follows the notes with: studio review watch ${target.project} --follow (under a line-waking monitor), or without --follow, run again after each wake`,
+      `an agent follows the notes with: studio review watch ${target.project} --as <name> --follow (under a line-waking monitor), or without --follow, run again after each wake`,
     ].join('\n') + '\n');
     if (args.open) openStudioAppPageInBrowser(url);
     if (app.servingHere) await new Promise(() => {});
