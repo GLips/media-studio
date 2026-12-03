@@ -6,6 +6,7 @@ import { stampRasterOf } from '#lib/paint/painting/models/stamp-raster.ts';
 import { lookSurfaceBanks, lookSurfaceBirths } from './look-surface-strokes.ts';
 import { lookCanvasSoFar } from './look-refine.ts';
 import { sourceDrawings } from '#lib/paint/shot/models/shot-props.ts';
+import { shotPlaneImage } from '#lib/paint/shot/models/shot-effect.ts';
 import { trail } from '#lib/paint/shot/models/shot-trail.ts';
 import { subjectPaintKey } from '#lib/paint/subject-painting/models/subject-painter.ts';
 import { subjectVisible } from '#lib/paint/subject/models/subject-geometry.ts';
@@ -84,6 +85,12 @@ test('an image placement shows a process step as an effect reading its sheets', 
   assert.deepEqual(staged.source.inputs.source, { kind: 'plane-image', plane: 'plane-actor' });
   assert.throws(() => placed('stage', ['echoed']), /reads 'actor' in stage space, which needs it shown/);
   assert.throws(() => lookSheets({ steps, show: ['echoed'] }, card(0), size), /'echoed' places an image/);
+  // An image from the shot, named by role, is handed in by whoever places the look.
+  const lit = steps.map(step => (step.name === 'echo' ? Object.assign({}, step, { inputs: { source: { outside: 'light' } } }) : step));
+  const [fromOutside] = lookPlanes({ steps: lit, show: ['echoed'] }, card(0), size, id => ({ id, depth: 1 }), { light: shotPlaneImage('window') });
+  assert.ok(typeof fromOutside.source === 'object' && 'kind' in fromOutside.source && fromOutside.source.kind === 'effect');
+  assert.deepEqual(fromOutside.source.inputs.source, { kind: 'plane-image', plane: 'window' });
+  assert.throws(() => lookPlanes({ steps: lit, show: ['echoed'] }, card(0), size, id => ({ id, depth: 1 })), /echo.source reads the outside image 'light'/);
 });
 
 test('a draw reads the layers the draws ahead of it on its sheet laid, to refine them', () => {

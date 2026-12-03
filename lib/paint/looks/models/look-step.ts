@@ -77,9 +77,15 @@ export type LookPlace<N extends string = string> = { readonly kind: 'place'; rea
   | { readonly image: string }
 );
 
-/** A sharp image operation names each upstream image, including placed images in stage space. */
+/**
+ * An image from outside the look, named here and handed in by whoever places it (lookPlanes' `outside`): the light a
+ * window is lit by, a plane of the shot behind the figure. The look can't know the shot's planes, so it names a role.
+ */
+export type LookOutsideImage = { readonly outside: string };
+
+/** A sharp image operation names each upstream image, including placed images in stage space, or an outside image. */
 export type LookProcess = Pick<ShotEffectImage, 'definition' | 'params'> & {
-  readonly kind: 'process'; readonly name: string; readonly inputs: Readonly<Record<string, string>>; readonly space: 'stage' | 'local';
+  readonly kind: 'process'; readonly name: string; readonly inputs: Readonly<Record<string, string | LookOutsideImage>>; readonly space: 'stage' | 'local';
 };
 
 export type LookStep = LookDraw<string, object> | LookPlace | LookProcess;
@@ -106,7 +112,9 @@ export function checkLookGraph(steps: readonly LookStep[], show: readonly string
       if (new Set(step.sheet).size !== step.sheet.length) throw new Error(`duplicate draw in ${step.name}.sheet`);
       for (const name of step.sheet) read(`${step.name}.sheet`, name, ['draw']);
     } else if (step.kind === 'place') read(`${step.name}.image`, step.image, ['process', 'place']);
-    else if (step.kind === 'process') for (const [input, name] of Object.entries(step.inputs)) read(`${step.name}.${input}`, name, ['process', 'place']);
+    else if (step.kind === 'process') {
+      for (const [input, from] of Object.entries(step.inputs)) if (typeof from === 'string') read(`${step.name}.${input}`, from, ['process', 'place']);
+    }
     visiting.delete(step.name);
     done.add(step.name);
   }

@@ -160,13 +160,13 @@ function lookSheetFigure(look: LookGraph, place: SheetPlace, subject: Subject | 
 }
 
 /**
- * Place each shown step at the actor's stage position. A sheet is a figure, painted again for each pose and set of
- * redraw tokens. An image placement shows a process step's effect, drawn by the shot's effect runtime: each input
- * read as its own image through the effect's placement (`space: 'local'`), or as the shot shows that placed step
- * (`'stage'`).
+ * Place each shown step at the actor's stage position. A sheet is a figure, repainted per pose and redraw tokens. A
+ * process reads each input through its placement (`space: 'local'`) or as the shot shows it (`'stage'`). `outside`
+ * hands in the images a process names by role; one left out is skipped if its effect marks it optional.
  */
 export function lookPlanes(
   look: LookGraph, subject: Subject | LookPosedSubject, size: Pick<PaintingDocument, 'widthPx' | 'heightPx'>, placement: (name: string) => Omit<PlaneProps, 'source'>,
+  outside: Readonly<Record<string, ShotImageSource>> = {},
 ): PlaneProps[] {
   checkLookGraph(look.steps, look.show);
   const named = new Map(look.steps.map((step) => [step.name, step]));
@@ -180,10 +180,16 @@ export function lookPlanes(
     }
     if (step.kind === 'place') return image(step.image);
     if (step.kind === 'draw') throw new Error(`${name} is a draw: place it on a sheet before an effect reads it`);
-    const inputs = Object.fromEntries(Object.entries(step.inputs).map(([input, from]): [string, ShotImageSource] => {
-      if (step.space === 'local' || named.get(from)?.kind !== 'place') return [input, image(from)];
+    const inputs = Object.fromEntries(Object.entries(step.inputs).flatMap(([input, from]): [string, ShotImageSource][] => {
+      if (typeof from !== 'string') {
+        const given = outside[from.outside];
+        if (given) return [[input, given]];
+        if (step.definition.optional?.includes(input)) return [];
+        throw new Error(`${name}.${input} reads the outside image '${from.outside}', which whoever places the look hands in`);
+      }
+      if (step.space === 'local' || named.get(from)?.kind !== 'place') return [[input, image(from)]];
       if (!look.show.includes(from)) throw new Error(`${name}.${input} reads '${from}' in stage space, which needs it shown`);
-      return [input, shotPlaneImage(placement(from).id)];
+      return [[input, shotPlaneImage(placement(from).id)]];
     }));
     return { kind: 'effect', definition: step.definition, params: step.params, inputs };
   }
