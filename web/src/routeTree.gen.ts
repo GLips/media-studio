@@ -14,6 +14,7 @@ import { Route as ApiStudioRouteImport } from './routes/api.studio'
 import { Route as LibraryIndexRouteImport } from './routes/library.index'
 import { Route as LibraryItemRouteImport } from './routes/library.$item'
 import { Route as MediaProjectRouteImport } from './routes/media.$project'
+import { Route as ProjectsProjectRouteImport } from './routes/projects.$project'
 import { Route as ReviewPeaksProjectRouteImport } from './routes/review-peaks.$project'
 import { Route as ReviewStillsProjectRouteImport } from './routes/review-stills.$project'
 import { Route as ProjectsProjectIndexRouteImport } from './routes/projects.$project.index'
@@ -47,6 +48,11 @@ const MediaProjectRoute = MediaProjectRouteImport.update({
   path: '/media/$project',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsProjectRoute = ProjectsProjectRouteImport.update({
+  id: '/projects/$project',
+  path: '/projects/$project',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ReviewPeaksProjectRoute = ReviewPeaksProjectRouteImport.update({
   id: '/review-peaks/$project',
   path: '/review-peaks/$project',
@@ -58,31 +64,31 @@ const ReviewStillsProjectRoute = ReviewStillsProjectRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProjectsProjectIndexRoute = ProjectsProjectIndexRouteImport.update({
-  id: '/projects/$project/',
-  path: '/projects/$project/',
-  getParentRoute: () => rootRouteImport,
+  id: '/',
+  path: '/',
+  getParentRoute: () => ProjectsProjectRoute,
 } as any)
 const ProjectsProjectLatestRoute = ProjectsProjectLatestRouteImport.update({
-  id: '/projects/$project/latest',
-  path: '/projects/$project/latest',
-  getParentRoute: () => rootRouteImport,
+  id: '/latest',
+  path: '/latest',
+  getParentRoute: () => ProjectsProjectRoute,
 } as any)
 const ProjectsProjectPlanRoute = ProjectsProjectPlanRouteImport.update({
-  id: '/projects/$project/plan',
-  path: '/projects/$project/plan',
-  getParentRoute: () => rootRouteImport,
+  id: '/plan',
+  path: '/plan',
+  getParentRoute: () => ProjectsProjectRoute,
 } as any)
 const ProjectsProjectArtifactsSplatRoute =
   ProjectsProjectArtifactsSplatRouteImport.update({
-    id: '/projects/$project/artifacts/$',
-    path: '/projects/$project/artifacts/$',
-    getParentRoute: () => rootRouteImport,
+    id: '/artifacts/$',
+    path: '/artifacts/$',
+    getParentRoute: () => ProjectsProjectRoute,
   } as any)
 const ProjectsProjectDecisionsTopicRoute =
   ProjectsProjectDecisionsTopicRouteImport.update({
-    id: '/projects/$project/decisions/$topic',
-    path: '/projects/$project/decisions/$topic',
-    getParentRoute: () => rootRouteImport,
+    id: '/decisions/$topic',
+    path: '/decisions/$topic',
+    getParentRoute: () => ProjectsProjectRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -90,6 +96,7 @@ export interface FileRoutesByFullPath {
   '/api/studio': typeof ApiStudioRoute
   '/library/$item': typeof LibraryItemRoute
   '/media/$project': typeof MediaProjectRoute
+  '/projects/$project': typeof ProjectsProjectRouteWithChildren
   '/review-peaks/$project': typeof ReviewPeaksProjectRoute
   '/review-stills/$project': typeof ReviewStillsProjectRoute
   '/library/': typeof LibraryIndexRoute
@@ -119,6 +126,7 @@ export interface FileRoutesById {
   '/api/studio': typeof ApiStudioRoute
   '/library/$item': typeof LibraryItemRoute
   '/media/$project': typeof MediaProjectRoute
+  '/projects/$project': typeof ProjectsProjectRouteWithChildren
   '/review-peaks/$project': typeof ReviewPeaksProjectRoute
   '/review-stills/$project': typeof ReviewStillsProjectRoute
   '/library/': typeof LibraryIndexRoute
@@ -135,6 +143,7 @@ export interface FileRouteTypes {
     | '/api/studio'
     | '/library/$item'
     | '/media/$project'
+    | '/projects/$project'
     | '/review-peaks/$project'
     | '/review-stills/$project'
     | '/library/'
@@ -163,6 +172,7 @@ export interface FileRouteTypes {
     | '/api/studio'
     | '/library/$item'
     | '/media/$project'
+    | '/projects/$project'
     | '/review-peaks/$project'
     | '/review-stills/$project'
     | '/library/'
@@ -178,14 +188,10 @@ export interface RootRouteChildren {
   ApiStudioRoute: typeof ApiStudioRoute
   LibraryItemRoute: typeof LibraryItemRoute
   MediaProjectRoute: typeof MediaProjectRoute
+  ProjectsProjectRoute: typeof ProjectsProjectRouteWithChildren
   ReviewPeaksProjectRoute: typeof ReviewPeaksProjectRoute
   ReviewStillsProjectRoute: typeof ReviewStillsProjectRoute
   LibraryIndexRoute: typeof LibraryIndexRoute
-  ProjectsProjectLatestRoute: typeof ProjectsProjectLatestRoute
-  ProjectsProjectPlanRoute: typeof ProjectsProjectPlanRoute
-  ProjectsProjectIndexRoute: typeof ProjectsProjectIndexRoute
-  ProjectsProjectArtifactsSplatRoute: typeof ProjectsProjectArtifactsSplatRoute
-  ProjectsProjectDecisionsTopicRoute: typeof ProjectsProjectDecisionsTopicRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -225,6 +231,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof MediaProjectRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects/$project': {
+      id: '/projects/$project'
+      path: '/projects/$project'
+      fullPath: '/projects/$project'
+      preLoaderRoute: typeof ProjectsProjectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/review-peaks/$project': {
       id: '/review-peaks/$project'
       path: '/review-peaks/$project'
@@ -241,55 +254,71 @@ declare module '@tanstack/react-router' {
     }
     '/projects/$project/': {
       id: '/projects/$project/'
-      path: '/projects/$project'
+      path: '/'
       fullPath: '/projects/$project/'
       preLoaderRoute: typeof ProjectsProjectIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof ProjectsProjectRoute
     }
     '/projects/$project/latest': {
       id: '/projects/$project/latest'
-      path: '/projects/$project/latest'
+      path: '/latest'
       fullPath: '/projects/$project/latest'
       preLoaderRoute: typeof ProjectsProjectLatestRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof ProjectsProjectRoute
     }
     '/projects/$project/plan': {
       id: '/projects/$project/plan'
-      path: '/projects/$project/plan'
+      path: '/plan'
       fullPath: '/projects/$project/plan'
       preLoaderRoute: typeof ProjectsProjectPlanRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof ProjectsProjectRoute
     }
     '/projects/$project/artifacts/$': {
       id: '/projects/$project/artifacts/$'
-      path: '/projects/$project/artifacts/$'
+      path: '/artifacts/$'
       fullPath: '/projects/$project/artifacts/$'
       preLoaderRoute: typeof ProjectsProjectArtifactsSplatRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof ProjectsProjectRoute
     }
     '/projects/$project/decisions/$topic': {
       id: '/projects/$project/decisions/$topic'
-      path: '/projects/$project/decisions/$topic'
+      path: '/decisions/$topic'
       fullPath: '/projects/$project/decisions/$topic'
       preLoaderRoute: typeof ProjectsProjectDecisionsTopicRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof ProjectsProjectRoute
     }
   }
 }
+
+interface ProjectsProjectRouteChildren {
+  ProjectsProjectLatestRoute: typeof ProjectsProjectLatestRoute
+  ProjectsProjectPlanRoute: typeof ProjectsProjectPlanRoute
+  ProjectsProjectIndexRoute: typeof ProjectsProjectIndexRoute
+  ProjectsProjectArtifactsSplatRoute: typeof ProjectsProjectArtifactsSplatRoute
+  ProjectsProjectDecisionsTopicRoute: typeof ProjectsProjectDecisionsTopicRoute
+}
+
+const ProjectsProjectRouteChildren: ProjectsProjectRouteChildren = {
+  ProjectsProjectLatestRoute: ProjectsProjectLatestRoute,
+  ProjectsProjectPlanRoute: ProjectsProjectPlanRoute,
+  ProjectsProjectIndexRoute: ProjectsProjectIndexRoute,
+  ProjectsProjectArtifactsSplatRoute: ProjectsProjectArtifactsSplatRoute,
+  ProjectsProjectDecisionsTopicRoute: ProjectsProjectDecisionsTopicRoute,
+}
+
+const ProjectsProjectRouteWithChildren = ProjectsProjectRoute._addFileChildren(
+  ProjectsProjectRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiStudioRoute: ApiStudioRoute,
   LibraryItemRoute: LibraryItemRoute,
   MediaProjectRoute: MediaProjectRoute,
+  ProjectsProjectRoute: ProjectsProjectRouteWithChildren,
   ReviewPeaksProjectRoute: ReviewPeaksProjectRoute,
   ReviewStillsProjectRoute: ReviewStillsProjectRoute,
   LibraryIndexRoute: LibraryIndexRoute,
-  ProjectsProjectLatestRoute: ProjectsProjectLatestRoute,
-  ProjectsProjectPlanRoute: ProjectsProjectPlanRoute,
-  ProjectsProjectIndexRoute: ProjectsProjectIndexRoute,
-  ProjectsProjectArtifactsSplatRoute: ProjectsProjectArtifactsSplatRoute,
-  ProjectsProjectDecisionsTopicRoute: ProjectsProjectDecisionsTopicRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

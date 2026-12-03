@@ -14,7 +14,7 @@ export function reviewDecisionOnTopic(decisions: readonly ReviewDecision[], topi
 export function reviewDecisionTopics(decisions: readonly ReviewDecision[]): ReviewDecision[] {
   return [...new Set(decisions.map((d) => d.topic))]
     .flatMap((topic) => reviewDecisionOnTopic(decisions, topic) ?? [])
-    .toSorted((a, b) => Number(b.state === 'open') - Number(a.state === 'open') || b.id - a.id);
+    .toSorted((a, b) => Number(b.state === 'open') - Number(a.state === 'open') || b.at.localeCompare(a.at));
 }
 
 /** A storyboard's scenes in story order, each with its lines' ids in reading order. */
@@ -38,7 +38,7 @@ export function reviewDecisionsInStoryOrder(decisions: readonly ReviewDecision[]
     return [scene, about.line !== undefined && line < 0 ? lines.length : line];
   };
   const placed = decisions.map((d) => ({ d, at: placeOf(d) }));
-  return placed.toSorted((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1] || a.d.id - b.d.id).map(({ d }) => d);
+  return placed.toSorted((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1] || a.d.at.localeCompare(b.d.at)).map(({ d }) => d);
 }
 
 /**

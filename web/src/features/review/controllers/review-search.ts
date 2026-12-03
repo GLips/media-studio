@@ -5,13 +5,11 @@ import { Schema } from 'effect';
 import { optionalSearchParam, useRouteSearchWriter, type RouteSearchWriting } from '#web/shared/route-search.ts';
 
 const Frame = Schema.Number.pipe(Schema.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)));
-const ThreadId = Schema.Number.pipe(Schema.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)));
-
 export const ReviewSearch = Schema.Struct({
   /** The settled frame, on the shown render's clock. Absent is 0. */
   f: optionalSearchParam(Frame),
   /** The thread in focus. */
-  note: optionalSearchParam(ThreadId),
+  note: optionalSearchParam(Schema.String),
   /** The marked range, frames on the render's clock. */
   in: optionalSearchParam(Frame),
   out: optionalSearchParam(Frame),

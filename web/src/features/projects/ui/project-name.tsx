@@ -1,5 +1,7 @@
 import { Text } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
+import { parseProjectRef } from '#lib/platform/project/models/project-ref.ts';
+import { CheckoutTag } from '#web/shared/ui/checkout-tag.tsx';
 import { colors } from '#web/shared/ui/theme.stylex.ts';
 
 const styles = stylex.create({
@@ -23,15 +25,18 @@ export const projectMonthLabelOf = (month: string) => MONTH_LABEL.format(new Dat
 
 /**
  * `2026-11-media-studio-brand` with its date dim, so the part that tells projects apart reads first. A name with no
- * date prefix shows whole.
+ * date prefix shows whole. A project in an agent's worktree (its ref names one) is followed by the worktree's tag,
+ * unless `checkout` is false where the page says it otherwise (the project page's switcher).
  */
-export function ProjectName({ project }: { readonly project: string }) {
+export function ProjectName({ project: ref, checkout = true }: { readonly project: string; readonly checkout?: boolean }) {
+  const { checkout: label, project } = parseProjectRef(ref);
   const { rest } = projectDateSplitOf(project);
   const date = project.slice(0, project.length - rest.length);
   return (
     <>
       {date && <Text component="span" inherit {...stylex.props(styles.date)}>{date}</Text>}
       {rest}
+      {checkout && label !== null && <>{' '}<CheckoutTag label={label} /></>}
     </>
   );
 }

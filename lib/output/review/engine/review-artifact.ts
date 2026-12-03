@@ -20,8 +20,9 @@ import { REVIEW_FALLBACK_FPS, reviewFrameAt, type ReviewMediaKind, type ReviewSt
 import type { ReviewPlacementTarget } from '../models/review-placement.ts';
 import { reviewPathIsRender, type ReviewArtifact } from '../models/review-artifact.ts';
 import { projectReferenceLabelOf, readProjectMade } from './project-artifacts.ts';
+import { findKeptCopy, readCheckoutKeptFrom } from './checkout-keep.ts';
 import { listReviewRenderVersions } from './review-history.ts';
-import { projectFolderNamed, projectMediaTypeOf, ProjectMediaNotFound, resolveProjectMedia } from './project-media.ts';
+import { ProjectMediaGone, projectMediaTypeOf, ProjectMediaNotFound, resolveProjectMedia, type ProjectLocation } from './project-media.ts';
 
 // SAFETY: these sidecars are written by the studio's own commands in the shape their types name.
 const readJson = <T,>(file: string): T | undefined => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as T : undefined);
@@ -40,17 +41,25 @@ function snapshotTimingOf({ timeline, frames, clock }: RenderSnapshot): { timing
   };
 }
 
-/** The file on disk for `path` at the version `render` names (the file itself without one). */
-export function reviewedVersionOf(project: string, path: string, render: string | undefined): string {
-  const current = resolveProjectMedia(project, path);
+/**
+ * The file on disk for `path` at the version `render` names (the file itself without one): the file while it still
+ * is those bytes, else its archived copy, else a copy kept from a worktree (checkout-keep.ts), which also stands in
+ * when the file itself is gone. ProjectMediaGone once no copy is kept.
+ */
+export function reviewedVersionOf(at: ProjectLocation, path: string, render: string | undefined): string {
+  const keptCopy = render === undefined ? undefined : findKeptCopy(at.dir, { path, hash: render });
+  if (!existsSync(join(at.dir, ...path.split('/'))) && keptCopy) return resolveProjectMedia(at, keptCopy);
+  const current = resolveProjectMedia(at, path);
   if (render === undefined || renderFileStamp(current).hash === render) return current;
-  const kept = listReviewRenderVersions(project, path).find((v) => v.hash === render);
-  if (!kept) throw new ProjectMediaNotFound(`render ${render} of ${path} is no longer kept`);
-  return resolveProjectMedia(project, kept.file);
+  const archived = listReviewRenderVersions(at, path).find((v) => v.hash === render)?.file ?? keptCopy;
+  if (!archived) throw new ProjectMediaGone(`render ${render} of ${path} is no longer kept`);
+  return resolveProjectMedia(at, archived);
 }
 
 /** What threads are placed on when `media` (the file at `path` in its project) is open. */
-export function reviewPlacementTargetOf(media: string, path: string): ReviewPlacementTarget {
+export function reviewPlacementTargetOf(media: string, shownPath: string): ReviewPlacementTarget {
+  // A copy kept from a worktree carries the notes written on its original path.
+  const path = readCheckoutKeptFrom(media)?.path ?? shownPath;
   const kind = reviewedKindOf(media), { hash } = renderFileStamp(media);
   const loaded = kind === 'video' && reviewPathIsRender(path) ? loadRenderSnapshot(media) : undefined;
   // Without a snapshot there's no timing, so only notes written on these very bytes place, at their own frames, and
@@ -66,9 +75,9 @@ export const reviewStillSizeOf = (media: string) => (extname(media).toLowerCase(
  * The file at `path`, or with `render` the version of it with that hash: the file itself while it still is that
  * version, else its archived copy (`r14 ▾`), still reviewed under `path`. A version no longer kept is not found.
  */
-export function readReviewArtifact(project: string, path: string, render?: string): ReviewArtifact {
-  const dir = projectFolderNamed(project);
-  const media = reviewedVersionOf(project, path, render);
+export function readReviewArtifact(at: ProjectLocation, path: string, render?: string): ReviewArtifact {
+  const { dir, project } = at;
+  const media = reviewedVersionOf(at, path, render);
   const kind = reviewedKindOf(media);
   const srt = join(dirname(media), 'video.srt');
   const artifact: ReviewArtifact = {
@@ -76,10 +85,10 @@ export function readReviewArtifact(project: string, path: string, render?: strin
     fps: null, durationInFrames: null, startsAt: null, frameSize: null, transparent: false, voice: null, missing: [],
     ...(kind === 'video' && dirname(path) === 'out' && existsSync(srt) && { srt: 'out/video.srt' }),
   };
-  const made = readProjectMade(project, path);
+  const made = readProjectMade(dir, path);
   if (made) artifact.made = made;
   if (made?.as === 'footage' && made.blockout) {
-    artifact.reference = { path: made.blockout, hash: renderFileStamp(resolveProjectMedia(project, made.blockout)).hash, label: projectReferenceLabelOf(made.blockout) };
+    artifact.reference = { path: made.blockout, hash: renderFileStamp(resolveProjectMedia(at, made.blockout)).hash, label: projectReferenceLabelOf(made.blockout) };
   }
   if (made?.as === 'music') artifact.title = made.name;
   if (kind === 'still') {
@@ -98,7 +107,7 @@ export function readReviewArtifact(project: string, path: string, render?: strin
   const fps = snapshot?.timeline.fps ?? REVIEW_FALLBACK_FPS;
   // Seconds and frames of the video, moved onto the render's clock: a slice starts `from` frames in.
   const from = snapshot?.frames.from ?? 0, end = snapshot?.frames.end ?? Infinity;
-  const shift = from / fps, holds = (at: number) => at >= shift && at < end / fps;
+  const shift = from / fps, holds = (seconds: number) => seconds >= shift && seconds < end / fps;
   if (snapshot) {
     const { timeline } = snapshot;
     Object.assign(artifact, {

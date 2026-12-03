@@ -29,3 +29,8 @@ export function ProjectRowGroupLabel({ children, count = 0 }: ProjectRowGroupLab
     </Text>
   );
 }
+
+/** A quieter part of a heading, after its lead: the folder under `New in vid-257`. */
+export function ProjectRowGroupDim({ children }: { readonly children: ReactNode }) {
+  return <Text component="span" size="sm" {...stylex.props(styles.count)}>{children}</Text>;
+}

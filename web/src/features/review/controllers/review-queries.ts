@@ -25,7 +25,7 @@ export const reviewFileQueryPrefix = (project: string) => ['review-file', projec
  * The project's review file as of the pulse's `revision`. A new revision is a new key, the last one's file staying on
  * screen while it loads.
  */
-export const reviewFileQueryOptions = (project: string, revision: number) => queryOptions({
+export const reviewFileQueryOptions = (project: string, revision: string) => queryOptions({
   queryKey: [...reviewFileQueryPrefix(project), revision],
   queryFn: () => readReviewFileFn({ data: { project } }),
   staleTime: Infinity,
@@ -36,7 +36,7 @@ export const reviewFileQueryOptions = (project: string, revision: number) => que
  * The reply slices for the cut `cut` as of `revision`: a reply naming a slice moves the revision, and a new cut is a
  * new hash, which retires every slice before it.
  */
-export const reviewSplicesQueryOptions = (project: string, cut: { path: string; hash: string }, revision: number) => queryOptions({
+export const reviewSplicesQueryOptions = (project: string, cut: { path: string; hash: string }, revision: string) => queryOptions({
   queryKey: ['review-splices', project, cut.path, cut.hash, revision],
   queryFn: () => fetchReviewSplices({ data: { project, ...cut } }),
   staleTime: Infinity,

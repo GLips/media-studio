@@ -22,7 +22,7 @@ import { placeReviewThread, reviewVideoAnchorAt, type PlacedReviewThread, type R
 import { reviewPlanFieldText, reviewPlanNotePlacementOf, reviewPlanSignoffs, type ReviewPlanFieldChange } from '../models/review-plan.ts';
 import type { ReviewCandidate, ReviewDecision, ReviewDecisionAbout, ReviewLibraryRange, ReviewEntryCommit, ReviewPlanAnchor, ReviewPlanField, ReviewSignoff, ReviewThread, ReviewThreadState } from '../models/review-threads.ts';
 import { formatReviewClockRange } from '../models/review-timeline-geometry.ts';
-import { projectFolderNamed, projectMediaTypeOf, projectPathOf, resolveProjectMedia } from './project-media.ts';
+import { projectMediaTypeOf, projectPathOf, resolveProjectMedia, type ProjectLocation } from './project-media.ts';
 import { readReviewArtifact, reviewPlacementTargetOf, reviewStillSizeOf } from './review-artifact.ts';
 import { readReviewSplices } from './review-splices.ts';
 
@@ -30,31 +30,32 @@ import { readReviewSplices } from './review-splices.ts';
  * The file `--render` names (a path in the project), or the project's newest cut: never a slice, which shows only the
  * frames it was rendered for. Undefined when nothing is rendered yet: a plan's notes need no render.
  */
-export function reviewHandoffRenderOf(project: string, render: string | undefined): string | undefined {
+export function reviewHandoffRenderOf(at: ProjectLocation, render: string | undefined): string | undefined {
   if (render !== undefined) {
-    resolveProjectMedia(project, render);
+    resolveProjectMedia(at, render);
     return render;
   }
-  return newestProjectCut(projectFolderNamed(project))?.path;
+  return newestProjectCut(at.dir)?.path;
 }
 
 /** One render's hand-off: what threads are placed on and the markdown's options for it; no target before a render. */
-export type ReviewHandoff = { project: string; target: ReviewPlacementTarget | null; markdown: ReviewMarkdownOptions };
+export type ReviewHandoff = { at: ProjectLocation; target: ReviewPlacementTarget | null; markdown: ReviewMarkdownOptions };
 
-/** Reads the render at `renderPath` in `project` (a folder name under work/projects/) for a hand-off, if there is one. */
-export function openReviewHandoff(project: string, renderPath: string | undefined): ReviewHandoff {
-  if (renderPath === undefined) return { project, target: null, markdown: { project, fps: REVIEW_FALLBACK_FPS, size: null } };
-  const dir = projectFolderNamed(project), artifact = readReviewArtifact(project, renderPath);
+/** Reads the render at `renderPath` in the project for a hand-off, if there is one. */
+export function openReviewHandoff(at: ProjectLocation, renderPath: string | undefined): ReviewHandoff {
+  const { project, dir } = at;
+  if (renderPath === undefined) return { at, target: null, markdown: { project, fps: REVIEW_FALLBACK_FPS, size: null } };
+  const artifact = readReviewArtifact(at, renderPath);
   const fps = artifact.fps ?? REVIEW_FALLBACK_FPS;
   const sceneSources = Object.fromEntries((artifact.scenes ?? []).flatMap(({ id }) => {
     const source = projectSceneSourceFile(dir, id);
     return source ? [[id, source]] : [];
   }));
-  const target = reviewPlacementTargetOf(resolveProjectMedia(project, renderPath), renderPath);
+  const target = reviewPlacementTargetOf(resolveProjectMedia(at, renderPath), renderPath);
   // A note written on a slice laid into this cut is placed over that slice's picture.
-  const splices = target.kind === 'video' ? readReviewSplices(project, { path: renderPath, hash: target.hash }).laid : [];
+  const splices = target.kind === 'video' ? readReviewSplices(at, { path: renderPath, hash: target.hash }).laid : [];
   return {
-    project,
+    at,
     target: { ...target, ...(splices.length && { splices }) },
     markdown: {
       project, renderPath, renderHash: artifact.render.hash, renderName: formatRenderVersionName(dir, { path: renderPath, hash: artifact.render.hash }), fps, size: artifact.frameSize, sceneSources, splices, tracked: projectTrackedInWorkspace(dir),
@@ -68,7 +69,7 @@ export function openReviewHandoff(project: string, renderPath: string | undefine
  * when a thread is on the plan. A thread about something else (another still) is listed unplaced, saying so, never dropped.
  */
 export async function placeReviewHandoff(handoff: ReviewHandoff, threads: readonly ReviewThread[]): Promise<PlacedReviewThread[]> {
-  const plan = threads.some((t) => t.anchor.on === 'plan') ? await readProjectStoryboard(projectFolderNamed(handoff.project)) : undefined;
+  const plan = threads.some((t) => t.anchor.on === 'plan') ? await readProjectStoryboard(handoff.at.dir) : undefined;
   const { target } = handoff;
   return threads.map((thread) => {
     const { anchor } = thread;
@@ -90,29 +91,29 @@ function placeAway({ anchor }: ReviewThread, target: ReviewPlacementTarget | nul
  * The plan's scenes changed since the reviewer signed them off, each with its reworded fields; the storyboard is
  * imported only when a scene has a sign-off to go stale.
  */
-export async function reviewHandoffStalePlan(project: string, signoffs: readonly ReviewSignoff[]): Promise<{ scene: string; changes: ReviewPlanFieldChange[] }[]> {
+export async function reviewHandoffStalePlan(at: ProjectLocation, signoffs: readonly ReviewSignoff[]): Promise<{ scene: string; changes: ReviewPlanFieldChange[] }[]> {
   if (!signoffs.some((s) => s.on === 'plan')) return [];
-  const plan = await readProjectStoryboard(projectFolderNamed(project));
+  const plan = await readProjectStoryboard(at.dir);
   if (!plan) return [];
   return reviewPlanSignoffs(plan.storyboard, plan.resolved, signoffs).flatMap(({ scene, state, changes }) => (state === 'stale' ? [{ scene, changes: changes ?? [] }] : []));
 }
 
 /** The stills `threads` are on, other than the render itself, as they are now; a still since deleted is left out. */
-function reviewHandoffStillsOf(project: string, renderPath: string | undefined, threads: readonly ReviewThread[]): Record<string, ReviewMarkdownStill> {
+function reviewHandoffStillsOf(at: ProjectLocation, renderPath: string | undefined, threads: readonly ReviewThread[]): Record<string, ReviewMarkdownStill> {
   const paths = new Set(threads.flatMap((t) => (t.anchor.on === 'still' && t.anchor.writtenOn.path !== renderPath ? [t.anchor.writtenOn.path] : [])));
   return Object.fromEntries([...paths].flatMap((path) => {
-    const media = join(projectFolderNamed(project), ...path.split('/'));
+    const media = join(at.dir, ...path.split('/'));
     return existsSync(media) ? [[path, { hash: renderFileStamp(media).hash, size: reviewStillSizeOf(media) }]] : [];
   }));
 }
 
 /** The threads in `states` and the decisions given, as the agent reads them. */
 export function formatReviewHandoff(handoff: ReviewHandoff, threads: readonly PlacedReviewThread[], decisions: readonly ReviewDecision[], states: readonly ReviewThreadState[]): string {
-  const markdown = { ...handoff.markdown, stills: reviewHandoffStillsOf(handoff.project, handoff.markdown.renderPath, threads) };
+  const markdown = { ...handoff.markdown, stills: reviewHandoffStillsOf(handoff.at, handoff.markdown.renderPath, threads) };
   if (!decisions.length) return formatReviewThreadsMarkdown(threads, { ...markdown, states });
   // Only decisions changed: no `(no open notes)` line ahead of them.
   const notes = threads.length ? `${formatReviewThreadsMarkdown(threads, { ...markdown, states })}\n` : '';
-  return `${notes}## Decisions\n\n${formatReviewDecisionsMarkdown(handoff.project, decisions)}\n`;
+  return `${notes}## Decisions\n\n${formatReviewDecisionsMarkdown(handoff.at.project, decisions)}\n`;
 }
 
 function gitCommitIn(dir: string, ref: string): string | undefined {
@@ -146,25 +147,25 @@ export type ReviewAskPlace =
  * plan field's text as it is now, its scene, line and quote checked against the storyboard so a typo fails here, not
  * as an unplaced note.
  */
-export async function reviewAskAnchorOf(project: string, place: ReviewAskPlace): Promise<NewAnchor> {
+export async function reviewAskAnchorOf(at: ProjectLocation, place: ReviewAskPlace): Promise<NewAnchor> {
   switch (place.on) {
     case 'video': {
-      const anchor = reviewVideoAnchorAt(readReviewArtifact(project, place.render), place.frame);
+      const anchor = reviewVideoAnchorAt(readReviewArtifact(at, place.render), place.frame);
       return { ...anchor, ...(place.end !== undefined && { end: place.end }) };
     }
     case 'still': {
-      const { hash } = renderFileStamp(resolveProjectMedia(project, place.still));
+      const { hash } = renderFileStamp(resolveProjectMedia(at, place.still));
       return { on: 'still', writtenOn: { path: place.still, hash } };
     }
-    case 'plan': return reviewAskPlanAnchorOf(project, place);
+    case 'plan': return reviewAskPlanAnchorOf(at, place);
   }
   return { on: 'project' };
 }
 
 /** A plan question's anchor; a line's scene is found from the storyboard when the place leaves it out. */
-async function reviewAskPlanAnchorOf(project: string, place: Extract<ReviewAskPlace, { on: 'plan' }>): Promise<ReviewPlanAnchor> {
-  const plan = await readProjectStoryboard(projectFolderNamed(project));
-  if (!plan) throw new Error(`${project} has no storyboard.ts to ask about`);
+async function reviewAskPlanAnchorOf(at: ProjectLocation, place: Extract<ReviewAskPlace, { on: 'plan' }>): Promise<ReviewPlanAnchor> {
+  const plan = await readProjectStoryboard(at.dir);
+  if (!plan) throw new Error(`${at.project} has no storyboard.ts to ask about`);
   const { storyboard, resolved } = plan;
   const { line } = place;
   const sceneOfLine = line === undefined ? undefined : Object.keys(storyboard.scenes).find((id) => line in (storyboard.scenes[id].lines ?? {}));
@@ -189,9 +190,9 @@ async function reviewAskPlanAnchorOf(project: string, place: Extract<ReviewAskPl
  * What a decision is for, checked against the storyboard so a typo fails here rather than sorting the decision last
  * in the reviewer's queue. A line names its scene, as a plan question's does.
  */
-export async function reviewDecisionAboutOf(project: string, place: { scene?: string; line?: string }): Promise<ReviewDecisionAbout> {
-  const plan = await readProjectStoryboard(projectFolderNamed(project));
-  if (!plan) throw new Error(`${project} has no storyboard.ts for a decision to be about`);
+export async function reviewDecisionAboutOf(at: ProjectLocation, place: { scene?: string; line?: string }): Promise<ReviewDecisionAbout> {
+  const plan = await readProjectStoryboard(at.dir);
+  if (!plan) throw new Error(`${at.project} has no storyboard.ts for a decision to be about`);
   const { scenes } = plan.storyboard;
   const { line } = place;
   const scene = place.scene ?? (line === undefined ? undefined : Object.keys(scenes).find((id) => line in (scenes[id].lines ?? {})));
@@ -210,7 +211,7 @@ export async function reviewDecisionAboutOf(project: string, place: { scene?: st
 export type ReviewCandidateSpec = { path?: string; text?: string; library?: ReviewLibraryRange; label?: string; meta?: ReviewCandidate['meta'] };
 
 /** The candidate keyed `key`, its file checked to be project media and hashed so a later change shows. */
-export function reviewCandidateOf(project: string, key: string, spec: ReviewCandidateSpec): NewDecision['candidates'][number] {
+export function reviewCandidateOf(at: ProjectLocation, key: string, spec: ReviewCandidateSpec): NewDecision['candidates'][number] {
   const meta = spec.meta ?? {};
   if (spec.library) {
     const { library, text } = spec;
@@ -218,12 +219,12 @@ export function reviewCandidateOf(project: string, key: string, spec: ReviewCand
   }
   if (spec.text !== undefined) return { key, label: spec.label ?? spec.text.slice(0, 40), text: spec.text, meta };
   if (spec.path === undefined) throw new Error(`candidate ${key} needs a file or a text`);
-  const dir = projectFolderNamed(project);
+  const { dir } = at;
   // In the project, or from where the command runs (a path from the repo root, say).
   const inProject = resolve(dir, spec.path), fromHere = resolve(spec.path);
-  if (!existsSync(inProject) && !existsSync(fromHere)) throw new Error(`candidate ${spec.path} isn't a file in ${project}`);
+  if (!existsSync(inProject) && !existsSync(fromHere)) throw new Error(`candidate ${spec.path} isn't a file in ${at.project}`);
   const path = projectPathOf(dir, isAbsolute(spec.path) || !existsSync(inProject) ? fromHere : inProject);
-  const file = resolveProjectMedia(project, path), kind = projectMediaTypeOf(file)?.kind;
+  const file = resolveProjectMedia(at, path), kind = projectMediaTypeOf(file)?.kind;
   if (kind !== 'video' && kind !== 'still' && kind !== 'audio') throw new Error(`candidate ${spec.path} isn't a video, image or audio file`);
   return { key, label: spec.label ?? basename(path, extname(path)), media: { path, kind, hash: renderFileStamp(file).hash }, meta };
 }

@@ -11,7 +11,7 @@ import { useReviewFileRevision } from '../controllers/use-review-ops.ts';
 import { useReviewScreen, type ReviewScreenValue } from './review-screen-context.tsx';
 
 /** The project's review placed on a file: its threads about it, and the project's decisions and sign-offs. */
-export type ReviewPlacedThreads = { revision: number; threads: PlacedReviewThread[]; decisions: ReviewDecision[]; signoffs: ReviewSignoff[] };
+export type ReviewPlacedThreads = { revision: string; threads: PlacedReviewThread[]; decisions: ReviewDecision[]; signoffs: ReviewSignoff[] };
 
 const NO_REVIEW_SPLICES: ReviewSplices = { laid: [], refused: [] };
 

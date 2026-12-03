@@ -130,13 +130,15 @@ export const reviewDecideCommand = defineCommand({
     const { resolveStudioProject } = await import('#lib/platform/project/engine/studio-project.ts');
     const { applyReviewOps } = await import('#lib/output/review/engine/review-file.ts');
     const { reviewCandidateOf, reviewDecisionAboutOf } = await import('#lib/output/review/engine/review-handoff.ts');
-    const dir = resolveStudioProject(args.project), project = basename(dir);
+    const { homeProjectLocation } = await import('#lib/output/review/engine/project-media.ts');
+    const dir = resolveStudioProject(args.project), at = homeProjectLocation(basename(dir));
     const resolved = await resolveLibraryCandidates(spec.candidates);
-    const candidates = resolved.map((c, i) => reviewCandidateOf(project, String.fromCharCode(97 + i), c));
-    const about = spec.scene === undefined && spec.line === undefined ? undefined : await reviewDecisionAboutOf(project, spec);
+    const candidates = resolved.map((c, i) => reviewCandidateOf(at, String.fromCharCode(97 + i), c));
+    const about = spec.scene === undefined && spec.line === undefined ? undefined : await reviewDecisionAboutOf(at, spec);
     const decision = { topic: spec.topic, question: spec.question, choose: spec.choose ?? 'one', ...(about && { about }), candidates };
-    const applied = applyReviewOps(dir, [{ op: 'decision.put', decision }], 'agent');
+    const { newReviewId } = await import('#lib/output/review/engine/review-file.ts');
+    const applied = applyReviewOps(at, [{ op: 'decision.put', id: newReviewId(), decision }], 'agent');
     if ('conflict' in applied) throw new Error('posting a decision never conflicts');
-    console.log(`posted #${applied.changed[0]} ${spec.topic}: ${candidates.map((c) => `${c.key} ${c.label}`).join(', ')} (revision ${applied.file.revision})`);
+    console.log(`posted #${applied.changed[0]} ${spec.topic}: ${candidates.map((c) => `${c.key} ${c.label}`).join(', ')}`);
   },
 });

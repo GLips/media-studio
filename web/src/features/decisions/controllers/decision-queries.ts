@@ -22,7 +22,7 @@ const candidateFilesQueryOptions = (project: string, topic: string, beat: string
 type CandidateFileStates = Awaited<ReturnType<typeof fetchReviewCandidateFileStates>>;
 
 export type ReviewDecisionView = {
-  revision: number;
+  revision: string;
   /** Null when nothing was ever posted on the topic. */
   decision: ReviewDecision | null;
   /** By candidate key, only the candidates whose file moved on since it was posted. */

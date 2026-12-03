@@ -12,7 +12,7 @@ import { placeReviewMoment, reviewMomentAt, type ReviewTiming } from './review-m
 import type { NewAnchor } from './review-ops.ts';
 import { reviewMediaIsTimed, type ReviewMediaKind } from './review-context.ts';
 import type { ReviewPlanNotePlace } from './review-plan.ts';
-import type { ReviewAnchor, ReviewThread } from './review-threads.ts';
+import { compareReviewThreadsByOpening, type ReviewAnchor, type ReviewId, type ReviewThread } from './review-threads.ts';
 
 /**
  * A video note's frame (and range end) on this render; a plan note's place on the plan, for the hand-off; placed with
@@ -43,9 +43,9 @@ export type ReviewPlacementTarget = {
  * own frame 0 is composition frame `startsAt`. One slice gives two of these when a newer one covers its middle.
  * `thread` is the note whose reply brought it; `pictureOnly`, that it plays under the cut's older sound effects.
  */
-export type ReviewLaidSlice = { thread: number; path: string; hash: string; from: number; end: number; startsAt: number; pictureOnly: boolean };
+export type ReviewLaidSlice = { thread: ReviewId; path: string; hash: string; from: number; end: number; startsAt: number; pictureOnly: boolean };
 /** A reply's slice that won't lay into the cut, so it plays alone: `refusal` says why, after "won't splice:". */
-export type ReviewRefusedSlice = { thread: number; path: string; hash: string; refusal: string };
+export type ReviewRefusedSlice = { thread: ReviewId; path: string; hash: string; refusal: string };
 /** The reply slices on the cut shown: those laid in, by the frames each wins, and those refused. */
 export type ReviewSplices = { laid: ReviewLaidSlice[]; refused: ReviewRefusedSlice[] };
 
@@ -133,7 +133,7 @@ export type ReviewVideoAnchor = Extract<NewAnchor, { on: 'video' }>;
  * What a thread is about: a video, a still, the plan, or a decision (with `candidate`, that candidate). It lists
  * what's anchored there, on a render or still the project's own notes too, and on a candidate the whole decision's.
  */
-export type ReviewThreadSubject = { on: ReviewAnchor['on']; decision?: number; candidate?: string };
+export type ReviewThreadSubject = { on: ReviewAnchor['on']; decision?: ReviewId; candidate?: string };
 
 export function reviewThreadsInScope(threads: readonly PlacedReviewThread[], { on, decision, candidate }: ReviewThreadSubject): PlacedReviewThread[] {
   return threads.filter(({ anchor }) => {
@@ -152,7 +152,7 @@ export const reviewThreadFrameOf = ({ placement }: PlacedReviewThread): number |
 /** Placed notes in time order, then the rest by id: the order the thread lists, and `[` `]` step through. */
 export function sortReviewThreadsByPlace(threads: readonly PlacedReviewThread[]): PlacedReviewThread[] {
   const rank = (t: PlacedReviewThread) => reviewThreadFrameOf(t) ?? Number.POSITIVE_INFINITY;
-  return threads.toSorted((a, b) => rank(a) - rank(b) || a.id - b.id);
+  return threads.toSorted((a, b) => rank(a) - rank(b) || compareReviewThreadsByOpening(a, b));
 }
 
 /** A video note's anchor at `frame` of the open render, with the moment that carries it to the next render. */

@@ -8,7 +8,7 @@ description: Review of any plan, video, still or mix with the reviewer in the st
 The studio's projects live under `$(studio home)`: run `studio home` and use absolute paths for Read and Edit.
 
 The reviewer works in the studio app; you work the other half from the CLI. Every note, reply, question and pick lands
-in the project's `review/review.json` and shows on both sides. Each verb's mechanics are in
+in the project's `review/` and shows on both sides. Each verb's mechanics are in
 `studio review <verb> --help`; this skill is when to use them and how to judge what comes back. Paths the CLI prints
 are from the studio root (a scene's source is from the project): Read them under `$(studio home)`.
 

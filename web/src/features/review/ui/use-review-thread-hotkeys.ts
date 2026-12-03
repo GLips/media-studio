@@ -1,4 +1,5 @@
 import { useHotkeys, useHotkeySequences, type UseHotkeyDefinition } from '@tanstack/react-hotkeys';
+import type { ReviewId } from '#lib/output/review/models/review-threads.ts';
 import type { RefObject } from 'react';
 import { type PlacedReviewThread, reviewThreadFrameOf } from '#lib/output/review/models/review-placement.ts';
 import type { ReviewPlayback } from './review-playback-store.ts';
@@ -12,9 +13,9 @@ function rowOf(event: KeyboardEvent): HTMLElement | null {
   return event.target instanceof Element ? event.target.closest<HTMLElement>('[data-thread-id]') : null;
 }
 
-function rowIdOf(event: KeyboardEvent): number | undefined {
+function rowIdOf(event: KeyboardEvent): ReviewId | undefined {
   const row = rowOf(event);
-  return row ? Number(row.dataset.threadId) : undefined;
+  return row?.dataset.threadId;
 }
 
 /** The thread panel a key was pressed in. */
@@ -43,7 +44,7 @@ function focusRowAfter(event: KeyboardEvent) {
 }
 
 /** Focuses the screen thread's row `id`, else its first: where `G N` lands. */
-function focusThreadRow(id: number | null) {
+function focusThreadRow(id: ReviewId | null) {
   const thread = document.querySelector(['video', 'still', 'plan'].map((on) => `[${REVIEW_THREAD_ATTRIBUTE}="${on}"]`).join(', '));
   (thread?.querySelector<HTMLElement>(`[data-thread-id="${id}"]`) ?? thread?.querySelector<HTMLElement>('[data-thread-id]'))?.focus();
 }
@@ -54,7 +55,7 @@ type ReviewThreadHotkeysOptions = {
   readonly listed: readonly PlacedReviewThread[];
   readonly actions: ReviewThreadActions;
   /** The row `G N` lands on: the note in focus, else the one under the playhead. */
-  readonly currentId: number | null;
+  readonly currentId: ReviewId | null;
   /**
    * Whether this is its screen's one thread, which binds the screen-wide keys (resolve addressed, copy, undo, `G N`):
    * a second panel would bind them twice.

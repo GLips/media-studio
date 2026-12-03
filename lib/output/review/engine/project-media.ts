@@ -1,11 +1,12 @@
 // project-media.ts: which files of a project the studio app may hand to a browser, and what they are. A project is a
-// folder directly under work/projects/; a file in it is named by its path inside the project, and only a media file whose
-// real path stays inside that project folder is ever served, so neither `..` nor a symlink reaches code or secrets.
+// folder directly under one work/ checkout's projects/ (main's, or an agent's worktree, workspace-checkouts.ts), named
+// by both; a file in it is named by its path inside the project, and only a media file whose real path stays inside
+// that project folder is ever served, so neither `..` nor a symlink reaches code or secrets.
 //
-// Negative space: nothing outside work/projects/ is served, so a file outside a project can't be reviewed.
+// Negative space: nothing outside a checkout's projects/ is served, so a file outside a project can't be reviewed.
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { extname, join, relative, sep } from 'node:path';
-import { STUDIO_PROJECTS_DIR } from '#lib/platform/project/engine/studio-project.ts';
+import { homeWorkspaceCheckout, workspaceCheckoutNamed } from '#lib/platform/project/engine/workspace-checkouts.ts';
 
 export type ProjectMediaKind = 'video' | 'still' | 'audio' | 'captions';
 
@@ -22,22 +23,39 @@ export const projectMediaTypeOf = (file: string) => PROJECT_MEDIA_TYPES[extname(
 /** Thrown for a project or file a request names that isn't one the app serves: the web layer answers 404. */
 export class ProjectMediaNotFound extends Error {}
 
-/** A project's folder by its exact name under work/projects/, never a path or a fuzzy match. */
-export function projectFolderNamed(project: string): string {
-  const dir = join(STUDIO_PROJECTS_DIR, project);
+/** Thrown for a pinned version of a file once no copy of those bytes is kept: the web layer answers 410. */
+export class ProjectMediaGone extends ProjectMediaNotFound {}
+
+/**
+ * A project in one checkout of work/: the checkout's id (`main`, `vid-257`), the project's folder name, and its real
+ * folder, checked to stand directly in that checkout's projects/. Every engine read and write of a project takes one.
+ */
+export type ProjectLocation = { readonly checkout: string; readonly project: string; readonly dir: string };
+
+/**
+ * The project named `project` in the checkout `checkout`, by exact name, never a path or a fuzzy match. A checkout
+ * that's gone throws WorkspaceCheckoutGone; a project it doesn't hold, ProjectMediaNotFound.
+ */
+export function resolveProjectLocation(checkout: string, project: string): ProjectLocation {
+  const { projectsDir } = workspaceCheckoutNamed(checkout);
+  const dir = join(projectsDir, project);
   if (!project || project.includes('/') || project.includes('\\') || project.startsWith('.') || !existsSync(dir) || !statSync(dir).isDirectory()) {
-    throw new ProjectMediaNotFound(`no project named ${project} under work/projects/`);
+    throw new ProjectMediaNotFound(`no project named ${project} in work/ checkout ${checkout}`);
   }
-  return dir;
+  const real = realpathSync(dir);
+  if (real !== join(realpathSync(projectsDir), project)) throw new ProjectMediaNotFound(`${project} isn't a folder of checkout ${checkout}'s projects/`);
+  return { checkout, project, dir: real };
 }
 
+/** The project named `project` in the checkout this studio runs on: what the CLI means by a project. */
+export const homeProjectLocation = (project: string): ProjectLocation => resolveProjectLocation(homeWorkspaceCheckout().id, project);
+
 /** The absolute path of a media file inside a project, refused unless its real path stays in the project's folder. */
-export function resolveProjectMedia(project: string, path: string): string {
-  const dir = realpathSync(projectFolderNamed(project));
-  const file = join(dir, ...path.split('/'));
-  if (!projectMediaTypeOf(file) || !existsSync(file)) throw new ProjectMediaNotFound(`${project} has no media file ${path}`);
+export function resolveProjectMedia(at: ProjectLocation, path: string): string {
+  const file = join(at.dir, ...path.split('/'));
+  if (!projectMediaTypeOf(file) || !existsSync(file)) throw new ProjectMediaNotFound(`${at.project} has no media file ${path}`);
   const real = realpathSync(file);
-  if (!real.startsWith(dir + sep) || !statSync(real).isFile()) throw new ProjectMediaNotFound(`${path} isn't a file inside ${project}`);
+  if (!real.startsWith(at.dir + sep) || !statSync(real).isFile()) throw new ProjectMediaNotFound(`${path} isn't a file inside ${at.project}`);
   return real;
 }
 

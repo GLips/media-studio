@@ -6,7 +6,7 @@ import type { ReviewThreadKind, ReviewThreadState } from './review-threads.ts';
 
 const writtenOn = { path: 'out/video.mp4', hash: 'a1b2c3d4e5' };
 const thread = (id: number, kind: ReviewThreadKind, state: ReviewThreadState, text: string): PlacedReviewThread => ({
-  id, kind, state, rev: id, entries: [{ author: 'reviewer', text, at: '2026-10-11T12:00:00Z', rev: id }],
+  id: String(id), kind, state, entries: [{ author: 'reviewer', text, at: '2026-10-11T12:00:00Z' }],
   anchor: { on: 'video', writtenOn, frame: id * 30, point: { x: 0.5, y: 0.5 }, image: `review/frames/${id}.jpg` },
   placement: { frame: id * 30, shifted: false },
 });
@@ -47,7 +47,7 @@ test('a note written on a slice laid into the cut is looked at on the slice, at 
 
 test('a note on another still is read in that still\'s own pixels, never the render\'s', () => {
   const still: PlacedReviewThread = {
-    id: 9, kind: 'fix', state: 'open', rev: 9, entries: [{ author: 'reviewer', text: 'crop tighter', at: '2026-10-11T12:00:00Z', rev: 9 }],
+    id: '9', kind: 'fix', state: 'open', entries: [{ author: 'reviewer', text: 'crop tighter', at: '2026-10-11T12:00:00Z' }],
     anchor: { on: 'still', writtenOn: { path: 'out/stills/bar4.png', hash: 'f00d' }, point: { x: 0.5, y: 0.25 } },
     placement: { shifted: false },
   };
@@ -61,8 +61,8 @@ test('a note on another still is read in that still\'s own pixels, never the ren
 
 test('a note on a playing decision candidate says the time it was heard at', () => {
   const heard: PlacedReviewThread = {
-    id: 12, kind: 'fix', state: 'open', rev: 12, entries: [{ author: 'reviewer', text: 'the drop is late', at: '2026-10-11T12:00:00Z', rev: 12 }],
-    anchor: { on: 'decision', decision: 7, candidate: 'b', at: 12.04 },
+    id: '12', kind: 'fix', state: 'open', entries: [{ author: 'reviewer', text: 'the drop is late', at: '2026-10-11T12:00:00Z' }],
+    anchor: { on: 'decision', decision: '7', candidate: 'b', at: 12.04 },
     placement: { shifted: false },
   };
   const markdown = formatReviewThreadsMarkdown([heard], { project: 'zz-review-sandbox', renderPath: 'out/video.mp4', renderHash: 'a1b2c3d4e5', fps: 30, size: { w: 1920, h: 1080 } });
@@ -71,7 +71,7 @@ test('a note on a playing decision candidate says the time it was heard at', () 
 
 test('a plan note names its scene, line, quote and nearest cue, and needs no render', () => {
   const note: PlacedReviewThread = {
-    id: 3, kind: 'fix', state: 'open', rev: 3, entries: [{ author: 'reviewer', text: 'say which ones', at: '2026-10-16T12:00:00Z', rev: 3 }],
+    id: '3', kind: 'fix', state: 'open', entries: [{ author: 'reviewer', text: 'say which ones', at: '2026-10-16T12:00:00Z' }],
     anchor: { on: 'plan', scene: 'plate', field: 'line', line: 'verdict', text: 'FODMAPs' },
     placement: { shifted: false, plan: { frame: 75, words: [4, 4], cue: { name: 'underline', frames: 2 } } },
   };
@@ -83,7 +83,7 @@ test('a plan note names its scene, line, quote and nearest cue, and needs no ren
 test('a plan note on a reworded line prints its line then and now, word-diffed, and stale scenes follow with theirs', () => {
   const was = "You'll see which FODMAPs are in it.", now = "You'll see which ingredients are in it.";
   const fixed: PlacedReviewThread = {
-    id: 4, kind: 'fix', state: 'addressed', rev: 5, entries: [{ author: 'reviewer', text: 'plainer word', at: '2026-10-16T12:00:00Z', rev: 4 }],
+    id: '4', kind: 'fix', state: 'addressed', entries: [{ author: 'reviewer', text: 'plainer word', at: '2026-10-16T12:00:00Z' }],
     anchor: { on: 'plan', scene: 'plate', field: 'line', line: 'verdict', text: 'FODMAPs', was },
     placement: { shifted: false, plan: { frame: 60, words: null, changed: { was, now } } },
   };

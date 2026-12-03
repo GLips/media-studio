@@ -31,7 +31,7 @@ export const reviewWatchCommand = defineCommand({
   meta: {
     name: 'watch',
     description: "Wake on the reviewer's changes: a line per act for good (--follow), or the next change in full, then exit.",
-    about: "One watcher a project; its cursor means nothing is repeated or missed across runs, and a first run reports the whole backlog. The agent's own replies and `keep` notes never wake it. --follow never exits: each line names a note or decision and the command that prints it whole; run it under Claude Code's Monitor tool, which wakes you on each line. Without it, prints the change as `studio review notes` does and exits 0, so run it in the background and again after each wake; on --timeout with no change, exits 2.",
+    about: "One watcher a project; it remembers what it delivered, so nothing is repeated or missed across runs (notes a merged branch brings in included), and a first run reports the whole backlog. The agent's own replies and `keep` notes never wake it. --follow never exits: each line names a note or decision and the command that prints it whole; run it under Claude Code's Monitor tool, which wakes you on each line. Without it, prints the change as `studio review notes` does and exits 0, so run it in the background and again after each wake; on --timeout with no change, exits 2.",
   },
   args: reviewWatchArgs,
   async run({ args, rawArgs }) {
@@ -45,35 +45,35 @@ export const reviewWatchCommand = defineCommand({
     const { resolveStudioProject } = await import('#lib/platform/project/engine/studio-project.ts');
     const { waitForReviewChange, watchReviewChanges } = await import('#lib/output/review/engine/review-watch.ts');
     const handoffs = await import('#lib/output/review/engine/review-handoff.ts');
-    const dir = resolveStudioProject(args.project), project = basename(dir);
+    const { homeProjectLocation } = await import('#lib/output/review/engine/project-media.ts');
+    const dir = resolveStudioProject(args.project), project = basename(dir), at = homeProjectLocation(project);
     if (args.follow) {
-      const { reviewWatchEventsOf, formatReviewWatchEvent } = await import('#lib/output/review/models/review-watch-events.ts');
+      const { formatReviewWatchEvent } = await import('#lib/output/review/models/review-watch-events.ts');
       process.stderr.write(`following ${project}'s review: a line per reviewer act\n`);
       for await (const change of watchReviewChanges({ projectDir: dir, settleMs })) {
         if ('timeout' in change) throw new Error('a watch with no --timeout timed out');
-        const events = reviewWatchEventsOf({ threads: change.changed, decisions: change.decisions, signoffs: change.signoffs }, change.cursor);
-        for (const event of events) console.log(args.json ? JSON.stringify(event) : formatReviewWatchEvent(project, event));
+        for (const { event } of change.acts) console.log(args.json ? JSON.stringify(event) : formatReviewWatchEvent(project, event));
       }
     }
     // Found before blocking, so a missing --render fails now, and read after: it may be rendered again meanwhile. Before
     // the first render there is none, and the plan's notes are placed on the storyboard alone.
-    const renderPath = handoffs.reviewHandoffRenderOf(project, args.render);
+    const renderPath = handoffs.reviewHandoffRenderOf(at, args.render);
     process.stderr.write(`watching ${project}'s review${timeoutMs === undefined ? '' : ` for ${args.timeout}`}\n`);
     const change = await waitForReviewChange({ projectDir: dir, settleMs, ...(timeoutMs !== undefined && { timeoutMs }) });
     if ('timeout' in change) {
-      console.error(`no change since r${change.timeout}`);
+      console.error('no change from the reviewer');
       process.exitCode = REVIEW_WATCH_TIMEOUT_EXIT;
       return;
     }
     // The watch hands threads back as stored; placed here on the render, as `notes` places them.
-    const handoff = handoffs.openReviewHandoff(project, renderPath);
+    const handoff = handoffs.openReviewHandoff(at, renderPath);
     const changed = await handoffs.placeReviewHandoff(handoff, change.changed);
     if (args.json) {
-      console.log(JSON.stringify({ revision: change.revision, changed, decisions: change.decisions, signoffs: change.signoffs }, null, 2));
+      console.log(JSON.stringify({ changed, decisions: change.decisions, signoffs: change.signoffs }, null, 2));
       return;
     }
     process.stdout.write(handoffs.formatReviewHandoff(handoff, changed, change.decisions, ['open', 'addressed', 'resolved', 'reopened']));
     for (const s of change.signoffs) console.log(`signed off: ${s.on === 'plan' ? `plan scene ${s.scene}` : `render ${s.path}`}`);
-    console.log(`\nrevision ${change.revision}\nnext: fix each note (its fix: line) or reply to it, then run this watch again (under --follow it runs on)`);
+    console.log(`\nnext: fix each note (its fix: line) or reply to it, then run this watch again (under --follow it runs on)`);
   },
 });

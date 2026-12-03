@@ -2,7 +2,7 @@ import { Box, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import type { PlacedReviewThread } from '#lib/output/review/models/review-placement.ts';
-import type { ReviewMark, ReviewPoint, ReviewThreadKind } from '#lib/output/review/models/review-threads.ts';
+import type { ReviewId, ReviewMark, ReviewPoint, ReviewThreadKind } from '#lib/output/review/models/review-threads.ts';
 import { shadows } from '#web/shared/ui/shadows.ts';
 import { colors, fonts, radius, spacing, typography } from '#web/shared/ui/theme.stylex.ts';
 import { drawReviewMarks, reviewTokenColorOf } from './review-mark-paint.ts';
@@ -71,10 +71,10 @@ function reviewMarkToneOf(thread: PlacedReviewThread): ReviewMarkTone {
   return thread.state === 'addressed' ? 'addressed' : 'open';
 }
 
-type ReviewNoteOnFrame = { id: number; kind: ReviewThreadKind; tone: ReviewMarkTone; point?: ReviewPoint; marks: readonly ReviewMark[] };
+type ReviewNoteOnFrame = { id: ReviewId; kind: ReviewThreadKind; tone: ReviewMarkTone; point?: ReviewPoint; marks: readonly ReviewMark[] };
 
 /** The notes on the still, or the video notes covering `frame`; resolved ones left out unless it's the note in focus. */
-function reviewNotesOnFrame(threads: readonly PlacedReviewThread[], frame: number, focused: number | undefined): ReviewNoteOnFrame[] {
+function reviewNotesOnFrame(threads: readonly PlacedReviewThread[], frame: number, focused: ReviewId | undefined): ReviewNoteOnFrame[] {
   return threads.flatMap((thread) => {
     const { anchor, placement } = thread;
     if (anchor.on !== 'video' && anchor.on !== 'still') return [];

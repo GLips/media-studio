@@ -17,14 +17,14 @@ const apply = (file: ReviewFile, author: ReviewAuthor, ...ops: ReviewOp[]): Revi
   assert.ok('file' in applied);
   return applied.file;
 };
-const note: ReviewOp = { op: 'thread.add', kind: 'fix', anchor: { on: 'video', writtenOn: render, frame: 120 }, text: 'the price lands soft' };
+const note: ReviewOp = { op: 'thread.add', id: 'note01', kind: 'fix', anchor: { on: 'video', writtenOn: render, frame: 120 }, text: 'the price lands soft' };
 const project = (name: string, review: ReviewFile) => summarizeReviewProject({ project: name, files, review, plan: null, reviewedAt: null });
 
 test('awaiting you lists a project with an addressed note or an open decision, and not one whose notes are all resolved', () => {
-  const addressed = apply(apply(emptyReviewFile(), 'reviewer', note), 'agent', { op: 'thread.reply', id: 1, text: 'eased', transition: 'addressed' });
-  const resolved = apply(addressed, 'reviewer', { op: 'thread.resolveAddressed', ids: [1] });
+  const addressed = apply(apply(emptyReviewFile(), 'reviewer', note), 'agent', { op: 'thread.reply', id: 'note01', text: 'eased', transition: 'addressed' });
+  const resolved = apply(addressed, 'reviewer', { op: 'thread.resolveAddressed', ids: ['note01'] });
   const decision = apply(emptyReviewFile(), 'agent', {
-    op: 'decision.put',
+    op: 'decision.put', id: 'deci01',
     decision: { topic: 'music-bed', question: 'Which bed?', choose: 'one', candidates: [{ key: 'a', label: 'a', meta: {} }, { key: 'b', label: 'b', meta: {} }] },
   });
 
@@ -72,7 +72,7 @@ test('a note on generated footage counts on the footage, and a note on a render 
     },
     ...files,
   ];
-  const onFootage: ReviewOp = { op: 'thread.add', kind: 'fix', anchor: { on: 'video', writtenOn: footage, frame: 40 }, text: 'the lawn floats' };
+  const onFootage: ReviewOp = { op: 'thread.add', id: 'note02', kind: 'fix', anchor: { on: 'video', writtenOn: footage, frame: 40 }, text: 'the lawn floats' };
   const review = apply(emptyReviewFile(), 'reviewer', note, onFootage);
   const { rows } = summarizeReviewProject({ project: 'p', files: withFootage, review, plan: null, reviewedAt: null });
   assert.deepEqual(rows.flatMap((row) => (row.on === 'file' ? [[row.artifact.path, row.threads.open]] : [])), [[footage.path, 1], [render.path, 1]]);

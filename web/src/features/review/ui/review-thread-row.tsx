@@ -189,7 +189,7 @@ export function ReviewThreadRow({ thread, look, actions, place }: ReviewThreadRo
   const allActions = hot || look.selected;
   // The field's text belongs to its field: reopening the same one finds it as left, opening another starts afresh,
   // an edit from the note's words.
-  const fieldKey = inline && `${inline.mode}:${inline.conflict?.rev ?? ''}`;
+  const fieldKey = inline && `${inline.mode}:${inline.conflict?.version ?? ''}`;
   const freshText = inline?.mode === 'edit' && !inline.conflict ? note.text : '';
   const fieldText = field.key === fieldKey ? field.text : freshText;
   const submit = () => {
@@ -271,7 +271,7 @@ export function ReviewThreadRow({ thread, look, actions, place }: ReviewThreadRo
             const did = reply.asks ? REPLY_GLYPHS.asks : reply.transition && REPLY_GLYPHS[reply.transition];
             const refused = reply.render && place?.splices.refused.find((s) => s.hash === reply.render?.hash);
             return (
-              <Group key={reply.rev} gap="tight" wrap="nowrap" align="flex-start">
+              <Group key={`${reply.author}:${reply.at}`} gap="tight" wrap="nowrap" align="flex-start">
                 <Text component="span" size="sm" {...stylex.props(styles.author)}>{reply.author === 'agent' && <Bot size={12} />}</Text>
                 {did && (
                   <Tooltip label={did.word} openDelay={400} withinPortal>

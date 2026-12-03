@@ -1,5 +1,4 @@
-// review-store.ts: how review state persists, whatever its scope: one JSON file per scope (a project's
-// review/review.json, a library item's flags.json), versioned, carrying a `revision` every write bumps, and replaced
+// review-store.ts: how review state persists for a scope kept in one JSON file (a library item's flags.json), versioned, carrying a `revision` every write bumps, and replaced
 // whole by rename under a lock file. The page's server function and the CLI are separate processes, so the lock is a
 // file, and a reader learns of a change from one number.
 //
@@ -49,8 +48,11 @@ export function readReviewStore<F extends ReviewStoreFile>(scope: ReviewStoreSco
 
 const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-/** Runs `write` holding the scope's lock, taken over from a holder that ended without letting go. */
-function withReviewStoreLock<T>(path: string, write: () => T): T {
+/**
+ * Runs `write` holding the lock file `${path}.lock`, taken over from a holder that ended without letting go. A
+ * project's review (review-file.ts) locks its folder through it too.
+ */
+export function withReviewStoreLock<T>(path: string, write: () => T): T {
   const lock = `${path}.lock`, deadline = Date.now() + REVIEW_STORE_LOCK_WAIT_MS;
   mkdirSync(dirname(lock), { recursive: true });
   for (;;) {
