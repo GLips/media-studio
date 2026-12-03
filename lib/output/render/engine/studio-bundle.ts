@@ -9,7 +9,7 @@
 
 import { bundle, type WebpackOverrideFn } from '@remotion/bundler';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { STUDIO_ROOT } from '#lib/platform/project/engine/studio-project.ts';
 import { projectWebpackOverride } from './project-bundle.ts';
@@ -70,6 +70,10 @@ function readKeptBundle(home: string, config: string): KeptBundle | null {
  * none of its inputs changed; returns the serve URL.
  */
 export async function bundleStudioProject(project: string): Promise<string> {
+  // A linked work/ resolves imports from where the link points, and its bundles poison the kept-bundle cache.
+  if (lstatSync(join(STUDIO_ROOT, 'work'), { throwIfNoEntry: false })?.isSymbolicLink()) {
+    throw new Error(`${STUDIO_ROOT}/work is a symlink; give this checkout a real work/ worktree (git -C <main>/work worktree add ${STUDIO_ROOT}/work <branch>)`);
+  }
   // Before the kept bundle is judged: the override writes the generated modules the bundle imports, which are inputs.
   const override = projectWebpackOverride(project);
   const home = join(keptBundlesDir(), createHash('sha256').update(resolve(project)).digest('hex').slice(0, 16));
