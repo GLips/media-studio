@@ -154,6 +154,7 @@ async function openPaintingRenderDrawings(from: string, brushOf: PaintingBrushOf
       if ('asked' in tried) void fetchDrawing(tried.asked, true);
     },
     compiling(evaluation, selections) {
+      if (!served.has(evaluation.source)) return;
       const asked = selections.map(paintingSelectionAskOf);
       if (JSON.stringify(selectionsOf.get(evaluation.source)) === JSON.stringify(asked)) return;
       selectionsOf.set(evaluation.source, asked);
