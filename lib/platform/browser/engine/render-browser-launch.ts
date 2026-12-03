@@ -55,7 +55,7 @@ export async function renderBrowserPid(browser: HeadlessBrowser): Promise<number
 /**
  * Ties `browser` to this process: a detached shell waits on a pipe from it and, once the pipe closes however this
  * process ended, kills the browser's process group. Remotion's own exit handlers miss a SIGKILL, and it launches the
- * browser detached, out of reach of a kill to this process's group. Only a kill between launch and tether leaks.
+ * browser detached, out of reach of a kill to this process's group.
  */
 async function tetherRenderBrowser(browser: HeadlessBrowser): Promise<void> {
   // Remotion launches Chrome detached, so its pid is its process group's, which holds every helper.
@@ -72,10 +72,16 @@ async function tetherRenderBrowser(browser: HeadlessBrowser): Promise<void> {
 /** Opens a render browser of its own on `device`, its GPU process ready for a page's first WebGPU adapter. */
 export async function openRenderBrowser(device: RenderDevice = 'gpu'): Promise<HeadlessBrowser> {
   const browser = await openBrowser('chrome', { chromiumOptions: renderChromiumFor(device), chromeMode: RENDER_CHROME_MODE });
-  await tetherRenderBrowser(browser);
-  // On Linux a page's first requestAdapter answers null until the GPU process has reported in; SystemInfo.getInfo
-  // waits for that report.
-  if (LINUX) await sendRenderBrowserCommand(browser, 'SystemInfo.getInfo');
+  try {
+    await tetherRenderBrowser(browser);
+    // On Linux a page's first requestAdapter answers null until the GPU process has reported in; SystemInfo.getInfo
+    // waits for that report.
+    if (LINUX) await sendRenderBrowserCommand(browser, 'SystemInfo.getInfo');
+  } catch (error) {
+    // Its caller never gets it, so nothing else would close it.
+    await browser.close({ silent: true });
+    throw error;
+  }
   return browser;
 }
 
