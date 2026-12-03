@@ -10,6 +10,7 @@ import { surfacePatchCut, type SurfacePatchCutSettings } from './surface-patch-c
 
 const camera = shotCameraLookingAt({ frame: { width: 320, height: 320 }, fov: 40, near: 0.1, far: 100 }, { position: [3, 2, 12], target: [0, 0, 0] });
 const minimums = { minArea: 120, minWidth: 6, minBorder: 6 };
+const drawing = { ...minimums, grazingNormalZ: 0.3, closeGapsUnder: minimums.minWidth };
 const cut: SurfacePatchCutSettings = { seed: 'test', rule: part => (part === 'button' ? { kind: 'absorbed' } : { kind: 'cut', area: 2 }) };
 
 /**
@@ -44,7 +45,7 @@ function figure(swing: number, armLength = 4) {
 
 const mapOf = (swing: number) => {
   const subject = figure(swing);
-  return surfacePatchwork(subject, { ...minimums, cut: surfacePatchCut(subject.surface!, cut), regionPatches: ['band'] });
+  return surfacePatchwork(subject, { ...drawing, cut: surfacePatchCut(subject.surface!, cut), regionPatches: ['band'] });
 };
 
 const bodyPatches = (map: Patchwork) => new Set(map.pieces.filter(p => p.patch.part === 'body').map(p => p.patch.key));
@@ -70,14 +71,14 @@ test('a region ruled a patch is a patch of its own, cut along its edge from the 
 
 test('a part ruled whole is one patch over all its meshes and corners, as a face', () => {
   const subject = figure(-1.2), whole: SurfacePatchCutSettings = { ...cut, rule: part => (part === 'body' ? { kind: 'whole' } : cut.rule(part)) };
-  const map = surfacePatchwork(subject, { ...minimums, cut: surfacePatchCut(subject.surface!, whole) });
+  const map = surfacePatchwork(subject, { ...drawing, cut: surfacePatchCut(subject.surface!, whole) });
   checkPatchwork(map, minimums, 'whole body');
   // The box shows its front, side and top, and the band's mesh sits over them: one patch all the same.
   assert.equal(bodyPatches(map).size, 1);
 });
 
 test('a piece that rests elsewhere than where its patches were cut is refused, not cut anew', () => {
-  const draw = (armLength: number) => { const subject = figure(0, armLength); return surfacePatchwork(subject, { ...minimums, cut: surfacePatchCut(subject.surface!, cut) }); };
+  const draw = (armLength: number) => { const subject = figure(0, armLength); return surfacePatchwork(subject, { ...drawing, cut: surfacePatchCut(subject.surface!, cut) }); };
   draw(4);
   // The same mesh, rebuilt longer: its patches would reshuffle by whichever drawing came first.
   assert.throws(() => draw(4.5), /rests elsewhere in this drawing than in the one it was cut on/);

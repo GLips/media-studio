@@ -20,6 +20,10 @@ import { randomSeedFromKey } from '#lib/picture/motion/models/random.ts';
 export type SurfacePatchworkSettings = PatchworkMinimums & {
   readonly cut: (address: SubjectSurfaceAddress) => SurfacePatchOf;
   readonly regionPatches?: readonly string[];
+  /** The view normal's z under which surface is too far edge-on to show a patch of its own; the patch beside takes it. */
+  readonly grazingNormalZ: number;
+  /** When set (px), gaps outside the subject narrower than this between covered samples are filled; left out, they stay. */
+  readonly closeGapsUnder?: number;
 };
 
 /**
@@ -31,8 +35,6 @@ export type PatchworkPiece = { readonly patch: SurfacePatch; readonly area: numb
 export type Patchwork = { readonly pieces: readonly PatchworkPiece[]; readonly borders: readonly PatchworkBorder[]; readonly junctions: readonly StampPoint[] };
 
 const ABSORBED = -2, HOLE = -3;
-/** The view normal's z under which the surface is turned too far edge-on to show a patch of its own. */
-const GRAZING = 0.3;
 
 type Grid = { readonly columns: number; readonly rows: number };
 
@@ -67,22 +69,23 @@ function spread(label: Int32Array, marker: number, { columns }: Grid, island: (k
 }
 
 /**
- * Outside the subject, a gap narrower than `minWidth` between covered samples (a slot between a bar and the slate, a
- * notch at an armpit) takes the nearer side's patch: a border either side of a hair of nothing is no window.
+ * Outside the subject, a gap narrower than `under` between covered samples (a slot between a bar and the slate, a
+ * notch at an armpit) takes the nearer side's patch, for a patchwork whose borders either side of a hair of nothing
+ * would read as one.
  */
-function closeGaps(label: Int32Array, { columns, rows }: Grid, cell: number, minWidth: number) {
+function closeGaps(label: Int32Array, { columns, rows }: Grid, cell: number, under: number) {
   const before = label.slice(), steps = [[1, 0], [0, 1], [1, 1], [1, -1]] as const;
   const at = (i: number, j: number) => (i >= 0 && j >= 0 && i < columns && j < rows ? before[j * columns + i] : -1);
   for (let k = 0; k < label.length; k++) {
     if (before[k] >= 0) continue;
     const i = k % columns, j = Math.floor(k / columns);
     for (const [di, dj] of steps) {
-      const reach = Math.ceil(minWidth / (cell * Math.hypot(di, dj)));
+      const reach = Math.ceil(under / (cell * Math.hypot(di, dj)));
       let ahead = 0, behind = 0;
       while (ahead < reach && at(i + (ahead + 1) * di, j + (ahead + 1) * dj) < 0) ahead++;
       while (behind < reach && at(i - (behind + 1) * di, j - (behind + 1) * dj) < 0) behind++;
       const front = at(i + (ahead + 1) * di, j + (ahead + 1) * dj), back = at(i - (behind + 1) * di, j - (behind + 1) * dj);
-      if (front < 0 || back < 0 || (ahead + behind + 1) * cell * Math.hypot(di, dj) >= minWidth) continue;
+      if (front < 0 || back < 0 || (ahead + behind + 1) * cell * Math.hypot(di, dj) >= under) continue;
       label[k] = ahead <= behind ? front : back;
       break;
     }
@@ -344,7 +347,7 @@ export function surfacePatchwork(subject: Subject, settings: SurfacePatchworkSet
     // A projector addresses every covered sample (SubjectSurfaceProjector); one that misses one leaves it to its patch.
     const of = address && settings.cut(address);
     // Surface turned edge-on shows as a sliver of whatever patch it is cut into: it takes the patch beside it instead.
-    if (of?.kind !== 'patch' || Math.abs(surface.normals[3 * k + 2]) < GRAZING) { label[k] = ABSORBED; continue; }
+    if (of?.kind !== 'patch' || Math.abs(surface.normals[3 * k + 2]) < settings.grazingNormalZ) { label[k] = ABSORBED; continue; }
     const region = regions.findLast(({ inside }) => inside[k]);
     label[k] = patchId(region ? { ...of, key: JSON.stringify([of.key, region.id]), seed: randomSeedFromKey(`${of.seed}|${region.id}`), region: region.id } : of);
   }
@@ -354,7 +357,7 @@ export function surfacePatchwork(subject: Subject, settings: SurfacePatchworkSet
     const key = JSON.stringify([subject.id, owner, 'painted island']);
     return patchId({ kind: 'patch', key, part: owner, seed: randomSeedFromKey(key) });
   });
-  closeGaps(label, layout, cell, settings.minWidth);
+  if (settings.closeGapsUnder !== undefined) closeGaps(label, layout, cell, settings.closeGapsUnder);
   const seen = new Map<string, number>(), partOf = (id: number) => patches[id].part;
   for (let repair = 0; ; repair++) {
     const { piece, labels } = settle(label, layout, cell, settings, partOf, repair === 0);
