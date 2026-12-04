@@ -94,7 +94,7 @@ test('the patchwork check names dead ends, self borders, narrow pieces and small
   const map: Patchwork = {
     pieces: [{ patch: { kind: 'patch', key: 'a', part: 'p', seed: 1 }, area: 400, rings: [square(0, 0, 20)] },
       { patch: { kind: 'patch', key: 'b', part: 'p', seed: 2 }, area: 60, rings: [square(20, 0, 3)] }],
-    junctions: [{ x: 10, y: 0 }, { x: 10, y: 8 }],
+    junctions: [{ x: 10, y: 0 }, { x: 10, y: 8 }], mergedInto: new Map(),
     borders: [
       // A dead end into piece a, and two parallel borders 2 px apart for 20 px.
       { points: [{ x: 10, y: 0 }, { x: 10, y: 8 }], left: 0, right: 0, closed: false, from: 0, to: 1 },
@@ -108,4 +108,21 @@ test('the patchwork check names dead ends, self borders, narrow pieces and small
   assert.ok(faults.narrow.length > 0);
   assert.equal(faults.smallPiece.length, 1);
   assert.throws(() => checkPatchwork(map, minimums, 'hand-made'), /hand-made: breaks the patchwork's minimums: deadEnd ×2/);
+});
+
+test('a merge the drawing before made holds while the patch stays small, so its borders don\'t flicker', () => {
+  // Cut finer than the other tests, so some patches show between the minimum and the carry band.
+  const subject = figure(0), fine: SurfacePatchCutSettings = { ...cut, rule: part => (part === 'button' ? { kind: 'absorbed' } : { kind: 'cut', area: 0.6 }) };
+  const settings = { ...drawing, cut: surfacePatchCut(subject.surface!, fine) };
+  const alone = surfacePatchwork(subject, settings);
+  // The smallest patch, which this drawing alone keeps, and a patch it borders.
+  const small = alone.pieces.map((piece, p) => ({ piece, p }))
+    .toSorted((a, b) => a.piece.area - b.piece.area)[0];
+  assert.ok(small.piece.area < 4 * minimums.minArea, 'the fixture shows a patch small enough to carry');
+  const border = alone.borders.find(b => (b.left === small.p || b.right === small.p) && Math.min(b.left, b.right) >= 0)!;
+  const into = alone.pieces[border.left === small.p ? border.right : border.left].patch;
+  const carried = surfacePatchwork(subject, settings, { ...alone, mergedInto: new Map([[small.piece.patch.key, into]]) });
+  checkPatchwork(carried, minimums, 'carried');
+  assert.ok(!carried.pieces.some(piece => piece.patch.key === small.piece.patch.key));
+  assert.equal(carried.mergedInto.get(small.piece.patch.key)?.key, into.key, 'the next drawing carries it on');
 });

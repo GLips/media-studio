@@ -32,9 +32,19 @@ export type SurfacePatchworkSettings = PatchworkMinimums & {
  */
 export type PatchworkPiece = { readonly patch: SurfacePatch; readonly area: number; readonly rings: readonly (readonly StampPoint[])[] };
 
-export type Patchwork = { readonly pieces: readonly PatchworkPiece[]; readonly borders: readonly PatchworkBorder[]; readonly junctions: readonly StampPoint[] };
+/**
+ * `mergedInto`: each patch this drawing merged away, by key, with the patch it went into; the next drawing of the
+ * shot carries those merges (surfacePatchwork's `before`).
+ */
+export type Patchwork = {
+  readonly pieces: readonly PatchworkPiece[]; readonly borders: readonly PatchworkBorder[]; readonly junctions: readonly StampPoint[];
+  readonly mergedInto: ReadonlyMap<string, SurfacePatch>;
+};
 
 const ABSORBED = -2, HOLE = -3;
+// A merge the drawing before made holds until the patch shows this many minimum areas: a piece hovering at the minimum
+// would otherwise be merged in one drawing and its own the next, and its borders flicker as the subject moves.
+const CARRIED_MERGE_BAND = 4;
 
 type Grid = { readonly columns: number; readonly rows: number };
 
@@ -322,11 +332,11 @@ function areaMask(rings: readonly (readonly StampPoint[])[], { columns, rows, x0
 }
 
 /**
- * The patchwork `subject` shows in this drawing: its covered samples labelled with the patches `settings.cut` says,
- * small and thin pieces merged into their neighbours, the network of borders between them, and each piece's outline
- * on it. Throws (checkPatchwork) rather than hand back borders that break the minimums.
+ * The patchwork `subject` shows in this drawing: its samples labelled by `settings.cut`, small and thin pieces merged
+ * into neighbours, the borders between them, each piece's outline. Throws (checkPatchwork) rather than break the
+ * minimums. `before`: the drawing before's patchwork, whose merges this one keeps (CARRIED_MERGE_BAND).
  */
-export function surfacePatchwork(subject: Subject, settings: SurfacePatchworkSettings): Patchwork {
+export function surfacePatchwork(subject: Subject, settings: SurfacePatchworkSettings, before?: Patchwork): Patchwork {
   const surface = subject.surface;
   if (!surface?.projector) throw new Error(`patchwork: ${subject.id} has no surface projector to address its samples on`);
   const { layout, part } = surface, { columns, x0, y0, cell } = layout, parts = [...subject.parts.keys()];
@@ -358,19 +368,56 @@ export function surfacePatchwork(subject: Subject, settings: SurfacePatchworkSet
     return patchId({ kind: 'patch', key, part: owner, seed: randomSeedFromKey(key) });
   });
   if (settings.closeGapsUnder !== undefined) closeGaps(label, layout, cell, settings.closeGapsUnder);
+  const cutLabel = label.slice();
+  if (before) carryMerges(label, layout, CARRIED_MERGE_BAND * settings.minArea / (cell * cell), (id) => before.mergedInto.get(patches[id].key), patchId);
   const seen = new Map<string, number>(), partOf = (id: number) => patches[id].part;
   for (let repair = 0; ; repair++) {
     const { piece, labels } = settle(label, layout, cell, settings, partOf, repair === 0);
     const traced = tracePatchworkBorders(piece, layout), { borders, junctions } = mergeCloseJunctions(traced.borders, traced.junctions, settings.minBorder);
     const rings = patchworkPieceRings(borders, labels.length), samples = new Uint32Array(labels.length);
     for (const p of piece) if (p >= 0) samples[p]++;
-    const map: Patchwork = { pieces: labels.map((patch, p) => ({ patch: patches[patch], area: samples[p] * cell * cell, rings: rings[p] })), borders, junctions };
+    const map: Patchwork = {
+      pieces: labels.map((patch, p) => ({ patch: patches[patch], area: samples[p] * cell * cell, rings: rings[p] })), borders, junctions,
+      mergedInto: mergesOf(cutLabel, piece, labels, patches),
+    };
     // The check's own faults steer the repair; whatever they can't clear, the check refuses.
     if (repair === MOST_REPAIRS || !mend(label, piece, labels, map, settings, layout, seen, partOf)) {
       checkPatchwork(map, settings, subject.id);
       return map;
     }
   }
+}
+
+/**
+ * Each piece of a patch `into` names goes into that patch while it covers fewer than `under` samples, as the drawing
+ * before merged it: whole pieces, judged before any of this drawing's merges.
+ */
+function carryMerges(label: Int32Array, grid: Grid, under: number, into: (id: number) => SurfacePatch | undefined, patchId: (patch: SurfacePatch) => number) {
+  const { piece, labels } = piecesOf(label, grid), samples = new Uint32Array(labels.length);
+  for (const p of piece) if (p >= 0) samples[p]++;
+  const to = labels.map((own, p) => {
+    const patch = into(own);
+    return patch && samples[p] < under ? patchId(patch) : own;
+  });
+  for (let k = 0; k < piece.length; k++) if (piece[k] >= 0) label[k] = to[piece[k]];
+}
+
+/** Each patch whose samples mostly ended in another patch's piece, with that patch: the merges this drawing made. */
+function mergesOf(cutLabel: Int32Array, piece: Int32Array, labels: readonly number[], patches: readonly SurfacePatch[]) {
+  const votes = new Map<number, Map<number, number>>();
+  for (let k = 0; k < cutLabel.length; k++) {
+    if (cutLabel[k] < 0) continue;
+    const ended = piece[k] < 0 ? -1 : labels[piece[k]], tally = votes.get(cutLabel[k]) ?? new Map<number, number>();
+    votes.set(cutLabel[k], tally.set(ended, (tally.get(ended) ?? 0) + 1));
+  }
+  const merged = new Map<string, SurfacePatch>();
+  for (const [own, tally] of votes) {
+    let most = 0, ended = -1;
+    for (const [id, count] of tally) if (count > most) { most = count; ended = id; }
+    // A patch mostly lost to the outside went into no patch another drawing could merge it into.
+    if (ended >= 0 && ended !== own) merged.set(patches[own].key, patches[ended]);
+  }
+  return merged;
 }
 
 /**
