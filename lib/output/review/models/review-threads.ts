@@ -147,7 +147,8 @@ export type ReviewDecision = {
   topic: string;
   question: string;
   choose: 'one' | 'many';
-  state: 'open' | 'decided';
+  /** Withdrawn: the agent took it back unanswered, superseded say; it leaves the reviewer's queue. */
+  state: 'open' | 'decided' | 'withdrawn';
   /** When it was first posted (ISO); a re-post keeps it. */
   at: string;
   /** What in the story it's for, so the decisions queue walks them in story order and shows the line it's about. */
@@ -155,6 +156,8 @@ export type ReviewDecision = {
   candidates: ReviewCandidate[];
   /** The reviewer's sign-off. */
   decided?: { picks: string[]; at: string };
+  /** Why and when it was taken back unanswered. */
+  withdrawn?: { at: string; reason?: string };
 };
 
 /**

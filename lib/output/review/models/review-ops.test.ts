@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyReviewOpsToFile, ReviewOpRefused, type NewDecision, type ReviewOp, type ReviewOpsApplied } from './review-ops.ts';
+import { reviewDecisionPass, reviewDecisionTopics } from './review-decisions.ts';
 import { emptyReviewFile, REVIEW_WORKING_STALE_MS, reviewNoteVersionOf, reviewThreadWorkingUntil, type ReviewAuthor, type ReviewFile } from './review-threads.ts';
 
 const render = { path: 'out/video.mp4', hash: 'a1b2c3d4e5' };
@@ -67,6 +68,17 @@ test('a round posted without its scene and line keeps the place its topic had, s
   const signed = applied(apply(first, 'reviewer', { op: 'decision.verdict', id: 'deci01', candidate: 'a', verdict: 'pick' }, { op: 'decision.close', id: 'deci01' })).file;
   const again = applied(apply(signed, 'agent', put('deci02'))).file;
   assert.deepEqual(again.decisions.map((d) => [d.id, d.about]), [['deci01', { scene: 'hook', line: 'open' }], ['deci02', { scene: 'hook', line: 'open' }]]);
+});
+
+test('a withdrawn decision leaves the open queue, stays withdrawn, and its topic can be posted afresh', () => {
+  const candidates: NewDecision['candidates'] = [{ key: 'a', label: 'old', meta: {} }, { key: 'b', label: 'new', meta: {} }];
+  const put = (id: string): ReviewOp => ({ op: 'decision.put', id, decision: { topic: 'glass', question: 'Which glass?', choose: 'one', candidates } });
+  const posted = applied(apply(emptyReviewFile(), 'agent', put('deci01'))).file;
+  const withdrawn = applied(apply(posted, 'agent', { op: 'decision.withdraw', id: 'deci01', reason: 'superseded' })).file;
+  assert.deepEqual([withdrawn.decisions[0].state, withdrawn.decisions[0].withdrawn?.reason], ['withdrawn', 'superseded']);
+  assert.deepEqual(reviewDecisionPass(reviewDecisionTopics(withdrawn.decisions), new Set(), []), []);
+  assert.throws(() => apply(withdrawn, 'reviewer', { op: 'decision.verdict', id: 'deci01', candidate: 'a', verdict: 'pick' }), /is withdrawn/);
+  assert.deepEqual(applied(apply(withdrawn, 'agent', put('deci02'))).file.decisions.map((d) => d.state), ['withdrawn', 'open']);
 });
 
 const takeRange = (to: number): NewDecision['candidates'][number] => ({ key: 'a', label: 'take 1', library: { item: 'rec', from: 31, to }, meta: {} });

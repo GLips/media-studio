@@ -58,7 +58,8 @@ export function reviewWatchActsOf(review: ReviewWatchSubjects): ReviewWatchAct[]
   }));
   const decisions = review.decisions.flatMap((decision): ReviewWatchAct[] => {
     const verdicts = decision.candidates.flatMap((c) => (c.verdict ? [`${c.key}=${c.verdict}`] : []));
-    if (decision.state === 'open' && !verdicts.length) return [];
+    // A withdrawn decision is the agent's act, not the reviewer's: nothing to wake on.
+    if (decision.state === 'withdrawn' || (decision.state === 'open' && !verdicts.length)) return [];
     const event: ReviewWatchEvent = {
       kind: decision.state === 'decided' ? 'decided' : 'verdicts', at: decision.decided?.at ?? decision.at, id: decision.id, question: quoted(decision.question),
       picks: decision.decided?.picks ?? decision.candidates.filter((c) => c.verdict === 'pick').map((c) => c.key),

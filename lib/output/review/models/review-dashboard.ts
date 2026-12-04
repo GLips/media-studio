@@ -111,7 +111,7 @@ export function summarizeReviewProject({ project, files, review, plan, reviewedA
   const fileRows: ReviewProjectRow[] = files.map((file) => ({ on: 'file', ...file, threads: noThreads() }));
   // A topic is one row, its threads gathered from every decision posted on it.
   const decisionRows = new Map<string, ReviewProjectRow>(reviewDecisionTopics(review.decisions)
-    .map(({ id, topic, question, state, at, decided }): [string, ReviewProjectRow] => [topic, { on: 'decision', id, topic, question, state, at: decided?.at ?? at, threads: noThreads() }]));
+    .map(({ id, topic, question, state, at, decided, withdrawn }): [string, ReviewProjectRow] => [topic, { on: 'decision', id, topic, question, state, at: decided?.at ?? withdrawn?.at ?? at, threads: noThreads() }]));
   const topicOf = new Map(review.decisions.map((d) => [d.id, d.topic]));
   const planRow: ReviewProjectRow | null = plan === null ? null : planRowOf(review, plan);
   const projectRow: ReviewProjectRow = { on: 'project', threads: noThreads() };

@@ -76,6 +76,11 @@ export function DecisionHeader() {
             <Text component="span" size="sm" {...stylex.props(styles.verdict)}>✓ {pickedLabels(decision)}</Text>
           </HotkeyTooltip>
         )}
+        {decision.state === 'withdrawn' && decision.withdrawn && (
+          <HotkeyTooltip name={`withdrawn ${formatStudioClock(decision.withdrawn.at)}`}>
+            <Text component="span" size="sm" {...stylex.props(styles.verdict)}>withdrawn{decision.withdrawn.reason && ` · ${decision.withdrawn.reason}`}</Text>
+          </HotkeyTooltip>
+        )}
       </Group>
     </Group>
   );

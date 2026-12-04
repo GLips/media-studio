@@ -13,6 +13,8 @@ const reviewDecideArgs = {
   many: { type: 'boolean', description: 'The reviewer may pick several, not one' },
   scene: { type: 'string', valueHint: 'hook', description: "The storyboard scene it's for: the reviewer walks open decisions in story order, each beside its scene" },
   line: { type: 'string', valueHint: 'intro', description: "The line it's for (a take, a read), its text shown beside the candidates; its scene is found when --scene is left out" },
+  withdraw: { type: 'boolean', description: "Take back the open decision on <topic> unanswered (superseded, say): it leaves the reviewer's queue. Takes only --reason, none of the posting flags" },
+  reason: { type: 'string', valueHint: 'Superseded by #qz9shw', description: 'With --withdraw: why, shown beside it' },
   spec: { type: 'string', valueHint: 'decision.json', description: 'The whole decision as JSON, a file or - for stdin: { topic, question, choose?: "one"|"many", scene?, line?, candidates: [{ path? | text? | library?: { item, from, to }, label?, meta?: { model, seed, cost… } }] }, in place of the other flags' },
 } as const satisfies ArgsDef;
 
@@ -100,16 +102,38 @@ function decisionSpecOf(text: string, from: string): DecisionSpec {
   };
 }
 
+async function withdrawReviewDecisionOnTopic(project: string, topic: string, reason: string | undefined) {
+  const { basename } = await import('node:path');
+  const { resolveStudioProject } = await import('#lib/platform/project/engine/studio-project.ts');
+  const { applyReviewOps, readReviewFile } = await import('#lib/output/review/engine/review-file.ts');
+  const { homeProjectLocation } = await import('#lib/output/review/engine/project-media.ts');
+  const dir = resolveStudioProject(project), at = homeProjectLocation(basename(dir));
+  const open = readReviewFile(dir).decisions.find((d) => d.topic === topic && d.state === 'open');
+  if (!open) throw new Error(`no open decision on ${topic}: \`studio review decisions ${project} --open\` lists them`);
+  const applied = applyReviewOps(at, [{ op: 'decision.withdraw', id: open.id, ...(reason && { reason }) }], 'agent');
+  if ('conflict' in applied) throw new Error('withdrawing a decision never conflicts');
+  console.log(`withdrew #${open.id} ${topic}`);
+}
+
 export const reviewDecideCommand = defineCommand({
   meta: {
     name: 'decide',
     description: "Post a choice between two or more candidates for the reviewer to pick from and sign off.",
-    about: "Candidates are keyed a, b, c… in order. Each file is checked to be media in the project and recorded by its hash, so one changed later shows as stale; text candidates are shown as written; a library range (library:<item>@<from>-<to>) is checked against its item and played from the library with sound and picture, never copied, with what's said in it beside it. The reviewer surveys them in the studio app at /projects/<p>/decisions/<topic>, walking every open decision in the project in one pass, in story order by --scene and --line (those without come last; a topic posted again without them keeps its place), compares any two on one transport, picks or rejects each, comments on any, and signs off; watch wakes on each verdict and on the sign-off, and decisions prints them. Posting an open topic again replaces its candidates, keeping verdicts on those that come back unchanged. Prints the decision's id.",
+    about: "Candidates are keyed a, b, c… in order. Each file is checked to be media in the project and recorded by its hash, so one changed later shows as stale; text candidates are shown as written; a library range (library:<item>@<from>-<to>) is checked against its item and played from the library with sound and picture, never copied, with what's said in it beside it. The reviewer surveys them in the studio app at /projects/<p>/decisions/<topic>, walking every open decision in the project in one pass, in story order by --scene and --line (those without come last; a topic posted again without them keeps its place), compares any two on one transport, picks or rejects each, comments on any, and signs off; watch wakes on each verdict and on the sign-off, and decisions prints them. Posting an open topic again replaces its candidates, keeping verdicts on those that come back unchanged. Prints the decision's id. --withdraw takes back the open decision on a topic unanswered, as when a later one supersedes it.",
   },
   args: reviewDecideArgs,
   async run({ args, rawArgs }) {
     refuseUnknownCommandFlags(rawArgs, reviewDecideArgs);
     const flags = repeatedFlagValues(rawArgs, 'candidate');
+    if (args.withdraw) {
+      if (args.topic === undefined) throw new Error('--withdraw names the topic of the open decision to take back');
+      if (args.spec !== undefined || args.question !== undefined || flags.length || args.many || args.scene !== undefined || args.line !== undefined) {
+        throw new Error('--withdraw takes only the topic and --reason: leave out --spec, --question, --candidate, --many, --scene and --line');
+      }
+      await withdrawReviewDecisionOnTopic(args.project, args.topic, args.reason);
+      return;
+    }
+    if (args.reason !== undefined) throw new Error('--reason goes with --withdraw');
     let spec: DecisionSpec;
     if (args.spec !== undefined) {
       if (args.topic !== undefined || args.question !== undefined || flags.length || args.many || args.scene !== undefined || args.line !== undefined) {
