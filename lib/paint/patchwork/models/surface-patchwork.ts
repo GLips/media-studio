@@ -211,7 +211,7 @@ function sharedSides(piece: Int32Array, count: number, { columns }: Grid) {
 /** Share of a piece's samples it may leave thin (a corner's tip, a short tail) before the piece counts as a sliver. */
 const SLIVER_SHARE = 0.3;
 // Rounds of mending the traced borders' faults (most drawings pass within five); a place is mended this many times
-// before its piece is merged away whole, unless the piece is this many minimum areas or more.
+// before its piece is merged away whole, unless it is a neck's piece of this many minimum areas or more.
 const MOST_REPAIRS = 24, MENDS_BEFORE_MERGING = 3, LARGEST_MERGED = 8;
 
 /**
@@ -423,8 +423,8 @@ function mergesOf(cutLabel: Int32Array, piece: Int32Array, labels: readonly numb
 
 /**
  * Mend the pieces where `map` breaks `minimums`. A narrow place first loses its thin run, as settle cuts one; each round
- * it comes back (`seen` counts them) a wider disc of the narrow piece goes to its neighbour; then the piece goes. So
- * does a small piece, or the smaller side of a faulty border. Whether anything changed.
+ * it comes back (`seen` counts them) a wider disc goes to its neighbour; then the piece goes. A faulty border's smaller
+ * side gives way the same, starting with the disc; a small piece goes at once. Whether anything changed.
  */
 function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], map: PatchworkNetwork, minimums: PatchworkMinimums, layout: SubjectSampleLayout, seen: Map<string, number>, partOf: (label: number) => string) {
   const { minArea, minWidth } = minimums, faults = patchworkFaults(map, minimums), narrows = patchworkNarrows(map, minimums);
@@ -437,15 +437,22 @@ function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], m
     }
     return -1;
   };
+  const near = (site: StampPoint) => map.borders.find(border => border.points.some(q => Math.hypot(q.x - site.x, q.y - site.y) < cell));
+  // A border's sides are pieces: the smaller one gives way, a disc at the fault and at last whole, removing the border.
+  const faulted = [...faults.shortBorder, ...faults.crossing, ...faults.deadEnd, ...faults.idleJunction, ...faults.selfBorder].flatMap((site) => {
+    const sides = [near(site)?.left ?? -1, near(site)?.right ?? -1].filter(p => p >= 0);
+    return sides.length ? [{ site, piece: sides.reduce((x, y) => (map.pieces[x].area <= map.pieces[y].area ? x : y)), fault: true }] : [];
+  });
   let changed = false;
   const met = new Set<string>();
-  for (const { site, piece: own } of narrows) {
+  for (const { site, piece: own, fault } of [...narrows.map(narrow => Object.assign(narrow, { fault: false })), ...faulted]) {
     const ci = Math.round((site.x - x0) / cell), cj = Math.round((site.y - y0) / cell);
-    // A neck that comes back after it was cut is a whole piece too narrow to keep.
+    // A neck or fault that comes back after it was mended is a whole piece too narrow or too crowded to keep.
     const key = `${Math.round(site.x / (3 * minWidth))},${Math.round(site.y / (3 * minWidth))}`, times = (seen.get(key) ?? 0) + 1;
     met.add(key);
-    // Merging a big piece whole would swallow a part's worth of patches; past that size the check reports the place.
-    if (times > MENDS_BEFORE_MERGING) { if (own >= 0 && map.pieces[own].area < LARGEST_MERGED * minArea) whole.add(own); continue; }
+    // Merging a big piece whole would swallow a part's worth of patches; past that size the check reports a neck. A
+    // fault has no such out: its piece goes whatever its size.
+    if (times > MENDS_BEFORE_MERGING) { if (own >= 0 && (fault || map.pieces[own].area < LARGEST_MERGED * minArea)) whole.add(own); continue; }
     const r = reach * times;
     // A neck of the outside closes across its width alone. A disc of glass there, or a cut through the thin piece
     // beside it, would fill the opening it narrows (a cord loop's eye) or cut the cord, in one drawing and not the next.
@@ -454,7 +461,7 @@ function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], m
       continue;
     }
     // First, cut square across the thin run there, as settle does; each time a place comes back, a wider disc.
-    const run = times === 1 ? runNear(ci, cj) : -1;
+    const run = times === 1 && !fault ? runNear(ci, cj) : -1;
     if (run >= 0) {
       if (cut.has(run)) continue;
       cut.add(run);
@@ -478,12 +485,6 @@ function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], m
   // A place counts once a round, however many sites along it the check found.
   for (const key of met) seen.set(key, (seen.get(key) ?? 0) + 1);
   map.pieces.forEach((shown, p) => { if (Math.abs(shown.rings.reduce((sum, ring) => sum + stampRingArea(ring), 0)) < minArea) whole.add(p); });
-  const near = (site: StampPoint) => map.borders.find(border => border.points.some(q => Math.hypot(q.x - site.x, q.y - site.y) < cell));
-  for (const site of [...faults.shortBorder, ...faults.crossing, ...faults.deadEnd, ...faults.idleJunction, ...faults.selfBorder]) {
-    const sides = [near(site)?.left ?? -1, near(site)?.right ?? -1].filter(p => p >= 0);
-    // A border's sides are pieces: merging the smaller one away removes the border.
-    if (sides.length) whole.add(sides.reduce((x, y) => (map.pieces[x].area <= map.pieces[y].area ? x : y)));
-  }
   if (whole.size) mergePieces(label, piece, labels, [...whole], layout, partOf);
   return changed || whole.size > 0;
 }
