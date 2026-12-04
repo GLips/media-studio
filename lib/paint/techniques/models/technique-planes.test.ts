@@ -186,7 +186,7 @@ test('two sheets keep their own pair of birth plans', () => {
   const banks = techniqueSurfaceBanks<number>();
   let count = 0;
   const access = (scope: string): TechniqueDrawingAccess => ({ current, source, scope, indexed: i => poses.indexed(current.time, i),
-    at: (i, use) => use(subject, before, poses.indexed(current.time, i)) });
+    at: (i, use) => use(subject, before, poses.indexed(current.time, i)), subject: () => subject });
   for (const scope of ['coat', 'ink', 'coat', 'ink']) banks(access(scope), [7, 9], () => ++count);
   assert.equal(count, 4);
 });

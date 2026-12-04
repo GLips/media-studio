@@ -27,10 +27,11 @@ export type TechniquePosedSubject = { readonly poses: DrawingSchedule; readonly 
 /** The token a draw with no redraw schedule, or one painted with no moment, deals its marks by: one drawing held throughout. */
 const TECHNIQUE_HELD_TOKEN: RedrawToken = drawingSchedule('held').at(0).token;
 
-const drawSources = new WeakMap<TechniqueGraph, WeakMap<TechniquePosedSubject, object>>();
+// Keyed by the steps, not the graph: a caller that shows other sheets spreads the graph afresh on every call.
+const drawSources = new WeakMap<readonly TechniqueStep[], WeakMap<TechniquePosedSubject, object>>();
 function sourceOf(technique: TechniqueGraph, posed: TechniquePosedSubject) {
-  let sources = drawSources.get(technique);
-  if (!sources) { sources = new WeakMap(); drawSources.set(technique, sources); }
+  let sources = drawSources.get(technique.steps);
+  if (!sources) { sources = new WeakMap(); drawSources.set(technique.steps, sources); }
   const source = sources.get(posed) ?? {};
   sources.set(posed, source);
   return source;
@@ -75,7 +76,7 @@ export function techniqueSheets(
       if (!posed || !moment) return undefined;
       const scope = JSON.stringify([name, place.sheet[position], size.widthPx, size.heightPx]);
       const indexed = (index: number) => posed.poses.indexed(moment.time, index);
-      return { current: moment, indexed, source: sourceOf(technique, posed), scope,
+      return { current: moment, indexed, source: sourceOf(technique, posed), scope, subject: index => posed.at(indexed(index)),
         at(index, use) {
           const birth = indexed(index), on = posed.at(birth);
           return onPaintingCanvasDrawing(posed.at, JSON.stringify([scope, birth.token]), () => {

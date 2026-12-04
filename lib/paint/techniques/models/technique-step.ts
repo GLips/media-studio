@@ -15,13 +15,18 @@ export type TechniqueRedraw = DrawingSchedule;
 /** A sheet as a draw finds it: the layers the draws ahead of it laid there, on its paper. */
 export type TechniqueSheetSoFar = Pick<PaintingDocument, 'widthPx' | 'heightPx' | 'layers' | 'paper' | 'medium'>;
 
-/** Seek a birth in the current phase. The callback sees that pose and its own preceding draws on this sheet. */
+/**
+ * Seek a birth in the current phase. `at`'s callback sees that pose and its own preceding draws on this sheet;
+ * `subject` is that pose alone, for work that reads another drawing's subject without this sheet's draws.
+ * `source` names the moving subject under this technique, for caches that outlive one drawing.
+ */
 export type TechniqueDrawingAccess = {
   readonly current: ScheduledDrawing;
   readonly indexed: (index: number) => ScheduledDrawing;
   readonly source: object;
   readonly scope: string;
   readonly at: <T>(index: number, use: (subject: Subject, before: TechniqueSheetSoFar, drawing: ScheduledDrawing) => T) => T;
+  readonly subject: (index: number) => Subject;
 };
 
 type DrawSettings = { readonly redraw?: TechniqueRedraw };

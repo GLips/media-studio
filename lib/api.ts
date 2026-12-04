@@ -124,6 +124,7 @@ export { techniqueQuietLay } from '#lib/paint/techniques/models/technique-stroke
 export { techniquePictureSurface, techniqueSurfaceSites, type TechniqueSurfaceFill, type TechniqueSurfaceSite } from '#lib/paint/techniques/models/technique-surface-sites.ts';
 export type { TechniqueSurfaceFootprint } from '#lib/paint/techniques/models/technique-surface-footprints.ts';
 export { techniqueSurfaceBanks, techniqueSurfaceBirths, techniqueSurfaceSlot } from '#lib/paint/techniques/models/technique-surface-strokes.ts';
+export { techniqueDrawingChain } from '#lib/paint/techniques/models/technique-drawing-chain.ts';
 export { techniquePlanes, techniqueSheets, type TechniquePosedSubject } from '#lib/paint/techniques/models/technique-planes.ts';
 // Patchwork: a subject's surface cut into patches once at rest, and each drawing's network of borders between them.
 export { surfacePatchCut, type SurfacePatchCutSettings, type SurfacePatchOf, type SurfacePatchRule, type SurfacePatch } from '#lib/paint/patchwork/models/surface-patch-cut.ts';
