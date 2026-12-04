@@ -423,9 +423,32 @@ function mergesOf(cutLabel: Int32Array, piece: Int32Array, labels: readonly numb
 }
 
 /**
- * Mend the pieces where `map` breaks `minimums`. A narrow place first loses its thin run, as settle cuts one; each round
- * it comes back (`seen` counts them) a wider disc goes to its neighbour; then the piece goes. A faulty border's smaller
- * side gives way the same, starting with the disc; a small piece goes at once. Whether anything changed.
+ * Grow piece `own` into the outside by `steps` samples within a disc: a thin piece with only background beside it
+ * thickens toward minWidth there, as glass cut for a cord is cut wider than the painted line.
+ */
+function widen(label: Int32Array, piece: Int32Array, own: number, { columns, rows }: Grid, within: { readonly i: number; readonly j: number; readonly radius: number }, steps: number) {
+  const id = label[piece.indexOf(own)];
+  let front = new Set<number>();
+  for (let k = 0; k < piece.length; k++) if (piece[k] === own) front.add(k);
+  for (let step = 0; step < steps; step++) {
+    const next = new Set<number>();
+    for (const k of front) {
+      const i = k % columns, j = Math.floor(k / columns);
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const a = i + di, b = j + dj, n = b * columns + a;
+        if (a < 0 || b < 0 || a >= columns || b >= rows || label[n] !== -1 || (a - within.i) ** 2 + (b - within.j) ** 2 > within.radius ** 2) continue;
+        label[n] = id;
+        next.add(n);
+      }
+    }
+    front = next;
+  }
+}
+
+/**
+ * Mend the pieces where `map` breaks `minimums`. A narrow place first loses its thin run to a neighbour; each round it
+ * comes back (`seen` counts them) a wider disc goes to one, or with only background beside it the piece widens; then
+ * the piece goes. A faulty border's smaller side starts at the disc; a small piece goes at once.
  */
 function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], map: PatchworkNetwork, minimums: PatchworkMinimums, layout: SubjectSampleLayout, seen: Map<string, number>, partOf: (label: number) => string) {
   const { minArea, minWidth } = minimums, faults = patchworkFaults(map, minimums), narrows = patchworkNarrows(map, minimums);
@@ -465,7 +488,7 @@ function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], m
     }
     // First, cut square across the thin run there, as settle does; each time a place comes back, a wider disc.
     const run = times === 1 && !fault ? runNear(ci, cj) : -1;
-    if (run >= 0) {
+    if (run >= 0 && thinCut.into[run] >= 0) {
       if (cut.has(run)) continue;
       cut.add(run);
       thinCut.run.forEach((at, k) => { if (at === run) label[k] = thinCut.into[run] < 0 ? -1 : labels[thinCut.into[run]]; });
@@ -480,10 +503,10 @@ function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], m
       else count.set(other, (count.get(other) ?? 0) + 1);
     }
     let into: number | undefined, most = 0;
-    // A fault's piece gives way to a neighbouring piece, never to the outside: that would drop glass the subject shows.
-    for (const [other, n] of count) if (n > most && !(fault && other < 0)) { most = n; into = other; }
-    if (into === undefined) continue;
-    for (const k of disc) label[k] = into < 0 ? -1 : labels[into];
+    // Glass gives way to a neighbouring piece, never to the outside: that would drop detail the subject shows (a cord).
+    for (const [other, n] of count) if (n > most && other >= 0) { most = n; into = other; }
+    if (into !== undefined) for (const k of disc) label[k] = labels[into];
+    else widen(label, piece, own, layout, { i: ci, j: cj, radius: r }, Math.ceil(minWidth / (2 * cell)));
   }
   // A place counts once a round, however many sites along it the check found.
   for (const key of met) seen.set(key, (seen.get(key) ?? 0) + 1);
