@@ -136,14 +136,13 @@ function techniqueSheetFigure(technique: TechniqueGraph, place: SheetPlace, subj
       if (!(error instanceof PaintingCanvasNeeded)) throw error;
     }
   }
-  // Nothing is evicted, so a schedule redrawing every frame keeps a sheet (and a projected pose) per frame for the scene.
-  const subjectAt = 'poses' in subject ? cachedPoses(subject) : subject;
+  // Nothing is evicted, so a schedule redrawing every frame keeps a sheet per frame for the scene.
   const evaluations = new Map<string, { evaluation: PaintingEvaluation; redraws: TechniqueSheetRedraw[] }>();
   const evaluationAt = (frame: number) => {
     const key = JSON.stringify([posed?.poses.at(frame).token ?? null, ...schedules.map((schedule) => schedule.at(frame).token)]);
     const known = evaluations.get(key);
     if (known) return known;
-    const [{ document, redraws }] = techniqueSheets(sheet, subjectAt, size, { at: frame });
+    const [{ document, redraws }] = techniqueSheets(sheet, subject, size, { at: frame });
     const made = { evaluation: painting({ default: () => document }), redraws };
     evaluations.set(key, made);
     return made;
@@ -172,10 +171,13 @@ export function techniquePlanes(
   checkTechniqueGraph(technique.steps, technique.show);
   const named = new Map(technique.steps.map((step) => [step.name, step]));
   const figures = new Map<string, ShotFigure>();
+  // One projection of each pose for every sheet, and so one drawing source: work a draw chains across drawings (a
+  // window's carried merges) is built once for the shot, not once per sheet.
+  const posed = 'poses' in subject ? cachedPoses(subject) : subject;
   function image(name: string): ShotFigure | ShotEffectImage {
     const step = named.get(name)!;
     if (isSheetPlace(step)) {
-      const figure = figures.get(name) ?? techniqueSheetFigure(technique, step, subject, size);
+      const figure = figures.get(name) ?? techniqueSheetFigure(technique, step, posed, size);
       figures.set(name, figure);
       return figure;
     }
