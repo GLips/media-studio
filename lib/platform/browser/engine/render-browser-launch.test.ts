@@ -8,14 +8,20 @@ import { openRenderBrowser } from './render-browser-launch.ts';
 
 const RENDER_BROWSER = join(import.meta.dirname, 'render-browser.ts'), LAUNCH = join(import.meta.dirname, 'render-browser-launch.ts');
 
-/** Whether any process is left in group `group`: signal 0 to a group reaches nothing once its last member is gone. */
+/**
+ * Whether any process is left in group `group`: signal 0 to a group reaches nothing once its last member is gone.
+ * EPERM means a member lives but isn't ours to signal; any other error is a bad group, thrown rather than read as alive.
+ */
 function processGroupAlive(group: number): boolean {
   try {
     process.kill(-group, 0);
     return true;
   } catch (error) {
-    // SAFETY: process.kill throws ErrnoExceptions.
-    return (error as NodeJS.ErrnoException).code !== 'ESRCH';
+    // SAFETY: process.kill throws ErrnoExceptions for a valid pid; anything else is rethrown below.
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ESRCH') return false;
+    if (code === 'EPERM') return true;
+    throw error;
   }
 }
 
@@ -27,14 +33,31 @@ async function processGroupEnds(group: number, ms: number): Promise<boolean> {
   return processGroupEnds(group, ms - 100);
 }
 
+/** The first line `stream` carries, however it's split into chunks. */
+function firstLineOf(stream: NodeJS.ReadableStream): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let said = '';
+    stream.on('data', (chunk: Buffer) => {
+      said += chunk.toString();
+      if (said.includes('\n')) resolve(said.slice(0, said.indexOf('\n')));
+    });
+    stream.on('end', () => reject(new Error(`the child ended its pid pipe after ${JSON.stringify(said)}`)));
+  });
+}
+
 /**
- * The browser group of a child running `script`, which prints its browser's pid and holds it open, SIGKILLed once it
+ * The browser group of a child running `script`, which reports its browser's pid and holds it open, SIGKILLed once it
  * has: Remotion's own exit handlers never run, as when a timeout or a stopped agent kills a render.
+ * The pid comes on fd 3 (`reportPid`), not stdout: Remotion's logger prints to stdout while a browser opens.
  */
 async function killedHoldingBrowser(script: string): Promise<number> {
-  const child = spawn(process.execPath, ['--input-type=module', '-e', `import { renderBrowserPid } from ${JSON.stringify(LAUNCH)};\n${script}`], { stdio: ['ignore', 'pipe', 'inherit'] });
-  const [chunk] = await once(child.stdout, 'data') as [Buffer];
-  const group = Number(chunk.toString().trim());
+  const prelude = `import { writeSync } from 'node:fs';\nimport { renderBrowserPid } from ${JSON.stringify(LAUNCH)};\nconst reportPid = (pid) => writeSync(3, pid + '\\n');`;
+  const child = spawn(process.execPath, ['--input-type=module', '-e', `${prelude}\n${script}`], { stdio: ['ignore', 'inherit', 'inherit', 'pipe'] });
+  const report = child.stdio[3];
+  assert.ok(report && 'on' in report && 'read' in report, 'the child has no pid pipe');
+  const said = await firstLineOf(report);
+  const group = Number(said.trim());
+  assert.ok(Number.isInteger(group) && group > 1, `the child reported ${JSON.stringify(said)}, not a browser's pid`);
   assert.equal(processGroupAlive(group), true);
   child.kill('SIGKILL');
   await once(child, 'exit');
@@ -45,7 +68,7 @@ test('a render SIGKILLed inside its render browser leaves no browser process run
   const group = await killedHoldingBrowser(`
     import { inRenderBrowser } from ${JSON.stringify(RENDER_BROWSER)};
     await inRenderBrowser(async (browser) => {
-      console.log(await renderBrowserPid(browser));
+      reportPid(await renderBrowserPid(browser));
       await new Promise(() => {});
     }, { device: 'cpu' });
   `);
@@ -56,7 +79,7 @@ test('the first render browser a process opens kills a Remotion browser an earli
   // Opened by Remotion itself, untethered, as renderFrames opens a replacement for a browser whose page crashed.
   const orphan = await killedHoldingBrowser(`
     import { openBrowser } from '@remotion/renderer';
-    console.log(await renderBrowserPid(await openBrowser('chrome', { chromeMode: 'headless-shell' })));
+    reportPid(await renderBrowserPid(await openBrowser('chrome', { chromeMode: 'headless-shell' })));
   `);
   await (await openRenderBrowser('cpu')).close({ silent: true });
   assert.equal(await processGroupEnds(orphan, 5000), true, `the orphaned browser's process group ${orphan} survived the sweep`);
