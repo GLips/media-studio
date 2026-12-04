@@ -94,6 +94,22 @@ export function applyReviewOpsToFile(file: ReviewFile, ops: readonly ReviewOp[],
   return { file: at.file, writes: [...at.writes].map(([path, bytes]) => ({ path, bytes })), deletes: [...at.deletes], changed: [...at.changed] };
 }
 
+/**
+ * The time to stamp a write to `file` with: `wall`, or a millisecond past the review's latest stamp when the clock hasn't moved past it: within one review every
+ * write stamps strictly later than the last, so ordering by time is the order things were written. Only records from
+ * branches merged in can still tie, and those were written concurrently.
+ */
+export function reviewStampAfter(file: ReviewFile, wall: string): string {
+  const stamps = [
+    ...file.threads.flatMap((t) => [...t.entries.flatMap((e) => [e.at, e.edited ?? '']), t.working?.at ?? '']),
+    ...file.decisions.flatMap((d) => [d.at, d.decided?.at ?? '', d.withdrawn?.at ?? '']),
+    ...file.signoffs.map((s) => s.at),
+    file.planHandover?.at ?? '',
+  ];
+  const latest = stamps.reduce((a, b) => (b > a ? b : a), '');
+  return latest && latest >= wall ? new Date(Date.parse(latest) + 1).toISOString() : wall;
+}
+
 /** Returns the thread a stale edit conflicts with, else nothing. */
 function applyReviewOp(at: Applying, op: ReviewOp): ReviewThread | undefined {
   switch (op.op) {

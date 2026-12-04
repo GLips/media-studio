@@ -53,17 +53,13 @@ test('followed watches report each reviewer act once, across rounds, and a note 
       const id = note(branchDir, 'reviewer', 'the logo is cut off');
       return { id, text: readFileSync(join(branchDir, 'review', 'threads', `${id}.json`), 'utf8') };
     });
-    // Acts are ordered by when they happened, to the millisecond, ties by random id: each write waits a tick so the
-    // order asserted is the order written.
     const soft = note(projectDir, 'reviewer', 'the second strike lands soft');
-    await sleep(2);
     const card = note(projectDir, 'reviewer', 'hold the end card');
     assert.deepEqual(await round(), [`#${soft} note · open`, `#${card} note · open`]);
 
     writeFileSync(join(projectDir, 'review', 'threads', `${branch.id}.json`), branch.text);
     applyReviewOps(mainAt(projectDir), [{ op: 'thread.reply', id: soft, text: 'harder now', transition: 'addressed' }], 'agent');
     applyReviewOps(mainAt(projectDir), [{ op: 'thread.reply', id: soft, text: 'still soft' }], 'reviewer');
-    await sleep(2);
     applyReviewOps(mainAt(projectDir), [{ op: 'thread.reply', id: card, text: '', transition: 'resolved' }], 'reviewer');
     assert.deepEqual(await round(), [`#${branch.id} note · open`, `#${soft} reopen · reopened`, `#${card} resolve · resolved`]);
   });

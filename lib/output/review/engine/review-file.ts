@@ -14,7 +14,7 @@ import { join, resolve, sep } from 'node:path';
 import { archiveRender } from '#lib/output/render/engine/render-archive.ts';
 import { loadRenderSnapshot } from '#lib/output/render/engine/render-snapshot.ts';
 import { replaceFileWhole } from '#lib/platform/files/engine/replace-file-whole.ts';
-import { applyReviewOpsToFile, ReviewOpRefused, reviewOpsFileTiesOf, type ReviewOp, type ReviewOpsApplied, type ReviewOpsConflict, type ReviewRenderRef } from '../models/review-ops.ts';
+import { applyReviewOpsToFile, ReviewOpRefused, reviewStampAfter, reviewOpsFileTiesOf, type ReviewOp, type ReviewOpsApplied, type ReviewOpsConflict, type ReviewRenderRef } from '../models/review-ops.ts';
 import {
   compareReviewThreadsByOpening, emptyReviewFile, REVIEW_ID_BYTES, reviewIdOfBytes, type ReviewAuthor, type ReviewDecision, type ReviewFile, type ReviewSignoff, type ReviewThread, type ReviewId, type ReviewWrittenOn,
 } from '../models/review-threads.ts';
@@ -196,7 +196,7 @@ export function applyReviewOps(at: ProjectLocation, ops: readonly ReviewOp[], au
   return withReviewStoreLock(join(reviewDir, '.review'), () => {
     if (existsSync(join(reviewDir, REVIEW_JOURNAL))) playReviewJournal(reviewDir, readReviewJournal(reviewDir));
     const current = readReviewFile(projectDir);
-    const applied = applyReviewOpsToFile(current, ops, { author, now: new Date().toISOString(), writtenOnOf: (render) => writtenOnIn(projectDir, render) });
+    const applied = applyReviewOpsToFile(current, ops, { author, now: reviewStampAfter(current, new Date().toISOString()), writtenOnOf: (render) => writtenOnIn(projectDir, render) });
     if ('conflict' in applied) return applied;
     keepCheckoutFiles(at, reviewOpsFileTiesOf(current, applied));
     const journal = reviewJournalOf(current, applied);
