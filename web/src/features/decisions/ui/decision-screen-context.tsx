@@ -28,6 +28,8 @@ export type DecisionScreenValue = {
   decide: (ops: DecodedReviewOp[]) => boolean;
   /** Signs this decision off and opens the pass's next open one, if any is left. */
   signOff: () => void;
+  /** Withdraws the decision unanswered, as one gone stale, then opens the next open decision. */
+  dismiss: () => void;
   /** Opens another decision of the pass, by topic. */
   openDecision: (topic: string) => void;
   /** Hears `key` from the time now; on the two-up, swaps it in if it isn't on show. */

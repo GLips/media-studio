@@ -41,7 +41,7 @@ const pickedLabels = (decision: ReviewDecision) =>
  * open decision. Once signed off, the picks stand there in `pass`.
  */
 export function DecisionHeader() {
-  const { project, topic, view, decision, ops, signOff, search, setSearch } = useDecisionScreen();
+  const { project, topic, view, decision, ops, signOff, dismiss, search, setSearch } = useDecisionScreen();
   const close: DecodedReviewOp[] = [{ op: 'decision.close', id: decision.id }];
   const refused = reviewDecisionRefusalOf(decision, close);
   const open = countReviewThreadTones(view.threads.filter((t) => t.anchor.on === 'decision' && t.anchor.decision === decision.id)).open;
@@ -63,6 +63,11 @@ export function DecisionHeader() {
           <UnstyledButton onClick={ops.retry} {...stylex.props(styles.retry)}><Text component="span" size="sm" {...stylex.props(styles.failed)}>not saved · retry</Text></UnstyledButton>
         )}
         <AgentPresence agent={view.agent} />
+        {decision.state === 'open' && (
+          <HotkeyTooltip name="Withdraw this decision unanswered, as one gone stale">
+            <UnstyledButton onClick={dismiss} {...stylex.props(styles.retry)}><Text component="span" size="sm" {...stylex.props(styles.project)}>Dismiss</Text></UnstyledButton>
+          </HotkeyTooltip>
+        )}
         {decision.state === 'open' && (
           <HotkeyTooltip name={refused ?? (open > 0 ? `Sign off · ${open} open` : 'Sign off')} hotkey="Sign off">
             {/* A disabled button takes no pointer, so the tooltip hangs on a wrapper that does. */}

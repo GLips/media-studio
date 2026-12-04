@@ -40,13 +40,16 @@ function DecisionScreenBody({ project, topic, view, decision, pass }: DecisionSc
     if (refused === null) void ops.apply(batch);
     return refused === null;
   };
+  // Signing off and dismissing both end the decision, so either opens the next one still open.
+  const closeAndMoveOn = (op: DecodedReviewOp) => {
+    if (!decide([op])) return;
+    const next = reviewDecisionAfterSignOff(pass.decisions, topic);
+    if (next !== null) openDecision(next);
+  };
   const screen: DecisionScreenValue = {
     project, topic, view, decision, pass, shown, playback, search, setSearch, focused, pair, ops, decide, openDecision,
-    signOff: () => {
-      if (!decide([{ op: 'decision.close', id: decision.id }])) return;
-      const next = reviewDecisionAfterSignOff(pass.decisions, topic);
-      if (next !== null) openDecision(next);
-    },
+    signOff: () => closeAndMoveOn({ op: 'decision.close', id: decision.id }),
+    dismiss: () => closeAndMoveOn({ op: 'decision.withdraw', id: decision.id }),
     focus: (key) => setSearch(twoUp ? { c: key, two: decisionTwoUpPairWith(candidates, pair, heard, key).join(',') } : { c: key }),
     openTwoUp: (key) => setSearch(key === null
       ? { view: undefined, two: undefined }

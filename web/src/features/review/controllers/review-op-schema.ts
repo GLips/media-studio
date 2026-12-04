@@ -94,6 +94,7 @@ const ReviewOpSchema = Schema.Union([
   Schema.Struct({ op: Schema.Literal('thread.restore'), thread: ReviewThreadSchema, image: Schema.optionalKey(Schema.Uint8Array) }),
   Schema.Struct({ op: Schema.Literal('decision.verdict'), id: Id, candidate: Schema.String, verdict: Schema.NullOr(Schema.Literals(['pick', 'reject'])) }),
   Schema.Struct({ op: Schema.Literal('decision.close'), id: Id }),
+  Schema.Struct({ op: Schema.Literal('decision.withdraw'), id: Id, reason: Schema.optionalKey(Schema.String) }),
   Schema.Struct({
     op: Schema.Literal('signoff'),
     signoff: Schema.Union([
