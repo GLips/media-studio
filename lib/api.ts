@@ -128,7 +128,7 @@ export { techniqueDrawingChain } from '#lib/paint/techniques/models/technique-dr
 export { techniquePlanes, techniqueSheets, type TechniquePosedSubject } from '#lib/paint/techniques/models/technique-planes.ts';
 // Patchwork: a subject's surface cut into patches once at rest, and each drawing's network of borders between them.
 export { surfacePatchCut, type SurfacePatchCutSettings, type SurfacePatchOf, type SurfacePatchRule, type SurfacePatch } from '#lib/paint/patchwork/models/surface-patch-cut.ts';
-export { surfacePatchwork, type PatchworkPiece, type Patchwork, type SurfacePatchworkSettings } from '#lib/paint/patchwork/models/surface-patchwork.ts';
+export { surfacePatchwork, type PatchworkPiece, type Patchwork, type PatchworkNetwork, type SurfacePatchworkSettings } from '#lib/paint/patchwork/models/surface-patchwork.ts';
 export { mergeCloseJunctions, patchworkPieceRings, type PatchworkBorder } from '#lib/paint/patchwork/models/patchwork-borders.ts';
 export { checkPatchwork, patchworkFaults, type PatchworkFaults, type PatchworkMinimums } from '#lib/paint/patchwork/models/patchwork-check.ts';
 export { defineLookCatalog, type LookCatalog, type LookDescription, type LookPaletteOf, type LookSampling } from '#lib/paint/techniques/models/look-catalog.ts';

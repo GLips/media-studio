@@ -36,10 +36,9 @@ export type PatchworkPiece = { readonly patch: SurfacePatch; readonly area: numb
  * `mergedInto`: each patch this drawing merged away, by key, with the patch it went into; the next drawing of the
  * shot carries those merges (surfacePatchwork's `before`).
  */
-export type Patchwork = {
-  readonly pieces: readonly PatchworkPiece[]; readonly borders: readonly PatchworkBorder[]; readonly junctions: readonly StampPoint[];
-  readonly mergedInto: ReadonlyMap<string, SurfacePatch>;
-};
+export type Patchwork = PatchworkNetwork & { readonly mergedInto: ReadonlyMap<string, SurfacePatch> };
+/** A drawing's pieces and the borders between them, as the check judges them. */
+export type PatchworkNetwork = { readonly pieces: readonly PatchworkPiece[]; readonly borders: readonly PatchworkBorder[]; readonly junctions: readonly StampPoint[] };
 
 const ABSORBED = -2, HOLE = -3;
 // A merge the drawing before made holds until the patch shows this many minimum areas: a piece hovering at the minimum
@@ -376,28 +375,27 @@ export function surfacePatchwork(subject: Subject, settings: SurfacePatchworkSet
     const traced = tracePatchworkBorders(piece, layout), { borders, junctions } = mergeCloseJunctions(traced.borders, traced.junctions, settings.minBorder);
     const rings = patchworkPieceRings(borders, labels.length), samples = new Uint32Array(labels.length);
     for (const p of piece) if (p >= 0) samples[p]++;
-    const map: Patchwork = {
-      pieces: labels.map((patch, p) => ({ patch: patches[patch], area: samples[p] * cell * cell, rings: rings[p] })), borders, junctions,
-      mergedInto: mergesOf(cutLabel, piece, labels, patches),
-    };
+    const map = { pieces: labels.map((patch, p) => ({ patch: patches[patch], area: samples[p] * cell * cell, rings: rings[p] })), borders, junctions };
     // The check's own faults steer the repair; whatever they can't clear, the check refuses.
     if (repair === MOST_REPAIRS || !mend(label, piece, labels, map, settings, layout, seen, partOf)) {
       checkPatchwork(map, settings, subject.id);
-      return map;
+      return { ...map, mergedInto: mergesOf(cutLabel, piece, labels, patches) };
     }
   }
 }
 
 /**
- * Each piece of a patch `into` names goes into that patch while it covers fewer than `under` samples, as the drawing
- * before merged it: whole pieces, judged before any of this drawing's merges.
+ * Each piece of a patch `into` names goes into a piece of that patch it touches while it covers fewer than `under`
+ * samples, as the drawing before merged it: whole pieces, judged before any of this drawing's merges.
  */
 function carryMerges(label: Int32Array, grid: Grid, under: number, into: (id: number) => SurfacePatch | undefined, patchId: (patch: SurfacePatch) => number) {
   const { piece, labels } = piecesOf(label, grid), samples = new Uint32Array(labels.length);
   for (const p of piece) if (p >= 0) samples[p]++;
+  const shared = sharedSides(piece, labels.length, grid);
   const to = labels.map((own, p) => {
-    const patch = into(own);
-    return patch && samples[p] < under ? patchId(patch) : own;
+    const patch = into(own), target = patch && patchId(patch);
+    // Only into a piece of that patch it touches: one parted from it would take its patch and keep its own borders.
+    return target !== undefined && samples[p] < under && [...shared[p].keys()].some(other => labels[other] === target) ? target : own;
   });
   for (let k = 0; k < piece.length; k++) if (piece[k] >= 0) label[k] = to[piece[k]];
 }
@@ -425,7 +423,7 @@ function mergesOf(cutLabel: Int32Array, piece: Int32Array, labels: readonly numb
  * it comes back (`seen` counts them) a wider disc of the narrow piece goes to its neighbour; then the piece goes. So
  * does a small piece, or the smaller side of a faulty border. Whether anything changed.
  */
-function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], map: Patchwork, minimums: PatchworkMinimums, layout: SubjectSampleLayout, seen: Map<string, number>, partOf: (label: number) => string) {
+function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], map: PatchworkNetwork, minimums: PatchworkMinimums, layout: SubjectSampleLayout, seen: Map<string, number>, partOf: (label: number) => string) {
   const { minArea, minWidth } = minimums, faults = patchworkFaults(map, minimums), narrows = patchworkNarrows(map, minimums);
   const { columns, rows, x0, y0, cell } = layout, whole = new Set<number>(), reach = Math.ceil(minWidth / cell);
   const thinCut = thinRuns(piece, thinSamples(piece, layout, cell, minWidth), layout), cut = new Set<number>();

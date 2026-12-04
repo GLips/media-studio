@@ -4,7 +4,7 @@
 // this proves it did, drawing by drawing. (A leaded window keeps these rules: its cames are the borders.)
 
 import { stampRingArea, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
-import type { Patchwork } from './surface-patchwork.ts';
+import type { PatchworkNetwork } from './surface-patchwork.ts';
 
 /**
  * `minArea` (px²), the smallest piece; `minWidth` (px), the room two borders keep between them away from a junction
@@ -40,7 +40,7 @@ function properCross(a: StampPoint, b: StampPoint, c: StampPoint, d: StampPoint)
  * Each place two borders run closer than `minWidth`: away from a junction both reach, or along one border folding back
  * on itself. `piece` is the piece between them (the side both borders bound), or -1 for the outside.
  */
-export function patchworkNarrows(map: Patchwork, minimums: PatchworkMinimums): { readonly site: StampPoint; readonly piece: number }[] {
+export function patchworkNarrows(map: PatchworkNetwork, minimums: PatchworkMinimums): { readonly site: StampPoint; readonly piece: number }[] {
   const tile = minimums.minWidth, bins = new Map<string, { border: number; x: number; y: number; s: number }[]>(), narrows: { site: StampPoint; piece: number }[] = [];
   const lines = map.borders.map((border, c) => {
     const { out, length } = resampled(border.points, border.closed, minimums.minWidth / 3);
@@ -83,7 +83,7 @@ export function patchworkNarrows(map: Patchwork, minimums: PatchworkMinimums): {
 }
 
 /** Every fault in `map` under `minimums`. */
-export function patchworkFaults(map: Patchwork, minimums: PatchworkMinimums): PatchworkFaults {
+export function patchworkFaults(map: PatchworkNetwork, minimums: PatchworkMinimums): PatchworkFaults {
   const faults: PatchworkFaults = { deadEnd: [], idleJunction: [], selfBorder: [], shortBorder: [], crossing: [], narrow: [], smallPiece: [] };
   const degree = new Uint32Array(map.junctions.length);
   for (const border of map.borders) {
@@ -118,7 +118,7 @@ export function patchworkFaults(map: Patchwork, minimums: PatchworkMinimums): Pa
 }
 
 /** Throw, naming `label` and each fault's count and first site, unless `map` keeps every rule under `minimums`. */
-export function checkPatchwork(map: Patchwork, minimums: PatchworkMinimums, label: string): void {
+export function checkPatchwork(map: PatchworkNetwork, minimums: PatchworkMinimums, label: string): void {
   const found = Object.entries(patchworkFaults(map, minimums)).filter(([, sites]) => sites.length);
   if (found.length) {
     throw new Error(`${label}: breaks the patchwork's minimums: ${found.map(([kind, sites]) => `${kind} ×${sites.length} (first at ${Math.round(sites[0].x)}, ${Math.round(sites[0].y)})`).join(', ')}`);

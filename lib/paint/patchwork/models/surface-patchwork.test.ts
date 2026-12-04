@@ -5,7 +5,7 @@ import { shotCameraLookingAt } from '#lib/picture/shot-camera/models/shot-camera
 import { defineSubjectFromThree, type SubjectThreeAnnotation } from '#lib/paint/subject/models/subject-three.ts';
 import { findSubjectPart } from '#lib/paint/subject/models/subject.ts';
 import { checkPatchwork, patchworkFaults } from './patchwork-check.ts';
-import { surfacePatchwork, type Patchwork } from './surface-patchwork.ts';
+import { surfacePatchwork, type Patchwork, type PatchworkNetwork } from './surface-patchwork.ts';
 import { surfacePatchCut, type SurfacePatchCutSettings } from './surface-patch-cut.ts';
 
 const camera = shotCameraLookingAt({ frame: { width: 320, height: 320 }, fov: 40, near: 0.1, far: 100 }, { position: [3, 2, 12], target: [0, 0, 0] });
@@ -91,10 +91,10 @@ test('detail ruled absorbed goes into the patch around it, with no border of its
 });
 
 test('the patchwork check names dead ends, self borders, narrow pieces and small pieces, and refuses a drawing with any', () => {
-  const map: Patchwork = {
+  const map: PatchworkNetwork = {
     pieces: [{ patch: { kind: 'patch', key: 'a', part: 'p', seed: 1 }, area: 400, rings: [square(0, 0, 20)] },
       { patch: { kind: 'patch', key: 'b', part: 'p', seed: 2 }, area: 60, rings: [square(20, 0, 3)] }],
-    junctions: [{ x: 10, y: 0 }, { x: 10, y: 8 }], mergedInto: new Map(),
+    junctions: [{ x: 10, y: 0 }, { x: 10, y: 8 }],
     borders: [
       // A dead end into piece a, and two parallel borders 2 px apart for 20 px.
       { points: [{ x: 10, y: 0 }, { x: 10, y: 8 }], left: 0, right: 0, closed: false, from: 0, to: 1 },
@@ -125,4 +125,8 @@ test('a merge the drawing before made holds while the patch stays small, so its 
   checkPatchwork(carried, minimums, 'carried');
   assert.ok(!carried.pieces.some(piece => piece.patch.key === small.piece.patch.key));
   assert.equal(carried.mergedInto.get(small.piece.patch.key)?.key, into.key, 'the next drawing carries it on');
+  // A patch it doesn't touch in this drawing can't take it: it would wear that patch inside its own borders.
+  const apart = alone.pieces.find((piece, p) => p !== small.p && !alone.borders.some(b => [b.left, b.right].includes(small.p) && [b.left, b.right].includes(p)))!.patch;
+  const kept = surfacePatchwork(subject, settings, { ...alone, mergedInto: new Map([[small.piece.patch.key, apart]]) });
+  assert.ok(kept.pieces.some(piece => piece.patch.key === small.piece.patch.key));
 });
