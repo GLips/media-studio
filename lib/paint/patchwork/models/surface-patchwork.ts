@@ -80,13 +80,14 @@ function spread(label: Int32Array, marker: number, { columns }: Grid, island: (k
 /**
  * Outside the subject, a gap narrower than `under` between covered samples (a slot between a bar and the slate, a
  * notch at an armpit) takes the nearer side's patch, for a patchwork whose borders either side of a hair of nothing
- * would read as one.
+ * would read as one. `within` limits it to some samples. Whether any closed.
  */
-function closeGaps(label: Int32Array, { columns, rows }: Grid, cell: number, under: number) {
+function closeGaps(label: Int32Array, { columns, rows }: Grid, cell: number, under: number, within: (k: number) => boolean = () => true) {
   const before = label.slice(), steps = [[1, 0], [0, 1], [1, 1], [1, -1]] as const;
   const at = (i: number, j: number) => (i >= 0 && j >= 0 && i < columns && j < rows ? before[j * columns + i] : -1);
+  let closed = false;
   for (let k = 0; k < label.length; k++) {
-    if (before[k] >= 0) continue;
+    if (before[k] >= 0 || !within(k)) continue;
     const i = k % columns, j = Math.floor(k / columns);
     for (const [di, dj] of steps) {
       const reach = Math.ceil(under / (cell * Math.hypot(di, dj)));
@@ -96,9 +97,11 @@ function closeGaps(label: Int32Array, { columns, rows }: Grid, cell: number, und
       const front = at(i + (ahead + 1) * di, j + (ahead + 1) * dj), back = at(i - (behind + 1) * di, j - (behind + 1) * dj);
       if (front < 0 || back < 0 || (ahead + behind + 1) * cell * Math.hypot(di, dj) >= under) continue;
       label[k] = ahead <= behind ? front : back;
+      closed = true;
       break;
     }
   }
+  return closed;
 }
 
 /**
@@ -443,16 +446,23 @@ function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], m
     met.add(key);
     // Merging a big piece whole would swallow a part's worth of patches; past that size the check reports the place.
     if (times > MENDS_BEFORE_MERGING) { if (own >= 0 && map.pieces[own].area < LARGEST_MERGED * minArea) whole.add(own); continue; }
+    const r = reach * times;
+    // A neck of the outside closes across its width alone. A disc of glass there, or a cut through the thin piece
+    // beside it, would fill the opening it narrows (a cord loop's eye) or cut the cord, in one drawing and not the next.
+    if (own < 0) {
+      changed = closeGaps(label, layout, cell, minWidth + cell * times, k => ((k % columns) - ci) ** 2 + (Math.floor(k / columns) - cj) ** 2 <= r * r) || changed;
+      continue;
+    }
     // First, cut square across the thin run there, as settle does; each time a place comes back, a wider disc.
     const run = times === 1 ? runNear(ci, cj) : -1;
     if (run >= 0) {
       if (cut.has(run)) continue;
       cut.add(run);
-      thinCut.run.forEach((r, k) => { if (r === run) label[k] = thinCut.into[run] < 0 ? -1 : labels[thinCut.into[run]]; });
+      thinCut.run.forEach((at, k) => { if (at === run) label[k] = thinCut.into[run] < 0 ? -1 : labels[thinCut.into[run]]; });
       changed = true;
       continue;
     }
-    const disc: number[] = [], count = new Map<number, number>(), r = reach * times;
+    const disc: number[] = [], count = new Map<number, number>();
     for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
       if ((i - ci) ** 2 + (j - cj) ** 2 > r * r) continue;
       const other = i < 0 || j < 0 || i >= columns || j >= rows ? -1 : piece[j * columns + i];
