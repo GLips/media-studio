@@ -76,8 +76,8 @@ function placeViewOf({ project, rows }: ReviewProjectSummary, row: Exclude<Revie
         thumbnail: { glyph: <Split size={GLYPH_SIZE} /> },
         title: row.topic,
         detail: row.question,
-        state: { words: open ? 'not decided' : 'decided', waiting: open },
-        end: <ProjectAge now={now} at={row.at} what={open ? 'posted' : 'decided'} />,
+        state: { words: open ? 'not decided' : row.state, waiting: open },
+        end: <ProjectAge now={now} at={row.at} what={open ? 'posted' : row.state} />,
       };
     }
     default: {

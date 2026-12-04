@@ -40,6 +40,7 @@ export type ReviewOp =
   | { op: 'decision.put'; id: ReviewId; decision: NewDecision }
   | { op: 'decision.verdict'; id: ReviewId; candidate: string; verdict: 'pick' | 'reject' | null }
   | { op: 'decision.close'; id: ReviewId }
+  | { op: 'decision.withdraw'; id: ReviewId; reason?: string }
   | { op: 'signoff'; signoff: ReviewSignoff }
   | { op: 'signoff.takeBack'; scene: string }
   | { op: 'plan.handover' };
@@ -107,6 +108,7 @@ function applyReviewOp(at: Applying, op: ReviewOp): ReviewThread | undefined {
     case 'decision.put': putReviewDecision(at, op.id, op.decision); break;
     case 'decision.verdict': setReviewVerdict(at, op); break;
     case 'decision.close': closeReviewDecision(at, op.id); break;
+    case 'decision.withdraw': withdrawReviewDecision(at, op.id, op.reason); break;
     case 'signoff': signOffReview(at, op.signoff); break;
     case 'signoff.takeBack': takeBackPlanSignoff(at, op.scene); break;
     case 'plan.handover': handOverReviewPlan(at); break;
@@ -355,6 +357,14 @@ function closeReviewDecision(at: Applying, id: ReviewId) {
   if (decision.choose === 'one' && picks.length === 0) refuse(`decision #${id} asks for one: pick a candidate before signing off`);
   decision.state = 'decided';
   decision.decided = { picks, at: at.now };
+  at.changed.add(id);
+}
+
+// Either side may withdraw: the agent takes back what it posted, the reviewer dismisses one gone stale.
+function withdrawReviewDecision(at: Applying, id: ReviewId, reason: string | undefined) {
+  const decision = openDecisionOf(at, id);
+  decision.state = 'withdrawn';
+  decision.withdrawn = { at: at.now, ...(reason && { reason }) };
   at.changed.add(id);
 }
 

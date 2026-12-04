@@ -9,7 +9,8 @@ export function formatReviewDecisionsMarkdown(project: string, decisions: readon
 }
 
 function formatReviewDecision(project: string, decision: ReviewDecision): string {
-  const signed = decision.decided && `signed off: ${decision.decided.picks.length ? `picks ${decision.decided.picks.join(', ')}` : 'none picked'}`;
+  const signed = decision.decided && `signed off: ${decision.decided.picks.length ? `picks ${decision.decided.picks.join(', ')}` : 'none picked'}`
+    || decision.withdrawn && `withdrawn${decision.withdrawn.reason ? `: ${decision.withdrawn.reason}` : ''}`;
   return [
     `### #${decision.id} decision \`${decision.topic}\` · ${decision.state} · choose ${decision.choose}${aboutOf(decision)}`,
     decision.question,
