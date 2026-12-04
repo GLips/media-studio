@@ -4,13 +4,19 @@
 //
 // Each act's key names it and its version, so a watch remembers what it delivered, not a time: a note a merged branch
 // brings in reaches it however old. An edited note is a new version, read as `note`, as a new one is.
+import { formatReviewDecisionOpenNoteCount } from './review-decision-markdown.ts';
+import { reviewDecisionOpenNotes } from './review-decisions.ts';
 import { formatReviewMomentPlace } from './review-moment.ts';
 import { formatReviewPlanNoteWhere } from './review-plan.ts';
 import type { ReviewAnchor, ReviewDecision, ReviewEntry, ReviewId, ReviewSignoff, ReviewThread, ReviewThreadState } from './review-threads.ts';
 
 export type ReviewWatchEvent =
   | { kind: 'note' | 'reply' | 'reopen' | 'resolve'; at: string; id: ReviewId; state: ReviewThreadState; where: string; text: string }
-  | { kind: 'verdicts' | 'decided'; at: string; id: ReviewId; question: string; picks: string[]; rejects: string[] }
+  | {
+    kind: 'verdicts' | 'decided'; at: string; id: ReviewId; question: string; picks: string[]; rejects: string[];
+    /** The reviewer's notes on it still open, each with where it sits: a pick with these standing isn't approval. */
+    openNotes: { id: ReviewId; where: string; text: string }[];
+  }
   | { kind: 'signoff'; at: string; where: string };
 
 /** How much of a note or reply a line quotes: enough to triage by, with the command for the rest. */
@@ -64,6 +70,7 @@ export function reviewWatchActsOf(review: ReviewWatchSubjects): ReviewWatchAct[]
       kind: decision.state === 'decided' ? 'decided' : 'verdicts', at: decision.decided?.at ?? decision.at, id: decision.id, question: quoted(decision.question),
       picks: decision.decided?.picks ?? decision.candidates.filter((c) => c.verdict === 'pick').map((c) => c.key),
       rejects: decision.candidates.filter((c) => c.verdict === 'reject').map((c) => c.key),
+      openNotes: reviewDecisionOpenNotes(decision, review.threads).map((t) => ({ id: t.id, where: reviewAnchorWhere(t.anchor), text: quoted(t.entries[0].text) })),
     };
     return [{ key: `decision:${decision.id}:${decision.state}:${verdicts.join(',')}`, event, decision }];
   });
@@ -83,7 +90,9 @@ export function formatReviewWatchEvent(project: string, event: ReviewWatchEvent)
     case 'verdicts':
     case 'decided': {
       const verdicts = [event.picks.length && `picks ${event.picks.join(', ')}`, event.rejects.length && `rejects ${event.rejects.join(', ')}`].filter(Boolean).join(' · ');
-      return `#${event.id} ${event.kind === 'decided' ? 'decision signed off' : 'decision verdicts'} · ${verdicts || 'none'} · "${event.question}" → studio review decisions ${project}`;
+      const what = `${event.kind === 'decided' ? 'decision signed off' : 'decision verdicts'}${formatReviewDecisionOpenNoteCount(event.openNotes.length)}`;
+      const notes = event.openNotes.map((n) => ` · open note #${n.id} (${n.where}) "${n.text}"`).join('');
+      return `#${event.id} ${what} · ${verdicts || 'none'} · "${event.question}"${notes} → studio review decisions ${project}`;
     }
     default: return `#${event.id} ${event.kind} · ${event.state} · ${event.where}${event.text ? ` · "${event.text}"` : ''} → studio review notes ${project} --id ${event.id}`;
   }

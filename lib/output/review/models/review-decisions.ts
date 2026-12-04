@@ -2,12 +2,20 @@
 // on a topic with an open decision updates it in place; once it's signed off, a new post starts a new decision on the
 // same topic. Every screen shows a topic as one decision, picked here, so the dashboard and the decisions page agree.
 import type { Storyboard } from '#lib/timing/storyboard/models/storyboard.ts';
-import type { ReviewDecision } from './review-threads.ts';
+import type { ReviewDecision, ReviewThread } from './review-threads.ts';
 
 /** The decision a topic opens on: its open one, else the newest posted. Null when nothing was posted on it. */
 export function reviewDecisionOnTopic(decisions: readonly ReviewDecision[], topic: string): ReviewDecision | null {
   const onTopic = decisions.filter((d) => d.topic === topic);
   return onTopic.find((d) => d.state === 'open') ?? onTopic.at(-1) ?? null;
+}
+
+/**
+ * The reviewer's unresolved notes on a decision or any of its candidates (open or reopened, keeps too), in opening
+ * order. Every agent-facing report of a decision carries them: a pick with a note still open is not clean approval.
+ */
+export function reviewDecisionOpenNotes(decision: ReviewDecision, threads: readonly ReviewThread[]): ReviewThread[] {
+  return threads.filter((t) => t.anchor.on === 'decision' && t.anchor.decision === decision.id && (t.state === 'open' || t.state === 'reopened'));
 }
 
 /** One decision per topic, as reviewDecisionOnTopic picks it: open ones first, then newest first. */
