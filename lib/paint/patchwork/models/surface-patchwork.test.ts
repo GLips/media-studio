@@ -134,12 +134,16 @@ test('a merge the drawing before made holds while the patch stays small, so its 
 
 test('a narrow belongs to the piece it pinches, and a tip of a piece under minArea is no narrow', () => {
   const patch = { kind: 'patch', key: 'cord', part: 'p', seed: 1 } as const;
-  // A hairpin 2 px thick, bent round on itself: one border, piece one side, outside the other, all along it. Outside
+  // A hairpin 2 px thick, bent round on itself, with vertices only at its corners: one border, piece one side, outside the other, all along it. Outside
   // lies 10 px across between its arms, so only the piece is narrow.
   const hairpin = [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 14 }, { x: 0, y: 14 }, { x: 0, y: 12 }, { x: 198, y: 12 }, { x: 198, y: 2 }, { x: 0, y: 2 }];
   const bent: PatchworkNetwork = { pieces: [{ patch, area: 820, rings: [hairpin] }], junctions: [], borders: [{ points: [...hairpin, hairpin[0]], left: -1, right: 0, closed: true }] };
   const narrows = patchworkNarrows(bent, minimums);
   assert.ok(narrows.length > 0 && narrows.every(n => n.piece === 0));
+  // A loop of glass 2 px wide round an eye, its corners its only vertices: thin all round, outline to hole.
+  const outer = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }], eye = [{ x: 2, y: 2 }, { x: 2, y: 98 }, { x: 98, y: 98 }, { x: 98, y: 2 }];
+  const loop: PatchworkNetwork = { pieces: [{ patch, area: 784, rings: [outer, eye] }], junctions: [], borders: [{ points: outer, left: -1, right: 0, closed: true }, { points: eye, left: -1, right: 0, closed: true }] };
+  assert.ok(patchworkNarrows(loop, minimums).some(n => n.piece === 0));
   // A wedge whose last 4 px narrow under minWidth cuts off a tip a few px² big, which the lead covers.
   const wedge = [{ x: 0, y: 0 }, { x: 40, y: 10 }, { x: 0, y: 20 }];
   const tipped: PatchworkNetwork = { pieces: [{ patch, area: 400, rings: [wedge] }], junctions: [], borders: [{ points: [...wedge, wedge[0]], left: -1, right: 0, closed: true }] };

@@ -36,9 +36,16 @@ function properCross(a: StampPoint, b: StampPoint, c: StampPoint, d: StampPoint)
   return turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
 }
 
-/** The index of `ring`'s vertex nearest `at`. */
-function nearestVertex(ring: readonly StampPoint[], at: StampPoint) {
-  return ring.reduce((best, v, k) => (Math.hypot(v.x - at.x, v.y - at.y) < Math.hypot(ring[best].x - at.x, ring[best].y - at.y) ? k : best), 0);
+/** Where `at` falls on the outline `rings`: the nearest point of its nearest edge, as ring, edge (from vertex) and point. */
+function outlinePlace(rings: readonly (readonly StampPoint[])[], at: StampPoint) {
+  let best = { ring: 0, edge: 0, along: 0, point: at, off: Infinity };
+  rings.forEach((ring, r) => ring.forEach((a, edge) => {
+    const b = ring[(edge + 1) % ring.length], dx = b.x - a.x, dy = b.y - a.y, length = dx * dx + dy * dy;
+    const along = length ? Math.max(0, Math.min(1, ((at.x - a.x) * dx + (at.y - a.y) * dy) / length)) : 0;
+    const point = { x: a.x + along * dx, y: a.y + along * dy }, off = Math.hypot(point.x - at.x, point.y - at.y);
+    if (off < best.off) best = { ring: r, edge, along, point, off };
+  }));
+  return best;
 }
 
 /**
@@ -61,13 +68,16 @@ export function patchworkNarrows(map: PatchworkNetwork, minimums: PatchworkMinim
   const junctionsOf = (c: number) => { const border = map.borders[c]; return border.closed ? [] : [border.from, border.to]; };
   const nearJunction = (p: StampPoint, junction: number) => Math.hypot(p.x - map.junctions[junction].x, p.y - map.junctions[junction].y) < 2 * minimums.minWidth;
   // The smaller side of `piece` a chord from p to q cuts off: a tip under minArea is lead's to cover, not a neck. The
-  // sites lie on the piece's outline, which shares every edge with its borders.
+  // sites lie on the piece's outline, which shares every edge with its borders, so the chord splits it where they fall.
   const cutOff = (piece: number, p: StampPoint, q: StampPoint) => {
     if (piece < 0) return Infinity;
-    const miss = (r: readonly StampPoint[]) => Math.hypot(r[nearestVertex(r, p)].x - p.x, r[nearestVertex(r, p)].y - p.y) + Math.hypot(r[nearestVertex(r, q)].x - q.x, r[nearestVertex(r, q)].y - q.y);
-    const ring = map.pieces[piece].rings.reduce((best, other) => (miss(other) < miss(best) ? other : best));
-    const from = nearestVertex(ring, p), to = nearestVertex(ring, q), span = (to - from + ring.length) % ring.length;
-    const part = Math.abs(stampRingArea(Array.from({ length: span + 1 }, (_, k) => ring[(from + k) % ring.length])));
+    const rings = map.pieces[piece].rings, from = outlinePlace(rings, p), to = outlinePlace(rings, q);
+    // A chord from an outline to a hole's cuts nothing off: the piece runs on round the hole either way.
+    if (from.ring !== to.ring) return Infinity;
+    const ring = rings[from.ring], ahead = to.edge > from.edge || (to.edge === from.edge && to.along >= from.along);
+    const span = (to.edge - from.edge + ring.length) % ring.length || (ahead ? 0 : ring.length);
+    // The outline from p's point forward to q's, closed by the chord.
+    const part = Math.abs(stampRingArea([from.point, ...Array.from({ length: span }, (_, k) => ring[(from.edge + 1 + k) % ring.length]), to.point]));
     return Math.min(part, Math.abs(stampRingArea(ring)) - part);
   };
   const sharedSides = (c: number, d: number) => [map.borders[c].left, map.borders[c].right].filter(side => side === map.borders[d].left || side === map.borders[d].right);
