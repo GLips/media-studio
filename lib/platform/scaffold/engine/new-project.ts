@@ -9,11 +9,12 @@
 // Negative space: it writes no render snapshot and no timing report; a project's first `studio render --animatic`
 // writes the snapshot `studio review` reads.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { PROJECT_CAPABILITIES, type ProjectCapability } from '#lib/platform/project/models/capability.ts';
 import { stillsStarterFiles } from './scaffold-stills.ts';
 import { timedStarterFiles } from './scaffold-timed.ts';
-import { STUDIO_BRANDS_DIR, STUDIO_PROJECTS_DIR } from '#lib/platform/project/engine/studio-project.ts';
+import { STUDIO_BRANDS_DIR, STUDIO_PROJECTS_DIR, STUDIO_WORKSPACE_DIR } from '#lib/platform/project/engine/studio-project.ts';
+import { includeWorkspaceProject, listWorkspaceProjectsInGit } from '#lib/platform/project/engine/workspace-worktree.ts';
 import { assertStudioWorkspace } from '#lib/platform/project/engine/studio-workspace.ts';
 
 export type NewStudioProject = { slug: string; capability: ProjectCapability; url?: string; title?: string; brand?: string };
@@ -32,6 +33,11 @@ export function scaffoldStudioProject({ slug, capability, url, title, brand }: N
   const month = new Date().toISOString().slice(0, 7);
   const dir = join(STUDIO_PROJECTS_DIR, `${month}-${slug}`);
   if (existsSync(dir)) throw new Error(`${dir} already exists`);
+  if (listWorkspaceProjectsInGit(STUDIO_WORKSPACE_DIR).includes(basename(dir))) {
+    throw new Error(`work/ already holds ${basename(dir)}, which this checkout hasn't fetched: \`studio workspace add ${basename(dir)}\` brings it in`);
+  }
+  // A sparse work/ refuses to stage a project it leaves out.
+  includeWorkspaceProject(STUDIO_WORKSPACE_DIR, basename(dir));
   const stills = capability === 'still-only';
   const files: Record<string, string> = {
     'project.ts': projectDeclaration(name, capability),

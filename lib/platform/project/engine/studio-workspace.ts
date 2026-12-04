@@ -13,10 +13,11 @@
 // Negative space: no package.json in work/. A project's `#studio` and `#lib/*` resolve through the studio's
 // package.json because none sits between them.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { isolatedGitEnv } from '#lib/platform/git/engine/fixture-git.ts';
-import { STUDIO_BRANDS_DIR, STUDIO_PROJECTS_DIR, STUDIO_PAINT_KITS_DIR, STUDIO_WORKSPACE_DIR } from './studio-project.ts';
+import { STUDIO_BRANDS_DIR, STUDIO_PROJECTS_DIR, STUDIO_PAINT_KITS_DIR, STUDIO_ROOT, STUDIO_WORKSPACE_DIR } from './studio-project.ts';
+import { addSparseWorkspaceWorktree } from './workspace-worktree.ts';
 
 /**
  * The main checkout's workspace hooks, absolute: a relative path resolves from each worktree's top, so a work/ worktree
@@ -61,6 +62,12 @@ export function assertStudioWorkspace(): void {
  */
 export function initStudioWorkspace(): string[] {
   const done: string[] = [];
+  const mainStudio = dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: STUDIO_ROOT, env: isolatedGitEnv(), encoding: 'utf8' }).trim());
+  // A linked studio worktree's work/ is a worktree of the main checkout's, as its post-checkout hook makes it.
+  if (!existsSync(STUDIO_WORKSPACE_DIR) && realpathSync(mainStudio) !== realpathSync(STUDIO_ROOT) && existsSync(join(mainStudio, 'work', '.git'))) {
+    const plan = addSparseWorkspaceWorktree(STUDIO_ROOT);
+    done.push(`made work/ a sparse worktree of ${join(mainStudio, 'work')}, holding no project (studio workspace add fetches one), and seeded ${plan.clone.length} made paths`);
+  }
   for (const dir of [STUDIO_PROJECTS_DIR, STUDIO_BRANDS_DIR, STUDIO_PAINT_KITS_DIR]) mkdirSync(dir, { recursive: true });
   const git = (...args: string[]) => execFileSync('git', args, { cwd: STUDIO_WORKSPACE_DIR, env: isolatedGitEnv(), encoding: 'utf8' }).trim();
   if (!isStudioWorkspaceRepo()) {

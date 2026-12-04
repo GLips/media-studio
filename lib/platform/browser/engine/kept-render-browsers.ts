@@ -12,7 +12,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { HeadlessBrowser } from '@remotion/renderer';
 import { releaseStudioLockFile, tryStudioLockFile, type StudioLockFileHold } from '#lib/platform/files/engine/studio-lock-file.ts';
 import { processPidAlive, studioProcessRunning, thisStudioProcess, type StudioProcessIdentity } from '#lib/platform/process/engine/studio-process.ts';
-import { attachRenderBrowser, openRenderBrowser, sendRenderBrowserCommand } from './render-browser-launch.ts';
+import { attachRenderBrowser, openRenderBrowser, renderBrowserPid, sendRenderBrowserCommand } from './render-browser-launch.ts';
 
 /** Names the keeper's folder to every render of a process that borrows kept browsers. */
 export const KEPT_RENDER_BROWSERS_ENV = 'STUDIO_KEPT_RENDER_BROWSERS';
@@ -64,27 +64,17 @@ const lockPath = (dir: string, slot: number) => join(dir, `${slot}.lock`);
 
 const isText = (value: unknown): value is string => typeof value === 'string';
 
-function isCdpProcess(value: unknown): value is { type: string; id: number } {
-  return typeof value === 'object' && value !== null && 'type' in value && isText(value.type) && 'id' in value && typeof value.id === 'number';
-}
-
-/** CDP's SystemInfo.getProcessInfo answer, the browser's own process among the rest. */
-function isCdpProcessList(value: unknown): value is { processInfo: { type: string; id: number }[] } {
-  return typeof value === 'object' && value !== null && 'processInfo' in value && Array.isArray(value.processInfo) && value.processInfo.every(isCdpProcess);
-}
-
 function isCommandLineAnswer(value: unknown): value is { arguments: string[] } {
   return typeof value === 'object' && value !== null && 'arguments' in value && Array.isArray(value.arguments) && value.arguments.every(isText);
 }
 
 /** Where a browser Remotion opened listens, from the DevToolsActivePort Chrome writes in its profile. */
 async function keptBrowserRecord(browser: HeadlessBrowser): Promise<KeptRenderBrowser> {
-  const { value: processes } = await sendRenderBrowserCommand(browser, 'SystemInfo.getProcessInfo');
-  const pid = isCdpProcessList(processes) ? processes.processInfo.find((p) => p.type === 'browser')?.id : undefined;
+  const pid = await renderBrowserPid(browser);
   // Answered only with --enable-automation on the command line, which Remotion passes.
   const { value: commandLine } = await sendRenderBrowserCommand(browser, 'Browser.getBrowserCommandLine');
   const profile = isCommandLineAnswer(commandLine) ? commandLine.arguments.find((a) => a.startsWith('--user-data-dir='))?.slice('--user-data-dir='.length) : undefined;
-  if (pid === undefined || profile === undefined) throw new Error('a kept render browser didn\'t say its process or its profile');
+  if (profile === undefined) throw new Error('a kept render browser didn\'t say its profile');
   const [port, path] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n');
   return { pid, endpoint: `ws://127.0.0.1:${port}${path}` };
 }

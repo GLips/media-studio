@@ -29,6 +29,8 @@
   (`work/paint-kits/<name>/`), techniques (`work/techniques/<name>/`) and `hosts.json`. The studio's git ignores it; it's a git repository of its own, made by
   `studio workspace init` (run it first). Its commits run `.githooks-workspace/pre-commit`: `check:arch --scope
   workspace`, `lint --scope workspace`, the full typecheck, `npm run test:workspace`.
+- A studio worktree's `work/` starts without projects. Before working on one there, for a ticket or a board-level
+  session ("let's work on X"), run `studio workspace add <project>`: it fetches it with its made files and media.
 - `lib/` is areas (`timing`, `picture`, `paint`, `footage`, `output`, `platform`) of feature folders, each holding
   only the role folders it needs: `models/` (pure, loads in plain Node), `studio/` (renders in the browser),
   `engine/` (Node-side machinery). So `lib/<area>/<feature>/<role>/`, plus `lib/api.ts`, which projects import as
