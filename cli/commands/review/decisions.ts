@@ -13,7 +13,7 @@ export const reviewDecisionsCommand = defineCommand({
   meta: {
     name: 'decisions',
     description: "Print the project's decisions with their candidates, the reviewer's verdicts and the picks.",
-    about: "Newest last: each one's question and state, every candidate with its file from the studio root, its meta and the reviewer's pick or reject, and once signed off, the picks. Comments on a candidate are notes on it, which `notes --on decision` lists.",
+    about: "Newest last: each one's question and state, every candidate with its file from the studio root, its meta and the reviewer's pick or reject, once signed off the picks, then each note the reviewer left on it or its candidates that is still open, quoted. A sign-off with notes still open says so: the notes are part of the verdict. --json prints the decisions as stored; their notes are in `notes --json`.",
   },
   args: reviewDecisionsArgs,
   async run({ args, rawArgs }) {
@@ -26,6 +26,6 @@ export const reviewDecisionsCommand = defineCommand({
     const file = readReviewFile(dir);
     const decisions = file.decisions.filter((d) => !args.open || d.state === 'open');
     if (args.json) console.log(JSON.stringify({ decisions }, null, 2));
-    else console.log(decisions.length ? formatReviewDecisionsMarkdown(project, decisions) : `(no ${args.open ? 'open ' : ''}decisions in ${project})`);
+    else console.log(decisions.length ? formatReviewDecisionsMarkdown(project, decisions, file.threads) : `(no ${args.open ? 'open ' : ''}decisions in ${project})`);
   },
 });

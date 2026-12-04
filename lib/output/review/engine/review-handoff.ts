@@ -24,6 +24,7 @@ import type { ReviewCandidate, ReviewDecision, ReviewDecisionAbout, ReviewLibrar
 import { formatReviewClockRange } from '../models/review-timeline-geometry.ts';
 import { projectMediaTypeOf, projectPathOf, resolveProjectMedia, type ProjectLocation } from './project-media.ts';
 import { readReviewArtifact, reviewPlacementTargetOf, reviewStillSizeOf } from './review-artifact.ts';
+import { readReviewFile } from './review-file.ts';
 import { readReviewSplices } from './review-splices.ts';
 
 /**
@@ -113,7 +114,7 @@ export function formatReviewHandoff(handoff: ReviewHandoff, threads: readonly Pl
   if (!decisions.length) return formatReviewThreadsMarkdown(threads, { ...markdown, states });
   // Only decisions changed: no `(no open notes)` line ahead of them.
   const notes = threads.length ? `${formatReviewThreadsMarkdown(threads, { ...markdown, states })}\n` : '';
-  return `${notes}## Decisions\n\n${formatReviewDecisionsMarkdown(handoff.at.project, decisions)}\n`;
+  return `${notes}## Decisions\n\n${formatReviewDecisionsMarkdown(handoff.at.project, decisions, readReviewFile(handoff.at.dir).threads)}\n`;
 }
 
 function gitCommitIn(dir: string, ref: string): string | undefined {
