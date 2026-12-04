@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, SphereGeometry, type Object3D } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, SphereGeometry, TorusGeometry, type Object3D } from 'three';
 import { shotCameraLookingAt } from '#lib/picture/shot-camera/models/shot-camera.ts';
 import { defineSubjectFromThree, type SubjectThreeAnnotation } from '#lib/paint/subject/models/subject-three.ts';
 import { findSubjectPart } from '#lib/paint/subject/models/subject.ts';
@@ -148,4 +148,31 @@ test('a narrow belongs to the piece it pinches, and a tip of a piece under minAr
   const wedge = [{ x: 0, y: 0 }, { x: 40, y: 10 }, { x: 0, y: 20 }];
   const tipped: PatchworkNetwork = { pieces: [{ patch, area: 400, rings: [wedge] }], junctions: [], borders: [{ points: [...wedge, wedge[0]], left: -1, right: 0, closed: true }] };
   assert.deepEqual(patchworkNarrows(tipped, minimums), []);
+});
+
+test('a cord thinner than minWidth hanging off a body keeps its glass to its end, straight or looped', () => {
+  const head = shotCameraLookingAt({ frame: { width: 320, height: 320 }, fov: 40, near: 0.1, far: 100 }, { position: [0, 0, 12], target: [0, 0, 0] });
+  const lowestGlass = (loop: boolean, swing: number) => {
+    const material = new MeshBasicMaterial(), root = Object.assign(new Group(), { name: 'figure' }), hang = Object.assign(new Group(), { name: 'hang' });
+    const body = Object.assign(new Mesh(new BoxGeometry(3, 2, 2), material), { name: 'body' });
+    const cord = Object.assign(new Mesh(loop ? new TorusGeometry(0.8, 0.03, 8, 48) : new CylinderGeometry(0.03, 0.03, 3, 8, 8), material), { name: 'cord' });
+    body.position.y = 1.5;
+    hang.position.y = 0.5;
+    hang.rotation.z = swing;
+    cord.position.y = loop ? -0.8 : -1.5;
+    hang.add(cord);
+    root.add(body, hang);
+    const subject = defineSubjectFromThree({
+      id: 'figure', root, camera: head, cellPx: 1.5,
+      annotations: new Map<Object3D, SubjectThreeAnnotation<'body' | 'cord', never>>([[body, { kind: 'part', part: 'body' }], [cord, { kind: 'part', part: 'cord' }]]),
+      materials: [{ id: 'clay', localColor: '#a0522d' }], parts: [{ id: 'body', material: 'clay' }, { id: 'cord', material: 'clay' }], features: [],
+    });
+    const map = surfacePatchwork(subject, { ...drawing, cut: surfacePatchCut(subject.surface!, { seed: 'test', rule: part => (part === 'cord' ? { kind: 'whole' } : { kind: 'cut', area: 2 }) }) });
+    return Math.max(...map.pieces.flatMap(p => p.rings.flat().map(v => v.y)));
+  };
+  // The straight cord's end sits near y 252 on the frame, the loop's foot near 205; the body ends near 160.
+  for (const swing of [0, 0.3]) {
+    assert.ok(lowestGlass(false, swing) > 240, `straight cord at swing ${swing}`);
+    assert.ok(lowestGlass(true, swing) > 195, `looped cord at swing ${swing}`);
+  }
 });

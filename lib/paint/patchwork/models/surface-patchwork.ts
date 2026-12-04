@@ -313,7 +313,8 @@ function settle(label: Int32Array, grid: Grid, cell: number, { minArea, minWidth
     if (!cutRuns || !thin.includes(1)) return { piece, labels };
     cutRuns = false;
     const { run, into } = thinRuns(piece, thin, grid);
-    for (let k = 0; k < label.length; k++) if (run[k] >= 0) label[k] = into[run[k]] < 0 ? -1 : labels[into[run[k]]];
+    // A run with only background beside it stays: cut to the outside, a cord would drop out of the drawing.
+    for (let k = 0; k < label.length; k++) if (run[k] >= 0 && into[run[k]] >= 0) label[k] = labels[into[run[k]]];
   }
 }
 
@@ -423,13 +424,13 @@ function mergesOf(cutLabel: Int32Array, piece: Int32Array, labels: readonly numb
 }
 
 /**
- * Grow piece `own` into the outside by `steps` samples within a disc: a thin piece with only background beside it
+ * Grow piece `own`, of `patch`, into the outside by `steps` samples within a disc: a thin piece with only background beside it
  * thickens toward minWidth there, as glass cut for a cord is cut wider than the painted line.
  */
-function widen(label: Int32Array, piece: Int32Array, own: number, { columns, rows }: Grid, within: { readonly i: number; readonly j: number; readonly radius: number }, steps: number) {
-  const id = label[piece.indexOf(own)];
+function widen(label: Int32Array, piece: Int32Array, own: number, patch: number, { columns, rows }: Grid, within: { readonly i: number; readonly j: number; readonly radius: number }, steps: number) {
+  // Only samples the piece still holds: an earlier mend this round may have given some to a neighbour.
   let front = new Set<number>();
-  for (let k = 0; k < piece.length; k++) if (piece[k] === own) front.add(k);
+  for (let k = 0; k < piece.length; k++) if (piece[k] === own && label[k] === patch) front.add(k);
   for (let step = 0; step < steps; step++) {
     const next = new Set<number>();
     for (const k of front) {
@@ -437,7 +438,7 @@ function widen(label: Int32Array, piece: Int32Array, own: number, { columns, row
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         const a = i + di, b = j + dj, n = b * columns + a;
         if (a < 0 || b < 0 || a >= columns || b >= rows || label[n] !== -1 || (a - within.i) ** 2 + (b - within.j) ** 2 > within.radius ** 2) continue;
-        label[n] = id;
+        label[n] = patch;
         next.add(n);
       }
     }
@@ -491,7 +492,7 @@ function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], m
     if (run >= 0 && thinCut.into[run] >= 0) {
       if (cut.has(run)) continue;
       cut.add(run);
-      thinCut.run.forEach((at, k) => { if (at === run) label[k] = thinCut.into[run] < 0 ? -1 : labels[thinCut.into[run]]; });
+      thinCut.run.forEach((at, k) => { if (at === run) label[k] = labels[thinCut.into[run]]; });
       changed = true;
       continue;
     }
@@ -506,7 +507,9 @@ function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], m
     // Glass gives way to a neighbouring piece, never to the outside: that would drop detail the subject shows (a cord).
     for (const [other, n] of count) if (n > most && other >= 0) { most = n; into = other; }
     if (into !== undefined) for (const k of disc) label[k] = labels[into];
-    else widen(label, piece, own, layout, { i: ci, j: cj, radius: r }, Math.ceil(minWidth / (2 * cell)));
+    // A fault is no matter of width: it waits for its whole merge. A neck widens a quarter of minWidth a side each round
+    // it comes back: all at once overshoots, and the glass crowds the gaps beside it into necks of their own.
+    else if (!fault) widen(label, piece, own, labels[own], layout, { i: ci, j: cj, radius: r }, Math.ceil(minWidth / (4 * cell)));
   }
   // A place counts once a round, however many sites along it the check found.
   for (const key of met) seen.set(key, (seen.get(key) ?? 0) + 1);
