@@ -4,7 +4,7 @@ import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, SphereGe
 import { shotCameraLookingAt } from '#lib/picture/shot-camera/models/shot-camera.ts';
 import { defineSubjectFromThree, type SubjectThreeAnnotation } from '#lib/paint/subject/models/subject-three.ts';
 import { findSubjectPart } from '#lib/paint/subject/models/subject.ts';
-import { checkPatchwork, patchworkFaults } from './patchwork-check.ts';
+import { checkPatchwork, patchworkFaults, patchworkNarrows } from './patchwork-check.ts';
 import { surfacePatchwork, type Patchwork, type PatchworkNetwork } from './surface-patchwork.ts';
 import { surfacePatchCut, type SurfacePatchCutSettings } from './surface-patch-cut.ts';
 
@@ -93,13 +93,14 @@ test('detail ruled absorbed goes into the patch around it, with no border of its
 test('the patchwork check names dead ends, self borders, narrow pieces and small pieces, and refuses a drawing with any', () => {
   const map: PatchworkNetwork = {
     pieces: [{ patch: { kind: 'patch', key: 'a', part: 'p', seed: 1 }, area: 400, rings: [square(0, 0, 20)] },
-      { patch: { kind: 'patch', key: 'b', part: 'p', seed: 2 }, area: 60, rings: [square(20, 0, 3)] }],
+      { patch: { kind: 'patch', key: 'b', part: 'p', seed: 2 }, area: 400, rings: [[{ x: 20, y: 0 }, { x: 22, y: 0 }, { x: 22, y: 200 }, { x: 20, y: 200 }]] },
+      { patch: { kind: 'patch', key: 'c', part: 'p', seed: 3 }, area: 9, rings: [square(40, 0, 3)] }],
     junctions: [{ x: 10, y: 0 }, { x: 10, y: 8 }],
     borders: [
-      // A dead end into piece a, and two parallel borders 2 px apart for 20 px.
+      // A dead end into piece a, and two parallel borders 2 px apart for 200 px, a neck no tip's worth of lead covers.
       { points: [{ x: 10, y: 0 }, { x: 10, y: 8 }], left: 0, right: 0, closed: false, from: 0, to: 1 },
-      { points: [{ x: 20, y: 0 }, { x: 20, y: 20 }], left: 0, right: 1, closed: true },
-      { points: [{ x: 22, y: 0 }, { x: 22, y: 20 }], left: 1, right: -1, closed: true },
+      { points: [{ x: 20, y: 0 }, { x: 20, y: 200 }], left: 0, right: 1, closed: true },
+      { points: [{ x: 22, y: 0 }, { x: 22, y: 200 }], left: 1, right: -1, closed: true },
     ],
   };
   const faults = patchworkFaults(map, minimums);
@@ -129,4 +130,18 @@ test('a merge the drawing before made holds while the patch stays small, so its 
   const apart = alone.pieces.find((piece, p) => p !== small.p && !alone.borders.some(b => [b.left, b.right].includes(small.p) && [b.left, b.right].includes(p)))!.patch;
   const kept = surfacePatchwork(subject, settings, { ...alone, mergedInto: new Map([[small.piece.patch.key, apart]]) });
   assert.ok(kept.pieces.some(piece => piece.patch.key === small.piece.patch.key));
+});
+
+test('a narrow belongs to the piece it pinches, and a tip of a piece under minArea is no narrow', () => {
+  const patch = { kind: 'patch', key: 'cord', part: 'p', seed: 1 } as const;
+  // A hairpin 2 px thick, bent round on itself: one border, piece one side, outside the other, all along it. Outside
+  // lies 10 px across between its arms, so only the piece is narrow.
+  const hairpin = [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 14 }, { x: 0, y: 14 }, { x: 0, y: 12 }, { x: 198, y: 12 }, { x: 198, y: 2 }, { x: 0, y: 2 }];
+  const bent: PatchworkNetwork = { pieces: [{ patch, area: 820, rings: [hairpin] }], junctions: [], borders: [{ points: [...hairpin, hairpin[0]], left: -1, right: 0, closed: true }] };
+  const narrows = patchworkNarrows(bent, minimums);
+  assert.ok(narrows.length > 0 && narrows.every(n => n.piece === 0));
+  // A wedge whose last 4 px narrow under minWidth cuts off a tip a few px² big, which the lead covers.
+  const wedge = [{ x: 0, y: 0 }, { x: 40, y: 10 }, { x: 0, y: 20 }];
+  const tipped: PatchworkNetwork = { pieces: [{ patch, area: 400, rings: [wedge] }], junctions: [], borders: [{ points: [...wedge, wedge[0]], left: -1, right: 0, closed: true }] };
+  assert.deepEqual(patchworkNarrows(tipped, minimums), []);
 });
