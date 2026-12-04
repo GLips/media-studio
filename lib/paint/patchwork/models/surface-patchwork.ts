@@ -80,15 +80,16 @@ function spread(label: Int32Array, marker: number, { columns }: Grid, island: (k
 /**
  * Outside the subject, a gap narrower than `under` between covered samples (a slot between a bar and the slate, a
  * notch at an armpit) takes the nearer side's patch, for a patchwork whose borders either side of a hair of nothing
- * would read as one. `within` limits it to some samples. Whether any closed.
+ * would read as one. `within` limits it to a disc of samples round a centre. Whether any closed.
  */
-function closeGaps(label: Int32Array, { columns, rows }: Grid, cell: number, under: number, within: (k: number) => boolean = () => true) {
+function closeGaps(label: Int32Array, { columns, rows }: Grid, cell: number, under: number, within?: { readonly i: number; readonly j: number; readonly radius: number }) {
   const before = label.slice(), steps = [[1, 0], [0, 1], [1, 1], [1, -1]] as const;
   const at = (i: number, j: number) => (i >= 0 && j >= 0 && i < columns && j < rows ? before[j * columns + i] : -1);
+  const box = within ? { i0: Math.max(0, within.i - within.radius), i1: Math.min(columns - 1, within.i + within.radius), j0: Math.max(0, within.j - within.radius), j1: Math.min(rows - 1, within.j + within.radius) } : { i0: 0, i1: columns - 1, j0: 0, j1: rows - 1 };
   let closed = false;
-  for (let k = 0; k < label.length; k++) {
-    if (before[k] >= 0 || !within(k)) continue;
-    const i = k % columns, j = Math.floor(k / columns);
+  for (let j = box.j0; j <= box.j1; j++) for (let i = box.i0; i <= box.i1; i++) {
+    const k = j * columns + i;
+    if (before[k] >= 0 || (within && (i - within.i) ** 2 + (j - within.j) ** 2 > within.radius ** 2)) continue;
     for (const [di, dj] of steps) {
       const reach = Math.ceil(under / (cell * Math.hypot(di, dj)));
       let ahead = 0, behind = 0;
@@ -448,16 +449,18 @@ function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], m
   for (const { site, piece: own, fault } of [...narrows.map(narrow => Object.assign(narrow, { fault: false })), ...faulted]) {
     const ci = Math.round((site.x - x0) / cell), cj = Math.round((site.y - y0) / cell);
     // A neck or fault that comes back after it was mended is a whole piece too narrow or too crowded to keep.
-    const key = `${Math.round(site.x / (3 * minWidth))},${Math.round(site.y / (3 * minWidth))}`, times = (seen.get(key) ?? 0) + 1;
+    const key = `${fault ? 'fault' : 'neck'} ${Math.round(site.x / (3 * minWidth))},${Math.round(site.y / (3 * minWidth))}`, times = (seen.get(key) ?? 0) + 1;
     met.add(key);
     // Merging a big piece whole would swallow a part's worth of patches; past that size the check reports a neck. A
     // fault has no such out: its piece goes whatever its size.
     if (times > MENDS_BEFORE_MERGING) { if (own >= 0 && (fault || map.pieces[own].area < LARGEST_MERGED * minArea)) whole.add(own); continue; }
+    // The place escalates next round even if this one moves nothing, so the loop runs on to the merge.
+    changed = true;
     const r = reach * times;
     // A neck of the outside closes across its width alone. A disc of glass there, or a cut through the thin piece
     // beside it, would fill the opening it narrows (a cord loop's eye) or cut the cord, in one drawing and not the next.
     if (own < 0) {
-      changed = closeGaps(label, layout, cell, minWidth + cell * times, k => ((k % columns) - ci) ** 2 + (Math.floor(k / columns) - cj) ** 2 <= r * r) || changed;
+      closeGaps(label, layout, cell, minWidth + cell * times, { i: ci, j: cj, radius: r });
       continue;
     }
     // First, cut square across the thin run there, as settle does; each time a place comes back, a wider disc.
@@ -477,10 +480,10 @@ function mend(label: Int32Array, piece: Int32Array, labels: readonly number[], m
       else count.set(other, (count.get(other) ?? 0) + 1);
     }
     let into: number | undefined, most = 0;
-    for (const [other, n] of count) if (n > most) { most = n; into = other; }
+    // A fault's piece gives way to a neighbouring piece, never to the outside: that would drop glass the subject shows.
+    for (const [other, n] of count) if (n > most && !(fault && other < 0)) { most = n; into = other; }
     if (into === undefined) continue;
     for (const k of disc) label[k] = into < 0 ? -1 : labels[into];
-    changed ||= disc.length > 0;
   }
   // A place counts once a round, however many sites along it the check found.
   for (const key of met) seen.set(key, (seen.get(key) ?? 0) + 1);
