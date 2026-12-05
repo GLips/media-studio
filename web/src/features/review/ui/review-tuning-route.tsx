@@ -1,0 +1,146 @@
+import type { ReviewArtifact } from '#lib/output/review/models/review-artifact.ts';
+import { TuningNoteMarks } from './tuning-note-marks.tsx';
+import { reviewTuningTopic } from '#lib/output/review/models/review-tuning.ts';
+import { projectFileUrl } from '#web/shared/media-urls.ts';
+import { useProjectPulse } from '#web/features/projects/index.ts';
+import { reviewFileQueryOptions } from '../controllers/review-queries.ts';
+import { tuningContextLanes } from './tuning-context-lanes.tsx';
+import { Button, Menu, Text } from '@mantine/core';
+import { useQuery } from '@tanstack/react-query';
+import type { PlayerRef } from '@remotion/player';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { proofFrame, compositionVideoFormat } from '#lib/picture/composition/studio/video-tuning.ts';
+import { stillSize } from '#lib/picture/composition/studio/still-tuning.ts';
+import type { Tuning, TuningRoundKey, TuningRoundView } from '#lib/platform/tuning/models/tuning.ts';
+import { REVIEW_ID_BYTES, reviewIdOfBytes } from '#lib/output/review/models/review-threads.ts';
+import { useProjectStill, projectTuningRound, ProjectVideoPlayer, ProjectStillPreview, useProjectVideo } from '#web/features/video-preview/index.ts';
+import { StudioShell } from '#web/shared/ui/studio-shell.tsx';
+import { reviewTuning } from '../controllers/review-tuning.ts';
+import { tuningFrames } from '../controllers/tuning-frames.ts';
+import { useReviewOps } from '../controllers/use-review-ops.ts';
+import { useReviewSearch } from '../controllers/review-search.ts';
+import { ReviewThreadComposer } from './review-thread-composer.tsx';
+import { ReviewThreadScopeProvider } from './review-thread-scope.tsx';
+import { useReviewDraft } from './use-review-draft.ts';
+import type { TuningNoteDraft } from './tuning-note.ts';
+import { TuningViewer, type TuningViewerFrame, type TuningViewerProps } from './tuning-viewer.tsx';
+
+const service = { ...reviewTuning, ...tuningFrames };
+function noteAnchor(artifact: ReviewArtifact | null, frame: number) {
+  if (!artifact) return { on: 'project' } as const;
+  const writtenOn = { path: artifact.path, hash: artifact.render.hash };
+  if (artifact.kind === 'still') return { on: 'still', writtenOn } as const;
+  return { on: 'video', frame, writtenOn } as const;
+}
+
+type HostProps<P> = {
+  artifact: ReviewArtifact | null;
+  tuning: Tuning<P>; round: TuningRoundKey; size: { width: number; height: number }; frame?: number;
+  renderPicture: (pane: TuningViewerFrame<P>) => ReactNode; displayed?: (side: 'A' | 'B') => number | undefined;
+  inspectionFrame?: TuningViewerProps<P>['inspectionFrame'];
+  fileReview?: ReactNode; renderSwitch?: ReactNode; contextLanes?: TuningViewerProps<P>['contextLanes'];
+};
+
+function LoadedRound<P>({ artifact, initial, tuning, round, size, frame, renderPicture, displayed, fileReview, renderSwitch, contextLanes, inspectionFrame }: HostProps<P> & { initial: TuningRoundView }) {
+  const [search, setSearch] = useReviewSearch();
+  const draft = useReviewDraft(JSON.stringify(round));
+  const ops = useReviewOps(round.project);
+  const [drawing, draw] = useState(false);
+  const [pin, setPin] = useState<TuningNoteDraft>();
+  const pulse = useProjectPulse(round.project);
+  const file = useQuery(reviewFileQueryOptions(round.project, pulse.revision)).data;
+  const notes = file?.threads.filter(t => t.anchor.tuning && reviewTuningTopic(t.anchor.tuning.snapshot.round) === reviewTuningTopic(round));
+  const focused = notes?.find(t => t.id === search.note);
+  const noteContext = focused?.anchor.tuning;
+  const noteToRead = focused && noteContext ? { note: { context: noteContext }, text: focused.entries[0].text,
+    imageUrl: 'image' in focused.anchor && focused.anchor.image ? projectFileUrl(round.project, focused.anchor.image) : undefined,
+    close: () => setSearch({ note: undefined }) } : undefined;
+  const noteMenu = !!notes?.length && <Menu><Menu.Target><Button>Notes ({notes.length})</Button></Menu.Target>
+    <Menu.Dropdown>{notes.map(note => <Menu.Item key={note.id} onClick={() => setSearch({ note: note.id })}>
+      {note.anchor.tuning?.seen.side} · {note.entries[0].text}
+    </Menu.Item>)}</Menu.Dropdown></Menu>;
+  if (fileReview && search.note && file && !focused) return fileReview;
+  return <StudioShell start={<Text>{round.project} · Live draft</Text>} end={<>{noteMenu}{renderSwitch}</>}>
+    <ReviewThreadScopeProvider value={{ project: round.project, subject: { on: 'project' }, draft, ops, media: null, threads: undefined, search, setSearch }}>
+      <TuningViewer tuning={tuning} initial={initial} review={service} sourceSize={size}
+        contextLanes={contextLanes} inspectionFrame={inspectionFrame} noteToRead={noteToRead}
+        formatStrip={<Text size="xs" px="inset">{size.width} × {size.height} · {round.subject.kind === 'still' ? round.subject.preset : 'Proof frame'}</Text>}
+        initialFrame={frame ?? search.f} renderPicture={renderPicture} displayedFrame={displayed}
+        suspended={drawing && draft.isOpen}
+        renderMarks={pane => pin && draft.isOpen && pane.side === pin.note.context.seen.side && pane.frame === pin.note.context.seen.frame
+          ? <TuningNoteMarks draft={draft} point={pin.note.point} drawing={drawing} done={() => draw(false)} /> : null}
+        noteComposer={pin && draft.isOpen ? <><Button onClick={() => draw(!drawing)}>{drawing ? 'Finish drawing' : 'Draw on this frame'}</Button>
+          <ReviewThreadComposer docked="foot" tuning={pin} /></> : undefined}
+        onNote={(note, capture, accept) => {
+          const id = reviewIdOfBytes(crypto.getRandomValues(new Uint8Array(REVIEW_ID_BYTES)));
+          draw(false);
+          const anchor = noteAnchor(artifact, note.context.seen.frame);
+          draft.setAnchor(anchor);
+          setPin({ note, capture, post: async ({ context, point, marks, kind, text, image }) => {
+            const result = await reviewTuning.addNote({ op: 'thread.add', id, operationId: id, expectedRevision: context.snapshot.revision,
+              context, anchor: { ...anchor, ...(point && { point }), marks: [...marks] }, kind, text, ...(image && { image }) });
+            if (result.result === 'conflict') throw new Error('Current changed. Reload to review the new landing.');
+            accept(result.view);
+            setPin(undefined);
+          } });
+        }} />
+    </ReviewThreadScopeProvider>
+  </StudioShell>;
+}
+
+function BoundRound<P>(props: HostProps<P>) {
+  const query = useQuery({ queryKey: ['tuning-round', props.round], queryFn: () => service.read(props.round), retry: false });
+  if (query.error) throw query.error;
+  return query.data ? <LoadedRound key={JSON.stringify(props.round)} {...props} initial={query.data} /> : <Text>Loading review…</Text>;
+}
+
+type RouteProps = { project: string; path: string; children: ReactNode; artifact: ReviewArtifact | null };
+
+/** An exact authored binding opens on its ordinary artifact URL, including before the first render. */
+export function ReviewTuningRoute({ project, path, children, artifact }: RouteProps) {
+  const video = useProjectVideo(project);
+  const still = useProjectStill(project);
+  const [, setSearch] = useReviewSearch();
+  const a = useRef<PlayerRef>(null), b = useRef<PlayerRef>(null);
+  const ref = (side: 'A' | 'B') => side === 'A' ? a : b;
+  const renderSwitch = artifact && <><Button onClick={() => setSearch({ view: 'render' })}>View render</Button>
+    <Button onClick={() => setSearch({ view: artifact.kind === 'still' ? 'grid' : 'board' })}>{artifact.kind === 'still' ? 'Grid' : 'Board'}</Button></>;
+  const modules = video.state === 'ready' ? video.modules : null;
+  const round = modules && projectTuningRound(project, modules, path);
+  if (modules?.tuning && round) {
+    const subject = round.subject;
+    const frame = round.subject.kind === 'frame' ? proofFrame(modules.video, round.subject) : undefined;
+    return <BoundRound artifact={artifact} tuning={modules.tuning} round={round} size={compositionVideoFormat(modules.video)} frame={frame} inspectionFrame={subject.kind === 'frame' ? candidate => proofFrame(candidate.piece, subject) : undefined} contextLanes={round.subject.kind === 'video' ? tuningContextLanes : undefined} fileReview={artifact ? children : undefined} renderSwitch={renderSwitch}
+      displayed={side => ref(side).current?.getCurrentFrame()}
+      renderPicture={pane => <TuningPlayer project={project} round={round} pane={pane} player={ref(pane.side)} />} />;
+  }
+  const source = still.data;
+  const stillRound = source && projectTuningRound(project, source, path);
+  const subject = stillRound?.subject;
+  if (source?.tuning && stillRound && subject?.kind === 'still') {
+    return <BoundRound artifact={artifact} tuning={source.tuning} round={stillRound} size={stillSize(source.stills, subject)} fileReview={artifact ? children : undefined} renderSwitch={renderSwitch}
+      renderPicture={pane => <ProjectStillPreview source={source.source} subject={subject} tuningValues={pane.take.values} />} />;
+  }
+  if (video.state === 'loading' || still.isPending) return <Text>Loading source…</Text>;
+  if (!artifact && video.state === 'failed') throw new Error(video.error);
+  if (!artifact && still.error) throw still.error;
+  return children;
+}
+
+function TuningPlayer({ project, round, pane, player }: {
+  project: string; round: TuningRoundKey; pane: TuningViewerFrame<unknown>; player: React.RefObject<PlayerRef | null>;
+}) {
+  useLayoutEffect(() => {
+    const handle = player.current;
+    if (!handle) return;
+    if (pane.muted || !pane.playing) handle.mute(); else handle.unmute();
+    if (!pane.playing) {
+      handle.pause();
+      if (handle.getCurrentFrame() !== pane.frame) handle.seekTo(pane.frame);
+      return;
+    }
+    if (!handle.isPlaying() || Math.abs(handle.getCurrentFrame() - pane.frame) > 2) handle.seekTo(pane.frame);
+    if (!handle.isPlaying()) handle.play();
+  }, [pane.muted, pane.playing, pane.frame, player]);
+  return <ProjectVideoPlayer project={project} tuningSubject={round.subject} tuningValues={pane.take.values} frame={pane.playing ? undefined : pane.frame} playerRef={player} />;
+}

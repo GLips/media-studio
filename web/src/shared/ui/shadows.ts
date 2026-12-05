@@ -4,6 +4,7 @@ import * as stylex from '@stylexjs/stylex';
 import { colors } from './theme.stylex.ts';
 
 export const shadows = stylex.create({
+  selectedControl: { boxShadow: `inset 2px 0 ${colors.cream}` },
   /** A review pin on the frame: a cream ring that holds on any footage, and a soft drop under it. */
   pinHalo: { boxShadow: `0 0 0 2px ${colors.cream}, 0 2px 8px ${colors.screen}` },
   /** The word being spoken in the voice lane: underlined in cobalt, the plan's colour for what's heard. */

@@ -3,7 +3,7 @@ import { createFileRoute, redirect } from '@tanstack/react-router';
 import { useEffect, useEffectEvent } from 'react';
 import { markProjectFileOpened, projectPulseQueryOptions, useProjectPulse } from '#web/features/projects/index.ts';
 import {
-  ReviewScreen, reviewArtifactQueryOptions, reviewReplacementHashOf, reviewSearchValidator, reviewStillsFolderOpening, useReviewDraft,
+  ReviewTuningRoute, ReviewScreen, reviewArtifactQueryOptions, reviewReplacementHashOf, reviewSearchValidator, reviewStillsFolderOpening, useReviewDraft,
 } from '#web/features/review/index.ts';
 
 /**
@@ -16,16 +16,14 @@ export const Route = createFileRoute('/projects/$project/artifacts/$')({
   loaderDeps: ({ search }) => ({ r: search.r, still: search.still }),
   loader: async ({ context, params, deps }) => {
     const path = params._splat ?? '';
-    const pulse = context.queryClient.ensureQueryData(projectPulseQueryOptions(params.project));
-    try {
-      const [artifact] = await Promise.all([context.queryClient.ensureQueryData(reviewArtifactQueryOptions(params.project, path, deps.r)), pulse]);
-      return artifact;
-    } catch (error) {
-      // Only a path that isn't a file is looked up as a folder, so opening a file never waits on the project's listing.
-      const still = reviewStillsFolderOpening((await pulse).files, path, deps.still);
-      if (still === undefined) throw error;
-      throw redirect({ to: '/projects/$project/artifacts/$', params: { project: params.project, _splat: still }, search: { view: 'grid' }, replace: true });
+    const pulse = await context.queryClient.ensureQueryData(projectPulseQueryOptions(params.project));
+    if (deps.r || pulse.files.some(file => file.path === path)) {
+      return context.queryClient.ensureQueryData(reviewArtifactQueryOptions(params.project, path, deps.r));
     }
+    const still = reviewStillsFolderOpening(pulse.files, path, deps.still);
+    if (still !== undefined) throw redirect({ to: '/projects/$project/artifacts/$', params: { project: params.project, _splat: still }, search: { view: 'grid' }, replace: true });
+    // A source binding can name an output before the first render. Unbound paths fall through to the ordinary file lookup.
+    return null;
   },
   component: ReviewArtifactRoute,
 });
@@ -33,7 +31,11 @@ export const Route = createFileRoute('/projects/$project/artifacts/$')({
 function ReviewArtifactRoute() {
   const { project, _splat: path = '' } = Route.useParams();
   // Keyed by file: its draft is the file's, and another file starts on its own.
-  return <ReviewArtifactPage key={path} project={project} path={path} />;
+  const search = Route.useSearch();
+  const artifact = Route.useLoaderData();
+  const file = <ReviewArtifactPage key={path} project={project} path={path} />;
+  if (search.r || search.vs || (search.view && search.view !== 'stage')) return file;
+  return <ReviewTuningRoute key={project + '/' + path} project={project} path={path} artifact={artifact}>{file}</ReviewTuningRoute>;
 }
 
 /**

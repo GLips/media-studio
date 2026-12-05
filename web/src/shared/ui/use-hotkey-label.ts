@@ -15,8 +15,10 @@ export function studioHotkeyBindings(): StudioHotkeyBinding[] {
 }
 
 function subscribeToHotkeyRegistry(onChange: () => void): () => void {
-  const keys = getHotkeyManager().registrations.subscribe(onChange);
-  const sequences = getSequenceManager().registrations.subscribe(onChange);
+  // The manager publishes while a component registers options in render. Read the settled registry after that render.
+  const notify = () => queueMicrotask(onChange);
+  const keys = getHotkeyManager().registrations.subscribe(notify);
+  const sequences = getSequenceManager().registrations.subscribe(notify);
   return () => {
     keys.unsubscribe();
     sequences.unsubscribe();

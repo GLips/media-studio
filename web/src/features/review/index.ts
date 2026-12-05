@@ -19,3 +19,6 @@ export type { SetReviewSearch } from './controllers/review-search.ts';
 export type { DecodedReviewOp } from './controllers/review-op-schema.ts';
 export { ReviewThreadKindIcon } from './ui/review-thread-kind.tsx';
 export { REVIEW_THREAD_WORKING_WORD, ReviewThreadWorkingSpinner, useReviewThreadWorking } from './ui/review-thread-working.tsx';
+export { ReviewTuningRoute } from './ui/review-tuning-route.tsx';
+export { TuningViewer } from './ui/tuning-viewer.tsx';
+export { observedProjectEpoch } from './controllers/tuning-generation-response.ts';

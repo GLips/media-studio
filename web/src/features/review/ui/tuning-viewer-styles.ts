@@ -51,7 +51,7 @@ export const tuningStyles = stylex.create({
     textAlign: 'start',
     ':hover': { backgroundColor: colors.raised },
   },
-  active: { color: colors.cream, backgroundColor: colors.raised, boxShadow: `inset 2px 0 ${colors.cream}` },
+  active: { color: colors.cream, backgroundColor: colors.raised },
   button: {
     display: 'inline-flex',
     alignItems: 'center',

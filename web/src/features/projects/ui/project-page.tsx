@@ -1,7 +1,7 @@
 import { Box, Code, Group, Text } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useRef, useState, type ReactNode } from 'react';
 import { projectPageRungOf, type ProjectPageRung as ProjectPageRungName, type ReviewProjectRow } from '#lib/output/review/models/review-dashboard.ts';
 import { FadeScroll } from '#web/shared/ui/fade-scroll.tsx';
 import { StudioCollectionArrangementMenu } from '#web/shared/ui/studio-collection-arrangement-menu.tsx';
@@ -152,7 +152,7 @@ function projectWorktreeShownOf(rows: readonly ReviewProjectRow[], own: Readonly
  * one row that opens in place: each run as rows or tiles, as the studio's list-or-grid choice says. The title's counts
  * open each state's first thread; its latest link counts what's new since the reviewer last looked.
  */
-export function ProjectPage({ project }: { readonly project: string }) {
+export function ProjectPage({ project, sourceReview }: { readonly project: string; sourceReview?: ReactNode }) {
   const { summary, now } = useProjectSummary(project);
   const listRef = useRef<HTMLDivElement>(null);
   const [olderShown, setOlderShown] = useState(false);
@@ -170,6 +170,7 @@ export function ProjectPage({ project }: { readonly project: string }) {
   const mainHolds = !worktrees.some((w) => w.activity.onlyHere);
   const end = (
     <>
+      {sourceReview}
       <ProjectLatestLink project={project} fresh={projectNewFileCountOf(summary.rows, isNew)} />
       <ProjectFileFilter value={filter} onChange={setFilter} />
       {view === 'grid' && <StudioCollectionArrangementMenu />}

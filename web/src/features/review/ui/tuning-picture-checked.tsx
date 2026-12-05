@@ -23,7 +23,7 @@ const styles = stylex.create({
   failure: { color: colors.danger, },
 });
 type ReadyFrame = Extract<TuningFrameJob, { state: 'ready' }>;
-type CheckedProps = { review: TuningReview; request: TuningFrameRequest; onShow: (job: ReadyFrame) => void; previous?: boolean };
+type CheckedProps = { review: TuningReview; request: TuningFrameRequest; onShow: (job: ReadyFrame) => void; hasEvidence?: boolean; previous?: boolean };
 type PendingFrame = { state: 'starting'; request: TuningFrameRequest };
 type Failure = { state: 'failed'; request: TuningFrameRequest; reason: string };
 type CheckedState = PendingFrame | TuningFrameJob | Failure;
@@ -44,7 +44,7 @@ export function TuningPictureChecked(props: CheckedProps) {
   return <CheckedFrame key={JSON.stringify(props.request.round)} {...props} />;
 }
 
-function CheckedFrame({ review, request, onShow, previous = true }: CheckedProps) {
+function CheckedFrame({ review, request, onShow, hasEvidence = true, previous = true }: CheckedProps) {
   const [job, setJob] = useState<CheckedState | null>(null);
   const generation = useRef(0), timer = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -73,7 +73,7 @@ function CheckedFrame({ review, request, onShow, previous = true }: CheckedProps
   if (job?.state === 'ready') ButtonIcon = Image;
   if (job?.state === 'failed') ButtonIcon = RefreshCw;
   return <Box component="section" aria-label="Checked frame" {...stylex.props(styles.strip)}>
-    <Box fz="sm" {...stylex.props(styles.state)}><Layers size={14} />Last checked
+    <Box fz="sm" {...stylex.props(styles.state)}><Layers size={14} />{hasEvidence ? 'Last checked' : 'Full-quality frame'}
       {previous && <Text component="span" inherit {...stylex.props(styles.qualifier)}>· previous values</Text>}
     </Box>
     <Box {...stylex.props(styles.controls)}>

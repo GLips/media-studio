@@ -2,21 +2,22 @@ import { Box, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useHotkeys } from '@tanstack/react-hotkeys';
 import { Maximize, MessageSquare, Pause, Play, Undo2, Volume2, VolumeX } from 'lucide-react';
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type {
   ResolvedTuning,
   Tuning,
   TuningFrameJob,
   TuningPoint,
-  TuningReview,
   TuningRoundView,
   TuningSeen,
   TuningTake,
   TuningValues,
 } from '#lib/platform/tuning/models/tuning.ts';
 import { formatReviewTimecode } from '#lib/output/review/models/review-timeline-geometry.ts';
-import { TuningNoteRecall, type TuningNoteToRead } from './tuning-note-recall.tsx';
-import type { TuningViewerNote, TuningNoteDraft } from './tuning-note.ts';
+import { TuningNoteRecall } from './tuning-note-recall.tsx';
+import type { Evidence, TuningViewerProps } from './tuning-viewer-props.ts';
+export type { TuningViewerProps, TuningViewerFrame } from './tuning-viewer-props.ts';
+export type { TuningViewerNote } from './tuning-note.ts';
 import { composeReviewFrameImage } from './review-mark-paint.ts';
 import { useHotkeyLabel } from '#web/shared/ui/use-hotkey-label.ts';
 import { TuningWrites } from '../controllers/tuning-writes.ts';
@@ -24,40 +25,12 @@ import { TuningCompare } from './tuning-compare.tsx';
 import { tuningComparedFrame } from './tuning-compare-clock.ts';
 import type { TuningPane } from './tuning-compare-pane.tsx';
 import { TuningInspector } from './tuning-inspector.tsx';
-import type { TuningContextLane } from './tuning-lane-clock.ts';
 import { TuningLanes } from './tuning-lanes.tsx';
 import { TuningPictureOverlay, TuningPictureRegions } from './tuning-picture.tsx';
 import { TuningPictureChecked } from './tuning-picture-checked.tsx';
 import { tuningStrideControls, type TuningRuler } from './tuning-stride-controls.ts';
 import { tuningStyles as s } from './tuning-viewer-styles.ts';
 import { useTuningTransport, type TuningJoin } from './use-tuning-transport.ts';
-
-type Evidence = { values: TuningValues; frame: number; imageHash: string; imageUrl: string };
-export type TuningViewerFrame<P> = TuningPane & { resolved: ResolvedTuning<P>; frame: number; playing: boolean; muted: boolean };
-export type { TuningViewerNote } from './tuning-note.ts';
-export type TuningViewerProps<P> = {
-  tuning: Tuning<P>;
-  initial: TuningRoundView;
-  review: TuningReview;
-  initialFrame?: number;
-  sourceSize: { width: number; height: number };
-  names?: Readonly<Record<string, string>>;
-  renderPicture: (frame: TuningViewerFrame<P>) => ReactNode;
-  displayedFrame?: (side: TuningPane['side']) => number | undefined;
-  onNote(note: TuningViewerNote, capture?: TuningNoteDraft['capture']): void;
-  /** Freeze the native picture at pin time. Final marks are composed when the note is posted. */
-  capturePicture?: (frame: TuningViewerFrame<P>, point?: TuningPoint) => TuningNoteDraft['capture'];
-  unavailableTracks?: readonly string[];
-  lastChecked?: Evidence;
-  /** The stage supplies its drawing layer and pins above the target hit surface. */
-  renderMarks?(frame: TuningViewerFrame<P>): ReactNode;
-  noteComposer?: ReactNode;
-  noteToRead?: TuningNoteToRead;
-  suspended?: boolean;
-  formatStrip?: ReactNode;
-  /** Bands on the candidate clock, sharing its gutter, zoom and horizontal pan. */
-  contextLanes?: (candidate:ResolvedTuning<P>) => readonly TuningContextLane[];
-};
 
 function cachedResolution<P>(tuning: Tuning<P>, round: TuningRoundView['current']['round']) {
   const cache = new WeakMap<TuningValues, ResolvedTuning<P>>();
@@ -81,6 +54,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
   const [writes] = useState(() => new TuningWrites(review, initial));
   const { view, status, message } = useSyncExternalStore(writes.subscribe, writes.snapshot);
   const [draft, setDraft] = useState<TuningValues | null>(null);
+  const decided = view.state === 'decided';
   const current = draft ?? view.current.values;
   const resolve = useMemo(() => cachedResolution(tuning, round), [tuning, round]);
   const master = useMemo(() => resolve(current), [current, resolve]);
@@ -213,7 +187,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
     return tuning.knobs.some((k) => k.live === 'proxy' && values[k.id] !== k.initial) ? 'proxy' : 'draft';
   }
   function seenFrame(take: TuningTake, res: ResolvedTuning<P>) {
-    return pictureEvidence(take)?.frame ?? tuningComparedFrame(transport.frame, master, res, joinFrame);
+    return pictureEvidence(take)?.frame ?? props.inspectionFrame?.(res) ?? tuningComparedFrame(transport.frame, master, res, joinFrame);
   }
   function pauseOnPane(pane: TuningPane, res: ResolvedTuning<P>) {
     const planned = seenFrame(pane.take, res);
@@ -222,6 +196,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
     return seen;
   }
   function note(pane: TuningPane, at?: TuningPoint, id?: string) {
+    if (decided) return;
     const evidence = pictureEvidence(pane.take);
     const res = resolve(pane.take.values);
     const frame = pauseOnPane(pane, res);
@@ -240,11 +215,11 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
         takeLabel: pane.take.label,
         context: {
           snapshot: { ...view.current, values: evidence?.values ?? pane.take.values },
-          seen: { side: pane.side, frame, quality: evidence ? 'checked' : liveQuality(pane.take.values), imageHash: evidence?.imageHash },
-          target: id,
+          seen: { side: pane.side, frame, quality: evidence ? 'checked' : liveQuality(pane.take.values), ...(evidence && { imageHash: evidence.imageHash }) },
+          ...(id && { target: id }),
         },
       },
-      capture,
+      capture, writes.acceptNote,
     );
   }
   const activePane = {
@@ -253,6 +228,8 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
     editable: visible?.editable ?? true,
     audible: true,
   } as const;
+  const signingEvidence = pictureEvidence(activePane.take);
+  const canSign = JSON.stringify(signingEvidence?.values ?? activePane.take.values) === JSON.stringify(current);
   function noteHere() {
     const region = target && resolved.region(target, transport.frame);
     note(
@@ -339,7 +316,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
               frame={frame}
               target={target}
               names={names}
-              editable={pane.editable}
+              editable={!decided && pane.editable}
               suspended={props.suspended}
               sourceSize={sourceSize}
               onPan={actual ? panBy : undefined}
@@ -369,6 +346,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
     return (
       <TuningNoteRecall
         record={props.noteToRead}
+        decided={decided}
         round={round}
         tuning={tuning}
         renderPicture={props.renderPicture}
@@ -429,7 +407,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
             target={target}
             values={active}
             resolved={resolved}
-            disabled={!activePane.editable}
+            disabled={decided || !activePane.editable}
             scalar={{
               begin: () => begin(knob.id),
               preview: (v) => setDraft({ ...grab.current.values, [knob.id]: v }),
@@ -452,15 +430,15 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
           />
         )}
       </Box>
-      {paint && !present && (
+      {(paint || tuning.knobs.some(k => k.live === 'checked-only')) && !present && (
         <TuningPictureChecked
           review={review}
-          request={{ round, values: current, frame: transport.frame }}
+          request={{ round, values: current, frame: props.inspectionFrame?.(master) ?? transport.frame }}
           onShow={(job) => {
             transport.pause();
             setChecked(job);
           }}
-          previous={JSON.stringify(current) !== JSON.stringify(props.lastChecked?.values)}
+          hasEvidence={!!props.lastChecked || !!checked} previous={!!props.lastChecked && JSON.stringify(current) !== JSON.stringify(props.lastChecked?.values)}
         />
       )}
       <Box {...stylex.props(s.bar)}>
@@ -496,10 +474,10 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
         )}
         {!present && (
           <>
-            <UnstyledButton {...stylex.props(s.button)} onClick={noteHere} title={noteKey ?? undefined}>
+            <UnstyledButton {...stylex.props(s.button)} disabled={decided} onClick={noteHere} title={noteKey ?? undefined}>
               <MessageSquare size={13} /> Note
             </UnstyledButton>
-            <UnstyledButton disabled={!history.length || !activePane.editable} {...stylex.props(s.button)} onClick={undo}>
+            <UnstyledButton disabled={decided || !history.length || !activePane.editable} {...stylex.props(s.button)} onClick={undo}>
               <Undo2 size={13} /> Undo
             </UnstyledButton>
             <UnstyledButton
@@ -530,6 +508,12 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
         >
           {message ?? (status === 'saved' ? 'Saved' : '')}
         </Text>
+        <UnstyledButton {...stylex.props(s.button)} disabled={decided || !canSign || !!draft || status === 'saving' || status === 'failed'}
+          onClick={() => void writes.write({ kind: 'sign', values: current, seen: { side: activePane.side,
+            frame: pauseOnPane(activePane, master), quality: signingEvidence ? 'checked' : liveQuality(current),
+            ...(signingEvidence && { imageHash: signingEvidence.imageHash }) } }).catch((error: Error) => console.error(error.message))}>
+          {view.state === 'decided' ? 'Signed' : 'Sign off'}
+        </UnstyledButton>
         {status === 'failed' && (
           <UnstyledButton {...stylex.props(s.button)} onClick={writes.retry}>
             Retry
@@ -553,7 +537,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
             <TuningPictureRegions
               resolved={resolved}
               knobs={tuning.knobs}
-              frame={transport.frame}
+              frame={props.inspectionFrame?.(resolved) ?? transport.frame}
               target={target}
               names={names}
               onTarget={selectTarget}
@@ -570,7 +554,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
               frame={transport.frame}
               selected={selected}
               target={target ?? undefined}
-              disabled={!activePane.editable}
+              disabled={decided || !activePane.editable}
               openRequest={openRequest}
               onSelect={selectKnob}
               onSeek={transport.seek}

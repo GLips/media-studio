@@ -28,6 +28,11 @@ export class TuningWrites {
     this.listeners.forEach((fn) => fn());
   }
 
+  /** An atomic thread.add also advances the revision used by the next landing. */
+  acceptNote = (view: TuningRoundView) => {
+    if (view.current.revision >= this.state.view.current.revision) this.publish({ view, status: 'saved' });
+  };
+
   write = (change: TuningChange): Promise<void> => {
     const { round, revision } = this.state.view.current;
     return new Promise((done, reject) => {

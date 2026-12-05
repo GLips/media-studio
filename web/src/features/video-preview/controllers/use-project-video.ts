@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, useSyncExternalStore } from 'react';
-import { importProjectVideoModules, onProjectVideoModulesChange, projectVideoModulesVersion, type ProjectVideoModules } from './project-video-modules.ts';
+import { importProjectStillModules, importProjectVideoModules, onProjectVideoModulesChange, projectVideoModulesVersion, type ProjectVideoModules } from './project-video-modules.ts';
 
 /**
  * `loading` until the first import answers; `none` for a project with no video.tsx; `failed` when it has never
@@ -35,4 +35,10 @@ export function useProjectVideo(project: string): ProjectVideoLoad {
   if (!kept) return query.error ? { state: 'failed', error: loadErrorText(query.error) } : { state: 'loading' };
   if (!kept.modules) return { state: 'none' };
   return { state: 'ready', modules: kept.modules, error: query.error ? loadErrorText(query.error) : null };
+}
+
+/** A native still's bindings are refreshed by the same project-module observer as the live video. */
+export function useProjectStill(project: string) {
+  const version = useProjectVideoModulesVersion();
+  return useQuery({ queryKey: ['project-still', project, version], queryFn: () => importProjectStillModules(project), staleTime: Infinity, retry: false });
 }

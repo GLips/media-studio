@@ -14,13 +14,13 @@ export default defineCommand({
   setup: refuseOptionsBeforeSubcommand,
   subCommands: {
     open: () => import('./review/open.ts').then((m) => m.reviewOpenCommand),
-    tune: () => import('./review/tune.ts').then((m) => m.reviewTuneCommand),
     notes: () => import('./review/notes.ts').then((m) => m.reviewNotesCommand),
     watch: () => import('./review/watch.ts').then((m) => m.reviewWatchCommand),
     start: () => import('./review/start.ts').then((m) => m.reviewStartCommand),
     reply: () => import('./review/reply.ts').then((m) => m.reviewReplyCommand),
     ask: () => import('./review/ask.ts').then((m) => m.reviewAskCommand),
     decide: () => import('./review/decide.ts').then((m) => m.reviewDecideCommand),
+    tune: () => import('./review/tune.ts').then((m) => m.reviewTuneCommand),
     decisions: () => import('./review/decisions.ts').then((m) => m.reviewDecisionsCommand),
   },
 });

@@ -1,9 +1,9 @@
+import { useReviewSplices } from './use-review-threads.ts';
 import { Box } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
-import { useRef, useState, type PointerEvent, type WheelEvent } from 'react';
+import { useState } from 'react';
+import { useReviewStagePointer } from './use-review-stage-pointer.ts';
 import { nextReviewGuideSet } from '#lib/output/review/models/review-guides.ts';
-import { moveReviewMark, reviewMarkIndexAt, reviewMarkOf, reviewUnitPoint } from '#lib/output/review/models/review-marks.ts';
-import type { ReviewMark, ReviewPoint } from '#lib/output/review/models/review-threads.ts';
 import { reviewMediaUrl } from '#web/shared/media-urls.ts';
 import { colors } from '#web/shared/ui/theme.stylex.ts';
 import { ReviewCompareView, ReviewVersionTag } from './review-compare-view.tsx';
@@ -18,12 +18,6 @@ import { reviewIsProofed, reviewProofGroundStyles, useReviewProofGround } from '
 import { reviewVersionLabelOf, useReviewRenderVersions, type ReviewComparedVersion } from './use-review-render-versions.ts';
 import { useReviewStageHotkeys, type ReviewDrawTool } from './use-review-stage-hotkeys.ts';
 import { useReviewStageZoom, type ReviewStageRect } from './use-review-stage-zoom.ts';
-import { useReviewSplices } from './use-review-threads.ts';
-
-/** How far, in CSS pixels, a press may travel and still be a click that pins rather than a drag that pans. */
-const REVIEW_PRESS_SLOP = 3;
-/** How near a stroke, in CSS pixels, the select tool's press must land to pick it up. */
-const REVIEW_SELECT_REACH = 10;
 
 const styles = stylex.create({
   stage: { position: 'relative', height: '100%', width: '100%', backgroundColor: colors.screen, overflow: 'hidden', touchAction: 'none' },
@@ -39,94 +33,6 @@ const styles = stylex.create({
   pannable: { cursor: 'grab' },
   grab: { cursor: 'grabbing' },
 });
-
-type ReviewStageGesture =
-  | { kind: 'press'; x: number; y: number }
-  | { kind: 'pan'; x: number; y: number }
-  | { kind: 'draw'; start: ReviewPoint; points: ReviewPoint[] }
-  | { kind: 'move'; index: number; start: ReviewPoint; mark: ReviewMark };
-
-/** Where a pointer is on the frame box it's over, in 0–1 frame units. */
-function reviewStagePointOf(e: PointerEvent<HTMLElement>) {
-  const box = e.currentTarget.getBoundingClientRect();
-  return reviewUnitPoint((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
-}
-
-type ReviewStagePanning = { readonly pannable: boolean; readonly panBy: (dx: number, dy: number) => void };
-
-/**
- * The frame box's pointer: on the stage a click pins the draft and, at 1:1, a drag or the wheel pans; in draw mode a
- * drag strokes with the tool, or with `select` picks the stroke under it (`onSelect`) and drags it along. Answers the
- * stroke being dragged out, for the marks layer to draw.
- */
-function useReviewStagePointer(screen: ReviewScreenValue, tool: ReviewDrawTool, zoom: ReviewStagePanning, onSelect: (index: number | null) => void) {
-  const [live, setLive] = useState<ReviewMark | null>(null);
-  const [panning, setPanning] = useState(false);
-  const gesture = useRef<ReviewStageGesture | null>(null);
-  const end = () => {
-    gesture.current = null;
-    setLive(null);
-    setPanning(false);
-  };
-  return {
-    live,
-    panning,
-    handlers: {
-      onPointerDown(e: PointerEvent<HTMLElement>) {
-        if (e.button !== 0) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        if (screen.mode !== 'draw') {
-          gesture.current = { kind: 'press', x: e.clientX, y: e.clientY };
-          return;
-        }
-        const start = reviewStagePointOf(e);
-        if (tool === 'select') {
-          const box = e.currentTarget.getBoundingClientRect();
-          const index = reviewMarkIndexAt(screen.draft.marks, start, { w: box.width, h: box.height }, REVIEW_SELECT_REACH);
-          onSelect(index < 0 ? null : index);
-          if (index >= 0) gesture.current = { kind: 'move', index, start, mark: screen.draft.marks[index] };
-          return;
-        }
-        if (!screen.draft.isOpen) pinReviewDraft(screen);
-        gesture.current = { kind: 'draw', start, points: [start] };
-      },
-      onPointerMove(e: PointerEvent<HTMLElement>) {
-        const g = gesture.current;
-        if (!g) return;
-        if (g.kind === 'move') {
-          const at = reviewStagePointOf(e);
-          screen.draft.replaceMark(g.index, moveReviewMark(g.mark, at.x - g.start.x, at.y - g.start.y));
-          return;
-        }
-        if (g.kind === 'draw') {
-          // A draw gesture only starts on a drawing tool; the check narrows `tool` for reviewMarkOf.
-          if (tool === 'select') return;
-          const at = reviewStagePointOf(e);
-          g.points.push(at);
-          setLive(tool === 'path' ? { kind: 'path', points: [...g.points] } : reviewMarkOf(tool, g.start, at, g.points));
-          return;
-        }
-        if (g.kind === 'press' && (!zoom.pannable || Math.hypot(e.clientX - g.x, e.clientY - g.y) <= REVIEW_PRESS_SLOP)) return;
-        zoom.panBy(e.clientX - g.x, e.clientY - g.y);
-        gesture.current = { kind: 'pan', x: e.clientX, y: e.clientY };
-        setPanning(true);
-      },
-      onPointerUp(e: PointerEvent<HTMLElement>) {
-        const g = gesture.current;
-        if (g?.kind === 'press') pinReviewDraft(screen, reviewStagePointOf(e));
-        if (g?.kind === 'draw' && tool !== 'select') {
-          const mark = reviewMarkOf(tool, g.start, reviewStagePointOf(e), g.points);
-          if (mark) screen.draft.addMark(mark);
-        }
-        end();
-      },
-      onPointerCancel: end,
-      onWheel(e: WheelEvent<HTMLElement>) {
-        if (zoom.pannable) zoom.panBy(-e.deltaX, -e.deltaY);
-      },
-    },
-  };
-}
 
 /** The stage's own state (the draw tool, the proof ground) and its keys, wired to the screen. Answers whether `\` is held. */
 function useReviewStageControls(screen: ReviewScreenValue, other: Pick<ReviewComparedVersion, 'hash'> | undefined) {
@@ -187,7 +93,7 @@ export function ReviewStage() {
   const frame = natural ?? artifact.frameSize;
   const { observe, rects, pannable, panBy } = useReviewStageZoom({ frame, panes: side ? 2 : 1, actual: search.z === 1, enlarges: artifact.kind !== 'still' });
   const { tool, setTool, selected, setSelected, deleteStroke, flipped, ground } = useReviewStageControls(screen, other);
-  const { live, panning, handlers } = useReviewStagePointer(screen, tool, { pannable, panBy }, setSelected);
+  const { live, panning, handlers } = useReviewStagePointer(screen.draft, screen.mode === 'draw', point => pinReviewDraft(screen, point), tool, { pannable, panBy }, setSelected);
   // Side by side, the open render is on the right: older on the left, as the wipe's `r13 | r14` reads.
   const own = rects.at(-1);
   const sliced = useReviewSplices().laid.length > 0;

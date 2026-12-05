@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
-import { basename, join, relative } from 'node:path';
-import { STUDIO_PROJECTS_DIR, STUDIO_ROOT, STUDIO_WORKSPACE_DIR } from '#lib/platform/project/engine/studio-project.ts';
+import { basename, dirname, join, relative } from 'node:path';
+import { STUDIO_PROJECTS_DIR } from '#lib/platform/project/engine/studio-project.ts';
 
 const excluded = new Set(['.git', 'node_modules', 'out', 'review', '.cache', '.build']);
 // These aliases are rewritten on bundle/load. Their source manifests and media are fingerprinted instead.
@@ -12,7 +12,13 @@ const aliasModule = /^generated\/(?:absent|brand|music|previs-clips|sfx-cues|sta
  */
 export function tuningSourceEpoch(project: string): string {
   if (basename(project) !== project || project === '.' || project === '..' || !project) throw new Error('Expected a project folder name');
-  const dir = realpathSync(join(STUDIO_PROJECTS_DIR, project));
+  return projectDirectoryEpoch(join(STUDIO_PROJECTS_DIR, project));
+}
+
+/** Fingerprint the checkout owning a server-resolved project directory, including its shared studio and workspace files. */
+export function projectDirectoryEpoch(projectDir: string): string {
+  const dir = realpathSync(projectDir);
+  const workspace = dirname(dirname(dir)), studio = dirname(workspace);
   const digest = createHash('sha256').update(dir);
   const visited = new Set<string>();
   function visit(path: string) {
@@ -27,7 +33,7 @@ export function tuningSourceEpoch(project: string): string {
       digest.update(JSON.stringify([real, String(stat.ino), String(stat.size), String(stat.ctimeNs)]));
     }
   }
-  for (const root of [dir, join(STUDIO_ROOT, 'package-lock.json'), join(STUDIO_ROOT, 'lib'),
-    ...['brands', 'paint-kits', 'techniques', 'library', 'library.local.json'].map(name => join(STUDIO_WORKSPACE_DIR, name))]) visit(root);
+  for (const root of [dir, join(studio, 'package-lock.json'), join(studio, 'lib'),
+    ...['brands', 'paint-kits', 'techniques', 'library', 'library.local.json'].map(name => join(workspace, name))]) visit(root);
   return digest.digest('hex');
 }

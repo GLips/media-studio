@@ -12,12 +12,14 @@ export type TuningNoteToRead = { note: TuningViewerNote; imageUrl?: string; text
 /** Opening a note is read-only. A compatible snapshot can be landed explicitly after reading it. */
 export function TuningNoteRecall<P>({
   record,
+  decided,
   round,
   tuning,
   renderPicture,
   apply,
 }: {
   record: TuningNoteToRead;
+  decided: boolean;
   round: TuningRoundKey;
   tuning: Tuning<P>;
   renderPicture: (frame: TuningViewerFrame<P>) => ReactNode;
@@ -56,7 +58,7 @@ export function TuningNoteRecall<P>({
         <Text {...stylex.props(s.grow)}>{record.text}</Text>
         <Button onClick={record.close}>Return to review</Button>
         <Button
-          disabled={!available}
+          disabled={decided || !available}
           onClick={() => {
             apply(take.values);
             record.close();

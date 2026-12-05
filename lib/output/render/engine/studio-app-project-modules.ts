@@ -8,8 +8,6 @@
 //
 // Typed by shape rather than by Vite's types: only lib/platform/web/engine/ imports vite, and it can't import the
 // writers here.
-import { tuningSourceEpoch } from './tuning-source-epoch.ts';
-import type { IncomingMessage, ServerResponse } from 'node:http';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { writePrevisClipsModule, previsClipsModuleFor } from '#lib/footage/previs/engine/previs-clips.ts';
@@ -26,15 +24,10 @@ const PROJECT_FILE = new RegExp(`^${STUDIO_PROJECTS_DIR.replaceAll(/[.*+?^${}()|
 const projectOfFile = (file: string | undefined) => (file === undefined ? undefined : PROJECT_FILE.exec(file)?.[1]);
 
 type StudioAppPluginContext = { addWatchFile: (file: string) => void };
-type StudioAppDevServer = {
-  middlewares: { use(handler: (req: IncomingMessage, res: ServerResponse, next: () => void) => void): void };
-};
-
 /** Assignable to Vite's Plugin; vite.config.ts types it as one. */
 export type StudioAppProjectModulesPlugin = {
   name: string;
   enforce: 'pre';
-  configureServer: (server: StudioAppDevServer) => void;
   resolveId: (id: string, importer: string | undefined) => string | undefined;
   load: (this: StudioAppPluginContext, id: string) => string | undefined;
 };
@@ -62,18 +55,6 @@ export function studioAppProjectModulesPlugin(): StudioAppProjectModulesPlugin {
   return {
     name: 'studio-app-project-modules',
     enforce: 'pre',
-    configureServer(server) {
-      server.middlewares.use((request, response, next) => {
-        const project = /^\/studio-tuning-epoch\/([a-zA-Z0-9_-]+)$/.exec(request.url ?? '')?.[1];
-        if (!project || request.method !== 'GET') return next();
-        if (!existsSync(join(STUDIO_PROJECTS_DIR, project))) {
-          response.writeHead(404).end();
-          return;
-        }
-        const epoch = tuningSourceEpoch(project);
-        response.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }).end(epoch);
-      });
-    },
     resolveId(id, importer) {
       if (id === '@paint-kits') return STAMP_PAINT_KITS_ID;
       const project = projectOfFile(importer);

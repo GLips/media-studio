@@ -1,3 +1,4 @@
+import { shadows } from '#web/shared/ui/shadows.ts';
 import { Box, Text, Title, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { MessageSquare, Minus, Plus, X } from 'lucide-react';
@@ -64,7 +65,7 @@ export function TuningInspector(props: {
             <UnstyledButton
               key={k.id}
               aria-pressed={k.id === selected.id}
-              {...stylex.props(s.tab, k.id === selected.id && s.active)}
+              {...stylex.props(s.tab, k.id === selected.id && s.active, k.id === selected.id && shadows.selectedControl)}
               onClick={() => props.onSelect(k.id)}
             >
               {k.label}

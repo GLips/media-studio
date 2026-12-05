@@ -27,7 +27,7 @@ async function draw(project: string, { round: { subject }, values, frame }: Tuni
   const scene = subject.kind === 'blockout' ? (await session.readTimeline()).scenes.find(s => s.id === subject.scene) : undefined;
   if (subject.kind === 'blockout' && !scene?.previs) throw new Error(`No blockout for scene ${subject.scene}`);
   // Slice B consumes tuningValues in both calculateMetadata and the selected component.
-  const props = { ...session.props(), tuningValues: values, drawUntil: frame, ...(scene?.previs && { scene: scene.id, seconds: scene.previs.duration }) };
+  const props = { ...session.props(), tuningSubject: subject, tuningValues: values, drawUntil: frame, ...(scene?.previs && { scene: scene.id, seconds: scene.previs.duration }) };
   return session.inBrowser('checked tuning frame', async (browser, watch) => {
     const page = { ...RENDER_PAGE_OPTIONS, serveUrl: session.serveUrl, puppeteerInstance: browser };
     const composition = await selectComposition({ ...page, id, inputProps: props, onBrowserLog: watch.onBrowserLog });

@@ -81,3 +81,6 @@ export const readLibraryFlags = (id: string) => runLibraryApp(readLibraryFlagsEf
 /** The reviewer's change to an item's flags; the flags after it. */
 export const changeLibraryFlags = (id: string, op: LibraryFlagOp) => runLibraryApp(changeLibraryFlagsEffect(id, op, 'reviewer'));
 export { checkoutReviewOrigin, frozenReviewOrigin } from '#lib/platform/web/engine/frozen-review-app.ts';
+export { projectTuningReview } from '#lib/output/review/engine/project-tuning-review.ts';
+export { projectDirectoryEpoch } from '#lib/output/render/engine/tuning-source-epoch.ts';
+export { drawTuningFrame } from '#lib/output/render/engine/tuning-frame.ts';

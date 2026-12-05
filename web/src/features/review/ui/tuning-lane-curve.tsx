@@ -9,9 +9,9 @@ import { laneStyles as s } from './tuning-lane-styles.ts';
 import type { TuningLaneGesture } from './use-tuning-lane-gesture.ts';
 
 type Cubic = Exclude<TuningCurveValue, 'original'>;
-const shapes: Record<string, TuningCurveValue> = {
+const shapes = {
   Original: 'original', Gentle: { x1: 0.35, y1: 0.05, x2: 0.65, y2: 0.95 }, Snap: { x1: 0.14, y1: 0.82, x2: 0.32, y2: 1.08 },
-};
+} satisfies Record<string, TuningCurveValue>;
 const graphX = (x: number) => 3 + 94 * x;
 const graphY = (y: number) => 80 - 60 * y;
 

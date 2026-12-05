@@ -94,7 +94,8 @@ let orphansSwept = false;
 function sweepOrphanedRenderBrowsers() {
   if (orphansSwept || process.platform !== 'darwin') return;
   orphansSwept = true;
-  const { stdout } = spawnSync('ps', ['-ax', '-o', 'pid=,ppid=,command='], { encoding: 'utf8', maxBuffer: 64 << 20 });
+  const { stdout, error } = spawnSync('ps', ['-ax', '-o', 'pid=,ppid=,command='], { encoding: 'utf8', maxBuffer: 64 << 20 });
+  if (error) throw error;
   for (const pid of orphanedRenderBrowserPids(stdout)) {
     try {
       process.kill(-pid, 'SIGKILL');

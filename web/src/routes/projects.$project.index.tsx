@@ -1,3 +1,4 @@
+import { ProjectTuningLinks } from '#web/features/video-preview/index.ts';
 import { createFileRoute } from '@tanstack/react-router';
 import { loadProjectSummaries, loadProjectSummary, ProjectPage, ProjectRowsPending, StudioSidebarLayout } from '#web/features/projects/index.ts';
 
@@ -11,5 +12,5 @@ export const Route = createFileRoute('/projects/$project/')({
 
 function ProjectRoute() {
   const { project } = Route.useParams();
-  return <StudioSidebarLayout><ProjectPage project={project} /></StudioSidebarLayout>;
+  return <StudioSidebarLayout><ProjectPage project={project} sourceReview={<ProjectTuningLinks project={project} />} /></StudioSidebarLayout>;
 }

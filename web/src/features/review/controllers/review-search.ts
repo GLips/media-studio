@@ -21,7 +21,7 @@ export const ReviewSearch = Schema.Struct({
   /** The wipe's position across the frame, 0–1. */
   w: optionalSearchParam(Schema.Number.pipe(Schema.check(Schema.isBetween({ minimum: 0, maximum: 1 })))),
   /** Absent is the stage. */
-  view: optionalSearchParam(Schema.Literals(['stage', 'board', 'grid'])),
+  view: optionalSearchParam(Schema.Literals(['stage', 'board', 'grid', 'render'])),
   /** On a folder's URL, the still its grid opens on, by file name; the folder redirects to that still's own URL. */
   still: optionalSearchParam(Schema.String),
   /** The thread's filter; absent is `active` (all but resolved). */

@@ -1,3 +1,4 @@
 {
-  "web/src/features/plan": "The plan page plays the project's video beside its plan, live from video.tsx, so an edit to storyboard.ts shows in the picture before anything renders."
+  "web/src/features/plan": "The plan page plays the project's video beside its plan, live from video.tsx, so an edit to storyboard.ts shows in the picture before anything renders.",
+  "web/src/features/review": "Ordinary video and still review resolve each compared take against the project's authored composition and play it on its own clock."
 }

@@ -218,9 +218,6 @@
     "lib/picture/captions/models/caption-track.ts": {
       "const frame = (scene.cues as Readonly<Record<string, number>>)[name];": 1
     },
-    "lib/picture/composition/studio/Root.tsx": {
-      "const projectVideo = video as VideoDef;": 1
-    },
     "lib/picture/measurement/models/motion-tracks.ts": {
       "const tracks = JSON.parse(json) as MotionTracks;": 1
     },
@@ -790,10 +787,6 @@
     },
     "lib/output/render/engine/studio-bundle.ts": {
       "const recording: WebpackOverrideFn = async (config) => {": 1
-    },
-    "lib/picture/composition/studio/Root.tsx": {
-      "function StillCompositions({ stills }: { stills: StillsDef }) {": 1,
-      "function VideoCompositions({ video }: { video: VideoDef }) {": 1
     },
     "lib/picture/reel/models/capture-plane.ts": {
       "export function capturePlaneProjection(view: View, pose: PlanePose, { lens = 1100, vanish = centerOf(fullFrameRect(view.frameSize)) }: { lens?: number; vanish?: Point } = {}): CapturePlaneProjection {": 1

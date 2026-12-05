@@ -65,8 +65,8 @@ export function TuningCompare({ view, current, write, renderPane, onViewChange, 
         <IconButton name="Side by side" active={twoUp} onClick={() => showMode('two-up')}><Columns2 size={15}/></IconButton></>}
         <Button aria-pressed={pair !== null} onClick={beginPair} {...stylex.props(styles.focus, pair && styles.chosen)}>1 or 2?</Button>
       </>}
-      {opened && !pair && selected[side].key !== 'current' && <Button disabled={busy} onClick={() => void save({ kind: 'land', values: selected[side].values })}>Use this take</Button>}
-      <Box {...stylex.props(styles.push)}><TuningCompareKeep values={current} nextName={`Take ${takeNumber}`} keep={take => save({ kind: 'keep', take })} disabled={busy}/></Box>
+      {opened && !pair && selected[side].key !== 'current' && <Button disabled={busy || view.state === 'decided'} onClick={() => void save({ kind: 'land', values: selected[side].values })}>Use this take</Button>}
+      <Box {...stylex.props(styles.push)}><TuningCompareKeep values={current} nextName={`Take ${takeNumber}`} keep={take => save({ kind: 'keep', take })} disabled={busy || view.state === 'decided'}/></Box>
     </Box>}
     <Box {...stylex.props(styles.stage)}>
       {sides.map(s => {
@@ -88,9 +88,9 @@ export function TuningCompare({ view, current, write, renderPane, onViewChange, 
     {!fullFrame && pair && <Box {...stylex.props(styles.pair)}>
       {sides.map(s => <Button key={s} aria-label={`Try ${s === 'A' ? 1 : 2}`} aria-pressed={side === s} onClick={() => latch(s)} leftSection={winner === s ? <Check size={14}/> : undefined} {...stylex.props(styles.focus, side === s && styles.tryActive)}>Try {s === 'A' ? 1 : 2} · {pair[s].label}</Button>)}
       <Box {...stylex.props(styles.push)}>{judgment && <Text role="status" {...stylex.props(winner && styles.picked)}>{judgment}</Text>}</Box>
-      <Button disabled={busy || judgment !== null} onClick={() => void save({ kind: 'pair', a: pair.A, b: pair.B, answer: 'indistinguishable' })}>Can’t tell</Button>
-      <Button disabled={busy || judgment !== null} leftSection={<Check size={14}/>} onClick={() => void save({ kind: 'pair', a: pair.A, b: pair.B, answer: side === 'A' ? 'a' : 'b' })}>Use this take</Button>
+      <Button disabled={busy || view.state === 'decided' || judgment !== null} onClick={() => void save({ kind: 'pair', a: pair.A, b: pair.B, answer: 'indistinguishable' })}>Can’t tell</Button>
+      <Button disabled={busy || view.state === 'decided' || judgment !== null} leftSection={<Check size={14}/>} onClick={() => void save({ kind: 'pair', a: pair.A, b: pair.B, answer: side === 'A' ? 'a' : 'b' })}>Use this take</Button>
     </Box>}
-    {failure && <Group gap="gap" role="alert"><Text c={colors.danger}>{failure.reason}</Text><Button disabled={busy} onClick={() => void save(failure.change)}>Retry</Button></Group>}
+    {failure && <Group gap="gap" role="alert"><Text c={colors.danger}>{failure.reason}</Text><Button disabled={busy || view.state === 'decided'} onClick={() => void save(failure.change)}>Retry</Button></Group>}
   </Box>;
 }

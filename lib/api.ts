@@ -322,3 +322,16 @@ export type {
 } from '#lib/paint/shot/models/shot-props.ts';
 export type { PaintShotCamera, PaintShotLens } from '#lib/paint/animation/models/paint-camera-build.ts';
 export { PaintedShot, PaintedShotCanvas } from '#lib/paint/shot/studio/painted-shot.tsx';
+/** Bind review controls to the piece and declare the artifact paths that open them. */
+export { defineVideoTuning, type VideoTuningBinding, type VideoTuning } from '#lib/picture/composition/studio/video-tuning.ts';
+/** Describe a bounded value, a choice of treatments, or an arrival curve. */
+export { numberKnob, choiceKnob, curveKnob } from '#lib/platform/tuning/models/tuning-knobs.ts';
+/** Sample the authored ease or the reviewer's cubic at normalized progress. */
+export { tuningCurveAt } from '#lib/platform/tuning/models/tuning-curve.ts';
+/** Start a take with the complete set of authored defaults. */
+export { initialTuningValues, canonicalTuningValues } from '#lib/platform/tuning/models/tuning-values.ts';
+/** Move a storyboard cue on its own clock and resolve placements against that clock. */
+export { cueKnob, tuningMomentFrame } from '#lib/timing/storyboard/models/cue-knob.ts';
+export type { Tuning, TuningCanvasGrip, TuningCurveValue, TuningEditor, TuningJson, TuningKnob, TuningMoment, TuningPlacement, TuningPoint, TuningRect, TuningSpan, TuningSubject, TuningTake, TuningValues, ResolvedTuning } from '#lib/platform/tuning/models/tuning.ts';
+/** Declare the exact design, preset and variant that a native still review resolves. */
+export type { NativeStillSubject, StillTuningSource } from '#lib/picture/composition/studio/still-tuning.ts';

@@ -12,7 +12,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseStudioProcessName, runningStudioProcesses, studioProcessName, thisStudioProcess } from '#lib/platform/process/engine/studio-process.ts';
+import { parseStudioProcessName, processPidAlive, runningStudioProcesses, studioProcessName, thisStudioProcess } from '#lib/platform/process/engine/studio-process.ts';
 
 /** Where every studio process keeps its root, one folder per process. */
 const STUDIO_TEMP_HOME = join(tmpdir(), 'media-studio');
@@ -63,6 +63,14 @@ function sweepDeadStudioTempRoots() {
     const identity = parseStudioProcessName(name);
     return identity && name !== mine ? [{ ...identity, name }] : [];
   });
-  const running = new Set(runningStudioProcesses(roots).map(({ name }) => name));
+  let running: Set<string>;
+  try {
+    running = new Set(runningStudioProcesses(roots).map(({ name }) => name));
+  } catch (error) {
+    // A restricted process can own a temp root while lacking permission to inspect its siblings.
+    // A live pid might have been reused. Preserve that root until its identity can be checked.
+    if (!(error instanceof Error && 'code' in error && (error.code === 'EPERM' || error.code === 'EACCES'))) throw error;
+    running = new Set(roots.filter(({ pid }) => processPidAlive(pid)).map(({ name }) => name));
+  }
   for (const { name } of roots) if (!running.has(name)) rmSync(join(STUDIO_TEMP_HOME, name), { recursive: true, force: true });
 }
