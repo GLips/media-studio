@@ -14,7 +14,7 @@ import { join, resolve, sep } from 'node:path';
 import { archiveRender } from '#lib/output/render/engine/render-archive.ts';
 import { loadRenderSnapshot } from '#lib/output/render/engine/render-snapshot.ts';
 import { replaceFileWhole } from '#lib/platform/files/engine/replace-file-whole.ts';
-import { applyReviewOpsToFile, ReviewOpRefused, reviewStampAfter, reviewOpsFileTiesOf, type ReviewOp, type ReviewOpsApplied, type ReviewOpsConflict, type ReviewRenderRef } from '../models/review-ops.ts';
+import { applyReviewOpsToFile, ReviewOpRefused, reviewStampAfter, reviewOpsFileTiesOf, type ReviewOp, type ReviewOpsContext, type ReviewOpsApplied, type ReviewOpsConflict, type ReviewRenderRef } from '../models/review-ops.ts';
 import {
   compareReviewThreadsByOpening, emptyReviewFile, REVIEW_ID_BYTES, reviewIdOfBytes, type ReviewAuthor, type ReviewDecision, type ReviewFile, type ReviewSignoff, type ReviewThread, type ReviewId, type ReviewWrittenOn,
 } from '../models/review-threads.ts';
@@ -99,8 +99,22 @@ const reviews = new Map<string, { revision: string; file: ReviewFile }>();
 export function readReviewFile(projectDir: string): ReviewFile {
   const reviewDir = reviewDirOf(projectDir);
   if (existsSync(join(reviewDir, 'review.json'))) throw new ReviewFormatOutdated(`${projectDir} keeps its review in review/review.json, from before a file per note: run node scripts/convert-review.ts`);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const file = readStableReview(projectDir, reviewDir);
+      if (file) return file;
+    } catch (error) {
+      // A writer can finish a journal, or delete a record, between listing its name and reading its bytes.
+      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT') || attempt >= 8) throw error;
+    }
+  }
+}
+
+const recordRevision = (files: ReturnType<typeof listReviewRecordFiles>) => shortHash(files.map(f => `${f.path}=${f.key}`).join('\n'));
+
+function readStableReview(projectDir: string, reviewDir: string): ReviewFile | undefined {
   const files = listReviewRecordFiles(reviewDir);
-  const revision = shortHash(files.map((f) => `${f.path}=${f.key}`).join('\n'));
+  const revision = recordRevision(files);
   const cached = reviews.get(projectDir);
   if (cached?.revision === revision) return cached.file;
   const records = new Map<string, string>();
@@ -111,12 +125,13 @@ export function readReviewFile(projectDir: string): ReviewFile {
     texts.set(absolute, { key, text });
     records.set(path, text);
   }
-  // A writer finishing between the listing and this read has removed its journal: its files are all in place.
   const journal = files.some((f) => f.path === REVIEW_JOURNAL) && existsSync(join(reviewDir, REVIEW_JOURNAL)) ? readReviewJournal(reviewDir) : undefined;
   if (journal) {
     for (const { path, text } of journal.writes) if (text !== undefined) records.set(path, text);
     for (const path of journal.deletes) records.delete(path);
   }
+  // The journal can disappear after the reader has collected only part of its batch. Retry against the finished records.
+  if (recordRevision(listReviewRecordFiles(reviewDir)) !== revision) return undefined;
   const file = reviewFileOfRecords(records, revision);
   reviews.set(projectDir, { revision, file });
   return file;
@@ -192,12 +207,20 @@ export function applyReviewOps(at: ProjectLocation, ops: readonly ReviewOp[], au
       if (media && !existsSync(insideProject(projectDir, media.path))) throw new ReviewOpRefused(`candidate ${media.path} isn't in the project`);
     }
   }
+  return updateReviewFile(at, author, (file, context) => applyReviewOpsToFile(file, ops, context));
+}
+
+/** Elect and change related records against one locked read, with the same recovery and file retention as ordinary ops. */
+export function updateReviewFile(at: ProjectLocation, author: ReviewAuthor,
+  update: (file: ReviewFile, context: ReviewOpsContext) => ReviewOpsApplied | ReviewOpsConflict): ReviewOpsApplied | ReviewOpsConflict {
+  const projectDir = at.dir;
   const reviewDir = reviewDirOf(projectDir);
   return withReviewStoreLock(join(reviewDir, '.review'), () => {
     if (existsSync(join(reviewDir, REVIEW_JOURNAL))) playReviewJournal(reviewDir, readReviewJournal(reviewDir));
     const current = readReviewFile(projectDir);
-    const applied = applyReviewOpsToFile(current, ops, { author, now: reviewStampAfter(current, new Date().toISOString()), writtenOnOf: (render) => writtenOnIn(projectDir, render) });
+    const applied = update(current, { author, now: reviewStampAfter(current, new Date().toISOString()), writtenOnOf: (render) => writtenOnIn(projectDir, render) });
     if ('conflict' in applied) return applied;
+    if (applied.file === current && !applied.writes.length && !applied.deletes.length) return applied;
     keepCheckoutFiles(at, reviewOpsFileTiesOf(current, applied));
     const journal = reviewJournalOf(current, applied);
     // One file alone needs no journal: replacing it is already whole.

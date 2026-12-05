@@ -17,6 +17,7 @@ export type ReviewWatchEvent =
     /** The reviewer's notes on it still open, each with where it sits: a pick with these standing isn't approval. */
     openNotes: { id: ReviewId; where: string; text: string }[];
   }
+  | { kind: 'landed'; at: string; id: ReviewId; revision: number }
   | { kind: 'signoff'; at: string; where: string };
 
 /** How much of a note or reply a line quotes: enough to triage by, with the command for the rest. */
@@ -74,10 +75,16 @@ export function reviewWatchActsOf(review: ReviewWatchSubjects): ReviewWatchAct[]
     };
     return [{ key: `decision:${decision.id}:${decision.state}:${verdicts.join(',')}`, event, decision }];
   });
+  const landings = review.decisions.flatMap((decision): ReviewWatchAct[] => {
+    const last = decision.tuning?.operations.findLast(op => op.landed);
+    if (!last) return [];
+    return [{ key: `landed:${decision.id}:${last.revision}`, decision,
+      event: { kind: 'landed', id: decision.id, at: last.at, revision: last.revision } }];
+  });
   const signoffs = review.signoffs.map((signoff): ReviewWatchAct => (
     { key: `signoff:${signoffWhere(signoff)}:${signoff.at}`, event: { kind: 'signoff', at: signoff.at, where: signoffWhere(signoff) }, signoff }
   ));
-  return [...notes, ...decisions, ...signoffs].toSorted((a, b) => a.event.at.localeCompare(b.event.at));
+  return [...notes, ...decisions, ...landings, ...signoffs].toSorted((a, b) => a.event.at.localeCompare(b.event.at));
 }
 
 /**
@@ -86,6 +93,7 @@ export function reviewWatchActsOf(review: ReviewWatchSubjects): ReviewWatchAct[]
  */
 export function formatReviewWatchEvent(project: string, event: ReviewWatchEvent): string {
   switch (event.kind) {
+    case 'landed': return `#${event.id} settings landed · revision ${event.revision} → studio review tune ${project}`;
     case 'signoff': return `signoff · ${event.where} → studio review notes ${project}`;
     case 'verdicts':
     case 'decided': {

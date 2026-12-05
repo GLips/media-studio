@@ -14,7 +14,7 @@ import {
 /** The render a new note is on, before the engine adds the commit its snapshot records. */
 export type ReviewRenderRef = Pick<ReviewWrittenOn, 'path' | 'hash'>;
 
-type UnstampedAnchor<A> = A extends { writtenOn: ReviewWrittenOn } ? Omit<A, 'writtenOn' | 'image'> & { writtenOn: ReviewRenderRef } : A;
+type UnstampedAnchor<A> = A extends { writtenOn: ReviewWrittenOn } ? Omit<A, 'writtenOn' | 'image'> & { writtenOn: ReviewRenderRef } : A extends { on: 'decision' } ? Omit<A, 'image'> : A;
 /** An anchor as a client sends it: the image travels as the op's bytes and the commit is filled from the snapshot. */
 export type NewAnchor = UnstampedAnchor<ReviewAnchor>;
 
@@ -102,7 +102,7 @@ export function applyReviewOpsToFile(file: ReviewFile, ops: readonly ReviewOp[],
 export function reviewStampAfter(file: ReviewFile, wall: string): string {
   const stamps = [
     ...file.threads.flatMap((t) => [...t.entries.flatMap((e) => [e.at, e.edited ?? '']), t.working?.at ?? '']),
-    ...file.decisions.flatMap((d) => [d.at, d.decided?.at ?? '', d.withdrawn?.at ?? '']),
+    ...file.decisions.flatMap((d) => [d.at, d.decided?.at ?? '', d.withdrawn?.at ?? '', d.tuning?.operations.at(-1)?.at ?? '']),
     ...file.signoffs.map((s) => s.at),
     file.planHandover?.at ?? '',
   ];
@@ -141,6 +141,7 @@ function threadOf(at: Applying, id: ReviewId): ReviewThread {
 
 function openDecisionOf(at: Applying, id: ReviewId): ReviewDecision {
   const decision = at.file.decisions.find((d) => d.id === id) ?? refuse(`there's no decision #${id}`);
+  if (decision.tuning) refuse('use the tuning round to change these settings');
   return decision.state === 'open' ? decision : refuse(`decision #${id} is ${decision.state}`);
 }
 
@@ -160,12 +161,13 @@ function deleteFrameImage(at: Applying, path: string | undefined) {
 }
 
 /** A video or still anchor's `image`, read across the anchor union. */
-const imageOf = (anchor: ReviewAnchor) => (anchor.on === 'video' || anchor.on === 'still' ? anchor.image : undefined);
+const imageOf = (anchor: ReviewAnchor) => (anchor.on === 'video' || anchor.on === 'still' || anchor.on === 'decision' ? anchor.image : undefined);
 
 function stampedAnchorOf(at: Applying, anchor: NewAnchor, image: string | undefined): ReviewAnchor {
   if (anchor.on === 'video' || anchor.on === 'still') return { ...anchor, writtenOn: at.writtenOnOf(anchor.writtenOn), ...(image && { image }) };
-  if (image) refuse('only a note on a video or a still has a frame image');
   if (anchor.on === 'decision' && !at.file.decisions.some((d) => d.id === anchor.decision)) refuse(`there's no decision #${anchor.decision}`);
+  if (anchor.on === 'decision' && anchor.tuning) return { ...anchor, ...(image && { image }) };
+  if (image) refuse('this note cannot hold a frame image');
   return anchor;
 }
 
@@ -210,7 +212,7 @@ function editReviewThread(at: Applying, op: Extract<ReviewOp, { op: 'thread.edit
   }
   if (op.image) {
     const anchor = thread.anchor;
-    if (anchor.on !== 'video' && anchor.on !== 'still') return refuse('only a note on a video or a still has a frame image');
+    if (anchor.on !== 'video' && anchor.on !== 'still' && !(anchor.on === 'decision' && anchor.tuning)) return refuse('only a note on a video or a still has a frame image');
     const image = frameImagePathOf(thread.id, op.image);
     thread.anchor = { ...anchor, image };
     if (before !== image) deleteFrameImage(at, before);
@@ -311,9 +313,9 @@ function deleteReviewThread(at: Applying, id: ReviewId) {
 // The image path is rebuilt from the id, never taken from the client: a later delete removes whatever path is stored.
 function restoredAnchorOf(at: Applying, thread: ReviewThread, bytes: Uint8Array | undefined): ReviewAnchor {
   const anchor = thread.anchor;
-  if (anchor.on !== 'video' && anchor.on !== 'still') return anchor;
+  if (anchor.on !== 'video' && anchor.on !== 'still' && anchor.on !== 'decision') return anchor;
   const { image: _sent, ...rest } = anchor;
-  if (!bytes) return rest;
+  if (!bytes || (anchor.on === 'decision' && !anchor.tuning)) return rest;
   const image = frameImagePathOf(thread.id, bytes);
   writeFrameImage(at, image, bytes);
   return { ...rest, image };
@@ -338,6 +340,7 @@ function putReviewDecision(at: Applying, newId: ReviewId, decision: NewDecision)
   if (keys.length < 2) refuse('a decision needs two candidates or more');
   if (new Set(keys).size !== keys.length) refuse(`each candidate needs its own key: ${keys.join(', ')}`);
   const open = at.file.decisions.find((d) => d.topic === decision.topic && d.state === 'open');
+  if (at.file.decisions.some((d) => d.topic === decision.topic && d.tuning)) refuse('this topic belongs to a tuning round');
   const verdictOf = (c: NewDecision['candidates'][number]) => {
     const sameRange = (o: ReviewCandidate) => o.library?.item === c.library?.item && o.library?.from === c.library?.from && o.library?.to === c.library?.to;
     const was = open?.candidates.find((o) => o.key === c.key && o.media?.hash === c.media?.hash && o.text === c.text && sameRange(o));

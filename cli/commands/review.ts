@@ -14,6 +14,7 @@ export default defineCommand({
   setup: refuseOptionsBeforeSubcommand,
   subCommands: {
     open: () => import('./review/open.ts').then((m) => m.reviewOpenCommand),
+    tune: () => import('./review/tune.ts').then((m) => m.reviewTuneCommand),
     notes: () => import('./review/notes.ts').then((m) => m.reviewNotesCommand),
     watch: () => import('./review/watch.ts').then((m) => m.reviewWatchCommand),
     start: () => import('./review/start.ts').then((m) => m.reviewStartCommand),

@@ -70,9 +70,14 @@ export const reviewWatchCommand = defineCommand({
     // The watch hands threads back as stored; placed here on the render, as `notes` places them.
     const handoff = handoffs.openReviewHandoff(at, renderPath);
     const changed = await handoffs.placeReviewHandoff(handoff, change.changed);
+    const landings = change.acts.map(a => a.event).filter(e => e.kind === 'landed');
     if (args.json) {
-      console.log(JSON.stringify({ changed, decisions: change.decisions, signoffs: change.signoffs }, null, 2));
+      console.log(JSON.stringify({ changed, decisions: change.decisions, signoffs: change.signoffs, ...(landings.length && { landings }) }, null, 2));
       return;
+    }
+    if (landings.length) {
+      const { formatReviewWatchEvent } = await import('#lib/output/review/models/review-watch-events.ts');
+      for (const landing of landings) console.log(formatReviewWatchEvent(project, landing));
     }
     process.stdout.write(handoffs.formatReviewHandoff(handoff, changed, change.decisions, ['open', 'addressed', 'resolved', 'reopened']));
     for (const s of change.signoffs) console.log(`signed off: ${s.on === 'plan' ? `plan scene ${s.scene}` : `render ${s.path}`}`);

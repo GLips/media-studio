@@ -5,6 +5,8 @@
 //
 // It changes only through ops (review-ops.ts). Where a thread shows on a render is worked out on read
 // (review-placement.ts), never stored.
+import type { TuningNoteContext } from '#lib/platform/tuning/models/tuning.ts';
+import type { ReviewTuningRecord, ReviewTuningSignature } from './review-tuning.ts';
 import type { SceneRung } from '#lib/timing/timeline/models/scene-rung.ts';
 import type { ReviewMediaKind } from './review-context.ts';
 import type { ReviewMoment } from './review-moment.ts';
@@ -93,7 +95,7 @@ export type ReviewWrittenOn = { path: string; hash: string; commit?: ReviewRende
  * What a thread is about. `image` is the frame as the reviewer saw it, marks burned in (`review/frames/<id>.jpg|png`
  * in the project); a thread an agent opens has none. A video note's `frame` is on its `writtenOn` render's own clock.
  */
-export type ReviewAnchor =
+export type ReviewAnchor = { tuning?: TuningNoteContext; tuningDecision?: ReviewId } & (
   | {
     on: 'video'; writtenOn: ReviewWrittenOn; frame: number; end?: number; point?: ReviewPoint; marks?: ReviewMark[];
     cue?: string; moment?: ReviewMoment; image?: string;
@@ -101,8 +103,8 @@ export type ReviewAnchor =
   | { on: 'still'; writtenOn: ReviewWrittenOn; point?: ReviewPoint; marks?: ReviewMark[]; cell?: string; image?: string }
   | ReviewPlanAnchor
   /** `at`: seconds into a sound or video candidate on the decision's shared transport, where the note was written. */
-  | { on: 'decision'; decision: ReviewId; candidate?: string; at?: number }
-  | { on: 'project' };
+  | { on: 'decision'; decision: ReviewId; candidate?: string; at?: number; point?: ReviewPoint; marks?: ReviewMark[]; image?: string }
+  | { on: 'project' });
 
 /** Which part of the plan a note is on: a brief section, a scene row's cell, one of its lines, or a left-out item. */
 export type ReviewPlanField = 'brief' | 'scene' | 'onScreen' | 'motion' | 'reads' | 'line' | 'leftOut';
@@ -147,6 +149,7 @@ export type ReviewDecision = {
   topic: string;
   question: string;
   choose: 'one' | 'many';
+  tuning?: ReviewTuningRecord;
   /** Withdrawn: the agent took it back unanswered, superseded say; it leaves the reviewer's queue. */
   state: 'open' | 'decided' | 'withdrawn';
   /** When it was first posted (ISO); a re-post keeps it. */
@@ -155,7 +158,7 @@ export type ReviewDecision = {
   about?: ReviewDecisionAbout;
   candidates: ReviewCandidate[];
   /** The reviewer's sign-off. */
-  decided?: { picks: string[]; at: string };
+  decided?: { picks: string[]; at: string; tuning?: ReviewTuningSignature };
   /** Why and when it was taken back unanswered. */
   withdrawn?: { at: string; reason?: string };
 };
@@ -166,7 +169,7 @@ export type ReviewDecision = {
  */
 export type ReviewSignoff =
   | { on: 'plan'; scene: string; hash: string; texts: Record<string, string>; at: string }
-  | { on: 'render'; path: string; hash: string; rung?: SceneRung; at: string };
+  | { on: 'render'; path: string; hash: string; rung?: SceneRung; at: string; tuning?: ReviewTuningSignature };
 
 export const emptyReviewFile = (): ReviewFile => ({ revision: '', threads: [], decisions: [], signoffs: [] });
 
