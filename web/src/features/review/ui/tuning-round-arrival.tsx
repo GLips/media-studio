@@ -1,24 +1,19 @@
 import { ActionIcon, Box, Button, Group, Paper, Select, Stack, Text } from '@mantine/core';
 import { ArrowLeftRight, History, X } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as stylex from '@stylexjs/stylex';
 import { colors, spacing } from '#web/shared/ui/theme.stylex.ts';
 import { projectFileUrl } from '#web/shared/media-urls.ts';
-import type { TuningKnob, TuningRoundKey } from '#lib/platform/tuning/models/tuning.ts';
+import type { TuningCarryIssue, TuningKnob, TuningRoundKey } from '#lib/platform/tuning/models/tuning.ts';
 import { reviewTuningTopic } from '#lib/output/review/models/review-tuning.ts';
 import type { ReviewFile } from '#lib/output/review/models/review-threads.ts';
 import { tuningTime } from './tuning-time.ts';
-import { roundControls, subjectRoundHistory, type ControlChange } from '#lib/output/review/models/review-tuning-arrival.ts';
+import { carryIssueText, roundControls, subjectRoundHistory, type ControlChange } from '#lib/output/review/models/review-tuning-arrival.ts';
 
 const s = stylex.create({
   card: {
-    position: 'absolute',
-    insetBlockStart: spacing.inset,
-    insetInlineStart: spacing.inset,
-    maxWidth: 'min(560px, 92%)',
-    maxHeight: '88%',
+    maxHeight: '25dvh',
     overflowY: 'auto',
-    zIndex: 4,
     backgroundColor: colors.panel,
     color: colors.cream,
   },
@@ -36,15 +31,6 @@ const s = stylex.create({
     backgroundColor: colors.screen,
     color: colors.cream,
   },
-  frame: (left: number, top: number, width: number, height: number) => ({
-    position: 'absolute',
-    left,
-    top,
-    width,
-    height,
-    maxWidth: '100vw',
-    maxHeight: '100dvh',
-  }),
   legend: {
     position: 'absolute',
     insetBlockStart: spacing.gap,
@@ -57,8 +43,8 @@ const s = stylex.create({
   plate: { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain', backgroundColor: colors.screen, zIndex: 3 },
 });
 type Baked = Extract<ControlChange, { kind: 'baked' }>;
-function arrivalStorageKey(round: TuningRoundKey, decision?: string) {
-  return 'tuning-arrival/' + JSON.stringify([round, decision]);
+function arrivalStorageKey(round: TuningRoundKey) {
+  return 'tuning-arrival/' + JSON.stringify(round);
 }
 
 /** An explicit frame in the URL wins. A return without one opens at the agent's proof cue. */
@@ -70,16 +56,17 @@ type Props = {
   file: ReviewFile;
   round: TuningRoundKey;
   fps: number;
+  carryIssues?: readonly TuningCarryIssue[];
   knobs: readonly TuningKnob[];
   openPin: (id: string) => void;
   selectControl: (id: string) => void;
 };
 
-/** Lives on the active picture. Both flip plates are immutable images submitted with this receipt. */
-export function TuningRoundArrival({ file, round, knobs, fps, openPin, selectControl }: Props) {
-  const history = useMemo(() => subjectRoundHistory(file, round, roundControls(knobs)), [file, round, knobs]);
+/** Lives beside the timeline. Both flip plates are immutable images submitted with this receipt. */
+export function TuningRoundArrival({ file, round, knobs, fps, carryIssues, openPin, selectControl }: Props) {
+  const history = useMemo(() => subjectRoundHistory(file, round, roundControls(knobs), carryIssues), [file, round, knobs, carryIssues]);
   const latest = history.length - 1;
-  const key = arrivalStorageKey(round, history[latest]?.id);
+  const key = arrivalStorageKey(round);
   const [mode, show] = useState<'arrival' | 'closed' | 'history'>(() => (localStorage.getItem(key) ? 'closed' : 'arrival'));
   const [index, choose] = useState<number>();
   const [bake, compare] = useState<Baked>();
@@ -87,9 +74,14 @@ export function TuningRoundArrival({ file, round, knobs, fps, openPin, selectCon
   const entry = history[active];
   const inspected = mode === 'history' && file.decisions.find((d) => d.id === entry?.id)?.tuning;
   const arrival = entry?.arrival;
+  const changes = arrival?.changes ?? [];
+  const primary = changes.filter(c => c.kind !== 'retained' && c.kind !== 'unverified');
+  const issues = arrival?.issues ?? [];
+  const hasPins = !!arrival && file.threads.some(t => t.state !== 'resolved' && t.anchor.tuningDecision === arrival.from);
+  const hasNews = !!(primary.length || issues.length || hasPins);
   useEffect(() => {
-    if (arrival && mode === 'arrival') localStorage.setItem(key, 'seen');
-  }, [key, arrival, mode]);
+    if (hasNews && mode === 'arrival') localStorage.setItem(key, 'seen');
+  }, [key, hasNews, mode]);
   if (latest < 1) return null;
   const pins = file.threads.filter(
     (t) =>
@@ -115,7 +107,7 @@ export function TuningRoundArrival({ file, round, knobs, fps, openPin, selectCon
       Round history
     </Button>
   );
-  if (mode === 'closed') return <Paper {...stylex.props(s.card)}>{historyButton}</Paper>;
+  if (mode === 'closed' || (mode === 'arrival' && !hasNews)) return historyButton;
   function select(c: ControlChange) {
     if (c.kind === 'baked') compare(c);
     else {
@@ -136,11 +128,7 @@ export function TuningRoundArrival({ file, round, knobs, fps, openPin, selectCon
       removed: 'removed this round', unverified: 'review again' };
     return `${change.label} · ${status[change.kind]}`;
   }
-  const changes = arrival?.changes ?? [];
-  const primary = changes.filter((c) => c.kind === 'baked' || c.kind === 'added' || c.kind === 'changed');
-  const preview = [...primary, ...changes.filter((c) => !primary.includes(c))];
-  const visible = mode === 'history' ? changes : preview.slice(0, 3);
-  const omitted = mode === 'arrival' ? changes.filter((c) => !visible.includes(c) && (c.kind === 'removed' || c.kind === 'retired')) : [];
+  const visible = mode === 'history' ? changes : primary;
   const shot = changes.find((c): c is Baked => c.kind === 'baked')?.proof.cue;
   const title = mode === 'history' ? 'Round history' : [shot, `Round ${active + 1}`].filter(Boolean).join(' · ');
   return (
@@ -192,11 +180,7 @@ export function TuningRoundArrival({ file, round, knobs, fps, openPin, selectCon
               ),
             )}
           </Group>
-          {omitted.length > 0 && (
-            <Text size="xs" c="dimmed">
-              {omitted.slice(0, 2).map(changeLabel).join(' · ')}
-            </Text>
-          )}
+          {issues.map(issue => <Text size="xs" key={JSON.stringify([issue.takeKey, issue.id])}>{carryIssueText(issue)}</Text>)}
           {pins.map((t) => (
             <Button key={t.id} size="compact-xs" variant="subtle" justify="start" onClick={() => openPin(t.id)}>
               Open pin · {t.entries[0].text}
@@ -210,35 +194,17 @@ export function TuningRoundArrival({ file, round, knobs, fps, openPin, selectCon
 
 function BakeComparison({ project, bake, back }: { project: string; bake: Baked; back: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [bounds, setBounds] = useState<DOMRect>();
   const [side, flip] = useState<'previous' | 'source'>('previous');
   const plate = bake.proof[side];
-  useLayoutEffect(() => {
-    const node = dialog.current,
-      stage = node?.parentElement;
-    if (!node || !stage) return undefined;
-    const measure = () => setBounds(stage.getBoundingClientRect());
-    measure();
-    node.showModal();
-    const observer = new ResizeObserver(measure);
-    observer.observe(stage);
-    return () => {
-      observer.disconnect();
-      node.close();
-    };
+  useEffect(() => {
+    const node = dialog.current;
+    node?.showModal();
+    return () => node?.close();
   }, []);
   return (
     <dialog ref={dialog} aria-label="Bake comparison" onCancel={back} onKeyDown={(event) => event.stopPropagation()} {...stylex.props(s.dialog)}>
-      {bounds && (
-        <Box {...stylex.props(s.frame(bounds.left, bounds.top, bounds.width, bounds.height))}>
-          <Box
-            component="img"
-            src={projectFileUrl(project, plate.image)}
-            alt={side === 'previous' ? 'Previous draft' : 'New version'}
-            {...stylex.props(s.plate)}
-          />
-        </Box>
-      )}
+      <Box component="img" src={projectFileUrl(project, plate.image)}
+        alt={side === 'previous' ? 'Previous draft' : 'New version'} {...stylex.props(s.plate)} />
       <Group gap="gap" {...stylex.props(s.legend)}>
         <Text size="xs" c="dimmed">
           {bake.proof.cue}

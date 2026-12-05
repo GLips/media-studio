@@ -325,9 +325,12 @@ export { PaintedShot, PaintedShotCanvas } from '#lib/paint/shot/studio/painted-s
 /** Bind review controls to the piece and declare the artifact paths that open them. */
 export { defineVideoTuning, type VideoTuningBinding, type VideoTuning } from '#lib/picture/composition/studio/video-tuning.ts';
 /** Describe a bounded value, a choice of treatments, or an arrival curve. */
-export { defineTuningGizmo } from '#lib/platform/tuning/models/tuning-gizmo.ts';
+export { combineTuningGizmos, defineTuningGizmo } from '#lib/platform/tuning/models/tuning-gizmo.ts';
+export { definePoseHandle } from '#lib/platform/tuning/models/pose-handle.ts';
+export { colorKnob, tuningColor } from '#lib/platform/tuning/models/color-knob.ts';
 export { withTuningField } from '#lib/platform/tuning/studio/tuning-field.ts';
-export { defineTuningKnob, numberKnob, macroKnob, choiceKnob, curveKnob } from '#lib/platform/tuning/models/tuning-knobs.ts';
+export { withTuningComparison } from '#lib/platform/tuning/models/tuning-comparison.ts';
+export { defineTuningKnob, numberKnob, macroKnob, poseKnob, feelKnob, choiceKnob, curveKnob } from '#lib/platform/tuning/models/tuning-knobs.ts';
 /** Sample the authored ease or the reviewer's cubic at normalized progress. */
 export { tuningCurveAt } from '#lib/platform/tuning/models/tuning-curve.ts';
 /** Start a take with the complete set of authored defaults. */
@@ -337,6 +340,7 @@ export { cueKnob } from '#lib/timing/storyboard/models/cue-knob.ts';
 export { sectionLength } from '#lib/timing/storyboard/models/section-length.ts';
 export { tuningMomentFrame, withTimingEdge } from '#lib/timing/storyboard/models/timing-edge.ts';
 export { tuningGroups } from '#lib/platform/tuning/models/tuning-groups.ts';
+export { performanceLane, beatDrag, beatKnob, type PerformanceBeat, type PerformanceLane } from '#lib/platform/tuning/models/tuning-performance.ts';
 export { rhythmFrames, type RhythmPacing } from '#lib/platform/tuning/models/tuning-rhythm.ts';
 export type { Tuning, TuningCanvasGrip, TuningCurveValue, TuningEditor, TuningGroup, TuningJson, TuningKnob, TuningMoment, TuningPlacement, TuningPoint, TuningRect, TuningSpan, TuningSubject, TuningTake, TuningTrack, TuningValues, ResolvedTuning } from '#lib/platform/tuning/models/tuning.ts';
 /** Declare the exact design, preset and variant that a native still review resolves. */

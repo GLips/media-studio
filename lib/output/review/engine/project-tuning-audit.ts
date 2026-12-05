@@ -1,7 +1,9 @@
+import { auditPerformanceBeats } from './review-performance-audit.ts';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { Tuning, TuningSubject } from '#lib/platform/tuning/models/tuning.ts';
+import type { ResolvedTuning, Tuning, TuningSubject } from '#lib/platform/tuning/models/tuning.ts';
+import { poseHandleFrame } from '#lib/platform/tuning/models/pose-handle.ts';
 import { tuningGroups } from '#lib/platform/tuning/models/tuning-groups.ts';
 import { initialTuningValues } from '#lib/platform/tuning/models/tuning-values.ts';
 
@@ -18,6 +20,16 @@ function coverage(intervals: readonly { from: number; end: number }[], frames: n
   return covered;
 }
 
+function auditPoseHandle(resolved: ResolvedTuning<unknown>, id: string) {
+  const intervals = resolved.lanes.find(lane => lane.id === id)?.intervals;
+  for (const span of intervals?.length ? intervals : [{ from: 0, end: resolved.frames }]) {
+    const end = Math.min(resolved.frames, span.end);
+    if (end > Math.max(0, span.from) && poseHandleFrame(resolved, { id, intervals: [span] }) === null) {
+      throw new Error(`Pose control ${id} has no on-picture handle in frames ${span.from}–${end - 1}`);
+    }
+  }
+}
+
 function auditSource(tuning: Source) {
   const declared = new Set(tuningGroups(tuning.groups).knobs.map(knob => knob.id));
   for (const knob of tuning.knobs) {
@@ -26,7 +38,13 @@ function auditSource(tuning: Source) {
   if (declared.size) throw new Error(`Grouped controls missing from the piece: ${[...declared].join(', ')}`);
   const defaults = initialTuningValues(tuning.knobs);
   return tuning.bindings.map(({ subject, path }) => {
-    const { lanes, fps, frames } = tuning.resolve(subject, defaults);
+    const resolved = tuning.resolve(subject, defaults);
+    auditPerformanceBeats(resolved, tuning.knobs, defaults, values => tuning.resolve(subject, values));
+    const { lanes, fps, frames } = resolved;
+    for (const knob of tuning.knobs) {
+      if (knob.editor.view === 'pose') auditPoseHandle(resolved, knob.id);
+      for (const option of knob.comparison ?? []) tuning.resolve(subject, { ...defaults, [knob.id]: option.value });
+    }
     for (const preset of tuning.presets) tuning.resolve(subject, preset.values);
     const groups = tuning.groups.map(group => ({
       label: group.label, controls: group.knobs.map(({ id, label, initial, unit }) => {

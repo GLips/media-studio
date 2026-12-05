@@ -1,9 +1,9 @@
-import { inferControlChanges, roundControls } from '../models/review-tuning-arrival.ts';
+import { latestTuningDecision, startTuningRound } from './review-round-carry.ts';
 import { parseProjectRef } from '#lib/platform/project/models/project-ref.ts';
 // The project worker supplies the authored binding. Only its evidence and complete JSON values enter review records.
 import { createHash } from 'node:crypto';
 import type { Tuning, TuningJson, TuningNoteContext, TuningReview, TuningRoundKey, TuningRoundView, TuningSnapshot, TuningTake, TuningValues, TuningWrite } from '#lib/platform/tuning/models/tuning.ts';
-import { canonicalTuningValues, initialTuningValues, tuningSnapshotDigest } from '#lib/platform/tuning/models/tuning-values.ts';
+import { canonicalTuningValues, tuningSnapshotDigest } from '#lib/platform/tuning/models/tuning-values.ts';
 import { applyReviewOpsToFile, ReviewOpRefused, type ReviewOp } from '../models/review-ops.ts';
 import type { ReviewDecision, ReviewFile, ReviewSignoff } from '../models/review-threads.ts';
 import { reviewTuningTopic, type ReviewTuningDifference, type ReviewTuningRecord, type ReviewTuningNote } from '../models/review-tuning.ts';
@@ -21,29 +21,25 @@ export type ReviewTuningSource = {
 const refuse = (message: string): never => { throw new ReviewOpRefused(message); };
 
 function decisionFor(file: ReviewFile, round: TuningRoundKey) {
-  const topic = reviewTuningTopic(round);
-  const latest = file.decisions.findLast(d => d.topic === topic && d.tuning);
+  const latest = latestTuningDecision(file, round);
   return latest?.state !== 'withdrawn' && latest?.tuning?.current.round.epoch === round.epoch ? latest : undefined;
 }
 
-export function tuningRoundView(decision: ReviewDecision | undefined, source: ReviewTuningSource): TuningRoundView {
-  const record = decision?.tuning;
+function tuningRoundView(file: ReviewFile, source: ReviewTuningSource): TuningRoundView {
+  const decision = decisionFor(file, source.round), record = decision?.tuning;
   if (decision && record) return { state: decision.state === 'decided' ? 'decided' : 'open', decisionId: decision.id,
-    current: record.current, original: record.original, takes: [...record.presets, ...record.kept] };
-  const values = initialTuningValues(source.tuning.knobs);
-  return { state: 'available', original: { key: 'original', label: 'Original', values }, current: { round: source.round, revision: 0, values }, takes: source.tuning.presets };
+    current: record.current, original: record.original, takes: [...record.presets, ...record.kept], carryIssues: record.arrival?.issues };
+  const { original, current, kept, arrival } = startTuningRound(latestTuningDecision(file, source.round), source.round, source.tuning);
+  return { state: 'available', original, current, takes: [...source.tuning.presets, ...kept], carryIssues: arrival?.issues };
 }
 
-export function createTuningDecision(file: ReviewFile, view: TuningRoundView, at: string, source: ReviewTuningSource): ReviewDecision & { tuning: ReviewTuningRecord } {
+export function createTuningDecision(file: ReviewFile, at: string, source: ReviewTuningSource): ReviewDecision & { tuning: ReviewTuningRecord } {
   let id = newReviewId();
   while (file.threads.some(t => t.id === id) || file.decisions.some(d => d.id === id)) id = newReviewId();
-  const controls = roundControls(source.tuning.knobs);
-  const topic = reviewTuningTopic(view.current.round);
-  const prior = file.decisions.findLast(d => d.topic === topic && d.tuning);
-  const arrival = prior?.tuning && { from: prior.id, revision: prior.tuning.current.revision, changes: inferControlChanges(prior.tuning, controls) };
-  return { id, at, topic: reviewTuningTopic(view.current.round), question: `Which settings should go into ${reviewTuningSubjectName(view.current.round.subject)}?`, state: 'open', choose: 'one',
-    tuning: { frames: source.tuning.resolve(source.round.subject, view.current.values).frames, controls, arrival, current: view.current, original: view.original, presets: view.takes, kept: [], differences: [], pairs: [], operations: [] },
-    candidates: ['Original', 'Current'].map(label => ({ key: label.toLowerCase(), label, meta: {}, text: JSON.stringify(view.current.values) })) };
+  const seed = startTuningRound(latestTuningDecision(file, source.round), source.round, source.tuning);
+  return { id, at, topic: reviewTuningTopic(source.round), question: `Which settings should go into ${reviewTuningSubjectName(source.round.subject)}?`, state: 'open', choose: 'one',
+    tuning: { ...seed, frames: source.tuning.resolve(source.round.subject, seed.current.values).frames, presets: source.tuning.presets, differences: differences(source, seed.original.values, seed.current.values), pairs: [], operations: [] },
+    candidates: [seed.original, { key: 'current', label: 'Current', values: seed.current.values }].map(t => ({ key: t.key, label: t.label, meta: {}, text: JSON.stringify(t.values) })) };
 }
 
 function digest(round: TuningRoundKey, data: TuningJson) {
@@ -144,18 +140,18 @@ export function tuningReview(at: ProjectLocation, source: ReviewTuningSource): P
     let result: 'saved' | 'conflict' = 'saved';
     const saved = updateReviewFile(at, 'reviewer', (file, context) => {
       verify(key);
-      const previous = decisionFor(file, round), view = tuningRoundView(previous, source);
+      const previous = decisionFor(file, round);
       const unchanged = { file, writes: [], deletes: [], changed: [] };
       const receipt = previous?.tuning?.operations.find(r => r.id === op.operationId);
       if (receipt && key.epoch === round.epoch) {
         if (receipt.digest !== fingerprint) refuse('this operation ID was already used for another edit');
         return unchanged;
       }
-      if (key.epoch !== round.epoch || op.expectedRevision !== view.current.revision || (previous && previous.state !== 'open')) {
+      if (key.epoch !== round.epoch || op.expectedRevision !== (previous?.tuning?.current.revision ?? 0) || (previous && previous.state !== 'open')) {
         result = 'conflict';
         return unchanged;
       }
-      const decision = previous ? structuredClone(previous) : createTuningDecision(file, view, context.now, source);
+      const decision = previous ? structuredClone(previous) : createTuningDecision(file, context.now, source);
       const record = decision.tuning ?? refuse('missing tuning record');
       record.current = { ...record.current, revision: record.current.revision + 1 };
       const decisions = file.decisions.filter(d => d.id !== decision.id).map(d => d.topic === topic && d.state === 'open' && d.tuning
@@ -177,13 +173,13 @@ export function tuningReview(at: ProjectLocation, source: ReviewTuningSource): P
       return applied;
     });
     if ('conflict' in saved) throw new Error('unexpected thread edit in tuning batch');
-    return { result, view: structuredClone(tuningRoundView(decisionFor(saved.file, round), source)) };
+    return { result, view: structuredClone(tuningRoundView(saved.file, source)) };
   }
   return {
     async read(key) {
       verify(key);
       if (key.epoch !== round.epoch) refuse('The source changed. Reload to review its current controls.');
-      return structuredClone(tuningRoundView(decisionFor(readReviewFile(at.dir), round), source));
+      return structuredClone(tuningRoundView(readReviewFile(at.dir), source));
     },
     write, addNote: write,
   };

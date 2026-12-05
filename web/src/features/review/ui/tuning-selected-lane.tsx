@@ -35,8 +35,8 @@ export function TuningSelectedLane({ dock, knob, lane, view, gesture, snap }: Pr
       </svg>}
       <Box {...stylex.props(s.playhead, s.at(at(dock.frame)))} />
       {lane.grip && previous !== undefined && <Box {...stylex.props(s.ghost,s.at(at(previous)))}/>}
-      {lane.grip && (lane.grip.frame >= start && lane.grip.frame <= end || gesture.activeId === knob.id) && <TuningLaneEdge dock={dock} lane={lane}
-        knob={knob} start={start} frames={frames} gesture={gesture} snap={snap} />}
+      {lane.grip && (lane.grip.frame >= start && lane.grip.frame <= end || gesture.activeId === knob.id) && <TuningLaneEdge dock={dock} frame={lane.grip.frame}
+        knob={knob} window={{start, frames}} gesture={gesture} snap={snap} />}
     </Box>
   </Box>;
 }

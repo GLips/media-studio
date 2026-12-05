@@ -44,10 +44,10 @@ export const reviewTuneCommand = defineCommand({
     const rounds = reviewTuningHandoff(readReviewFile(dir), epoch);
     const { pendingTuningArrivals } = await import('#lib/output/review/engine/project-tuning-review.ts');
     const { homeProjectLocation } = await import('#lib/output/review/engine/project-media.ts');
-    const { controlChangeText } = await import('#lib/output/review/models/review-tuning-arrival.ts');
+    const { carryIssueText, controlChangeText } = await import('#lib/output/review/models/review-tuning-arrival.ts');
     const pending = epoch ? await pendingTuningArrivals(homeProjectLocation(project), readReviewFile(dir), epoch) : [];
     console.log(args.json ? JSON.stringify({ sourceEpoch: epoch, pending, rounds }, null, 2) : [
-      ...pending.map(p => `New source · from #${p.from} · revision ${p.revision}\n  ${p.unavailable ?? p.changes.map(controlChangeText).join('\n  ')}`),
+      ...pending.map(p => `New source · from #${p.from} · revision ${p.revision}\n  ${p.unavailable ?? [...p.changes.map(controlChangeText), ...(p.issues ?? []).map(carryIssueText)].join('\n  ')}`),
       formatReviewTuningHandoff(rounds),
     ].join('\n\n'));
   },

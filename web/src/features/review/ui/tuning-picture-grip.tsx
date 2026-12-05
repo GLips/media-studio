@@ -1,4 +1,5 @@
 import { tuningGripMarkOf } from '#lib/platform/tuning/studio/tuning-field.ts';
+import { tuningColor } from '#lib/platform/tuning/models/color-knob.ts';
 import { Box, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
@@ -11,6 +12,9 @@ const styles = stylex.create({
     touchAction: 'none', backgroundColor: 'transparent', color: colors.cream, borderRadius: radius.control, zIndex: 1,
   },
   edge: (height: number) => ({ height: `${100 * height}%` }),
+  guide: { position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' },
+  joint: { borderRadius: radius.pill },
+  ink: (color: string) => ({ backgroundColor: color, width: '16px', height: '16px', borderRadius: radius.pill }),
 
   x: { cursor: 'ew-resize' },
   y: { cursor: 'ns-resize' },
@@ -84,7 +88,12 @@ export function TuningPictureGrip(props: TuningGripInput & { verb: string; edgeH
   const mark = tuningGripMarkOf(knob, current);
   const delta = startValue !== null && typeof current === 'number' ? current - startValue : null;
   const atBound = current === knob.editor.min || current === knob.editor.max;
-  return (
+  const ink = knob.editor.view === 'color' && typeof current === 'string' ? tuningColor(current, knob.editor.swatches ?? []) : undefined;
+  return <>
+    {grip.guide && <svg aria-hidden="true" viewBox="0 0 1 1" preserveAspectRatio="none" {...stylex.props(styles.guide)}>
+      <polyline points={grip.guide.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke={colors.ground} strokeWidth="3" vectorEffect="non-scaling-stroke"/>
+      <polyline points={grip.guide.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke={colors.cream} strokeDasharray="3 3" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
+    </svg>}
     <UnstyledButton ref={attach} onPointerEnter={() => hover(true)} onPointerLeave={() => hover(false)} onFocus={() => hover(true)} aria-label={`${props.verb} · ${knob.label}`} {...stylex.props(styles.handle, props.edgeHeight !== undefined && styles.edge(props.edgeHeight), styles[grip.axis], styles.at(grip.at.x, grip.at.y))}
       onPointerDown={e => {
         if (e.button !== 0 || gesture.current) return;
@@ -108,12 +117,12 @@ export function TuningPictureGrip(props: TuningGripInput & { verb: string; edgeH
         if (e.key.startsWith('Arrow')) { e.stopPropagation(); if (gesture.current) end(true); }
       }}
       onBlur={() => { hover(false); if (gesture.current?.pointerId === undefined) end(true); }}>
-      {mark ?? <Box component="span" {...stylex.props(styles.square)} />}
-      {!dragging && <Box component="span" fz="xs" {...bubble}>{over ? props.verb : knob.label} {directions[grip.axis]}</Box>}
+      {mark ?? <Box component="span" {...stylex.props(styles.square, grip.guide && styles.joint, ink !== undefined && styles.ink(ink))} />}
+      {!dragging && (!grip.guide || over) && <Box component="span" fz="xs" {...bubble}>{over ? props.verb : knob.label} {directions[grip.axis]}</Box>}
       {dragging && typeof current === 'string' && <Box component="span" fz="xs" {...bubble}>{current}</Box>}
       {dragging && startValue !== null && typeof current === 'number' && <Box component="span" fz="xs" {...bubble}>
         {format(current)}{knob.unit} · {delta !== null && delta >= 0 ? '+' : ''}{format(delta ?? 0)}{atBound ? ' · limit' : ''}
       </Box>}
     </UnstyledButton>
-  );
+  </>;
 }

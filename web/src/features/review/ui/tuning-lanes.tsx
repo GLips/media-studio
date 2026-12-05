@@ -5,6 +5,7 @@ import { ChevronDown, Minus, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { reviewTimelineFrameAt, reviewTimelineVisibleFrames, reviewTimelineXOf, type ReviewTimelineView } from '#lib/output/review/models/review-timeline-geometry.ts';
 import { tuningLaneAt, tuningNudge, visibleTuningTracks, type TuningLanesProps } from './tuning-lane-clock.ts';
+import { TuningPerformanceLane } from './tuning-performance-lane.tsx';
 import { TuningSelectedLane } from './tuning-selected-lane.tsx';
 import { TuningLaneCurve } from './tuning-lane-curve.tsx';
 import { laneStyles as s } from './tuning-lane-styles.ts';
@@ -82,6 +83,9 @@ export function TuningLanes(dock: TuningLanesProps) {
     </Box>
     <Box {...stylex.props(s.timelineRows)}>
       <TuningLoopRuler view={view} fps={resolved.fps} transport={transport} attach={attachAxis} holdView={holdView} dragging={!!rulerView} motion={dock.motionEnabled}/>
+      {!dock.rulerOnly && resolved.performances?.filter(performance =>
+        performance.beats[0].frame < last && performance.beats[performance.beats.length - 1].frame >= view.start
+      ).map(performance => <TuningPerformanceLane key={performance.id} dock={dock} lane={performance} view={view} gesture={gesture} />)}
       {!dock.rulerOnly && tracks.map(row => <Box key={`${row.project ? 'project' : 'context'}/${row.label}`} {...stylex.props(s.row)}>
         <Box fz="sm" {...stylex.props(s.count)}>{row.label}</Box>
         <Box {...stylex.props(s.track)} onClick={e => dock.onSeek(reviewTimelineFrameAt(view, e.clientX - e.currentTarget.getBoundingClientRect().left))}>
@@ -99,7 +103,7 @@ export function TuningLanes(dock: TuningLanesProps) {
           <Box {...stylex.props(s.playhead, s.at(`${x(dock.frame)}px`))}/>
         </Box>
       </Box>)}
-      {knob && lane && <TuningSelectedLane dock={dock} knob={knob} lane={lane} view={view} gesture={gesture} snap={magnet}/>}
+      {knob && lane && knob.editor.view !== 'beat' && <TuningSelectedLane dock={dock} knob={knob} lane={lane} view={view} gesture={gesture} snap={magnet}/>}
       {knob && lane && knob.editor.view === 'curve' && <TuningLaneCurve dock={dock} knob={knob} lane={lane} gesture={gesture}/>}
     </Box>
     {view.zoom > 1 && <TuningTimelineOverview view={view} fps={resolved.fps} pan={pan}/>}

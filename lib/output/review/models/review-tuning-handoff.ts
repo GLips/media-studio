@@ -1,4 +1,4 @@
-import { controlChangeText } from './review-tuning-arrival.ts';
+import { carryIssueText, controlChangeText } from './review-tuning-arrival.ts';
 import type { TuningSubject, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import type { ReviewFile } from './review-threads.ts';
 import type { ReviewTuningDifference } from './review-tuning.ts';
@@ -40,7 +40,7 @@ export function reviewTuningHandoff(file: ReviewFile, sourceEpoch?: string) {
     const subject = reviewTuningSubjectName(record.current.round.subject);
     const stale = (sourceEpoch !== undefined && sourceEpoch !== record.current.round.epoch) || topics.has(d.topic) || d.state === 'withdrawn';
     topics.add(d.topic);
-    const landed = record.operations.some(op => op.landed);
+    const landed = record.arrival?.carriedDraft || record.operations.some(op => op.landed);
     const unsigned = landed ? 'landed, unsigned' : 'no landings yet, unsigned';
     const status = d.decided ? 'signed' : unsigned;
     const summary = [record.differences.map(changeText).join(' · ') || subject, status, ...(stale ? ['source changed'] : [])].join(' · ');
@@ -55,6 +55,7 @@ export function formatReviewTuningHandoff(rounds: ReturnType<typeof reviewTuning
     `  ${r.subject} · #${r.decisionId} · revision ${r.current.revision} · source ${r.current.round.epoch.slice(0, 12)}`,
     ...(r.arrival ? [`  From #${r.arrival.from} · revision ${r.arrival.revision}`, ...r.arrival.changes.map(c =>
       `    ${controlChangeText(c)} (${c.id})` + (c.kind === 'baked' ? ` · ${c.proof.cue} · f${c.proof.previous.frame} → f${c.proof.source.frame}` : ''))] : []),
+    ...(r.arrival?.issues ?? []).map(issue => `    ${carryIssueText(issue)}`),
     ...r.differences.map(d => `  ${d.id} · ${valueText(d.before)} → ${valueText(d.after)}${d.unit ? ' ' + d.unit : ''}${d.edge ? ` · frame ${d.edge.before} → ${d.edge.after}` : ''}`),
     ...r.kept.map(t => `  Kept ${t.label} (${t.key}) · ${takeValuesText(t.values, r.original.values)}`),
     ...r.pairs.map(p => `  Compared ${p.a.label} / ${p.b.label} · ${p.answer === 'indistinguishable' ? "can't tell" : 'used ' + p[p.answer].label}`),

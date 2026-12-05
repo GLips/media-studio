@@ -1,3 +1,5 @@
+import type { PerformanceLane } from './tuning-performance.ts';
+
 // Contracts shared by authored pieces, the live reviewer and the render worker. Only descriptors and values cross the wire.
 
 export type TuningJson = null | boolean | number | string | readonly TuningJson[] | { readonly [k: string]: TuningJson };
@@ -17,6 +19,7 @@ export type TuningNoteContext = { snapshot: TuningSnapshot; seen: TuningSeen; ta
 export type TuningPlacement = { target?: string; spans?: readonly TuningSpan[] };
 export type TuningKnob<T extends TuningJson = TuningJson> = {
   id: string; label: string; initial: T; unit?: string;
+  comparison?: readonly [{ label: string; value: T }, { label: string; value: T }];
   placements: readonly TuningPlacement[]; live: 'picture' | 'proxy' | 'checked-only';
   editor: TuningEditor<T>; // resolved locally, never serialized into a review record
 };
@@ -26,8 +29,12 @@ export type TuningGroup = {
 export type TuningEditor<T extends TuningJson> = {
   validate(value: TuningJson): value is T;
   /** Built-in control the reviewer can present for this domain value. */
-  view: 'number' | 'choice' | 'curve' | 'timing' | 'custom';
+  view: 'number' | 'choice' | 'curve' | 'timing' | 'beat' | 'pose' | 'feel' | 'color' | 'custom';
   min?: number; max?: number; step?: number; choices?: readonly T[];
+  /** The motion drawn in the feel editor, sampled over the whole gesture at normalized time. */
+  response?(this: void, value: T, progress: number, values: TuningValues): number;
+  /** A palette entry can retain a named value used in earlier rounds. */
+  swatches?: readonly TuningSwatch[];
   /** Optional authored steps for a domain such as a palette or a world-space vector. */
   nudge?(value: T, dx: number, dy: number): T;
   stride?(action: 'further' | 'back-off', from: T, to: T, current: T): { value: T; label: string };
@@ -41,11 +48,14 @@ export type TuningResolvedLane = {
 };
 export type TuningRect = { x: number; y: number; width: number; height: number }; // normalized
 export type TuningPoint = { x: number; y: number };
-export type TuningCanvasGrip = { knob: string; target: string; at: TuningPoint; axis: 'x' | 'y' | 'both'; label?: string; audition?: { from: number; end: number; park: number; loop: boolean } };
+export type TuningSwatch = { label: string; color: string; value?: string };
+export type TuningCanvasGrip = { knob: string; target: string; at: TuningPoint; axis: 'x' | 'y' | 'both'; label?: string;
+  guide?: readonly TuningPoint[]; audition?: { from: number; end: number; park: number; loop: boolean } };
 export type TuningCurveValue = 'original' | { x1: number; y1: number; x2: number; y2: number };
 export type ResolvedTuning<Piece> = {
   piece: Piece; fps: number; frames: number; lanes: readonly TuningResolvedLane[];
   tracks?: readonly TuningTrack[];
+  performances?: readonly PerformanceLane[];
   magnets: readonly { frame: number; label: string; kind: 'word' | 'beat' | 'cue' }[];
   region(target: string, frame: number): TuningRect | null;
   grips(frame: number): readonly TuningCanvasGrip[];
@@ -68,7 +78,9 @@ export type TuningFrameJob = { id: string; request: TuningFrameRequest } & (
   | { state: 'ready'; imageUrl: string; imageHash: string }
   | { state: 'failed'; reason: string }
 );
+export type TuningCarryIssue = { takeKey: string; take: string; id: string; control: string; value: TuningJson; reason: string };
 export type TuningRoundView = {
+  carryIssues?: readonly TuningCarryIssue[];
   current: TuningSnapshot; original: TuningTake; takes: readonly TuningTake[];
   state: 'available' | 'open' | 'decided'; decisionId?: string;
 };

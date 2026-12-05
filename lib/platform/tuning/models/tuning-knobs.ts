@@ -1,5 +1,5 @@
-import { isTuningCurve } from './tuning-curve.ts';
-import type { TuningCurveValue, TuningEditor, TuningJson, TuningKnob } from './tuning.ts';
+import { isTuningCurve, tuningCurveAt } from './tuning-curve.ts';
+import type { TuningCurveValue, TuningEditor, TuningJson, TuningKnob, TuningValues } from './tuning.ts';
 
 type KnobOptions<T extends TuningJson> = Pick<TuningKnob<T>, 'label' | 'initial' | 'unit'> & Partial<Pick<TuningKnob<T>, 'placements' | 'live'>>;
 
@@ -26,6 +26,19 @@ export function numberKnob(id: string, options: NumberOptions): TuningKnob<numbe
   } });
 }
 
+/** Direct this joint on the picture. Bind its bounded travel with definePoseHandle. */
+export function poseKnob(id: string, options: NumberOptions): TuningKnob<number> {
+  const knob = numberKnob(id, options);
+  return { ...knob, editor: { ...knob.editor, view: 'pose' } };
+}
+
+/** Draw the rig's spring or ease response at the current setting. Progress runs from 0 to 1;
+ * return displacement in units of the nominal travel (overshoot can exceed 1). */
+export function feelKnob(id: string, options: NumberOptions & { sample: (value: number, progress: number, values: TuningValues) => number }): TuningKnob<number> {
+  const knob = numberKnob(id, options);
+  return { ...knob, editor: { ...knob.editor, view: 'feel', response: options.sample } };
+}
+
 /** A choice among stable scalar keys. A named preset can carry an entire set of knob values. */
 export function choiceKnob<const T extends string | boolean | number>(id: string, options: KnobOptions<NoInfer<T>> & { choices: readonly T[] }): TuningKnob<T> {
   const choices = options.choices;
@@ -36,8 +49,11 @@ export function choiceKnob<const T extends string | boolean | number>(id: string
 }
 
 /** A progress curve, initially the author's ease or an explicit cubic. */
-export function curveKnob(id: string, options: KnobOptions<TuningCurveValue>): TuningKnob<TuningCurveValue> {
-  return defineTuningKnob(id, options, { view: 'curve', validate: isTuningCurve });
+export function curveKnob(id: string, options: KnobOptions<TuningCurveValue> & { original?: (progress: number) => number }): TuningKnob<TuningCurveValue> {
+  const original = options.original;
+  return defineTuningKnob(id, options, { view: 'curve', validate: isTuningCurve,
+    response: original && ((value, progress) => tuningCurveAt(value, progress, original)),
+  });
 }
 
 /** One director-facing value drives a project-defined bundle of visual, motion or sound settings. */

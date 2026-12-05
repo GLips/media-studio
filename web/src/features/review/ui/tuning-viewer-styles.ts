@@ -40,6 +40,8 @@ export const tuningStyles = stylex.create({
     color: { default: colors.textMuted, ':hover': colors.cream, ':disabled': colors.dim },
     backgroundColor: { default: 'transparent', ':hover': colors.raised },
   },
+  beatIndex: { display: 'flex', gap: spacing.tight, flexWrap: 'wrap' },
+  pressedBeat: { backgroundColor: colors.raised, color: colors.cream },
   group: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.tight },
   section: {
     padding: spacing.inset,

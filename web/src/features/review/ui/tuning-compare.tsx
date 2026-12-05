@@ -1,8 +1,8 @@
 import { Box, Button, Group, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { ArrowLeftRight, Columns2, Crosshair, PanelLeftClose } from 'lucide-react';
-import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
-import type { TuningChange, TuningRoundView, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import { useEffect, useEffectEvent, useImperativeHandle, useState, type Ref, type ReactNode } from 'react';
+import type { TuningChange, TuningKnob, TuningRoundView, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import { IconButton } from '#web/shared/ui/icon-button.tsx';
 import { colors, radius, spacing } from '#web/shared/ui/theme.stylex.ts';
 import { useTuningCompareSession } from './tuning-compare-session.ts';
@@ -37,6 +37,7 @@ const styles = stylex.create({
 });
 
 type Props = {
+  controlComparison?: Ref<(knob: TuningKnob) => void>;
   matchesEvidence: (take: TuningTake) => boolean;
   sheet: { timeFor: (take: TuningTake, frame: number) => string; cue: number; ratio: number; frameFor: (take: TuningTake, cue: number) => number; render: (take: TuningTake, frame: number) => ReactNode }; targetsVisible: boolean; onTargets: () => void; onJudging: (value: boolean) => void;
   view: TuningRoundView; current: TuningValues; write: (change: TuningChange) => Promise<void>;
@@ -47,11 +48,15 @@ type Props = {
 };
 const sides = ['A', 'B'] as const;
 /** Two take slots share the host's clock. Browsing is local until Keep or a pair verdict explicitly writes. */
-export function TuningCompare({ matchesEvidence, sheet, targetsVisible, onTargets, onJudging, view, current, write, renderPane, onViewChange, onSlotsChange, quality, hotkeysEnabled = true, motionEnabled = true, fullFrame = false, reference }: Props) {
-  const { opened, toggle, side, latch, hold, wiping, twoUp, showMode, busy, save, motion,
+export function TuningCompare({ controlComparison, matchesEvidence, sheet, targetsVisible, onTargets, onJudging, view, current, write, renderPane, onViewChange, onSlotsChange, quality, hotkeysEnabled = true, motionEnabled = true, fullFrame = false, reference }: Props) {
+  const { opened, toggle, compareControl, side, latch, hold, wiping, twoUp, showMode, busy, save, motion,
     selected, presented, peek, preview, shown, split, compareWithCurrent, choose, takes, failure } = useTuningCompareSession({ view, current, write, onViewChange, onSlotsChange, hotkeysEnabled, motionEnabled, reference });
   const [wipe, moveWipe] = useState(.5);
   const [sheetCue, setSheetCue] = useState(sheet.cue);
+  useImperativeHandle(controlComparison, () => knob => {
+    setSheetCue(sheet.cue);
+    compareControl(knob);
+  });
   const notify = useEffectEvent(onJudging);
   useEffect(() => { notify(opened); }, [opened]);
   const disabled = busy || view.state === 'decided';
@@ -59,10 +64,12 @@ export function TuningCompare({ matchesEvidence, sheet, targetsVisible, onTarget
   while (view.takes.some(take => take.label === `Take ${takeNumber}`)) takeNumber++;
   function takeAction(take: TuningTake, s: 'A' | 'B') {
     if (!matchesEvidence(take)) return null;
-    if (take.key === 'current') return <TuningCompareKeep values={take.values} nextName={`Take ${takeNumber}`} keep={t => save({ kind: 'keep', take: t })} disabled={disabled}/>;
-    return <Button disabled={disabled} onClick={() => void save(split && selected.A.key !== selected.B.key
+    const comparing = !preview && selected.A.key !== selected.B.key && matchesEvidence(selected.A) && matchesEvidence(selected.B);
+    const keep = take.key === 'current' && <TuningCompareKeep values={take.values} nextName={`Take ${takeNumber}`} keep={t => save({ kind: 'keep', take: t })} disabled={disabled}/>;
+    const chooseTake = () => save(comparing
       ? { kind: 'pair', a: selected.A, b: selected.B, answer: s === 'A' ? 'a' : 'b' }
-      : { kind: 'land', values: take.values })}>Use {take.label}</Button>;
+      : { kind: 'land', values: take.values });
+    return <>{keep}{(!keep || (split && comparing)) && <Button disabled={disabled} onClick={() => void chooseTake()}>Use {take.label}</Button>}</>;
   }
   function paneTag(s: 'A' | 'B') {
     const take = presented[s];

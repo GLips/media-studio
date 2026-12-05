@@ -3,13 +3,15 @@ import { readFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 import { dirname, resolve } from 'node:path';
 import { Schema } from 'effect';
+import type { TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import { sameTuningValue } from '#lib/platform/tuning/models/tuning-values.ts';
 import type { BakeProof, ControlChange, RoundPlate } from '../models/review-tuning-arrival.ts';
 import type { ReviewOpsApplied } from '../models/review-ops.ts';
 import type { ReviewThread } from '../models/review-threads.ts';
 import { reviewTuningTopic, type ReviewTuningRecord } from '../models/review-tuning.ts';
 import type { ProjectLocation } from './project-media.ts';
 import { updateReviewFile } from './review-file.ts';
-import { createTuningDecision, tuningRoundView, type ReviewTuningSource } from './review-tuning.ts';
+import { createTuningDecision, type ReviewTuningSource } from './review-tuning.ts';
 
 const ordinal = Schema.Number.pipe(Schema.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)));
 const name = Schema.NonEmptyString;
@@ -40,7 +42,7 @@ export function readRoundDeclaration(path: string) {
 }
 export type RoundDeclaration = ReturnType<typeof readRoundDeclaration>;
 
-function declaredChanges(previous: ReviewTuningRecord, next: ReviewTuningRecord, hasLanding: boolean, inferred: readonly ControlChange[], declared: RoundDeclaration['changes']) {
+function declaredChanges(previous: ReviewTuningRecord, source: { values: TuningValues; frames: number }, hasLanding: boolean, inferred: readonly ControlChange[], declared: RoundDeclaration['changes']) {
   const remaining = new Map(inferred.map(c => [c.id, c]));
   const changes: ControlChange[] = [];
   for (const entry of declared) {
@@ -50,8 +52,8 @@ function declaredChanges(previous: ReviewTuningRecord, next: ReviewTuningRecord,
     if (entry.kind === 'baked') {
       if (!Object.hasOwn(previous.current.values, entry.id) || !hasLanding) throw new Error(`No landing for ${entry.id}`);
       if (found.kind === 'changed' || found.kind === 'unverified') throw new Error(`${entry.id} needs a fresh landing`);
-      if (Object.hasOwn(next.original.values, entry.id) && !isDeepStrictEqual(next.original.values[entry.id], previous.current.values[entry.id])) throw new Error(`New source default for ${entry.id} differs from its declared bake`);
-      if ((next.frames !== undefined && entry.proof.source.frame >= next.frames) || (previous.frames !== undefined && entry.proof.previous.frame >= previous.frames)) throw new Error('Proof frame outside this subject');
+      if (Object.hasOwn(source.values, entry.id) && !isDeepStrictEqual(source.values[entry.id], previous.current.values[entry.id])) throw new Error(`New source default for ${entry.id} differs from its declared bake`);
+      if (entry.proof.source.frame >= source.frames || (previous.frames !== undefined && entry.proof.previous.frame >= previous.frames)) throw new Error('Proof frame outside this subject');
       const difference = previous.differences.find(d => d.id === entry.id);
       changes.push({ ...found, kind: 'baked', proof: entry.proof, value: previous.current.values[entry.id], unit: difference?.unit ?? previous.controls?.find(c => c.id === entry.id)?.unit,
         deltaFrames: difference?.edge && difference.edge.after - difference.edge.before });
@@ -87,13 +89,16 @@ export function postTuningRound(at: ProjectLocation, source: ReviewTuningSource,
     const record = prior?.tuning;
     if (!record || prior?.id !== input.from || record.current.revision !== input.revision) throw new Error('Source landing or revision changed. Read the round history again.');
     if (source.round.epoch !== input.epoch || source.epoch() !== input.epoch) throw new Error('Destination source changed. Read the source epoch again.');
-    const view = tuningRoundView(undefined, source);
     const previousFile = exists ? { ...file, decisions: file.decisions.filter(d => d.id !== current?.id) } : file;
-    const next = createTuningDecision(previousFile, view, ctx.now, source);
+    const next = createTuningDecision(previousFile, ctx.now, source);
     const inferred = next.tuning.arrival;
     if (!inferred) throw new Error('A declaration needs a preceding round');
-    const hasLanding = !!prior.decided?.tuning || record.operations.some(op => op.landed);
-    next.tuning.arrival = { ...inferred, changes: declaredChanges(record, next.tuning, hasLanding, inferred.changes, input.changes) };
+    const hasLanding = !!prior.decided?.tuning || !!record.arrival?.carriedDraft || record.operations.some(op => op.landed);
+    const values = next.tuning.original.values;
+    const changes = declaredChanges(record, { values, frames: source.tuning.resolve(source.round.subject, values).frames }, hasLanding, inferred.changes, input.changes);
+    // A declared proof accounts for that exact setting even if the control itself was retired.
+    const issues = inferred.issues?.filter(issue => !changes.some(c => c.kind === 'baked' && c.id === issue.id && c.value !== undefined && sameTuningValue(c.value, issue.value)));
+    next.tuning.arrival = { ...inferred, changes, issues };
     const threads = attachPinFrames(file.threads, prior.id, input.pins);
     if (exists) {
       if (JSON.stringify(threads) === JSON.stringify(file.threads) && JSON.stringify(current?.tuning?.arrival) === JSON.stringify(next.tuning.arrival)) return { file, writes: [], deletes: [], changed: [] };

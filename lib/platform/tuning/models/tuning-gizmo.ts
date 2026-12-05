@@ -2,7 +2,7 @@ import type { ResolvedTuning, TuningCanvasGrip, TuningJson, TuningKnob, TuningPo
 
 type GizmoInspection = Pick<ResolvedTuning<unknown>, 'region' | 'grips' | 'moveGrip'>;
 type Projection = ({ at: TuningPoint } | { region: TuningRect; at?: TuningPoint })
-  & { audition?: TuningCanvasGrip['audition'] };
+  & Pick<TuningCanvasGrip, 'guide' | 'audition'>;
 
 /** Bind a projector and its inverse to one resolution. Points and rectangles use fractions of the shot.
  * Return null off screen. A lone point gets the grip's hit surface. A lone region puts the grip at its centre.
@@ -28,13 +28,32 @@ export function defineTuningGizmo<T extends TuningJson>(knob: TuningKnob<T>, val
     grips(frame) {
       const projection = project(frame);
       return projection ? [{ knob: knob.id, target: spec.target, label: spec.label, axis: spec.axis,
-        at: projection.at, audition: projection.audition }] : [];
+        at: projection.at, guide: projection.guide, audition: projection.audition }] : [];
     },
     moveGrip(grip, frame, from, to) {
       if (grip.knob !== knob.id || grip.target !== spec.target) throw new Error('Grip belongs to another gizmo');
       const next = spec.move(frame, from, to);
       if (!knob.editor.validate(next)) throw new Error(`Invalid gesture value for ${knob.id}`);
       return { ...values, [knob.id]: next };
+    },
+  };
+}
+
+/** Share one picture between any number of projected controls. Targets may have several handles. */
+export function combineTuningGizmos(...gizmos: readonly GizmoInspection[]): GizmoInspection {
+  return {
+    region(target, frame) {
+      const bounds = gizmos.flatMap(gizmo => gizmo.region(target, frame) ?? []);
+      if (!bounds.length) return null;
+      const x = Math.min(...bounds.map(box => box.x)), y = Math.min(...bounds.map(box => box.y));
+      return { x, y, width: Math.max(...bounds.map(box => box.x + box.width)) - x,
+        height: Math.max(...bounds.map(box => box.y + box.height)) - y };
+    },
+    grips: frame => gizmos.flatMap(gizmo => gizmo.grips(frame)),
+    moveGrip(grip, frame, from, to) {
+      const owner = gizmos.find(gizmo => gizmo.grips(frame).some(item => item.knob === grip.knob && item.target === grip.target));
+      if (!owner) throw new Error(`No handle for ${grip.knob} on ${grip.target} at frame ${frame}`);
+      return owner.moveGrip(grip, frame, from, to);
     },
   };
 }

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { ResolvedTuning, Tuning, TuningPoint, TuningReview, TuningRoundView, TuningTrack, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import type { ReviewFile } from '#lib/output/review/models/review-threads.ts';
 import type { TuningPane } from './tuning-compare-pane.tsx';
 import type { TuningNoteDraft, TuningViewerNote } from './tuning-note.ts';
 import type { TuningNoteToRead } from './tuning-note-recall.tsx';
@@ -28,7 +29,8 @@ export type TuningViewerProps<P> = {
   unavailableTracks?: readonly string[];
   lastChecked?: Evidence;
   /** The stage supplies its drawing layer and pins above the target hit surface. */
-  renderMarks?(frame: TuningViewerFrame<P>, selectControl: (id: string) => void): ReactNode;
+  renderMarks?(frame: TuningViewerFrame<P>): ReactNode;
+  roundHistory?: { file: ReviewFile; openPin: (id: string) => void };
   noteComposer?: ReactNode;
   noteToRead?: TuningNoteToRead;
   suspended?: boolean;

@@ -1,6 +1,6 @@
 import type { ReviewFile } from './review-threads.ts';
 import { reviewTuningTopic } from './review-tuning.ts';
-import type { TuningKnob, TuningRoundKey, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import type { TuningCarryIssue, TuningKnob, TuningRoundKey, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import type { ReviewTuningRecord } from './review-tuning.ts';
 
 export type RoundControl = Pick<TuningKnob, 'id' | 'label' | 'unit'> & {
@@ -12,7 +12,7 @@ export type ControlChange = { id: string; label: string; value?: TuningValues[st
   | { kind: 'baked'; proof: BakeProof }
   | { kind: 'added' | 'changed' | 'retained' | 'removed' | 'retired' | 'unverified' }
 );
-export type RoundArrival = { from: string; revision: number; changes: readonly ControlChange[] };
+export type RoundArrival = { carriedDraft?: boolean; issues?: readonly TuningCarryIssue[]; from: string; revision: number; changes: readonly ControlChange[] };
 
 /** Keep the value domain across source edits, including edits that only rename a control. */
 export function roundControls(knobs: readonly TuningKnob[]): RoundControl[] {
@@ -47,12 +47,12 @@ export function controlChangeText(change: ControlChange) {
     const value = delta === undefined ? setting : ` ${delta > 0 ? '+' : ''}${delta}f`;
     return `${change.label}${value} baked`;
   }
-  const label = { unverified: 'previous range unrecorded · fresh landing needed', added: 'new', retained: 'still adjustable', changed: 'changed · fresh landing needed', retired: 'retired', removed: 'Removed this round' };
+  const label = { unverified: 'previous range unrecorded', added: 'new', retained: 'still adjustable', changed: 'settings changed', retired: 'retired', removed: 'Removed this round' };
   return `${change.label} · ${label[change.kind]}`;
 }
 
 /** An implicit arrival stays virtual until release. Looking at history never elects a decision. */
-export function subjectRoundHistory(file: ReviewFile, round: TuningRoundKey, controls: readonly RoundControl[]) {
+export function subjectRoundHistory(file: ReviewFile, round: TuningRoundKey, controls: readonly RoundControl[], issues?: readonly TuningCarryIssue[]) {
   const topic = reviewTuningTopic(round);
   const history = file.decisions.filter(d => d.topic === topic).flatMap(d => d.tuning ? [{
     id: d.id, epoch: d.tuning.current.round.epoch, signed: !!d.decided?.tuning, arrival: d.tuning.arrival,
@@ -61,7 +61,11 @@ export function subjectRoundHistory(file: ReviewFile, round: TuningRoundKey, con
   if (latest && latest.epoch !== round.epoch) {
     const prior = file.decisions.find(d => d.id === latest.id)?.tuning;
     if (prior) history.push({ id: '', epoch: round.epoch, signed: false,
-      arrival: { from: latest.id, revision: prior.current.revision, changes: inferControlChanges(prior, controls) } });
+      arrival: { issues, from: latest.id, revision: prior.current.revision, changes: inferControlChanges(prior, controls) } });
   }
   return history;
+}
+
+export function carryIssueText(issue: TuningCarryIssue) {
+  return `${issue.take} · ${issue.control} (${JSON.stringify(issue.value)}) could not carry over · ${issue.reason}`;
 }

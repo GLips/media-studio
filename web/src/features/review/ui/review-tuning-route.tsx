@@ -1,5 +1,5 @@
 import { HasLiveDraft, ReviewSourceSwitch } from './review-source-switch.tsx';
-import { roundArrivalFrame, TuningRoundArrival } from './tuning-round-arrival.tsx';
+import { roundArrivalFrame } from './tuning-round-arrival.tsx';
 import type { ReviewArtifact } from '#lib/output/review/models/review-artifact.ts';
 import { TuningNoteMarks } from './tuning-note-marks.tsx';
 import { reviewTuningTopic } from '#lib/output/review/models/review-tuning.ts';
@@ -75,10 +75,10 @@ function LoadedRound<P>({ artifact, initial, tuning, round, size, frame, renderP
         formatStrip={<Text size="xs" px="inset">{size.width} × {size.height} · {round.subject.kind === 'still' ? round.subject.preset : 'Proof frame'}</Text>}
         initialFrame={frame ?? search.f ?? (file && roundArrivalFrame(file, round))} renderPicture={renderPicture} displayedFrame={displayed} readPlayback={readPlayback}
         suspended={drawing && draft.isOpen}
-        renderMarks={(pane, selectControl) => {
+        roundHistory={file && { file, openPin: id => setSearch({ note: id }) }}
+        renderMarks={pane => {
           if (pin && draft.isOpen && pane.side === pin.note.context.seen.side && pane.frame === pin.note.context.seen.frame) return <TuningNoteMarks draft={draft} point={pin.note.point} drawing={drawing} done={() => draw(false)} />;
-          return file && pane.side === 'B' && pane.editable && !pane.playing && !draft.isOpen
-            ? <TuningRoundArrival fps={pane.resolved.fps} file={file} round={round} knobs={tuning.knobs} selectControl={selectControl} openPin={id => setSearch({ note: id })} /> : null;
+          return null;
         }}
         noteComposer={pin && draft.isOpen ? <><Button onClick={() => draw(!drawing)}>{drawing ? 'Finish drawing' : 'Draw on this frame'}</Button>
           <ReviewThreadComposer docked="foot" tuning={pin} /></> : undefined}

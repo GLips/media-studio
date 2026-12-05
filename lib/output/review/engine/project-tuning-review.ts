@@ -1,6 +1,6 @@
 import type { RoundDeclaration } from './review-round-declaration.ts';
 import type { ReviewFile } from '../models/review-threads.ts';
-import { inferControlChanges, type RoundControl } from '../models/review-tuning-arrival.ts';
+import type { RoundArrival } from '../models/review-tuning-arrival.ts';
 import { resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { TuningReview, TuningRoundKey, TuningRoundView, TuningWrite } from '#lib/platform/tuning/models/tuning.ts';
@@ -9,15 +9,15 @@ import type { ProjectLocation } from './project-media.ts';
 
 type Read = { kind: 'read'; round: TuningRoundKey };
 type Write = { kind: 'write'; op: TuningWrite } | { kind: 'note'; op: ReviewTuningNote };
-type Describe = { kind: 'controls'; round: TuningRoundKey };
+type Describe = { kind: 'arrival'; round: TuningRoundKey };
 type Declare = { kind: 'declare'; round: TuningRoundKey; declaration: RoundDeclaration };
 export type ProjectTuningRequest = { at: ProjectLocation; request: Read | Write | Describe | Declare };
 type Saved = Awaited<ReturnType<TuningReview['write']>>;
-type Reply = TuningRoundView | Saved | RoundControl[] | void;
+type Reply = TuningRoundView | Saved | RoundArrival | undefined | void;
 
 export function projectTuningReview(at: ProjectLocation, request: Read): Promise<TuningRoundView>;
 export function projectTuningReview(at: ProjectLocation, request: Write): Promise<Saved>;
-export function projectTuningReview(at: ProjectLocation, request: Describe): Promise<RoundControl[]>;
+export function projectTuningReview(at: ProjectLocation, request: Describe): Promise<RoundArrival | undefined>;
 export function projectTuningReview(at: ProjectLocation, request: Declare): Promise<void>;
 /** Run authored validators and bindings in a fresh worker of the checkout that owns the project. */
 export function projectTuningReview(at: ProjectLocation, request: ProjectTuningRequest['request']): Promise<Reply> {
@@ -39,11 +39,11 @@ export async function pendingTuningArrivals(at: ProjectLocation, file: ReviewFil
     const round = { ...record.current.round, epoch };
     const origin = { subject: round.subject, from: decision.id, revision: record.current.revision };
     try {
-      const controls = await projectTuningReview(at, { kind: 'controls', round });
-      return [{ ...origin, unavailable: undefined, changes: inferControlChanges(record, controls) }];
+      const arrival = await projectTuningReview(at, { kind: 'arrival', round });
+      return arrival ? [{ ...origin, ...arrival, unavailable: undefined }] : [];
     } catch (error) {
       // A retired or temporarily unbuildable binding still has a readable receipt on disk.
-      return [{ ...origin, unavailable: error instanceof Error ? error.message : String(error), changes: [] }];
+      return [{ ...origin, unavailable: error instanceof Error ? error.message : String(error), changes: [], issues: [] }];
     }
   }));
   return pending.flat();

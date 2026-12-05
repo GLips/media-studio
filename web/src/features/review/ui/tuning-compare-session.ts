@@ -1,6 +1,7 @@
+import { tuningComparisonTakes } from '#lib/platform/tuning/models/tuning-comparison.ts';
 import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import type { TuningChange, TuningRoundView, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import type { TuningChange, TuningKnob, TuningRoundView, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import type { TuningPane } from './tuning-compare-pane.tsx';
 
 type Side = TuningPane['side'];
@@ -17,6 +18,7 @@ export function useTuningCompareSession({ view, current, write, onViewChange, on
   onSlotsChange?: (takes: readonly TuningTake[]) => void; reference?: TuningTake; motionEnabled: boolean;
 }) {
   const [opened, setOpened] = useState(false);
+  const [alternatives, setAlternatives] = useState<TuningTake[]>([]);
   const [mode, setMode] = useState<Mode>('flip');
   const [slots, setSlots] = useState({ A: view.original.key, B: currentKey });
   const [latched, latch] = useState<Side>('B');
@@ -28,6 +30,14 @@ export function useTuningCompareSession({ view, current, write, onViewChange, on
   const currentTake = useMemo(() => ({ key: currentKey, label: 'Current', values: current }), [current]);
   const takes = [view.original, currentTake, ...view.takes];
   if (reference) takes.push(reference);
+  const compareControl = (knob: TuningKnob) => {
+    const pair = tuningComparisonTakes(knob, current, new Set(takes.map(t => t.key)));
+    setFailure(null);
+    setAlternatives(pair);
+    setSlots({ A: pair[0].key, B: pair[1].key });
+    peek(undefined); hold(false); latch('A'); setMode('two-up'); setOpened(true);
+  };
+  takes.push(...alternatives);
   const select = (key: string) => takes.find(take => take.key === key) ?? currentTake;
   const selected: Pair = { A: select(slots.A), B: opened || held ? select(slots.B) : currentTake };
   const restingSide = opened ? latched : 'B';
@@ -63,7 +73,13 @@ export function useTuningCompareSession({ view, current, write, onViewChange, on
     setMode(opened && next === mode ? 'flip' : next); setOpened(true);
   }
   function toggle() {
-    if (opened) { setMode('flip'); latch('B'); hold(false); }
+    if (opened) {
+      if (alternatives.length) {
+        setAlternatives([]);
+        setSlots({ A: view.original.key, B: currentKey });
+      }
+      setMode('flip'); latch('B'); hold(false);
+    }
     peek(undefined);
     setOpened(!opened);
   }
@@ -79,6 +95,7 @@ export function useTuningCompareSession({ view, current, write, onViewChange, on
     saving.current = true; setBusy(true); setFailure(null);
     try {
       await write(change);
+      if (opened && change.kind === 'pair' && alternatives.some(take => take.key === change.a.key || take.key === change.b.key)) toggle();
       return true;
     } catch (error) {
       setFailure({ change, reason: error instanceof Error ? error.message : 'Could not save take' }); return false;
@@ -89,6 +106,6 @@ export function useTuningCompareSession({ view, current, write, onViewChange, on
     { hotkey: 'W', callback: () => showMode('wipe'), options: { requireReset: true, meta: { group: 'compare', name: 'Wipe' } } },
     { hotkey: 'Shift+W', callback: () => showMode('two-up'), options: { requireReset: true, meta: { group: 'compare', name: 'Side by side' } } },
   ] : []);
-  return { opened, toggle, side, latch, hold, wiping, twoUp, showMode, busy, save, motion,
+  return { opened, toggle, compareControl, side, latch, hold, wiping, twoUp, showMode, busy, save, motion,
     selected, presented, peek, preview, shown, split, compareWithCurrent, choose, takes, failure };
 }

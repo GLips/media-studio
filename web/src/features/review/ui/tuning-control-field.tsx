@@ -3,14 +3,17 @@ import { Box, Group, Text } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useState } from 'react';
 import { tuningFieldOf } from '#lib/platform/tuning/studio/tuning-field.ts';
-import { isTuningCurve } from '#lib/platform/tuning/models/tuning-curve.ts';
-import type { TuningJson, TuningKnob, TuningTake } from '#lib/platform/tuning/models/tuning.ts';
+import { isTuningCurve, tuningCurveAt } from '#lib/platform/tuning/models/tuning-curve.ts';
+import type { TuningJson, TuningKnob, TuningResolvedLane, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import { TuningFeelField } from './tuning-feel-field.tsx';
+import { TuningColorField } from './tuning-color-field.tsx';
+import { TuningResponsePlot } from './tuning-response-plot.tsx';
 import { TuningScalarField } from './tuning-scalar-field.tsx';
 import { tuningStyles as s } from './tuning-viewer-styles.ts';
 
 type FieldProps = {
-  knob: TuningKnob; value: TuningJson; disabled: boolean; presets: readonly TuningTake[];
-  edit: (value: TuningJson) => void; begin: () => void; preview: (value: number) => void; land: (value: number) => void; cancel: () => void;
+  knob: TuningKnob; value: TuningJson; values: TuningValues; lane: TuningResolvedLane; disabled: boolean; presets: readonly TuningTake[];
+  edit: (value: TuningJson) => void; begin: () => void; preview: (value: TuningJson) => void; land: (value: TuningJson) => void; cancel: () => void;
 };
 
 function NumericEntry({ knob, value, disabled, edit }: Pick<FieldProps, 'knob' | 'disabled' | 'edit'> & { value: number }) {
@@ -43,7 +46,7 @@ function choiceLabel(choice: TuningJson) {
   return typeof choice === 'string' ? choice : JSON.stringify(choice);
 }
 
-function CurveField({ knob, presets, value, disabled, edit }: FieldProps) {
+function CurveField({ knob, presets, value, values, lane, disabled, edit }: FieldProps) {
   const curves = [
     { label: 'As authored', value: knob.initial },
     ...presets.map(take => ({ label: take.label, value: take.values[knob.id] })).filter(option => isTuningCurve(option.value)),
@@ -54,17 +57,27 @@ function CurveField({ knob, presets, value, disabled, edit }: FieldProps) {
   const options = curves.filter((candidate, index) =>
     curves.findIndex(option => sameTuningValue(option.value, candidate.value)) === index);
   const index = options.findIndex(option => sameTuningValue(option.value, value));
-  return <Box component="select" aria-label={knob.label} value={index} disabled={disabled}
+  const start = lane.curve?.[0]?.frame ?? 0, end = lane.curve?.at(-1)?.frame ?? 0;
+  const progress = end > start ? lane.curve?.map(sample => (sample.frame - start) / (end - start)) : undefined;
+  const samples = lane.curve?.map(sample => sample.value) ?? Array.from({ length: 49 }, (_, i) => {
+    if (knob.editor.response) return knob.editor.response(value, i / 48, values);
+    return isTuningCurve(value) && value !== 'original' ? tuningCurveAt(value, i / 48, x => x) : NaN;
+  });
+  return <><Box component="select" aria-label={knob.label} value={index} disabled={disabled}
     onChange={e => edit(options[Number(e.currentTarget.value)].value)} {...stylex.props(s.input)}>
     {index === -1 && <option value={-1}>Custom curve</option>}
     {options.map((option, i) => <option key={option.label} value={i}>{option.label}</option>)}
-  </Box>;
+  </Box>
+    {samples.length > 1 && samples.every(Number.isFinite) && <TuningResponsePlot label={`${knob.label} response`}
+      values={samples} progress={progress} low={Math.min(0, ...samples)} high={Math.max(1, ...samples)} />}
+  </>;
 }
 
 export function TuningControlField(props: FieldProps) {
   const { knob, value, disabled, edit } = props;
   const field = tuningFieldOf(knob);
   if (field) return field({ value, label: knob.label, disabled, land: edit });
+  if (knob.editor.view === 'color' && typeof value === 'string') return <TuningColorField {...props} value={value} />;
   if (knob.editor.view === 'choice') {
     const choices = knob.editor.choices ?? [];
     return <Box component="select" aria-label={knob.label} value={choices.indexOf(value)} disabled={disabled}
@@ -73,6 +86,11 @@ export function TuningControlField(props: FieldProps) {
     </Box>;
   }
   if (knob.editor.view === 'curve') return <CurveField {...props} />;
+  if (typeof value === 'number' && knob.editor.view === 'feel') return <>
+    <TuningFeelField {...props} value={value} />
+    <NumericEntry {...props} value={value} />
+  </>;
+  if (typeof value === 'number' && (knob.editor.view === 'pose' || knob.editor.view === 'beat')) return <NumericEntry {...props} value={value} />;
   if (typeof value === 'number') return <Box {...stylex.props(s.scalar)}>
     <TuningScalarField {...props} value={value} />
     <NumericEntry {...props} value={value} />

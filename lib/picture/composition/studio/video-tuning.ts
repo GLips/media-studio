@@ -1,3 +1,4 @@
+import { checkPerformanceBindings } from '#lib/platform/tuning/models/tuning-performance.ts';
 import { canonicalTuningValues } from '#lib/platform/tuning/models/tuning-values.ts';
 import type { ResolvedTuning, Tuning, TuningGroup, TuningJson, TuningKnob, TuningSubject, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import { previsSpan } from '#lib/picture/video/studio/video-timeline-report.ts';
@@ -11,7 +12,7 @@ export type VideoTuningBinding = { subject: Exclude<TuningSubject, { kind: 'stil
 export type VideoTuning = Tuning<VideoDef> & { bindings: readonly VideoTuningBinding[] };
 export type VideoTuningSource = { default?: VideoDef | null; tuning?: VideoTuning };
 type Controls = <T extends TuningJson>(knob: TuningKnob<T>) => T;
-type Inspection = Pick<ResolvedTuning<VideoDef>, 'lanes' | 'tracks' | 'region' | 'grips' | 'moveGrip'>;
+type Inspection = Pick<ResolvedTuning<VideoDef>, 'lanes' | 'tracks' | 'performances' | 'region' | 'grips' | 'moveGrip'>;
 
 function sameSubject(a: TuningSubject, b: VideoTuningBinding['subject']) {
   if (a.kind === 'still' || a.kind !== b.kind || a.composition !== b.composition) return false;
@@ -87,6 +88,7 @@ export function defineVideoTuning(options: {
         },
         ...inspection,
       };
+      checkPerformanceBindings(knobs, candidate.performances ?? [], candidate.frames);
       resolutions.set(input, { subject, candidate });
       return candidate;
     },

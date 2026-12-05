@@ -142,7 +142,7 @@ test('an invalid first write leaves no records and an open epoch is retired only
     assert.equal((await next.read(nextKey)).state, 'available');
     const legacy = { on: 'render' as const, path: 'out/cut.mp4', hash: 'old-bytes', at: '2026-01-01' };
     applyReviewOps(at, [{ op: 'signoff', signoff: legacy }], 'reviewer');
-    const sign = { ...op(0, 'decide', { kind: 'sign', values, seen }), round: nextKey };
+    const sign = { ...op(0, 'decide', { kind: 'sign', values: moved, seen }), round: nextKey };
     await assert.rejects(next.write({ ...sign, change: { kind: 'keep', take: { key: 'original', label: 'Mine', values } } }), /in use/);
     assert.equal(readReviewFile(dir).decisions[0].state, 'open');
     await next.write(sign);
@@ -186,4 +186,58 @@ test('a posted bake freezes the landing, compares stable IDs and survives retrie
     assert.equal(receipt.current.values['turn.reveal'], moved['turn.reveal']);
     assert.equal(file.decisions[0].state, 'decided');
     assert.match(cli(dir), /When it enters -2f baked/);
+  }));
+
+test('a source edit carries the landed draft and each kept take through preview, first write and the next epoch', () =>
+  withStudioTemp('review-carry', async dir => {
+    const at = location(dir), review = tuningReview(at, source());
+    await review.write(op(0, 'land', { kind: 'land', values: moved }));
+    const take = { key: 'gentle', label: 'Gentle', values: { ...values, 'turn.panelSize': 0.75 } };
+    await review.write(op(1, 'keep', { kind: 'keep', take }));
+    const prior = readReviewFile(dir);
+    const nextKey = { ...round, epoch: 'new-code' };
+    const next = tuningReview(at, source(nextKey));
+    const candidate = await next.read(nextKey);
+    assert.deepEqual(candidate.current.values, moved);
+    assert.deepEqual(candidate.original.values, values);
+    assert.deepEqual(candidate.takes.at(-1), take);
+    assert.deepEqual(readReviewFile(dir), prior);
+    const stored = await next.write({ round: nextKey, expectedRevision: 0, operationId: 'save-second', change: {
+      kind: 'keep', take: { key: 'second', label: 'Second', values },
+    } });
+    assert.deepEqual(stored.view.current.values, moved);
+    const record = readReviewFile(dir).decisions.at(-1)?.tuning;
+    assert.deepEqual(record?.kept.map(t => t.key), ['gentle', 'second']);
+    assert.deepEqual(record?.differences.map(d => d.id), ['turn.reveal']);
+    const changedKey = { ...round, epoch: 'unit-change' };
+    const nextSource = source(changedKey);
+    const knobs = nextSource.tuning.knobs.map(k => k.id === 'turn.panelSize' ? { ...k, unit: 'px' } : k);
+    const changed = await tuningReview(at, { ...nextSource, tuning: { ...nextSource.tuning, knobs } }).read(changedKey);
+    assert.deepEqual(changed.current.values, moved);
+    assert.deepEqual(changed.takes.at(-2)?.values, values);
+    assert.deepEqual(changed.carryIssues?.map(i => [i.take, i.reason]), [
+      ['Current', 'unit changed'], ['Gentle', 'unit changed'], ['Second', 'unit changed'],
+    ]);
+  }));
+
+test('a kept take keeps its name if new source claims its key, and a narrower domain reports exactly what fell back', () =>
+  withStudioTemp('review-carry-domain', async dir => {
+    const at = location(dir), review = tuningReview(at, source());
+    const custom = { ...moved, 'turn.panelSize': 1.5 };
+    await review.write(op(0, 'keep-first', { kind: 'keep', take: { key: 'short', label: 'My short take', values: custom } }));
+    const key = { ...round, epoch: 'narrower' };
+    const sourceNext = source(key);
+    const tuning = { ...sourceNext.tuning,
+      knobs: sourceNext.tuning.knobs.map(knob => knob.id !== 'turn.panelSize' ? knob : {
+        ...knob, editor: { ...knob.editor, max: 1, validate: (v: unknown): v is number => typeof v === 'number' && knob.editor.validate(v) && v <= 1 },
+      }),
+      presets: [{ key: 'short', label: 'New preset', values }],
+    };
+    const next = tuningReview(at, { ...sourceNext, tuning });
+    const fresh = await next.read(key);
+    assert.deepEqual(fresh.current.values, values);
+    assert.deepEqual(fresh.takes.map(t => t.key), ['short', 'short-kept']);
+    assert.equal(fresh.takes[1].label, 'My short take');
+    assert.deepEqual(fresh.takes[1].values, moved);
+    assert.deepEqual(fresh.carryIssues?.map(issue => [issue.takeKey, issue.id, issue.value]), [['short', 'turn.panelSize', 1.5]]);
   }));

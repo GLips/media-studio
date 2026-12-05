@@ -1,5 +1,6 @@
 import { postTuningRound } from './review-round-declaration.ts';
-import { roundControls } from '../models/review-tuning-arrival.ts';
+import { latestTuningDecision, startTuningRound } from './review-round-carry.ts';
+import { readReviewFile } from './review-file.ts';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parentPort, workerData } from 'node:worker_threads';
@@ -31,7 +32,11 @@ const review = tuningReview(at, { ...source,
   reviewedRender: (snapshot, seen) => binding && reviewedTuningRender(at, binding.path, tuning, snapshot, seen) });
 async function respond(input: ProjectTuningRequest['request']) {
   if (input.kind === 'declare') return postTuningRound(at, source, input.declaration);
-  if (input.kind === 'controls') return roundControls(source.tuning.knobs);
+  if (input.kind === 'arrival') {
+    const prior = latestTuningDecision(readReviewFile(at.dir), round);
+    if (round.epoch !== input.round.epoch || prior?.tuning?.current.round.epoch === round.epoch) return undefined;
+    return startTuningRound(prior, round, source.tuning).arrival;
+  }
   if (input.kind === 'read') return review.read(input.round);
   return input.kind === 'write' ? review.write(input.op) : review.addNote(input.op);
 }

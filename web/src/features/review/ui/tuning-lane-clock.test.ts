@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { musicReelTuning, musicReelTuningRound } from '#lib/platform/tuning/models/tuning-music-reel-fixture.ts';
 import type { TuningValues } from '#lib/platform/tuning/models/tuning.ts';
-import { adjacentTuningEdit, tuningEditFrames, tuningLaneAt, visibleTuningTracks, tuningBeatLength, tuningMagnetAt, tuningNudge, tuningReferenceTicks, type TuningClock } from './tuning-lane-clock.ts';
+import { beatDrag, beatKnob, performanceLane } from '#lib/platform/tuning/models/tuning-performance.ts';
+import { moveTuningGrip, adjacentTuningEdit, tuningEditFrames, tuningLaneAt, visibleTuningTracks, tuningBeatLength, tuningMagnetAt, tuningNudge, tuningReferenceTicks, type TuningClock } from './tuning-lane-clock.ts';
 
 const { current } = musicReelTuningRound;
 const resolve = (values: TuningValues) => musicReelTuning.resolve(current.round.subject, values);
@@ -57,4 +58,22 @@ test('edit navigation lands once on coincident cuts and skips decorative beats, 
   assert.equal(adjacentTuningEdit(edits, 12, 1), 18);
   assert.equal(adjacentTuningEdit(edits, 12, -1), 0);
   assert.equal(adjacentTuningEdit(edits, 0, -1), undefined);
+});
+
+test('grabbing a causal beat preserves the original sub-frame value until the marker moves; nudges cross its grid', () => {
+  const knob = beatKnob('slip', { label: 'Slip', min: .1, max: .9, step: .05, initial: .45 });
+  function candidate(values: TuningValues): TuningClock {
+    const offset = values.slip;
+    if (typeof offset !== 'number') throw new Error('Expected a threshold');
+    return { ...clock, performances: [performanceLane({ id: 'roof', label: 'The slip', beats: [{
+      id: 'slip', label: 'Slip', frame: 10 + Math.round(70 * offset), drag: beatDrag(knob, frame => (frame - 10) / 70),
+    }] })] };
+  }
+  const values = { slip: .45, credit: 21 };
+  const marker = { performance: 'roof', beat: 'slip', values };
+  const captured = candidate(values);
+  assert.equal(moveTuningGrip(captured, 'slip', 42, marker), values);
+  const next = tuningNudge(captured, candidate, 'slip', 42, 1, marker);
+  assert.deepEqual(next, { frame: 45, values: { slip: .5, credit: 21 } });
+  assert.ok(tuningEditFrames(captured).includes(42));
 });

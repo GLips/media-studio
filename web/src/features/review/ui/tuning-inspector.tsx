@@ -3,7 +3,9 @@ import { useElementSize, useLocalStorage } from '@mantine/hooks';
 import * as stylex from '@stylexjs/stylex';
 import { MessageSquare, RotateCcw, X } from 'lucide-react';
 import { useMemo } from 'react';
-import type { ResolvedTuning, Tuning, TuningKnob, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import type { ResolvedTuning, Tuning, TuningJson, TuningKnob, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import { tuningTime } from './tuning-time.ts';
+import { poseHandleFrame } from '#lib/platform/tuning/models/pose-handle.ts';
 import { TuningAppearances } from './tuning-appearances.tsx';
 import { TuningControlField } from './tuning-control-field.tsx';
 import { restoreTuningControls, tuningControlsDiffer, tuningGroupSpans } from './tuning-inspector-controls.ts';
@@ -15,8 +17,9 @@ type Props = {
   groups: Tuning<unknown>['groups']; selected?: TuningKnob; knobs: readonly TuningKnob[]; presets: readonly TuningTake[];
   values: TuningValues; loaded: TuningValues; baked: TuningValues; resolved: ResolvedTuning<unknown>; disabled: boolean;
   onSelect: (id: string) => void; onClose: () => void; onNote: () => void; onSeek?: (frame: number) => void;
+  onCompare: (knob: TuningKnob) => void;
   onEdit: (id: string, values: TuningValues) => void;
-  begin: (id: string) => void; preview: (id: string, value: number) => void; land: (id: string, value: number) => void; cancel: () => void;
+  begin: (id: string) => void; preview: (id: string, value: TuningJson) => void; land: (id: string, value: TuningJson) => void; cancel: () => void;
 };
 
 function Resets({ knobs, group, director }: { knobs: readonly TuningKnob[]; group?: boolean; director: Props }) {
@@ -47,6 +50,10 @@ export function TuningInspector(props: Props) {
   const group = available.find(g => g.knobs.some(k => k.id === selected?.id)) ?? available[0];
   const lanes = useMemo(() => group?.knobs.map(k => tuningLaneAt(k, resolved)) ?? [], [group, resolved]);
   const spans = useMemo(() => tuningGroupSpans(lanes), [lanes]);
+  const beatKnobs = group?.knobs.filter(k => k.editor.view === 'beat') ?? [];
+  const performances = resolved.performances?.filter(p => p.beats.some(b => beatKnobs.some(k => k.id === b.drag?.knob)));
+  const comparison = (knob: TuningKnob) => knob.comparison && <UnstyledButton disabled={props.disabled} {...stylex.props(s.button)}
+    onClick={() => props.onCompare(knob)}>Compare {knob.comparison[0].label} / {knob.comparison[1].label}</UnstyledButton>;
   return <>
     <TuningPanelDivider axis="width" label="Controls panel width" value={displayedWidth || width} min={208} max={720} onChange={setWidth} />
     <Box ref={ref} component="aside" aria-label="Direction controls" {...stylex.props(s.rail, s.railWidth(width))}>
@@ -72,7 +79,20 @@ export function TuningInspector(props: Props) {
           <Resets knobs={group.knobs} group director={props} />
         </Box>}
       </Box>
+      {performances?.map(performance => <Box component="section" key={performance.id} aria-label={performance.label} {...stylex.props(s.section)}>
+        <Text size="sm" fw={600}>{performance.label}</Text>
+        <Text size="xs" c="dimmed">Choose a beat to see its pose. Drag its flag on the timeline to change the timing.</Text>
+        <Box {...stylex.props(s.beatIndex)}>
+          {performance.beats.map(beat => <UnstyledButton key={beat.id} title={tuningTime(beat.frame, resolved.fps)}
+            aria-pressed={!!beat.drag && beat.drag.knob === selected?.id}
+            onClick={() => { if (beat.drag) props.onSelect(beat.drag.knob); onSeek?.(beat.frame); }}
+            {...stylex.props(s.textButton, !!beat.drag && beat.drag.knob === selected?.id && s.pressedBeat)}>{beat.label}</UnstyledButton>)}
+        </Box>
+        {selected?.editor.view === 'beat' && performance.beats.some(b => b.drag?.knob === selected.id) &&
+          <><Resets knobs={[selected]} director={props} />{comparison(selected)}</>}
+      </Box>)}
       {group?.knobs.map((knob, index) => {
+        if (knob.editor.view === 'beat') return null;
         const lane = lanes[index];
         const ownSpans = JSON.stringify(lane.intervals) !== JSON.stringify(spans);
         return <Box component="section" key={knob.id} aria-label={knob.label} {...stylex.props(s.section)}
@@ -82,9 +102,15 @@ export function TuningInspector(props: Props) {
               {...stylex.props(s.fieldLabel, s.grow)} onClick={() => props.onSelect(knob.id)}>{knob.label}</UnstyledButton>
             <Resets knobs={[knob]} director={props} />
           </Box>
-          <TuningControlField knob={knob} value={values[knob.id]} disabled={props.disabled} presets={props.presets}
+          <TuningControlField knob={knob} lane={lane} values={values} value={values[knob.id]} disabled={props.disabled} presets={props.presets}
             edit={v => { if (knob.editor.validate(v)) props.onEdit(knob.id, { ...values, [knob.id]: v }); }}
             begin={() => props.begin(knob.id)} preview={v => props.preview(knob.id, v)} land={v => props.land(knob.id, v)} cancel={props.cancel} />
+          {knob.editor.view === 'pose' && onSeek && <UnstyledButton fz="xs" aria-label={`Show ${knob.label} on picture`}
+            {...stylex.props(s.textButton)} onClick={() => {
+              const frame = poseHandleFrame(resolved, lane);
+              if (frame !== null) { props.onSelect(knob.id); onSeek(frame); }
+            }}>Show on picture</UnstyledButton>}
+          {comparison(knob)}
           {ownSpans && onSeek && <TuningAppearances intervals={lane.intervals} fps={resolved.fps} seek={onSeek} />}
         </Box>;
       })}

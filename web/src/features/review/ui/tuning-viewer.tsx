@@ -3,11 +3,13 @@ import { tuningTime } from './tuning-time.ts';
 import { Box, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useTuningPlaybackHotkeys } from './use-tuning-playback-hotkeys.ts';
+import { TuningRoundArrival } from './tuning-round-arrival.tsx';
 import { TuningToolbar } from './tuning-toolbar.tsx';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type {
   ResolvedTuning,
   Tuning,
+  TuningKnob,
   TuningPoint,
   TuningRoundView,
   TuningSeen,
@@ -66,6 +68,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
   const master = useMemo(() => resolve(current), [current, resolve]);
   const baseline = useMemo(() => resolve(view.original.values), [resolve, view.original.values]);
   const [comparison, setComparison] = useState({ frames: 0, hasCheck: false });
+  const compareControl = useRef<(knob: TuningKnob) => void>(null);
   const [judging, setJudging] = useState(false);
   const [visible, setVisible] = useState<{ side: TuningSeen['side']; take: TuningTake; editable: boolean } | null>(null);
   const comparing = judging || visible?.editable === false;
@@ -99,7 +102,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
   const still = round.subject.kind === 'still' || round.subject.kind === 'frame';
   const evidenceFrame = props.inspectionFrame?.(resolved) ?? transport.frame;
   const available = still ? tuning.knobs.filter(k => {
-    if (k.editor.view === 'timing') return false;
+    if (k.editor.view === 'timing' || k.editor.view === 'beat') return false;
     if (resolved.grips(evidenceFrame).some(g => g.knob === k.id)) return true;
     if (k.placements.length && !k.placements.some(p => !p.target || resolved.region(p.target, evidenceFrame))) return false;
     const intervals = resolved.lanes.find(l => l.id === k.id)?.intervals;
@@ -338,7 +341,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
               target={target}
               names={names}
               editable={!decided && pane.editable}
-              suspended={props.suspended || transport.playing || (!!draft && tuning.knobs.some(k => k.id === ruler?.id && k.editor.view === 'timing'))}
+              suspended={props.suspended || transport.playing || (!!draft && tuning.knobs.some(k => k.id === ruler?.id && (k.editor.view === 'timing' || k.editor.view === 'beat')))}
               sourceSize={sourceSize}
               onPan={actual ? panBy : undefined}
               onTarget={selectTarget}
@@ -355,12 +358,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
               onCancel={cancelEdit}
             />
           )}
-          {props.renderMarks?.(frameProps, id => {
-            const spans = res.lanes.find(lane => lane.id === id)?.intervals;
-            if (spans?.length && !spans.some(span => span.from <= frame && frame < span.end)) transport.locate(spans[0].from);
-            selectKnob(id);
-            inspect(true);
-          })}
+          {props.renderMarks?.(frameProps)}
         </Box>
       </Box>
     );
@@ -383,7 +381,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
   return (
     <Box {...stylex.props(s.root)}>
       <Box {...stylex.props(s.main)}>
-        <TuningCompare
+        <TuningCompare controlComparison={compareControl}
           onJudging={open => { setJudging(open); if (open) transport.pause(); }}
           matchesEvidence={take => {
             const evidence = pictureEvidence(take);
@@ -433,7 +431,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
           renderPane={paneView}
         />
         {inspector && !present && !judging && (
-          <TuningInspector
+          <TuningInspector onCompare={control => compareControl.current?.(control)}
             onSeek={still ? undefined : transport.locate}
             groups={tuning.groups}
             selected={knob}
@@ -510,6 +508,13 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
       </TuningToolbar>
       {!present && (
         <Box {...stylex.props(s.dock)}>
+          {!judging && !props.noteComposer && props.roundHistory && <TuningRoundArrival {...props.roundHistory}
+            fps={resolved.fps} round={round} knobs={tuning.knobs} carryIssues={view.carryIssues} selectControl={id => {
+            const spans = resolved.lanes.find(lane => lane.id === id)?.intervals;
+            if (spans?.length && !spans.some(span => span.from <= transport.frame && transport.frame < span.end)) transport.locate(spans[0].from);
+            selectKnob(id);
+            inspect(true);
+          }} />}
           {props.noteComposer && (
             <>
               {props.noteComposer}
