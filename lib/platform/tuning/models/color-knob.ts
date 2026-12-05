@@ -18,7 +18,7 @@ export function colorKnob(id: string, options: Pick<TuningKnob<string>, 'initial
     throw new Error(`Invalid colour palette for ${id}`);
   }
   return defineTuningKnob(id, options, {
-    view: 'color', swatches,
+    view: 'color', swatches, extremes: ['#000000', '#ffffff', ...keys],
     validate: (value): value is string => typeof value === 'string' && (rgb.test(value) || keys.includes(value)),
   });
 }

@@ -11,6 +11,7 @@ const styles = stylex.create({
 });
 type FieldProps = {
   knob: TuningKnob;
+  bounds?: { min: number; max: number };
   value: number;
   disabled: boolean;
   begin: () => void;
@@ -21,8 +22,8 @@ type FieldProps = {
 const sliderKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Home', 'End', 'PageUp', 'PageDown']);
 
 /** The bounded scalar is also available when its projected object is off screen. One press or key run lands once. */
-export function TuningScalarField({ knob, value, disabled, begin, preview, land, cancel }: FieldProps) {
-  const { min, max, step } = knob.editor;
+export function TuningScalarField({ knob, bounds, value, disabled, begin, preview, land, cancel }: FieldProps) {
+  const { min, max } = bounds ?? knob.editor, { step } = knob.editor;
   const active = useRef<{ start: number; last: number; raf?: number } | null>(null);
   useEffect(
     () => () => {

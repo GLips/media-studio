@@ -86,7 +86,7 @@ export function moveTuningGrip(clock: TuningClock, id: string, frame: number, ma
   const beat = beatAt(clock, marker);
   if (beat?.drag?.knob !== id) throw new Error(`Missing editable beat ${marker.performance}.${marker.beat}`);
   if (frame === beat.frame) return marker.values;
-  return { ...marker.values, [id]: beat.drag.valueAtFrame(frame) };
+  return { ...marker.values, [id]: beat.drag.valueAtFrame(Math.max(0, Math.min(clock.frames - 1, frame))) };
 }
 
 type Magnet = TuningClock['magnets'][number];

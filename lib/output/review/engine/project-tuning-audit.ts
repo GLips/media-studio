@@ -1,4 +1,6 @@
+import { sampleTuningExtreme } from './tuning-extremes.ts';
 import { auditPerformanceBeats } from './review-performance-audit.ts';
+import { checkTuningRange, tuningRange } from './review-range-audit.ts';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -39,19 +41,36 @@ function auditSource(tuning: Source) {
   const defaults = initialTuningValues(tuning.knobs);
   return tuning.bindings.map(({ subject, path }) => {
     const resolved = tuning.resolve(subject, defaults);
-    auditPerformanceBeats(resolved, tuning.knobs, defaults, values => tuning.resolve(subject, values));
+    const endpoints = auditPerformanceBeats(resolved, tuning.knobs, defaults, values => tuning.resolve(subject, values));
     const { lanes, fps, frames } = resolved;
     for (const knob of tuning.knobs) {
-      if (knob.editor.view === 'pose') auditPoseHandle(resolved, knob.id);
-      for (const option of knob.comparison ?? []) tuning.resolve(subject, { ...defaults, [knob.id]: option.value });
+      const lane = lanes.find(l => l.id === knob.id);
+      const range = tuningRange(knob, lane);
+      const numeric = range && [range.min, range.max];
+      const valuesAtEnds = endpoints.get(knob.id) ?? numeric ?? knob.editor.extremes ?? knob.editor.choices;
+      if (!valuesAtEnds?.length) throw new Error(`Declare representative extremes for ${knob.label} (${knob.id})`);
+      const candidates = [...valuesAtEnds, ...(knob.comparison ?? []).map(option => option.value)];
+      for (const value of candidates) {
+        const values = { ...defaults, [knob.id]: value };
+        try {
+          const candidate = tuning.resolve(subject, values);
+          if (knob.editor.view === 'pose') auditPoseHandle(candidate, knob.id);
+          sampleTuningExtreme(candidate, knob, values);
+        } catch (error) {
+          throw new Error(`${knob.id} = ${JSON.stringify(value)}: ${String(error)}`, {cause: error});
+        }
+      }
     }
     for (const preset of tuning.presets) tuning.resolve(subject, preset.values);
     const groups = tuning.groups.map(group => ({
-      label: group.label, controls: group.knobs.map(({ id, label, initial, unit }) => {
+      label: group.label, controls: group.knobs.map(knob => {
+        const { id, label, initial, unit } = knob;
         const lane = lanes.find(l => l.id === id);
         const seconds = lane?.intervals.length ? coverage(lane.intervals, frames) / fps : undefined;
         const brief = subject.kind !== 'still' && subject.kind !== 'frame' && seconds !== undefined && seconds < 0.25;
-        return { id, label, initial, unit, seconds, ...(brief && { note: 'Brief accent. Audition it in context or fold it into the phrase.' }) };
+        const range = tuningRange(knob, lane);
+        const note = [checkTuningRange(knob, fps), brief && 'Brief accent. Audition it in context or fold it into the phrase.'].filter(Boolean).join(' ');
+        return { id, label, initial, unit, seconds, range, ...(note && { note }) };
       }),
     }));
     return { path, groups };

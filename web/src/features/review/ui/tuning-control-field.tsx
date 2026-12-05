@@ -3,23 +3,28 @@ import { Box, Group, Text } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useState } from 'react';
 import { tuningFieldOf } from '#lib/platform/tuning/studio/tuning-field.ts';
+import { isResponseCurve } from '#lib/platform/tuning/models/response-curve.ts';
 import { isTuningCurve, tuningCurveAt } from '#lib/platform/tuning/models/tuning-curve.ts';
 import type { TuningJson, TuningKnob, TuningResolvedLane, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import { TuningFeelField } from './tuning-feel-field.tsx';
 import { TuningColorField } from './tuning-color-field.tsx';
 import { TuningResponsePlot } from './tuning-response-plot.tsx';
+import { TuningResponseField } from './tuning-response-field.tsx';
 import { TuningScalarField } from './tuning-scalar-field.tsx';
 import { tuningStyles as s } from './tuning-viewer-styles.ts';
 
 type FieldProps = {
   knob: TuningKnob; value: TuningJson; values: TuningValues; lane: TuningResolvedLane; disabled: boolean; presets: readonly TuningTake[];
-  edit: (value: TuningJson) => void; begin: () => void; preview: (value: TuningJson) => void; land: (value: TuningJson) => void; cancel: () => void;
+  frame: number; seek?: (frame: number) => void; edit: (value: TuningJson) => void; begin: () => void; preview: (value: TuningJson, frame?: number) => void; land: (value: TuningJson) => void; cancel: () => void;
 };
 
-function NumericEntry({ knob, value, disabled, edit }: Pick<FieldProps, 'knob' | 'disabled' | 'edit'> & { value: number }) {
+function NumericEntry({ knob, value, disabled, edit, lane }: Pick<FieldProps, 'knob' | 'disabled' | 'edit' | 'lane'> & { value: number }) {
   const [text, write] = useState<string>();
-  const { min, max, step } = knob.editor;
-  const invalid = text !== undefined && (!text.trim() || !knob.editor.validate(Number(text)));
+  const bounds = lane.grip?.bounds;
+  const min = bounds?.min ?? knob.editor.min, max = bounds?.extend ? undefined : bounds?.max ?? knob.editor.max;
+  const { step } = knob.editor;
+  const invalid = text !== undefined && (!text.trim() || !knob.editor.validate(Number(text))
+    || (min !== undefined && Number(text) < min) || (max !== undefined && Number(text) > max));
   function commit() {
     if (text === undefined) return;
     if (!invalid && value !== Number(text)) edit(Number(text));
@@ -37,7 +42,7 @@ function NumericEntry({ knob, value, disabled, edit }: Pick<FieldProps, 'knob' |
         {...stylex.props(s.input, s.number)} />
       {knob.unit && <Text size="sm" {...stylex.props(s.detail)}>{knob.unit}</Text>}
     </Group>
-    {invalid && <Text size="xs" role="status">Enter {min}–{max}{step !== undefined && ` in steps of ${step}`}.</Text>}
+    {invalid && <Text size="xs" role="status">Enter {max === undefined ? `${min ?? 0} or more` : `${min}–${max}`}{step !== undefined && ` in steps of ${step}`}.</Text>}
   </>;
 }
 
@@ -86,13 +91,14 @@ export function TuningControlField(props: FieldProps) {
     </Box>;
   }
   if (knob.editor.view === 'curve') return <CurveField {...props} />;
+  if (knob.editor.view === 'response' && isResponseCurve(value)) return <TuningResponseField {...props} value={value} />;
   if (typeof value === 'number' && knob.editor.view === 'feel') return <>
     <TuningFeelField {...props} value={value} />
     <NumericEntry {...props} value={value} />
   </>;
   if (typeof value === 'number' && (knob.editor.view === 'pose' || knob.editor.view === 'beat')) return <NumericEntry {...props} value={value} />;
   if (typeof value === 'number') return <Box {...stylex.props(s.scalar)}>
-    <TuningScalarField {...props} value={value} />
+    <TuningScalarField {...props} bounds={props.lane.grip?.bounds} value={value} />
     <NumericEntry {...props} value={value} />
   </Box>;
   return null;

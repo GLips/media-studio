@@ -12,7 +12,7 @@ export type VideoTuningBinding = { subject: Exclude<TuningSubject, { kind: 'stil
 export type VideoTuning = Tuning<VideoDef> & { bindings: readonly VideoTuningBinding[] };
 export type VideoTuningSource = { default?: VideoDef | null; tuning?: VideoTuning };
 type Controls = <T extends TuningJson>(knob: TuningKnob<T>) => T;
-type Inspection = Pick<ResolvedTuning<VideoDef>, 'lanes' | 'tracks' | 'performances' | 'region' | 'grips' | 'moveGrip'>;
+type Inspection = Pick<ResolvedTuning<VideoDef>, 'lanes' | 'tracks' | 'performances' | 'breakages' | 'samplePose' | 'region' | 'grips' | 'moveGrip'>;
 
 function sameSubject(a: TuningSubject, b: VideoTuningBinding['subject']) {
   if (a.kind === 'still' || a.kind !== b.kind || a.composition !== b.composition) return false;
@@ -57,6 +57,11 @@ export function defineVideoTuning(options: {
         const binding = timingEdgeOf(knob);
         if (!binding) return { id: knob.id, intervals };
         const { edge } = binding, frame = tuningMomentFrame(timeline, edge.span[edge.grip]);
+        const setting = values[knob.id];
+        const bounds = typeof setting === 'number' ? binding.bounds?.(timeline, setting, piece.storyboard.target?.max) : undefined;
+        if (bounds && typeof setting === 'number' && (setting < bounds.min - 1e-8 || (!bounds.extend && setting > bounds.max + 1e-8))) {
+          throw new Error(`Timing control ${knob.id} is outside its available span (${bounds.min}–${bounds.max} ${knob.unit})`);
+        }
         if (binding.sectionSeconds) {
           const frames = frame - tuningMomentFrame(timeline, edge.span.from);
           const seconds = values[knob.id];
@@ -64,7 +69,7 @@ export function defineVideoTuning(options: {
             throw new Error(`Section "${knob.label}" resolved to ${frames / timeline.fps} s. Its fill must produce the requested ${JSON.stringify(seconds)} s on the storyboard.`);
           }
         }
-        return { id: knob.id, intervals, grip: { frame, edge } };
+        return { id: knob.id, intervals, grip: { frame, edge, bounds } };
       });
       const inspection = options.inspect?.(piece, read, values, lanes, subject);
       const moving = new Set((inspection?.lanes ?? lanes).flatMap(lane => {
@@ -84,7 +89,7 @@ export function defineVideoTuning(options: {
         moveEdge(id, frame) {
           const knob = knobs.find(k => k.id === id), binding = knob && timingEdgeOf(knob), current = values[id];
           if (!binding || typeof current !== 'number') throw new Error(`No timing edge for ${id}`);
-          return { ...values, [id]: binding.valueAtFrame(timeline, frame, current) };
+          return { ...values, [id]: binding.valueAtFrame(timeline, frame, current, piece.storyboard.target?.max) };
         },
         ...inspection,
       };

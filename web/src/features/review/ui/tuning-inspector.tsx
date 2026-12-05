@@ -15,11 +15,11 @@ import { tuningStyles as s } from './tuning-viewer-styles.ts';
 
 type Props = {
   groups: Tuning<unknown>['groups']; selected?: TuningKnob; knobs: readonly TuningKnob[]; presets: readonly TuningTake[];
-  values: TuningValues; loaded: TuningValues; baked: TuningValues; resolved: ResolvedTuning<unknown>; disabled: boolean;
+  values: TuningValues; loaded: TuningValues; baked: TuningValues; resolved: ResolvedTuning<unknown>; disabled: boolean; frame: number;
   onSelect: (id: string) => void; onClose: () => void; onNote: () => void; onSeek?: (frame: number) => void;
   onCompare: (knob: TuningKnob) => void;
   onEdit: (id: string, values: TuningValues) => void;
-  begin: (id: string) => void; preview: (id: string, value: TuningJson) => void; land: (id: string, value: TuningJson) => void; cancel: () => void;
+  begin: (id: string) => void; preview: (id: string, value: TuningJson, frame?: number) => void; land: (id: string, value: TuningJson) => void; cancel: () => void;
 };
 
 function Resets({ knobs, group, director }: { knobs: readonly TuningKnob[]; group?: boolean; director: Props }) {
@@ -102,9 +102,9 @@ export function TuningInspector(props: Props) {
               {...stylex.props(s.fieldLabel, s.grow)} onClick={() => props.onSelect(knob.id)}>{knob.label}</UnstyledButton>
             <Resets knobs={[knob]} director={props} />
           </Box>
-          <TuningControlField knob={knob} lane={lane} values={values} value={values[knob.id]} disabled={props.disabled} presets={props.presets}
+          <TuningControlField knob={knob} lane={lane} frame={props.frame} seek={props.onSeek} values={values} value={values[knob.id]} disabled={props.disabled} presets={props.presets}
             edit={v => { if (knob.editor.validate(v)) props.onEdit(knob.id, { ...values, [knob.id]: v }); }}
-            begin={() => props.begin(knob.id)} preview={v => props.preview(knob.id, v)} land={v => props.land(knob.id, v)} cancel={props.cancel} />
+            begin={() => props.begin(knob.id)} preview={(v, f) => props.preview(knob.id, v, f)} land={v => props.land(knob.id, v)} cancel={props.cancel} />
           {knob.editor.view === 'pose' && onSeek && <UnstyledButton fz="xs" aria-label={`Show ${knob.label} on picture`}
             {...stylex.props(s.textButton)} onClick={() => {
               const frame = poseHandleFrame(resolved, lane);

@@ -10,6 +10,12 @@ export type TuningViewerFrame<P> = TuningPane & { resolved: ResolvedTuning<P>; f
   /** A single live draft runs on its media clock, including audio buffering and the native loop. */
   playback?: { started: number; from: number; range?: { from: number; end: number } };
 };
+export type TuningStageTake<P> = { resolved: ResolvedTuning<P>; offset: number; audible: boolean; side: TuningPane['side'] };
+export type TuningStage<P> = {
+  screen: boolean; take: TuningStageTake<P>; peer?: TuningStageTake<P>;
+  frame: number; fps: number; frames: number; rate: number; muted: boolean;
+  playback?: { started: number; from: number; range?: { from: number; end: number }; loop: boolean };
+};
 export type TuningViewerProps<P> = {
   tuning: Tuning<P>;
   initial: TuningRoundView;
@@ -19,6 +25,7 @@ export type TuningViewerProps<P> = {
   sourceSize: { width: number; height: number };
   names?: Readonly<Record<string, string>>;
   renderPicture: (frame: TuningViewerFrame<P>) => ReactNode;
+  renderStage?: (stage: TuningStage<P>) => ReactNode;
   /** Provide a frozen tile for a custom picture host. The ordinary video route uses a Remotion thumbnail. */
   renderThumbnail?: (frame: TuningViewerFrame<P>) => ReactNode;
   readPlayback?: () => { frame: number; playing: boolean } | undefined;

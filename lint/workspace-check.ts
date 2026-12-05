@@ -49,5 +49,5 @@ if (mode === 'typecheck') {
     return globSync('**/*.test.ts', { cwd }).map((path) => join(cwd, path));
   });
   if (mode === 'test-all') tests.push('lib/**/*.test.ts', 'lint/**/*.test.ts', 'cli/**/*.test.ts', 'web/src/**/*.test.ts');
-  run(process.execPath, ['--test', ...tests, 'lib/output/render/engine/workspace-retime-check.ts', 'lib/paint/techniques/engine/workspace-paint-kit-roles-check.ts']);
+  run(process.execPath, ['--test', ...tests, 'lib/output/render/engine/workspace-retime-check.ts', 'lib/output/review/engine/workspace-tuning-check.ts', 'lib/paint/techniques/engine/workspace-paint-kit-roles-check.ts']);
 }

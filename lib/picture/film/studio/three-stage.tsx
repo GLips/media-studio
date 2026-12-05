@@ -9,7 +9,7 @@
 
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { getRemotionEnvironment, useDelayRender } from 'remotion';
+import { getRemotionEnvironment, useBufferState, useDelayRender } from 'remotion';
 import {
   ACESFilmicToneMapping, BackSide, BoxGeometry, DirectionalLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera,
   Scene, SpotLight, Vector3, type Material, type Object3D, type Texture, type ToneMapping,
@@ -97,20 +97,23 @@ export function ThreeStage({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [gpu, setGpu] = useState<ThreeStageGpu | null>(null);
-  const { delayRender, continueRender, cancelRender } = useDelayRender();
+  const { delayRender, continueRender, cancelRender } = useDelayRender(), { delayPlayback } = useBufferState();
   const { fps, ...size } = useVideoFormat(), pictureDrawn = usePictureDrawn(), draft = usePictureDraft(), frameNo = usePageTraceFrame(), stage = useId();
   const box = given ?? fullFrameRect(size);
   // A draft draws its pixels at its scale, the canvas stretched back over the box: the page is screenshotted that small.
   const scale = draft?.scale ?? 1, w = Math.round(box.w * scale), h = Math.round(box.h * scale), drafting = draft !== null;
+
+  const replayable = THREE_STAGE_LIVE && draft?.cacheFrames === true;
 
   // A device and canvas output for each size; let go of with it. Scrubbing the Studio mounts a stage per scene. A pass
   // drawing no picture makes none, so draws nothing.
   useLayoutEffect(() => {
     if (!pictureDrawn) return undefined;
     const handle = delayRender('making the three.js stage\'s GPU device');
+    const hold = replayable ? delayPlayback() : undefined;
     let open = true, live = true;
     const release = () => {
-      if (open) continueRender(handle);
+      if (open) { continueRender(handle); hold?.unblock(); }
       open = false;
     };
     const drawnOn = canvas.current!;
@@ -129,7 +132,7 @@ export function ThreeStage({
       setGpu(null);
       release();
     };
-  }, [w, h, transparent, drafting, pictureDrawn, delayRender, continueRender, cancelRender]);
+  }, [w, h, transparent, drafting, pictureDrawn, delayRender, continueRender, cancelRender, replayable, delayPlayback]);
 
   useLayoutEffect(() => {
     if (!gpu) return undefined;
@@ -144,10 +147,19 @@ export function ThreeStage({
       const marks = readActingMarks(scene, camera, { stage, frame: frameNo, box });
       if (marks.length) logToRenderHost(ACTING_MARKS_PREFIX, JSON.stringify(marks));
     } : undefined;
-    gpu.owner.checked('drawing a three.js stage\'s frame', () => drawThreeStageFrame(gpu, {
-      draw, samples: THREE_STAGE_LIVE || drafting ? 1 : samples, live: THREE_STAGE_LIVE || drafting, shutter, lens, softShadows, shadows, environment, fps, w, h,
-      look: { toneMapping, exposure, bloom, transparent, backdrop }, report,
-    })).then(release, (error: Error) => {
+    let drawing: Promise<void> | undefined;
+    gpu.owner.checked('drawing a three.js stage\'s frame', () => {
+      if (replayable && gpu.cache.show(draft, frameNo)) return;
+      drawThreeStageFrame(gpu, {
+        draw, samples: THREE_STAGE_LIVE || drafting ? 1 : samples, live: THREE_STAGE_LIVE || drafting, shutter, lens, softShadows, shadows, environment, fps, w, h,
+        look: { toneMapping, exposure, bloom, transparent, backdrop }, report,
+      });
+      if (replayable) {
+        gpu.cache.save(frameNo);
+        const hold = delayPlayback();
+        drawing = gpu.owner.webgpu.queue.onSubmittedWorkDone().finally(hold.unblock);
+      }
+    }).then(() => drawing).then(release, (error: Error) => {
       if (live) cancelRender(error);
     });
     return () => {
@@ -156,7 +168,7 @@ export function ThreeStage({
     };
   });
 
-  return <canvas ref={canvas} {...unmeasuredAttrs('three.js scene')} width={w} height={h} style={{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h }} />;
+  return <canvas ref={canvas} data-rehearsal-capacity={replayable ? gpu?.cache.capacity : undefined} {...unmeasuredAttrs('three.js scene')} width={w} height={h} style={{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h }} />;
 }
 
 /** Whether stages here are played live rather than rendered: read once, since a page is one or the other. */

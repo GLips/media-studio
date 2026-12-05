@@ -4,7 +4,7 @@
 import type { GpuDeviceOwner } from './gpu-device-owner.ts';
 
 /** A canvas showing a texture of ours: draw a frame into `texture`, then `present` it. */
-export type GpuCanvasOutput = { texture: GPUTexture; present: () => void; dispose: () => void };
+export type GpuCanvasOutput = { texture: GPUTexture; present: (source?: GPUTexture) => void; dispose: () => void };
 
 /**
  * `canvas` configured on `owner`'s device, `width` × `height`, with a texture to draw its frames into: encoded colour
@@ -23,9 +23,9 @@ export async function createGpuCanvasOutput(owner: GpuDeviceOwner, canvas: HTMLC
   });
   return {
     texture,
-    present: () => {
+    present: (source = texture) => {
       const encoder = owner.webgpu.createCommandEncoder();
-      encoder.copyTextureToTexture({ texture }, { texture: context.getCurrentTexture() }, [width, height]);
+      encoder.copyTextureToTexture({ texture: source }, { texture: context.getCurrentTexture() }, [width, height]);
       owner.webgpu.queue.submit([encoder.finish()]);
     },
     dispose: () => {

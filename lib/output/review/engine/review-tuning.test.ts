@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { renderFileStamp } from '#lib/output/render/engine/render-snapshot.ts';
 import { withStudioTemp } from '#lib/platform/temp/engine/studio-temp.ts';
 import { musicReelTuning, musicReelTuningRound } from '#lib/platform/tuning/models/tuning-music-reel-fixture.ts';
+import { responseCurveKnob } from '#lib/platform/tuning/models/response-curve.ts';
 import type { TuningChange, TuningRoundKey, TuningSeen } from '#lib/platform/tuning/models/tuning.ts';
 import { reviewDecisionOpenNotes } from '../models/review-decisions.ts';
 import { reviewTuningHandoff } from '../models/review-tuning-handoff.ts';
@@ -240,4 +241,28 @@ test('a kept take keeps its name if new source claims its key, and a narrower do
     assert.equal(fresh.takes[1].label, 'My short take');
     assert.deepEqual(fresh.takes[1].values, moved);
     assert.deepEqual(fresh.carryIssues?.map(issue => [issue.takeKey, issue.id, issue.value]), [['short', 'turn.panelSize', 1.5]]);
+  }));
+
+const scaleCurve = (scale: number) => ({ scale, points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] });
+
+test('changing a scalar to a drawn response converts the landed draft and each kept take independently', () =>
+  withStudioTemp('review-response-carry', async dir => {
+    const at = location(dir), review = tuningReview(at, source()), id = 'turn.panelSize';
+    await review.write(op(0, 'move', { kind: 'land', values: { ...values, [id]: .85 } }));
+    await review.write(op(1, 'keep', { kind: 'keep', take: { key: 'heavy', label: 'Heavy', values: { ...values, [id]: 1.25 } } }));
+    const knob = responseCurveKnob(id, { label: 'Draw the scale', initial: scaleCurve(1),
+      carry: (saved, unit) => typeof saved === 'number' && unit === '×' ? scaleCurve(saved) : undefined });
+    const key = { ...round, epoch: 'drawn' };
+    const tuning: typeof musicReelTuning = { ...musicReelTuning,
+      knobs: musicReelTuning.knobs.map(old => old.id === id ? knob : old),
+      resolve(subject, settings) {
+        const curve = settings[id];
+        assert.ok(knob.editor.validate(curve));
+        return musicReelTuning.resolve(subject, { ...settings, [id]: curve.scale });
+      },
+    };
+    const fresh = await tuningReview(at, { ...source(key), tuning }).read(key);
+    assert.deepEqual(fresh.current.values[id], scaleCurve(.85));
+    assert.deepEqual(fresh.takes.at(-1)?.values[id], scaleCurve(1.25));
+    assert.deepEqual(fresh.carryIssues, []);
   }));

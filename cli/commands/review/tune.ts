@@ -4,7 +4,7 @@ import { studioProjectArg } from '../../project-arg.ts';
 
 const tuneArgs = {
   project: studioProjectArg,
-  audit: { type: 'boolean', description: 'List authored groups and the duration their controls cover, flag spans under 0.25 s and resolve every named preset' },
+  audit: { type: 'boolean', description: 'Sample every control at its extremes, check beat drags and pose handles, and fail narrow scalar ranges without a written exception' },
   round: { type: 'string', description: 'Post a round declaration from a JSON file. PNG paths are relative to that file.' },
   json: { type: 'boolean', description: 'Print complete snapshots, kept takes, pair answers, notes and signatures as JSON' },
 } as const satisfies ArgsDef;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { beatDrag, beatKnob, checkPerformanceBindings, performanceLane } from './tuning-performance.ts';
 
-const slip = beatKnob('slip', { label: 'Slip', initial: 0.5, min: 0.2, max: 0.8, step: 0.1 });
+const slip = beatKnob('slip', { label: 'Slip', initial: 0.5, step: 0.1 });
 const slipFrame = (threshold: number) => 150 + Math.round(20 * Math.sqrt(threshold));
 const chain = (from: number, until: number) => performanceLane({ id: 'roof', label: 'On the roof',
   beats: [{id: 'hey', label: 'Hey', frame: from}, {id: 'slip', label: 'Slip', frame: until,
@@ -10,13 +10,28 @@ const chain = (from: number, until: number) => performanceLane({ id: 'roof', lab
   curve: { label: 'Angle', min: 0, max: 180, unit: '°', sample: frame => frame / 10 },
 });
 
+test('the bound printed on a beat also governs its inverse on the captured clock', () => {
+  const release = beatKnob('release', { label: 'Release', initial: 3, step: 1 });
+  const lane = performanceLane({ id: 'fall', label: 'Fall', beats: [
+    { id: 'hand', label: 'Hand opens', frame: 90 },
+    { id: 'release', label: 'Release', frame: 93, drag: beatDrag(release, frame => frame - 90, {rippleTo: 'kitchen'}) },
+    { id: 'freeze', label: 'Freeze', frame: 97, gap: 3 },
+    { id: 'kitchen', label: 'Kitchen', frame: 106, gap: 1 },
+  ] });
+  const inverse = lane.beats[1].drag!;
+  assert.equal(inverse.limits?.min.frame, 90);
+  assert.equal(inverse.limits?.max?.frame, 102);
+  assert.equal(inverse.valueAtFrame(-500), 0);
+  assert.equal(inverse.valueAtFrame(96), 6);
+  assert.equal(inverse.valueAtFrame(500), 12);
+});
+
 test('markers can direct a physical threshold using the inverse of its sampled motion, bounded to the control grid', () => {
   const lane = chain(100, slipFrame(.5)), marker = lane.beats[1].drag!;
   assert.equal(marker.knob, slip.id);
   assert.equal(marker.valueAtFrame(166), .6);
   assert.equal(slipFrame(marker.valueAtFrame(166)), 165);
-  assert.equal(marker.valueAtFrame(125), .2);
-  assert.equal(marker.valueAtFrame(1000), .8);
+  assert.equal(marker.valueAtFrame(50), 0);
   assert.equal(lane.curve?.points.find(p => p.frame === slipFrame(.5))?.value, 16.4);
 });
 

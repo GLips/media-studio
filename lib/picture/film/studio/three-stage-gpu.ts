@@ -6,6 +6,7 @@ import {
   Color, DirectionalLight, ExternalTexture, InstancedMesh, NodeMaterial, NoToneMapping, PMREMGenerator, PointLight, QuadMesh, SpotLight, Texture, Vector3,
   Material, Scene, type Node, type Object3D, type RenderTarget, type ToneMapping,
 } from 'three/webgpu';
+import { createStageFrameCache } from './three-stage-frame-cache.ts';
 import { clamp, float, max, mix, pow, screenUV, step, texture, toneMapping, uniform, vec3, vec4 } from 'three/tsl';
 import { createGpuDeviceOwner, type GpuDeviceOwner } from '#lib/platform/gpu/studio/gpu-device-owner.ts';
 import { createGpuCanvasOutput, type GpuCanvasOutput } from '#lib/platform/gpu/studio/gpu-canvas-output.ts';
@@ -67,6 +68,15 @@ export async function createThreeStageGpu(canvas: HTMLCanvasElement, { width, he
     throw error;
   }
   const { renderer } = three, device = owner.webgpu;
+  const cache = createStageFrameCache(width * height * 4, {
+    allocate: () => device.createTexture({ label: 'rehearsal frame', size: [width, height], format: 'rgba8unorm', usage: GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST }),
+    capture(saved) {
+      const encoder = device.createCommandEncoder();
+      encoder.copyTextureToTexture({texture: output.texture}, {texture: saved}, [width, height]);
+      device.queue.submit([encoder.finish()]);
+    },
+    present: saved => output.present(saved),
+  });
   renderer.setPixelRatio(1);
   renderer.setSize(width, height, false);
   renderer.autoClear = false;
@@ -110,7 +120,7 @@ export async function createThreeStageGpu(canvas: HTMLCanvasElement, { width, he
   const parts = createThreeKeptParts(keep);
 
   return {
-    owner, renderer, keep,
+    owner, renderer, keep, cache,
     /** Parts kept for the stage's life: the live player's, which needs no frame to stand alone. */
     parts,
     /** The target exposure `index` of `count` renders into: multisampled for the frames too few to antialias themselves. */
@@ -163,6 +173,7 @@ export async function createThreeStageGpu(canvas: HTMLCanvasElement, { width, he
       return made;
     },
     dispose() {
+      cache.clear();
       parts.dispose();
       for (const t of [single, msaa, shown]) t?.dispose();
       looked?.pass.material.dispose();

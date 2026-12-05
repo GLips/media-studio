@@ -69,13 +69,14 @@ export function definePoseHandle(knob: TuningKnob<number>, values: TuningValues,
 
 /** Find a visible joint in the requested appearances. Prefer its authored audition pose when that pose is visible. */
 export function poseHandleFrame(resolved: ResolvedTuning<unknown>, lane: TuningResolvedLane) {
+  const visible = (g: TuningCanvasGrip) => g.knob === lane.id && g.at.x >= 0 && g.at.x <= 1 && g.at.y >= 0 && g.at.y <= 1;
   const spans = lane.intervals.length ? lane.intervals : [{ from: 0, end: resolved.frames }];
   for (const { from, end } of spans) {
     for (let frame = Math.max(0, from); frame < Math.min(resolved.frames, end); frame++) {
-      const grip = resolved.grips(frame).find(g => g.knob === lane.id);
+      const grip = resolved.grips(frame).find(visible);
       if (!grip) continue;
       const park = grip.audition?.park;
-      if (park !== undefined && park >= from && park < end && park < resolved.frames && resolved.grips(park).some(g => g.knob === lane.id)) return park;
+      if (park !== undefined && park >= from && park < end && park < resolved.frames && resolved.grips(park).some(visible)) return park;
       return frame;
     }
   }

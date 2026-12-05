@@ -13,6 +13,7 @@ export type ReviewTuningDifference = {
 export type ReviewTuningRecord = {
   current: TuningSnapshot; original: TuningTake; presets: readonly TuningTake[]; kept: TuningTake[];
   frames?: number; controls?: RoundControl[]; arrival?: RoundArrival;
+  bakeIntent?: { instruction: string; breakages: { id: string; label: string; from: number; end: number }[] };
   differences: ReviewTuningDifference[];
   pairs: Extract<TuningChange, { kind: 'pair' }>[];
   operations: { id: string; digest: string; kind: TuningChange['kind'] | 'note'; landed: boolean; at: string; author: ReviewAuthor; revision: number }[];

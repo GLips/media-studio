@@ -57,6 +57,7 @@ export function formatReviewTuningHandoff(rounds: ReturnType<typeof reviewTuning
       `    ${controlChangeText(c)} (${c.id})` + (c.kind === 'baked' ? ` · ${c.proof.cue} · f${c.proof.previous.frame} → f${c.proof.source.frame}` : ''))] : []),
     ...(r.arrival?.issues ?? []).map(issue => `    ${carryIssueText(issue)}`),
     ...r.differences.map(d => `  ${d.id} · ${valueText(d.before)} → ${valueText(d.after)}${d.unit ? ' ' + d.unit : ''}${d.edge ? ` · frame ${d.edge.before} → ${d.edge.after}` : ''}`),
+    ...(r.bakeIntent ? [`  ${r.bakeIntent.instruction}`, ...r.bakeIntent.breakages.map(b => `    f${b.from}–${b.end - 1} · ${b.label}`)] : []),
     ...r.kept.map(t => `  Kept ${t.label} (${t.key}) · ${takeValuesText(t.values, r.original.values)}`),
     ...r.pairs.map(p => `  Compared ${p.a.label} / ${p.b.label} · ${p.answer === 'indistinguishable' ? "can't tell" : 'used ' + p[p.answer].label}`),
     ...r.notes.map(n => {

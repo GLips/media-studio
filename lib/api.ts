@@ -327,12 +327,14 @@ export { defineVideoTuning, type VideoTuningBinding, type VideoTuning } from '#l
 /** Describe a bounded value, a choice of treatments, or an arrival curve. */
 export { combineTuningGizmos, defineTuningGizmo } from '#lib/platform/tuning/models/tuning-gizmo.ts';
 export { definePoseHandle } from '#lib/platform/tuning/models/pose-handle.ts';
+export { definePoseJoint, definePoseChecks, type PoseBreakage } from '#lib/platform/tuning/models/pose-joint.ts';
 export { colorKnob, tuningColor } from '#lib/platform/tuning/models/color-knob.ts';
 export { withTuningField } from '#lib/platform/tuning/studio/tuning-field.ts';
 export { withTuningComparison } from '#lib/platform/tuning/models/tuning-comparison.ts';
-export { defineTuningKnob, numberKnob, macroKnob, poseKnob, feelKnob, choiceKnob, curveKnob } from '#lib/platform/tuning/models/tuning-knobs.ts';
+export { defineTuningKnob, numberKnob, narrowRange, macroKnob, poseKnob, feelKnob, choiceKnob, curveKnob } from '#lib/platform/tuning/models/tuning-knobs.ts';
 /** Sample the authored ease or the reviewer's cubic at normalized progress. */
 export { tuningCurveAt } from '#lib/platform/tuning/models/tuning-curve.ts';
+export { responseCurveKnob, responseCurveAt, type TuningResponseCurve } from '#lib/platform/tuning/models/response-curve.ts';
 /** Start a take with the complete set of authored defaults. */
 export { initialTuningValues, canonicalTuningValues } from '#lib/platform/tuning/models/tuning-values.ts';
 /** Move a storyboard cue on its own clock and resolve placements against that clock. */

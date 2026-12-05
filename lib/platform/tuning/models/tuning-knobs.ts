@@ -1,4 +1,5 @@
 import { isTuningCurve, tuningCurveAt } from './tuning-curve.ts';
+import type { PoseJoint } from './pose-joint.ts';
 import type { TuningCurveValue, TuningEditor, TuningJson, TuningKnob, TuningValues } from './tuning.ts';
 
 type KnobOptions<T extends TuningJson> = Pick<TuningKnob<T>, 'label' | 'initial' | 'unit'> & Partial<Pick<TuningKnob<T>, 'placements' | 'live'>>;
@@ -10,7 +11,13 @@ export function defineTuningKnob<T extends TuningJson>(id: string, options: Knob
   return { id, label: options.label, initial: options.initial, unit: options.unit, placements: options.placements ?? [], live: options.live ?? 'picture', editor };
 }
 
-type NumberOptions = KnobOptions<number> & { min: number; max: number; step?: number };
+const exception = Symbol('range exception');
+/** Document the constraint that justifies a narrow numeric range in the tuning audit. */
+export function narrowRange(reason: string) {
+  if (!reason.trim()) throw new Error('A narrow range needs a written reason');
+  return { [exception]: true as const, reason: reason.trim() };
+}
+type NumberOptions = KnobOptions<number> & { min: number; max: number; step?: number; narrow?: ReturnType<typeof narrowRange> };
 
 /** A bounded scalar. Its optional grid starts at min. */
 export function numberKnob(id: string, options: NumberOptions): TuningKnob<number> {
@@ -18,7 +25,7 @@ export function numberKnob(id: string, options: NumberOptions): TuningKnob<numbe
   if (!Number.isFinite(min) || !Number.isFinite(max) || min > max || (step !== undefined && !(Number.isFinite(step) && step > 0))) {
     throw new Error(`Invalid numeric bounds for ${id}`);
   }
-  return defineTuningKnob(id, options, { view: 'number', min, max, step, validate(value): value is number {
+  return defineTuningKnob(id, options, { view: 'number', min, max, step, narrowReason: options.narrow?.reason, validate(value): value is number {
     if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) return false;
     if (step === undefined) return true;
     const steps = (value - min) / step;
@@ -27,8 +34,9 @@ export function numberKnob(id: string, options: NumberOptions): TuningKnob<numbe
 }
 
 /** Direct this joint on the picture. Bind its bounded travel with definePoseHandle. */
-export function poseKnob(id: string, options: NumberOptions): TuningKnob<number> {
-  const knob = numberKnob(id, options);
+export function poseKnob(id: string, options: KnobOptions<number> & { joint: PoseJoint; step?: number; min?: never; max?: never }): TuningKnob<number> {
+  if ('min' in options || 'max' in options) throw new Error(`Pose ${id} takes its limits from the rig joint`);
+  const knob = numberKnob(id, { ...options, min: options.joint.min, max: options.joint.max });
   return { ...knob, editor: { ...knob.editor, view: 'pose' } };
 }
 
@@ -52,6 +60,7 @@ export function choiceKnob<const T extends string | boolean | number>(id: string
 export function curveKnob(id: string, options: KnobOptions<TuningCurveValue> & { original?: (progress: number) => number }): TuningKnob<TuningCurveValue> {
   const original = options.original;
   return defineTuningKnob(id, options, { view: 'curve', validate: isTuningCurve,
+    extremes: [{ x1: 0, y1: 1, x2: 0, y2: 1 }, { x1: 1, y1: 0, x2: 1, y2: 0 }],
     response: original && ((value, progress) => tuningCurveAt(value, progress, original)),
   });
 }

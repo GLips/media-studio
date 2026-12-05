@@ -46,7 +46,7 @@ export function TuningPerformanceLane({ lane, dock, view, gesture }: Props) {
           const knob = beat.drag && dock.knobs.find(k => k.id === beat.drag?.knob);
           if (knob) return <TuningLaneEdge key={beat.id} dock={dock} knob={knob} frame={beat.frame} snap={false}
             gesture={gesture} window={{frames: visible, start: view.start}}
-            marker={{ label: beat.label, row, address: { performance: lane.id, beat: beat.id, values: dock.values } }} />;
+            marker={{ label: beat.label, row, limits: beat.drag?.limits, address: { performance: lane.id, beat: beat.id, values: dock.values } }} />;
           return <UnstyledButton fz="xs" key={beat.id} title={`${beat.label} · ${tuningTime(beat.frame, dock.resolved.fps)}`}
             aria-label={`Go to ${beat.label}`} onClick={() => dock.onSeek(beat.frame)}
             {...stylex.props(s.beatMarker(row), s.fixedBeat, s.at(`${left}px`))}>{beat.label}</UnstyledButton>;

@@ -14,6 +14,7 @@ export function useTuningTransport(initial: number, fps: number, frames: number,
   const [looping, enableLoop] = useState(false);
   const [marks, setMarks] = useState<Marks>({ scope: '', manual: false, range: { from: initial, end: initial + fps * 2 } });
   const region = boundedLoop(marks.range, frames);
+  const marked = looping ? region : undefined;
   const mediaStarted = useRef<TuningRun | undefined>(undefined);
   const previous = useRef({ frame: initial, rate: 0, looping: false });
 
@@ -62,14 +63,18 @@ export function useTuningTransport(initial: number, fps: number, frames: number,
   const advance = useEffectEvent((active: TuningRun, now: number) => {
     if (run !== active) return false;
     const tick = (f: number) => dispatch({ kind: 'tick', clock: active, frame: f });
-    if (readPlayback && active.rate > 0 && !active.join) {
-      if (looping && region.from === region.end) { tick(region.from); return true; }
+    if (readPlayback && active.rate > 0) {
+      const range = active.join ? boundedLoop(active.join, frames) : marked;
+      const repeats = active.join?.loop ?? looping;
+      if (repeats && range && range.from === range.end) { tick(range.from); return true; }
       const media = readPlayback();
       if (media?.playing) {
         mediaStarted.current = active;
         tick(clampTuningFrame(media.frame, frames));
       } else if (media && mediaStarted.current === active) {
-        dispatch({ kind: 'finish', clock: active, frame: looping ? region.from : frames - 1 });
+        const end = range?.end ?? frames - 1;
+        const next = active.resume && end < frames - 1 ? { origin: end + 1, time: now, rate: 1 } : undefined;
+        dispatch({ kind: 'finish', clock: active, frame: next?.origin ?? active.join?.park ?? end, next });
         return false;
       }
       return true;
@@ -98,7 +103,8 @@ export function useTuningTransport(initial: number, fps: number, frames: number,
   }, [run]);
   return {
     frame: clampTuningFrame(frame, frames), playing: !!run, rate: run?.rate ?? 0, region, looping, locatedAt,
-    playback: readPlayback && run && run.rate > 0 && !run.join ? { started: run.time, from: run.origin, range: looping ? region : undefined } : undefined,
+    playback: readPlayback && run && run.rate > 0 ? { started: run.time, from: run.origin,
+      range: run.join ? boundedLoop(run.join, frames) : marked, loop: run.join?.loop ?? looping } : undefined,
     seek, locate, play, replay, setRegion, propose, playLoop, toggleLoop,
     stepBy: (amount: number) => seek(frame + amount),
     shuttle: (direction: -1 | 1) => play(frame, reviewShuttleRate(run?.rate ?? 0, direction)),

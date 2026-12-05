@@ -25,12 +25,13 @@ export type { TuningViewerNote } from './tuning-note.ts';
 import { composeReviewFrameImage } from './review-mark-paint.ts';
 import { TuningWrites } from '../controllers/tuning-writes.ts';
 import { TuningCompare } from './tuning-compare.tsx';
-import { tuningComparedFrame } from './tuning-compare-clock.ts';
+import { controlComparisonAudition, stageTake, tuningComparedFrame } from './tuning-compare-clock.ts';
 import type { TuningPane } from './tuning-compare-pane.tsx';
 import { TuningInspector } from './tuning-inspector.tsx';
 import { tuningEditFrames, tuningTargetEdges } from './tuning-lane-clock.ts';
 import { TuningLanes } from './tuning-lanes.tsx';
 import { TuningPictureOverlay, TuningPictureRegions } from './tuning-picture.tsx';
+import { TuningPoseBreakages } from './tuning-pose-breakages.tsx';
 import { TuningPictureChecked } from './tuning-picture-checked.tsx';
 import { TuningStrideButtons } from './tuning-stride-buttons.tsx';
 import { tuningStrideControls, type TuningRuler, type TuningStrideStep } from './tuning-stride-controls.ts';
@@ -73,7 +74,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
   const [visible, setVisible] = useState<{ side: TuningSeen['side']; take: TuningTake; editable: boolean } | null>(null);
   const comparing = judging || visible?.editable === false;
   const frames = comparing ? Math.max(master.frames, comparison.frames) : master.frames;
-  const transport = useTuningTransport(props.initialFrame ?? 0, master.fps, frames, comparing ? undefined : props.readPlayback);
+  const transport = useTuningTransport(props.initialFrame ?? 0, master.fps, frames, comparing && !props.renderStage ? undefined : props.readPlayback);
   const pauseForNote = useEffectEvent(() => transport.pause());
   useEffect(() => {
     if (props.noteToRead) pauseForNote();
@@ -280,9 +281,9 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
     const stillFrame = {take, resolved: resolve(take.values), side: 'B', audible: false, muted: true, editable: false, playing: false, frame} as const;
     if (props.renderThumbnail) return props.renderThumbnail(stillFrame);
     if (round.subject.kind === 'still') return props.renderPicture(stillFrame);
-    return <TuningVideoThumbnail round={round} pane={stillFrame} size={sourceSize} />;
+    return <TuningVideoThumbnail round={round} values={take.values} frame={frame} size={sourceSize} />;
   }
-  function paneView(pane: TuningPane) {
+  function paneView(pane: TuningPane, peer?: TuningPane, follower = false) {
     const res = pane.take.values === current ? master : resolve(pane.take.values);
     const frame = seenFrame(pane.take, res);
     const evidence = pictureEvidence(pane.take);
@@ -298,6 +299,10 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
       playbackRate: Math.max(1, transport.rate),
       muted: muted || !pane.audible,
     };
+    const stage = !still && props.renderStage && !comparison.hasCheck && !evidence ? props.renderStage({
+      screen: follower, take: stageTake(pane, resolve, master, joinFrame), peer: peer && stageTake(peer, resolve, master, joinFrame), fps: master.fps, frames, frame: transport.frame,
+      rate: motion ? transport.rate : 0, muted, playback: transport.playback,
+    }) : undefined;
     const ratio = sourceSize.width / sourceSize.height;
     const width = actual ? `${sourceSize.width / window.devicePixelRatio}px` : `min(100cqw, ${ratio * 100}cqh)`;
     const panBy = (dx: number, dy: number) => {
@@ -320,8 +325,9 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
           {evidence ? (
             <Box component="img" {...stylex.props(s.image)} src={evidence.imageUrl} alt="Last checked frame" />
           ) : (
-            props.renderPicture(frameProps)
+            stage ?? props.renderPicture(frameProps)
           )}
+          <TuningPoseBreakages resolved={evidence ? resolve(evidence.values) : res} frame={frame} />
           {evidence && <Text size="xs" {...stylex.props(s.evidence)}>Checked {proofValues(evidence.values)} · {tuningTime(evidence.frame, resolve(evidence.values).fps)}{JSON.stringify(evidence.values) !== JSON.stringify(pane.take.values) && ` · Requested ${proofValues(pane.take.values)}`}</Text>}
           {(judging || !pane.editable) && !present && !decided && <Box aria-label={`Note on ${pane.take.label}`} {...stylex.props(s.noteSurface)}
             onClick={e => {
@@ -382,7 +388,12 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
     <Box {...stylex.props(s.root)}>
       <Box {...stylex.props(s.main)}>
         <TuningCompare controlComparison={compareControl}
-          onJudging={open => { setJudging(open); if (open) transport.pause(); }}
+          onJudging={(open, control) => {
+            setJudging(open);
+            const range = open && motion && control && controlComparisonAudition(control, current, master, resolve, joinFrame);
+            if (range) transport.playLoop(range);
+            else if (open) transport.pause();
+          }}
           matchesEvidence={take => {
             const evidence = pictureEvidence(take);
             return !evidence || JSON.stringify(evidence.values) === JSON.stringify(take.values);
@@ -443,7 +454,10 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
             resolved={resolved}
             disabled={decided || !activePane.editable}
             begin={begin}
-            preview={(id, value) => setDraft({ ...grab.current.values, [id]: value })}
+            frame={evidenceFrame}
+            preview={(id, value, frame) => {
+              setDraft({ ...grab.current.values, [id]: value });
+              if (!still && frame !== undefined) transport.preview(frame); }}
             land={(id, value) => land({ ...grab.current.values, [id]: value }, id)}
             cancel={cancelEdit}
             onClose={() => inspect(false)}

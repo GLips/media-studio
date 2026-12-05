@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { combineTuningGizmos } from './tuning-gizmo.ts';
+import { definePoseJoint } from './pose-joint.ts';
 import { poseKnob } from './tuning-knobs.ts';
 import { definePoseHandle } from './pose-handle.ts';
 
-const knob = poseKnob('opening', { label: 'Hinge', initial: 45, min: 15, max: 123, step: 5 });
+const knob = poseKnob('opening', { label: 'Hinge', initial: 45, joint: definePoseJoint({min: 15, max: 123}), step: 5 });
 const values = { opening: 45, weight: .8 };
 const point = (angle: number) => ({ x: .5 + .3 * Math.cos(angle * Math.PI / 180), y: .5 - .3 * Math.sin(angle * Math.PI / 180) });
 const path = definePoseHandle(knob, values, {
@@ -19,10 +20,11 @@ test('a projected hinge follows its arc, lands once on the joint grid and stops 
   assert.deepEqual(path.grips(6), []);
   assert.deepEqual(path.moveGrip(grip, 5, grip.at, point(73)), { opening: 75, weight: .8 });
   assert.deepEqual(path.moveGrip(grip, 5, grip.at, point(133)), { opening: 120, weight: .8 });
+
 });
 
 test('two joints sharing a target receive their own inverse and have one hit region', () => {
-  const weight = poseKnob('weight', { label: 'Weight', initial: .8, min: 0, max: 1 });
+  const weight = poseKnob('weight', { label: 'Weight', initial: .8, joint: definePoseJoint({min: 0, max: 1}) });
   const aim = definePoseHandle(weight, values, { target: 'board', project: (_frame, x) => ({ x, y: .7 }) });
   const rig = combineTuningGizmos(path, aim);
   const [, grip] = rig.grips(5);

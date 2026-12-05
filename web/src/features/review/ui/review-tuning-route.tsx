@@ -7,10 +7,10 @@ import { projectFileUrl } from '#web/shared/media-urls.ts';
 import { useProjectPulse } from '#web/features/projects/index.ts';
 import { reviewFileQueryOptions } from '../controllers/review-queries.ts';
 import { tuningContextLanes } from './tuning-context-lanes.tsx';
-import { Button, Menu, Text } from '@mantine/core';
+import { Box, Button, Menu, Text } from '@mantine/core';
 import { useQuery } from '@tanstack/react-query';
-import type { PlayerRef } from '@remotion/player';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { TuningStagePlayer, type TuningStageHandle } from './tuning-stage-player.tsx';
+import { useRef, useState, type ReactNode } from 'react';
 import { proofFrame, compositionVideoFormat } from '#lib/picture/composition/studio/video-tuning.ts';
 import { stillSize } from '#lib/picture/composition/studio/still-tuning.ts';
 import type { Tuning, TuningRoundKey, TuningRoundView } from '#lib/platform/tuning/models/tuning.ts';
@@ -41,11 +41,12 @@ type HostProps<P> = {
   tuning: Tuning<P>; round: TuningRoundKey; size: { width: number; height: number }; frame?: number;
   renderPicture: (pane: TuningViewerFrame<P>) => ReactNode; displayed?: (side: 'A' | 'B') => number | undefined;
   readPlayback?: TuningViewerProps<P>['readPlayback'];
+  renderStage?: TuningViewerProps<P>['renderStage'];
   inspectionFrame?: TuningViewerProps<P>['inspectionFrame'];
   fileReview?: ReactNode; renderSwitch?: ReactNode; contextLanes?: TuningViewerProps<P>['contextLanes'];
 };
 
-function LoadedRound<P>({ artifact, initial, tuning, round, size, frame, renderPicture, displayed, readPlayback, fileReview, renderSwitch, contextLanes, inspectionFrame }: HostProps<P> & { initial: TuningRoundView }) {
+function LoadedRound<P>({ artifact, initial, tuning, round, size, frame, renderPicture, displayed, readPlayback, renderStage, fileReview, renderSwitch, contextLanes, inspectionFrame }: HostProps<P> & { initial: TuningRoundView }) {
   const [search, setSearch] = useReviewSearch();
   const draft = useReviewDraft(JSON.stringify(round));
   const ops = useReviewOps(round.project);
@@ -73,7 +74,7 @@ function LoadedRound<P>({ artifact, initial, tuning, round, size, frame, renderP
       <TuningViewer tuning={tuning} initial={initial} review={service} sourceSize={size}
         lastChecked={proof.data ?? undefined} contextLanes={contextLanes} inspectionFrame={inspectionFrame} noteToRead={noteToRead}
         formatStrip={<Text size="xs" px="inset">{size.width} × {size.height} · {round.subject.kind === 'still' ? round.subject.preset : 'Proof frame'}</Text>}
-        initialFrame={frame ?? search.f ?? (file && roundArrivalFrame(file, round))} renderPicture={renderPicture} displayedFrame={displayed} readPlayback={readPlayback}
+        initialFrame={frame ?? search.f ?? (file && roundArrivalFrame(file, round))} renderStage={renderStage} renderPicture={renderPicture} displayedFrame={displayed} readPlayback={readPlayback}
         suspended={drawing && draft.isOpen}
         roundHistory={file && { file, openPin: id => setSearch({ note: id }) }}
         renderMarks={pane => {
@@ -112,8 +113,8 @@ export function ReviewTuningRoute({ project, path, children, artifact }: RoutePr
   const video = useProjectVideo(project);
   const still = useProjectStill(project);
   const [search] = useReviewSearch();
-  const a = useRef<PlayerRef>(null), b = useRef<PlayerRef>(null);
-  const ref = (side: 'A' | 'B') => side === 'A' ? a : b;
+  const clock = useRef<TuningStageHandle>(null);
+  const [screen, setScreen] = useState<HTMLDivElement | null>(null);
   const renderSwitch = <ReviewSourceSwitch rendered={false} hasRender={!!artifact}/>;
   const rendered = search.view && search.view !== 'stage';
   const modules = video.state === 'ready' ? video.modules : null;
@@ -123,9 +124,10 @@ export function ReviewTuningRoute({ project, path, children, artifact }: RoutePr
     const frame = round.subject.kind === 'frame' ? proofFrame(modules.video, round.subject) : undefined;
     if (rendered) return <HasLiveDraft.Provider value>{children}</HasLiveDraft.Provider>;
     return <BoundRound artifact={artifact} tuning={modules.tuning} round={round} size={compositionVideoFormat(modules.video)} frame={frame} inspectionFrame={subject.kind === 'frame' ? candidate => proofFrame(candidate.piece, subject) : undefined} contextLanes={round.subject.kind === 'video' ? tuningContextLanes : undefined} fileReview={artifact ? children : undefined} renderSwitch={renderSwitch}
-      readPlayback={() => b.current ? {frame: b.current.getCurrentFrame(), playing: b.current.isPlaying()} : undefined}
-      displayed={side => ref(side).current?.getCurrentFrame()}
-      renderPicture={pane => <TuningPlayer project={project} round={round} pane={pane} player={ref(pane.side)} />} />;
+      readPlayback={() => clock.current?.playback()} displayed={side => clock.current?.displayed(side)}
+      renderStage={stage => stage.screen ? <Box ref={setScreen}/> :
+        <TuningStagePlayer stage={stage} modules={modules} subject={round.subject} screen={screen} clock={clock} />}
+      renderPicture={pane => <ProjectVideoPlayer project={project} tuningSubject={round.subject} tuningValues={pane.take.values} frame={pane.frame} />} />;
   }
   const source = still.data;
   const stillRound = source && projectTuningRound(project, source, path);
@@ -140,43 +142,4 @@ export function ReviewTuningRoute({ project, path, children, artifact }: RoutePr
   if (!artifact && video.state === 'failed') throw new Error(video.error);
   if (!artifact && still.error) throw still.error;
   return children;
-}
-
-function TuningPlayer({ project, round, pane, player }: {
-  project: string; round: TuningRoundKey; pane: TuningViewerFrame<unknown>; player: React.RefObject<PlayerRef | null>;
-}) {
-  const [ready, setReady] = useState(false);
-  const previous = useRef<{ started?: number; playing: boolean; frame: number; correction: number }>({playing: false, frame: pane.frame, correction: 0});
-  useLayoutEffect(() => {
-    const handle = player.current;
-    if (!ready || !handle) return;
-    const muted = pane.muted || !pane.playing;
-    if (muted !== handle.isMuted()) {
-      if (muted) handle.mute();
-      else handle.unmute();
-    }
-    const {started, playing, frame, correction} = previous.current;
-    const now = performance.now();
-    const current = handle.getCurrentFrame();
-    const next = { started: pane.playback?.started, playing: pane.playing, frame: pane.frame, correction };
-    previous.current = next;
-    if (!pane.playing) return;
-    if (pane.playback) {
-      // Let this player advance its own composition and audio. Seeking to a wall clock while a clip
-      // buffers keeps restarting both. Only a new transport command positions the media.
-      if (started !== pane.playback.started && current !== pane.playback.from) handle.seekTo(pane.playback.from);
-    } else {
-      const wrapped = pane.frame < frame;
-      const drift = Math.abs(current - pane.frame);
-      if (current !== pane.frame && (!handle.isPlaying() || wrapped || (drift > 2 && now - correction > 300))) {
-        handle.seekTo(pane.frame);
-        next.correction = now;
-      }
-    }
-    if (!handle.isPlaying() && (!pane.playback || !playing || started !== pane.playback.started)) handle.play();
-  }, [pane.muted, pane.playing, pane.frame, pane.playback, player, ready]);
-  const range = pane.playback?.range;
-  const looping = range && range.end > range.from;
-  return <ProjectVideoPlayer project={project} tuningSubject={round.subject} tuningValues={pane.take.values}
-    onLoadState={load => setReady(load.state === 'ready')} playbackRate={pane.playbackRate} playbackRange={looping ? range : pane.playback && 'full'} frame={pane.playing ? undefined : pane.frame} playerRef={player} />;
 }

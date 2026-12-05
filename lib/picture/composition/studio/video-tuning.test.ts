@@ -13,9 +13,9 @@ const proof = { kind: 'frame', composition: 'credit', at: { scene: 'card', edge:
 
 function credit(fps: number, disconnect = false) {
   const hold = sectionLength('hold', {
-    label: 'Hold the credit', initial: 4, min: 1, max: 5, step: 0.25,
+    label: 'Hold the credit', initial: 4, step: 0.25,
     span: { from: { scene: 'card', edge: 'start' }, to: { scene: 'card', edge: 'end' } },
-    fill: seconds => defineStoryboard({ title: 'Credit', fps, scenes: {
+    fill: seconds => defineStoryboard({ title: 'Credit', fps, target: { seconds: 5, max: 6 }, scenes: {
       card: { seconds, onScreen: 'Credit', motion: 'Hold', cues: { print: 0.2 } },
       fade: { seconds: 1, onScreen: 'Logo', motion: 'Fade' },
     } }),

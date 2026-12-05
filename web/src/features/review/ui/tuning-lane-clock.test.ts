@@ -61,7 +61,7 @@ test('edit navigation lands once on coincident cuts and skips decorative beats, 
 });
 
 test('grabbing a causal beat preserves the original sub-frame value until the marker moves; nudges cross its grid', () => {
-  const knob = beatKnob('slip', { label: 'Slip', min: .1, max: .9, step: .05, initial: .45 });
+  const knob = beatKnob('slip', { label: 'Slip', step: .05, initial: .45 });
   function candidate(values: TuningValues): TuningClock {
     const offset = values.slip;
     if (typeof offset !== 'number') throw new Error('Expected a threshold');

@@ -1,7 +1,7 @@
 import { Box, Button, Group, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { ArrowLeftRight, Columns2, Crosshair, PanelLeftClose } from 'lucide-react';
-import { useEffect, useEffectEvent, useImperativeHandle, useState, type Ref, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type Ref, type ReactNode } from 'react';
 import type { TuningChange, TuningKnob, TuningRoundView, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import { IconButton } from '#web/shared/ui/icon-button.tsx';
 import { colors, radius, spacing } from '#web/shared/ui/theme.stylex.ts';
@@ -24,7 +24,6 @@ const styles = stylex.create({
   actions: { display: 'flex', gap: spacing.tight, pointerEvents: 'auto', alignItems: 'center' },
   stage: { flex: '1 1 0', position: 'relative', minHeight: 0, minWidth: 0, overflow: 'hidden', isolation: 'isolate' },
   pane: { position: 'absolute', inset: 0, overflow: 'hidden', backgroundColor: colors.ground, display: 'flex', flexDirection: 'column' },
-  invisible: { visibility: 'hidden', pointerEvents: 'none' },
   left: { right: '50%', borderRightStyle: 'solid', borderRightColor: colors.line, borderRightWidth: '1px' },
   right: { left: '50%' },
   clip: (wipe: number) => ({ clipPath: `inset(0 ${(1 - wipe) * 100}% 0 0)`, zIndex: 1 }),
@@ -39,9 +38,9 @@ const styles = stylex.create({
 type Props = {
   controlComparison?: Ref<(knob: TuningKnob) => void>;
   matchesEvidence: (take: TuningTake) => boolean;
-  sheet: { timeFor: (take: TuningTake, frame: number) => string; cue: number; ratio: number; frameFor: (take: TuningTake, cue: number) => number; render: (take: TuningTake, frame: number) => ReactNode }; targetsVisible: boolean; onTargets: () => void; onJudging: (value: boolean) => void;
+  sheet: { timeFor: (take: TuningTake, frame: number) => string; cue: number; ratio: number; frameFor: (take: TuningTake, cue: number) => number; render: (take: TuningTake, frame: number) => ReactNode }; targetsVisible: boolean; onTargets: () => void; onJudging: (value: boolean, audition?: TuningKnob) => void;
   view: TuningRoundView; current: TuningValues; write: (change: TuningChange) => Promise<void>;
-  renderPane: (pane: TuningPane) => ReactNode; quality?: (take: TuningTake) => string;
+  renderPane: (pane: TuningPane, peer?: TuningPane, follower?: boolean) => ReactNode; quality?: (take: TuningTake) => string;
   onViewChange?: (side: TuningPane['side'], take: TuningTake, editable: boolean) => void; hotkeysEnabled?: boolean;
   onSlotsChange?: (takes: readonly TuningTake[]) => void;
   motionEnabled?: boolean; fullFrame?: boolean; reference?: TuningTake;
@@ -53,12 +52,15 @@ export function TuningCompare({ controlComparison, matchesEvidence, sheet, targe
     selected, presented, peek, preview, shown, split, compareWithCurrent, choose, takes, failure } = useTuningCompareSession({ view, current, write, onViewChange, onSlotsChange, hotkeysEnabled, motionEnabled, reference });
   const [wipe, moveWipe] = useState(.5);
   const [sheetCue, setSheetCue] = useState(sheet.cue);
+  const audition = useRef<TuningKnob | undefined>(undefined);
   useImperativeHandle(controlComparison, () => knob => {
+    if (opened) onJudging(true, knob);
+    else audition.current = knob;
     setSheetCue(sheet.cue);
     compareControl(knob);
   });
   const notify = useEffectEvent(onJudging);
-  useEffect(() => { notify(opened); }, [opened]);
+  useEffect(() => { notify(opened, audition.current); audition.current = undefined; }, [opened]);
   const disabled = busy || view.state === 'decided';
   let takeNumber = 1;
   while (view.takes.some(take => take.label === `Take ${takeNumber}`)) takeNumber++;
@@ -96,10 +98,11 @@ export function TuningCompare({ controlComparison, matchesEvidence, sheet, targe
     </Box>}
     <Box {...stylex.props(styles.stage)}>
       {sides.map(s => {
-        if (s === 'A' && !shown) return null;
-        const take = presented[s], hidden = !split && side !== s;
-        return <Box key={s} onPointerDownCapture={() => { if (split) latch(s); }} inert={hidden || undefined} aria-hidden={hidden || undefined} {...stylex.props(styles.pane, hidden && styles.invisible, twoUp && (s === 'A' ? styles.left : styles.right), wiping && s === 'A' && styles.clip(wipe))}>
-          {renderPane({side:s,take,audible:side === s && motion,editable:!shown && take.key === 'current'})}
+        if (!split && side !== s) return null;
+        const take = presented[s];
+        return <Box key={s} onPointerDownCapture={() => { if (split) latch(s); }} {...stylex.props(styles.pane, twoUp && (s === 'A' ? styles.left : styles.right), wiping && s === 'A' && styles.clip(wipe))}>
+          {renderPane({side:s,take,audible:side === s && motion,editable:!shown && take.key === 'current'},
+            split && s === 'B' ? {side:'A',take:presented.A,audible:side === 'A' && motion,editable:false} : undefined, split && s === 'A')}
           {!fullFrame && shown && !wiping && <Box {...stylex.props(styles.tag)}>{paneTag(s)}</Box>}
         </Box>;
       })}

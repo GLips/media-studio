@@ -1,4 +1,5 @@
 import { latestTuningDecision, startTuningRound } from './review-round-carry.ts';
+import { tuningBakeIntent } from './tuning-bake-intent.ts';
 import { parseProjectRef } from '#lib/platform/project/models/project-ref.ts';
 // The project worker supplies the authored binding. Only its evidence and complete JSON values enter review records.
 import { createHash } from 'node:crypto';
@@ -37,8 +38,9 @@ export function createTuningDecision(file: ReviewFile, at: string, source: Revie
   let id = newReviewId();
   while (file.threads.some(t => t.id === id) || file.decisions.some(d => d.id === id)) id = newReviewId();
   const seed = startTuningRound(latestTuningDecision(file, source.round), source.round, source.tuning);
+  const candidate = source.tuning.resolve(source.round.subject, seed.current.values);
   return { id, at, topic: reviewTuningTopic(source.round), question: `Which settings should go into ${reviewTuningSubjectName(source.round.subject)}?`, state: 'open', choose: 'one',
-    tuning: { ...seed, frames: source.tuning.resolve(source.round.subject, seed.current.values).frames, presets: source.tuning.presets, differences: differences(source, seed.original.values, seed.current.values), pairs: [], operations: [] },
+    tuning: { ...seed, frames: candidate.frames, bakeIntent: tuningBakeIntent(candidate), presets: source.tuning.presets, differences: differences(source, seed.original.values, seed.current.values), pairs: [], operations: [] },
     candidates: [seed.original, { key: 'current', label: 'Current', values: seed.current.values }].map(t => ({ key: t.key, label: t.label, meta: {}, text: JSON.stringify(t.values) })) };
 }
 
@@ -97,7 +99,9 @@ function applyChange(source: ReviewTuningSource, decision: ReviewDecision, recor
     values = pair[pair.answer].values;
   } else values = canonicalTuningValues(source.tuning.knobs, change.values);
   record.current = { ...current, values };
-  record.frames = source.tuning.resolve(source.round.subject, values).frames;
+  const candidate = source.tuning.resolve(source.round.subject, values);
+  record.frames = candidate.frames;
+  record.bakeIntent = tuningBakeIntent(candidate);
   record.differences = differences(source, record.original.values, values);
   const selected = decision.candidates.find(c => c.key === 'current');
   if (selected) selected.text = JSON.stringify(values);

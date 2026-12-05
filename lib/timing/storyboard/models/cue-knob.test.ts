@@ -19,7 +19,7 @@ function resolve(candidate: Storyboard) {
 }
 
 test('a fitted bar inverts each requested video frame, including picture lead and a non-musical introduction', () => {
-  const knob = cueKnob(board, 'turn.reveal', { label: 'When', min: 0, max: 3 });
+  const knob = cueKnob(board, 'turn.reveal', { label: 'When' });
   const base = resolve(board), turn = base.scene('turn');
   assert.equal(knob.initial, board.scenes.turn.cues.reveal);
   for (let frame = turn.origin; frame <= turn.beatFrames[3]; frame++) {
@@ -31,7 +31,7 @@ test('a fitted bar inverts each requested video frame, including picture lead an
 });
 
 test('a frame nudge on a hard grid advances a legal step and stops at a non-aligned maximum', () => {
-  const knob = cueKnob(board, 'turn.reveal', { label: 'When', min: 0, max: 3.1, step: 0.5 });
+  const knob = cueKnob(board, 'turn.reveal', { label: 'When', reserveFrames: 34, step: 0.5 });
   const base = resolve(board), edge = base.cue('turn.reveal');
   assert.equal(timingEdgeOf(knob)!.valueAtFrame(base, edge, 2), 2);
   assert.equal(timingEdgeOf(knob)!.valueAtFrame(base, edge - 1, 2), 1.5);

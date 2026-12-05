@@ -1,4 +1,5 @@
 import type { PerformanceLane } from './tuning-performance.ts';
+import type { PoseBreakage } from './pose-joint.ts';
 
 // Contracts shared by authored pieces, the live reviewer and the render worker. Only descriptors and values cross the wire.
 
@@ -29,8 +30,13 @@ export type TuningGroup = {
 export type TuningEditor<T extends TuningJson> = {
   validate(value: TuningJson): value is T;
   /** Built-in control the reviewer can present for this domain value. */
-  view: 'number' | 'choice' | 'curve' | 'timing' | 'beat' | 'pose' | 'feel' | 'color' | 'custom';
+  view: 'number' | 'choice' | 'curve' | 'timing' | 'beat' | 'pose' | 'feel' | 'response' | 'color' | 'custom';
+  /** Translate an incompatible setting from a previous round. Return undefined to report a carry omission. */
+  carry?(saved: TuningJson, previousUnit: string | undefined, values: TuningValues): T | undefined;
   min?: number; max?: number; step?: number; choices?: readonly T[];
+  narrowReason?: string;
+  /** Representative extremes of a nonnumeric domain for the models-only tuning gate. */
+  extremes?: readonly T[];
   /** The motion drawn in the feel editor, sampled over the whole gesture at normalized time. */
   response?(this: void, value: T, progress: number, values: TuningValues): number;
   /** A palette entry can retain a named value used in earlier rounds. */
@@ -44,7 +50,8 @@ export type TuningEdge = { span: TuningSpan; grip: 'from' | 'to'; changesSceneEn
 export type TuningTrack = { label: string; intervals: readonly { from: number; end: number; label: string }[] };
 export type TuningResolvedLane = {
   id: string; intervals: readonly { from: number; end: number }[];
-  grip?: { frame: number; edge: TuningEdge }; curve?: readonly { frame: number; value: number }[];
+  grip?: { frame: number; edge: TuningEdge; bounds?: { min: number; max: number; extend?: boolean } };
+  curve?: readonly { frame: number; value: number }[];
 };
 export type TuningRect = { x: number; y: number; width: number; height: number }; // normalized
 export type TuningPoint = { x: number; y: number };
@@ -56,6 +63,10 @@ export type ResolvedTuning<Piece> = {
   piece: Piece; fps: number; frames: number; lanes: readonly TuningResolvedLane[];
   tracks?: readonly TuningTrack[];
   performances?: readonly PerformanceLane[];
+  /** Known rig failures at this exposure, in normalized picture coordinates. */
+  breakages?(frame: number): readonly PoseBreakage<TuningPoint>[];
+  /** Numeric landmarks from the same model used to draw this exposure. */
+  samplePose?(frame: number): readonly number[];
   magnets: readonly { frame: number; label: string; kind: 'word' | 'beat' | 'cue' }[];
   region(target: string, frame: number): TuningRect | null;
   grips(frame: number): readonly TuningCanvasGrip[];

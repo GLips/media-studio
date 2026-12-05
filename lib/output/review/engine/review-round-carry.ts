@@ -14,9 +14,15 @@ function carriedValues(tuning: Tuning<unknown>, round: TuningRoundKey, record: R
   for (const [id, value] of Object.entries(take.values)) {
     const knob = knobs.get(id), old = previous.get(id);
     if (!knob) omit(id, 'control removed');
-    else if (old && (old.domain || old.unit !== undefined) && old.unit !== knob.unit) omit(id, 'unit changed');
-    else if (!knob.editor.validate(value)) omit(id, 'outside the new settings');
-    else next[id] = value;
+    else {
+      const unitChanged = old && (old.domain || old.unit !== undefined) && old.unit !== knob.unit;
+      if (!unitChanged && knob.editor.validate(value)) next[id] = value;
+      else {
+        const migrated = knob.editor.carry?.(value, old?.unit, take.values);
+        if (migrated !== undefined && knob.editor.validate(migrated)) next[id] = migrated;
+        else omit(id, unitChanged ? 'unit changed' : 'outside the new settings');
+      }
+    }
   }
   // Some projects constrain pairs of otherwise valid controls. Try the complete take first so coupled
   // settings survive together. On failure retain each compatible edit and identify the rejected values.
