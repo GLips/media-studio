@@ -24,20 +24,28 @@ const stylexVitePlugin: PluginOption = stylexUnplugin.vite({
 
 // Vite watches only web/, so a project's storyboard.ts added after the server starts reaches the plan page's globs
 // (storyboard-modules.ts) only if watched here. Warning: Vite's watcher disables globbing, so work/projects/*/… would
-// be a literal path. work/projects is watched whole instead, ignoring all but the globbed files, never footage.
+// be a literal path. work/projects is watched whole instead, including scene imports and their media. Review writes and renders stay outside the source watcher.
 const PROJECTS_ROOT = join(STUDIO_ROOT, 'work', 'projects');
-const watchedInProject = new Set(['storyboard.ts', 'audio', 'audio/manifest.ts', 'music', 'music/index.ts']);
+const projectEntries = new Set(['storyboard.ts', 'audio', 'audio/manifest.ts', 'music', 'music/index.ts', 'video.tsx', 'stills.tsx']);
+const liveProjects = new Set<string>();
 const ignoredInProjects = (path: string): boolean => {
   const inside = relative(PROJECTS_ROOT, path);
   if (inside === '' || inside.startsWith('..') || isAbsolute(inside)) return false;
-  const [, ...rest] = inside.split(sep);
-  return rest.length > 0 && !watchedInProject.has(rest.join('/'));
+  const [project, ...rest] = inside.split(sep);
+  if (liveProjects.has(project)) return rest.some(part => part.startsWith('.') || ['out', 'review', 'node_modules', 'host'].includes(part));
+  return rest.length > 0 && !projectEntries.has(rest.join('/'));
 };
 const watchProjectStoryboards: PluginOption = {
   name: 'studio-watch-project-storyboards',
   config: () => ({ server: { watch: { ignored: [ignoredInProjects] } } }),
   configureServer(server) {
     server.watcher.add(PROJECTS_ROOT);
+  },
+  // Once an entry loads, Vite may also watch its imported scene code and media.
+  load(id) {
+    const [project, entry] = relative(PROJECTS_ROOT, id.split('?')[0]).split(sep);
+    if (entry === 'video.tsx' || entry === 'stills.tsx') liveProjects.add(project);
+    return null;
   },
 };
 

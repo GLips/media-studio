@@ -1,11 +1,20 @@
 // composition-props.ts: what Node hands the compositions Root.tsx registers (lib/picture/composition/studio/Root.tsx),
 // and how it renders them: the contract between the renderer (lib/output/render/engine/) and the composition.
 
+import type { TuningSubject, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import type { PictureDraft } from '#lib/picture/frame/models/picture-draft.ts';
 import type { LensMode } from '#lib/picture/lens/models/lens-mode.ts';
 import type { TraceDetail } from '#lib/platform/trace/models/trace-detail.ts';
 
-export type VideoProps = {
+/** Serializable input shared by the Player, selectComposition and renderFrames/renderStill. */
+export type CompositionTuningProps = {
+  /** Complete canonical knob values for the candidate. Omit to render the ordinary source export. */
+  tuningValues?: TuningValues;
+  /** Defaults to the selected project's video (or the selected solo blockout). */
+  tuningSubject?: TuningSubject;
+};
+
+export type VideoProps = CompositionTuningProps & {
   /** Burn captions in. */
   captions: boolean;
   /** Measure every frame for the framing check and motion tracks (see probe.tsx). */
@@ -52,7 +61,7 @@ export type VideoProps = {
 export type PaintingValuesProp = Readonly<Record<string, Readonly<Record<string, string | number | boolean>>>>;
 
 /** One previs scene's blockout alone (BlockoutSolo), for `studio gen video`, run for the chosen model's `seconds`. */
-export type BlockoutSoloProps = { scene: string; seconds: number };
+export type BlockoutSoloProps = CompositionTuningProps & { scene: string; seconds: number };
 
 export type ReplayProps = VideoProps & { order: number[] };
 

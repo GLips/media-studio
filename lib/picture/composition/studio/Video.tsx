@@ -9,7 +9,7 @@ import { AbsoluteFill, Sequence, useCurrentFrame, useRemotionEnvironment, useVid
 import { levelGain, musicBedGainAt, recordedPieceClips, VOICE_LUFS } from '#lib/timing/sound/models/mix.ts';
 import { libraryMediaUrl } from '#lib/footage/library/studio/library-media.ts';
 import type { PrevisClip } from '#lib/footage/previs/studio/previs.ts';
-import type { BlockoutSoloProps, VideoProps } from '#lib/picture/video/models/composition-props.ts';
+import type { VideoProps } from '#lib/picture/video/models/composition-props.ts';
 import { PrevisClipPlayer } from '#lib/footage/previs/studio/previs.tsx';
 import { unmeasuredAttrs } from '#lib/picture/measurement/studio/motion-tag.ts';
 import { FrameProbe } from '#lib/picture/measurement/studio/probe.tsx';
@@ -155,7 +155,7 @@ function SceneLayer({ scene, t, alpha, transparent = false, clip, overlay = true
 }
 
 /** One previs scene's blockout alone over its previsSpan, silent, without its overlay: the reference video `studio gen video` sends. */
-export function BlockoutSolo({ video, scene: sceneId }: BlockoutSoloProps & { video: VideoDef }) {
+export function BlockoutSolo({ video, scene: sceneId }: { video: VideoDef; scene: string; seconds?: number }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const tl = useMemo(() => laidVideoOf(video), [video]);

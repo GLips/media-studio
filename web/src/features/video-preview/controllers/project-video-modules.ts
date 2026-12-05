@@ -8,6 +8,8 @@
 // Re-timing live: this module accepts its own updates, so an edit to storyboard.ts, a scene, or anything video.tsx
 // imports stops here rather than reloading the page. Version and listeners live in `import.meta.hot.data`, shared by
 // every copy.
+import type { StillTuningSource } from '#lib/picture/composition/studio/still-tuning.ts';
+import type { VideoTuningSource, VideoTuning } from '#lib/picture/composition/studio/video-tuning.ts';
 import type { VideoDef } from '#lib/picture/video/studio/video.ts';
 import type { VideoProjectModules } from '#lib/picture/composition/studio/Video.tsx';
 
@@ -15,7 +17,8 @@ import type { VideoProjectModules } from '#lib/picture/composition/studio/Video.
 const VIDEO_PROJECTS_PREFIX = '../../../../../work/projects/';
 
 type ProjectVideoModuleSources = {
-  videos: Record<string, () => Promise<{ default?: VideoDef | null }>>;
+  stills: Record<string, () => Promise<StillTuningSource>>;
+  videos: Record<string, () => Promise<VideoTuningSource>>;
   generated: Record<string, () => Promise<VideoProjectModules>>;
 };
 
@@ -24,7 +27,8 @@ type ProjectVideoModulesShared = { sources?: ProjectVideoModuleSources; version?
 // SAFETY: Vite types `hot.data` as any; this module is the only one that writes it, always in this shape.
 const shared = (import.meta.hot?.data ?? {}) as ProjectVideoModulesShared;
 shared.sources = {
-  videos: import.meta.glob<{ default?: VideoDef | null }>('../../../../../work/projects/*/video.tsx'),
+  stills: import.meta.glob<StillTuningSource>('../../../../../work/projects/*/stills.tsx'),
+  videos: import.meta.glob<VideoTuningSource>('../../../../../work/projects/*/video.tsx'),
   // The query must match STUDIO_PROJECT_MODULES_QUERY in the plugin; a glob takes only literals.
   generated: import.meta.glob<VideoProjectModules>('../../../../../work/projects/*/video.tsx', { query: '?studio-project-modules' }),
 };
@@ -43,8 +47,16 @@ export function onProjectVideoModulesChange(listener: () => void): () => void {
   return () => shared.listeners?.delete(listener);
 }
 
+async function sourceEpoch(project: string): Promise<string> {
+  const response = await fetch(`/studio-tuning-epoch/${encodeURIComponent(project)}`, { cache: 'no-store' });
+  if (!response.ok) throw new Error(`Could not read source generation for ${project} (HTTP ${response.status})`);
+  const epoch = await response.text();
+  if (!/^[a-f0-9]{64}$/.test(epoch)) throw new Error(`Invalid source generation for ${project}`);
+  return epoch;
+}
+
 /** A project's video ready to play: its definition, and what it plays from generated/. */
-export type ProjectVideoModules = VideoProjectModules & { video: VideoDef };
+export type ProjectVideoModules = VideoProjectModules & { project: string; video: VideoDef; tuning?: VideoTuning; epoch?: string };
 
 /**
  * `project`'s video, or null for a project with no video.tsx (or one exporting no video, a stills-only project).
@@ -55,6 +67,17 @@ export async function importProjectVideoModules(project: string): Promise<Projec
   const key = `${VIDEO_PROJECTS_PREFIX}${project}/video.tsx`;
   const loadVideo = videos?.[key], loadGenerated = generated?.[key];
   if (!loadVideo || !loadGenerated) return null;
-  const [{ default: video }, { previsClips, sfxCues }] = await Promise.all([loadVideo(), loadGenerated()]);
-  return video ? { video, previsClips, sfxCues } : null;
+  const [{ default: video, tuning }, { previsClips, sfxCues }] = await Promise.all([loadVideo(), loadGenerated()]);
+  if (!video) return null;
+  const epoch = tuning ? await sourceEpoch(project) : undefined;
+  return { project, video, tuning, epoch, previsClips, sfxCues };
+}
+
+/** Source for a native design page. The module's bindings name the actual design, preset and variant. */
+export async function importProjectStillModules(project: string) {
+  const key = `${VIDEO_PROJECTS_PREFIX}${project}/stills.tsx`;
+  const source = await shared.sources?.stills[key]?.();
+  if (!source?.default) return null;
+  const epoch = source.tuning ? await sourceEpoch(project) : undefined;
+  return { project, source, stills: source.default, tuning: source.tuning, epoch };
 }

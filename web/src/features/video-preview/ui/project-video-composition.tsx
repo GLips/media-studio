@@ -1,12 +1,15 @@
-import { Video } from '#lib/picture/composition/studio/Video.tsx';
-import { PictureRoot } from '#lib/picture/readback/studio/picture-root.tsx';
+import { useMemo } from 'react';
+import type { CompositionTuningProps } from '#lib/picture/video/models/composition-props.ts';
+import { CompositionPicture } from '#lib/picture/composition/studio/composition-picture.tsx';
+import { resolveCompositionVideo } from '#lib/picture/composition/studio/video-tuning.ts';
 import type { ProjectVideoModules } from '../controllers/project-video-modules.ts';
 
-/** The preview Player's composition: the video as a render draws it, in its picture root, with no render's reports. */
-export function ProjectVideoComposition({ modules: { video, previsClips, sfxCues }, captions }: { modules: ProjectVideoModules; captions: boolean }) {
-  return (
-    <PictureRoot>
-      <Video video={video} previsClips={previsClips} sfxCues={sfxCues} captions={captions} probe={false} blockouts={false} />
-    </PictureRoot>
-  );
+/** Live review draws the candidate through the render composition's own picture root. */
+export function ProjectVideoComposition({ modules, captions, tuningSubject, tuningValues }: CompositionTuningProps & {
+  modules: ProjectVideoModules; captions: boolean;
+}) {
+  const video = useMemo(() => resolveCompositionVideo({ default: modules.video, tuning: modules.tuning },
+    tuningSubject ?? { kind: 'video', composition: modules.project }, tuningValues), [modules, tuningSubject, tuningValues]);
+  return <CompositionPicture video={video} previsClips={modules.previsClips} sfxCues={modules.sfxCues}
+    tuningSubject={tuningSubject} captions={captions} probe={false} blockouts={false} />;
 }
