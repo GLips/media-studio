@@ -1,0 +1,91 @@
+import { Box, Text, UnstyledButton } from '@mantine/core';
+import * as stylex from '@stylexjs/stylex';
+import { Clock3, Image, Layers, RefreshCw, ScanLine } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { TuningFrameJob, TuningFrameRequest, TuningReview } from '#lib/platform/tuning/models/tuning.ts';
+import { colors, fonts, radius, spacing } from '#web/shared/ui/theme.stylex.ts';
+
+const styles = stylex.create({
+  strip: {
+    display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.gap, paddingInline: spacing.inset,
+    minHeight: spacing.bar, paddingBlock: spacing.tight, backgroundColor: colors.panel, color: colors.cream,
+    borderTopStyle: 'solid', borderTopWidth: '1px', borderTopColor: colors.line,
+  },
+  state: { display: 'inline-flex', alignItems: 'center', gap: spacing.gap, fontWeight: 600 },
+  qualifier: { color: colors.dim, fontWeight: 400 },
+  action: {
+    display: 'inline-flex', alignItems: 'center', gap: spacing.tight, minHeight: spacing.row,
+    borderRadius: radius.control, paddingInline: spacing.gap, color: colors.cream, 
+    backgroundColor: { default: colors.raised, ':hover': colors.line, ':disabled': colors.raised },
+  },
+  controls: { marginInlineStart: 'auto', display: 'flex', gap: spacing.gap, alignItems: 'center', flexWrap: 'wrap' },
+  stamp: { fontFamily: fonts.mono, color: colors.dim, fontVariantNumeric: 'tabular-nums' },
+  failure: { color: colors.danger, },
+});
+type ReadyFrame = Extract<TuningFrameJob, { state: 'ready' }>;
+type CheckedProps = { review: TuningReview; request: TuningFrameRequest; onShow: (job: ReadyFrame) => void; previous?: boolean };
+type PendingFrame = { state: 'starting'; request: TuningFrameRequest };
+type Failure = { state: 'failed'; request: TuningFrameRequest; reason: string };
+type CheckedState = PendingFrame | TuningFrameJob | Failure;
+
+function checkedButtonText(job: CheckedState | null) {
+  switch (job?.state) {
+    case 'failed': return 'Retry';
+    case 'queued':
+    case 'starting': return 'Waiting for GPU';
+    case 'drawing': return 'Rendering';
+    case 'ready': return 'Show checked frame';
+    default: return 'Render this frame';
+  }
+}
+
+/** Only a deliberate click requests a frame. Completed jobs keep the exact frame and values the worker received. */
+export function TuningPictureChecked(props: CheckedProps) {
+  return <CheckedFrame key={JSON.stringify(props.request.round)} {...props} />;
+}
+
+function CheckedFrame({ review, request, onShow, previous = true }: CheckedProps) {
+  const [job, setJob] = useState<CheckedState | null>(null);
+  const generation = useRef(0), timer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    return () => { generation.current += 1; window.clearTimeout(timer.current); };
+  }, []);
+  function render(captured: TuningFrameRequest) {
+    const generationAtStart = ++generation.current;
+    window.clearTimeout(timer.current);
+    setJob({ state: 'starting', request: captured });
+    const failed = (cause: unknown) => {
+      if (generation.current === generationAtStart) setJob({ state: 'failed', request: captured, reason: cause instanceof Error ? cause.message : String(cause) });
+    };
+    const receive = (next: TuningFrameJob) => {
+      if (generation.current !== generationAtStart) return;
+      setJob(next);
+      if (next.state === 'queued' || next.state === 'drawing') {
+        timer.current = window.setTimeout(() => { void review.frameJob(next.id).then(receive, failed); }, 350);
+      }
+    };
+    void review.requestFrame(captured).then(receive, failed);
+  }
+  const working = job?.state === 'starting' || job?.state === 'queued' || job?.state === 'drawing';
+  const changed = !!job && JSON.stringify(job.request) !== JSON.stringify(request);
+  let ButtonIcon = ScanLine;
+  if (working) ButtonIcon = Clock3;
+  if (job?.state === 'ready') ButtonIcon = Image;
+  if (job?.state === 'failed') ButtonIcon = RefreshCw;
+  return <Box component="section" aria-label="Checked frame" {...stylex.props(styles.strip)}>
+    <Box fz="sm" {...stylex.props(styles.state)}><Layers size={14} />Last checked
+      {previous && <Text component="span" inherit {...stylex.props(styles.qualifier)}>· previous values</Text>}
+    </Box>
+    <Box {...stylex.props(styles.controls)}>
+      {job?.state === 'failed' && <Text component="span" role="alert" {...stylex.props(styles.failure)}>{job.reason}</Text>}
+      {job?.state === 'ready' && <Box component="span" fz="xs" {...stylex.props(styles.stamp)}>f{job.request.frame}{changed ? ' · captured values' : ''}</Box>}
+      <UnstyledButton fz="sm" disabled={working} aria-live="polite" {...stylex.props(styles.action)} onClick={() => {
+        if (job?.state === 'ready') onShow(job);
+        else render(job?.state === 'failed' ? job.request : request);
+      }}><ButtonIcon size={14} />{checkedButtonText(job)}</UnstyledButton>
+      {changed && !working && <UnstyledButton fz="sm" {...stylex.props(styles.action)} onClick={() => render(request)}>
+        <ScanLine size={14} />Render this frame
+      </UnstyledButton>}
+    </Box>
+  </Box>;
+}

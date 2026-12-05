@@ -1,0 +1,98 @@
+import { Box, UnstyledButton } from '@mantine/core';
+import * as stylex from '@stylexjs/stylex';
+import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { TuningPictureGesture, type TuningGripInput } from './tuning-picture-gesture.ts';
+import { colors, fonts, radius, spacing } from '#web/shared/ui/theme.stylex.ts';
+
+const styles = stylex.create({
+  handle: {
+    position: 'absolute', width: '26px', height: '26px', transform: 'translate(-50%, -50%)', display: 'grid', placeItems: 'center',
+    touchAction: 'none', backgroundColor: 'transparent', color: colors.cream, borderRadius: radius.control, zIndex: 1,
+  },
+  x: { cursor: 'ew-resize' },
+  y: { cursor: 'ns-resize' },
+  both: { cursor: 'move' },
+  at: (x: number, y: number) => ({ left: `${x * 100}%`, top: `${y * 100}%` }),
+  square: {
+    width: '10px', height: '10px', backgroundColor: colors.cream, borderColor: colors.ground, borderWidth: '1px', borderStyle: 'solid',
+    outlineColor: colors.cream, outlineWidth: '1px', outlineStyle: 'solid',
+  },
+  bubble: {
+    position: 'absolute', top: '100%', right: 0, whiteSpace: 'nowrap',
+    borderRadius: radius.control, backgroundColor: colors.cream, color: colors.ground,
+    fontFamily: fonts.mono, fontVariantNumeric: 'tabular-nums', paddingInline: spacing.gap, paddingBlock: spacing.tight,
+  },
+});
+
+const format = (value: number) => Number(value.toFixed(3)).toString();
+
+/** The inverse belongs to the resolution at grab. Scale each new pointer delta independently for modifier changes. */
+export function TuningPictureGrip(props: TuningGripInput) {
+  const gesture = useRef<TuningPictureGesture | null>(null);
+  const [startValue, setStartValue] = useState<number | null>(null);
+  const { grip, values, knob } = props;
+  function begin(pointer?: { id: number; x: number; y: number; width: number; height: number }) {
+    const g = new TuningPictureGesture(props, pointer);
+    gesture.current = g;
+    const start = values[knob.id];
+    setStartValue(typeof start === 'number' ? start : null);
+    return g;
+  }
+  function end(commit: boolean) {
+    gesture.current?.finish(commit);
+    gesture.current = null;
+    setStartValue(null);
+  }
+  const attach = useCallback(() => () => { gesture.current?.finish(false); }, []);
+  function move(e: PointerEvent<HTMLButtonElement>) {
+    let gain = 1;
+    if (e.shiftKey) gain = e.altKey ? 4 : 0.25;
+    gesture.current?.move(e.pointerId, e.clientX, e.clientY, gain);
+  }
+  function keyDown(e: KeyboardEvent<HTMLButtonElement>) {
+    if (e.key === 'Escape' && gesture.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      end(false);
+      return;
+    }
+    const dx = Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft');
+    const dy = Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp');
+    if (!(dx || dy)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!(dx && grip.axis !== 'y' || dy && grip.axis !== 'x')) return;
+    const g = gesture.current ?? begin();
+    g.nudge(dx, dy, e.shiftKey ? 10 : 1);
+  }
+  const current = values[knob.id];
+  const delta = startValue !== null && typeof current === 'number' ? current - startValue : null;
+  const atBound = current === knob.editor.min || current === knob.editor.max;
+  return (
+    <UnstyledButton ref={attach} aria-label={knob.label} {...stylex.props(styles.handle, styles[grip.axis], styles.at(grip.at.x, grip.at.y))}
+      onPointerDown={e => {
+        if (e.button !== 0 || gesture.current) return;
+        e.stopPropagation();
+        const box = e.currentTarget.parentElement?.getBoundingClientRect();
+        if (!box?.width || !box.height) return;
+        begin({ id: e.pointerId, x: e.clientX, y: e.clientY, width: box.width, height: box.height });
+        e.currentTarget.focus();
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={e => { if (gesture.current) { e.stopPropagation(); move(e); } }}
+      onPointerUp={e => {
+        if (gesture.current?.pointerId !== e.pointerId) return;
+        e.stopPropagation();
+        move(e);
+        end(true);
+      }}
+      onPointerCancel={() => end(false)} onLostPointerCapture={() => end(false)}
+      onKeyDown={keyDown} onKeyUp={e => { if (e.key.startsWith('Arrow') && gesture.current) { e.stopPropagation(); end(true); } }}
+      onBlur={() => { if (gesture.current?.pointerId === undefined) end(true); }}>
+      <Box component="span" {...stylex.props(styles.square)} />
+      {startValue !== null && typeof current === 'number' && <Box component="span" fz="xs" {...stylex.props(styles.bubble)}>
+        {format(current)}{knob.unit} · {delta !== null && delta >= 0 ? '+' : ''}{format(delta ?? 0)}{atBound ? ' · limit' : ''}
+      </Box>}
+    </UnstyledButton>
+  );
+}
