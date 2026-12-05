@@ -3,7 +3,7 @@ import { Box, Button, Group, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useHotkeys } from '@tanstack/react-hotkeys';
 import { CornerDownLeft, X } from 'lucide-react';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { reviewAnchorOnLaidSlice, reviewCueNameOf, reviewNoteImageFrameOf, reviewVideoAnchorAt } from '#lib/output/review/models/review-placement.ts';
 import { formatReviewClock } from '#lib/output/review/models/review-timeline-geometry.ts';
 import type { NewAnchor } from '#lib/output/review/models/review-ops.ts';
@@ -18,6 +18,7 @@ import type { ReviewDraft } from './use-review-draft.ts';
 import { useReviewComposerHotkeys } from './use-review-composer-hotkeys.ts';
 import { REVIEW_THREAD_KINDS, ReviewThreadKindIcon } from './review-thread-kind.tsx';
 import { composeShownReviewFrame } from './review-mark-paint.ts';
+import type { TuningNoteDraft } from './tuning-note.ts';
 import { shownReviewSlicesOf } from './review-slice-layer.tsx';
 
 const styles = stylex.create({
@@ -101,15 +102,17 @@ export const REVIEW_COMPOSER_ATTRIBUTE = 'data-review-composer';
  * kind and `Tab` cycles it, either one the next note's too; `Enter` saves with the frame as seen, `Shift+Enter`
  * breaks the line, `Escape` leaves the draft standing (its pin dims on the stage) and discards only an empty one.
  */
-export function ReviewThreadComposer({ docked }: { readonly docked: 'head' | 'foot' }) {
+export function ReviewThreadComposer({ docked, tuning }: { readonly docked: 'head' | 'foot'; readonly tuning?: TuningNoteDraft }) {
   const scope = useReviewThreadScope();
   const { media, draft, ops } = scope;
   const composerRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   // Set while a save waits for its frame to land, so a second Enter meanwhile doesn't post the note twice.
   const saving = useRef(false);
+  const [tuningError, setTuningError] = useState<string>();
   const pinned = draft.anchor.on === 'video' ? draft.anchor : undefined;
-  const onLabel = anchorOfDraft(scope) ? scope.draftOnLabel : scope.draftFallback?.label;
+  const ordinaryLabel = anchorOfDraft(scope) ? scope.draftOnLabel : scope.draftFallback?.label;
+  const onLabel = tuning ? `${tuning.note.takeLabel ?? tuning.note.context.seen.side} · f${tuning.note.context.seen.frame} · ${tuning.note.context.seen.quality}` : ordinaryLabel;
 
   const leave = () => {
     if (isEmptyDraft(draft)) draft.discard();
@@ -117,6 +120,21 @@ export function ReviewThreadComposer({ docked }: { readonly docked: 'head' | 'fo
   };
   const save = async () => {
     if (!draft.text.trim() || saving.current) return;
+    if (tuning) {
+      saving.current = true;
+      setTuningError(undefined);
+      try {
+        const image = await tuning.capture?.(draft.marks);
+        await tuning.post({ ...tuning.note, kind: draft.kind, text: draft.text, marks: draft.marks, image });
+        draft.discard();
+        fieldRef.current?.blur();
+      } catch (cause) {
+        setTuningError(cause instanceof Error ? cause.message : String(cause));
+      } finally {
+        saving.current = false;
+      }
+      return;
+    }
     media?.playback.pause();
     if (media?.artifact.kind === 'video') {
       // The image is the note's own frame, and a laid slice's picture is shown only once its seek lands: the anchor
@@ -167,6 +185,7 @@ export function ReviewThreadComposer({ docked }: { readonly docked: 'head' | 'fo
   }
   return (
     <Box ref={composerRef} {...{ [REVIEW_COMPOSER_ATTRIBUTE]: true }} {...stylex.props(styles.composer, styles[docked])}>
+      {tuning && tuningError && <Text role="alert" size="sm" c={colors.danger}>{tuningError}</Text>}
       {onLabel !== undefined && <Text size="sm" {...stylex.props(styles.on)}>{onLabel}</Text>}
       <Box {...stylex.props(styles.field)}>
         {pins && (
@@ -182,6 +201,7 @@ export function ReviewThreadComposer({ docked }: { readonly docked: 'head' | 'fo
           placeholder={scope.subject.on === 'plan' && onLabel === undefined ? undefined : placeholder}
           ref={fieldRef}
           aria-label="Note"
+          autoFocus={!!tuning}
           autosize
           minRows={1}
           maxRows={8}
