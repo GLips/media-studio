@@ -56,7 +56,16 @@ export function withReviewStoreLock<T>(path: string, write: () => T): T {
   const lock = `${path}.lock`, deadline = Date.now() + REVIEW_STORE_LOCK_WAIT_MS;
   mkdirSync(dirname(lock), { recursive: true });
   for (;;) {
-    const tried = tryStudioLockFile(lock);
+    let tried;
+    try {
+      tried = tryStudioLockFile(lock);
+    } catch (error) {
+      // A restricted process can take a free lock but cannot inspect a competing holder with ps. Wait for release.
+      if (!(error instanceof Error && 'syscall' in error && error.syscall === 'spawnSync ps'
+        && 'code' in error && error.code === 'EPERM') || Date.now() > deadline) throw error;
+      sleepSync(REVIEW_STORE_LOCK_RETRY_MS);
+      continue;
+    }
     if ('held' in tried) {
       try {
         return write();

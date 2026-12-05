@@ -15,7 +15,7 @@ export function reviewDecisionOnTopic(decisions: readonly ReviewDecision[], topi
  * order. Every agent-facing report of a decision carries them: a pick with a note still open is not clean approval.
  */
 export function reviewDecisionOpenNotes(decision: ReviewDecision, threads: readonly ReviewThread[]): ReviewThread[] {
-  return threads.filter((t) => t.anchor.on === 'decision' && t.anchor.decision === decision.id && (t.state === 'open' || t.state === 'reopened'));
+  return threads.filter((t) => (t.anchor.tuningDecision === decision.id || (t.anchor.on === 'decision' && t.anchor.decision === decision.id)) && (t.state === 'open' || t.state === 'reopened'));
 }
 
 /** One decision per topic, as reviewDecisionOnTopic picks it: open ones first, then newest first. */
