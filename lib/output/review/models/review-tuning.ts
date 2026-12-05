@@ -1,3 +1,4 @@
+import type { RoundArrival, RoundControl } from './review-tuning-arrival.ts';
 import type { TuningChange, TuningNoteContext, TuningRoundKey, TuningSeen, TuningSnapshot, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import { tuningSnapshotDigest } from '#lib/platform/tuning/models/tuning-values.ts';
 import type { ReviewOp } from './review-ops.ts';
@@ -11,6 +12,7 @@ export type ReviewTuningDifference = {
 
 export type ReviewTuningRecord = {
   current: TuningSnapshot; original: TuningTake; presets: readonly TuningTake[]; kept: TuningTake[];
+  frames?: number; controls?: RoundControl[]; arrival?: RoundArrival;
   differences: ReviewTuningDifference[];
   pairs: Extract<TuningChange, { kind: 'pair' }>[];
   operations: { id: string; digest: string; kind: TuningChange['kind'] | 'note'; landed: boolean; at: string; author: ReviewAuthor; revision: number }[];

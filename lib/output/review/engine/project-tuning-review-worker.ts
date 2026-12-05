@@ -1,3 +1,5 @@
+import { postTuningRound } from './review-round-declaration.ts';
+import { roundControls } from '../models/review-tuning-arrival.ts';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parentPort, workerData } from 'node:worker_threads';
@@ -11,7 +13,7 @@ import { tuningReview } from './review-tuning.ts';
 // SAFETY: projectTuningReview is the only launcher and validates the project location before starting this worker.
 const { at, request } = workerData as ProjectTuningRequest;
 function roundOf(input: ProjectTuningRequest['request']) {
-  if (input.kind === 'read') return input.round;
+  if ('round' in input) return input.round;
   return input.kind === 'write' ? input.op.round : input.op.context.snapshot.round;
 }
 const key = roundOf(request);
@@ -24,9 +26,12 @@ const { tuning } = await import(pathToFileURL(modulePath).href) as { tuning?: Tu
 if (!tuning) throw new Error('This subject has no tuning declaration');
 const binding = tuning.bindings?.find(b => reviewTuningTopic({ ...round, subject: b.subject }) === reviewTuningTopic(round));
 if (tuning.bindings && !binding) throw new Error('No tuning binding for this subject');
-const review = tuningReview(at, { round, tuning, epoch,
+const source = { round, tuning, epoch };
+const review = tuningReview(at, { ...source,
   reviewedRender: (snapshot, seen) => binding && reviewedTuningRender(at, binding.path, tuning, snapshot, seen) });
 async function respond(input: ProjectTuningRequest['request']) {
+  if (input.kind === 'declare') return postTuningRound(at, source, input.declaration);
+  if (input.kind === 'controls') return roundControls(source.tuning.knobs);
   if (input.kind === 'read') return review.read(input.round);
   return input.kind === 'write' ? review.write(input.op) : review.addNote(input.op);
 }

@@ -1,3 +1,4 @@
+import { controlChangeText } from './review-tuning-arrival.ts';
 import type { TuningSubject, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import type { ReviewFile } from './review-threads.ts';
 import type { ReviewTuningDifference } from './review-tuning.ts';
@@ -52,6 +53,8 @@ export function formatReviewTuningHandoff(rounds: ReturnType<typeof reviewTuning
   return rounds.map(r => [
     r.summary,
     `  ${r.subject} · #${r.decisionId} · revision ${r.current.revision} · source ${r.current.round.epoch.slice(0, 12)}`,
+    ...(r.arrival ? [`  From #${r.arrival.from} · revision ${r.arrival.revision}`, ...r.arrival.changes.map(c =>
+      `    ${controlChangeText(c)} (${c.id})` + (c.kind === 'baked' ? ` · ${c.proof.cue} · f${c.proof.previous.frame} → f${c.proof.source.frame}` : ''))] : []),
     ...r.differences.map(d => `  ${d.id} · ${valueText(d.before)} → ${valueText(d.after)}${d.unit ? ' ' + d.unit : ''}${d.edge ? ` · frame ${d.edge.before} → ${d.edge.after}` : ''}`),
     ...r.kept.map(t => `  Kept ${t.label} (${t.key}) · ${takeValuesText(t.values, r.original.values)}`),
     ...r.pairs.map(p => `  Compared ${p.a.label} / ${p.b.label} · ${p.answer === 'indistinguishable' ? "can't tell" : 'used ' + p[p.answer].label}`),
