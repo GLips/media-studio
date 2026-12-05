@@ -28,14 +28,6 @@ export function useTuningCompareSession({ view, current, write, onViewChange, on
   const currentTake = useMemo(() => ({ key: currentKey, label: 'Current', values: current }), [current]);
   const takes = [view.original, currentTake, ...view.takes];
   if (reference) takes.push(reference);
-  const [previousReference, noteReference] = useState<TuningTake>();
-  if (reference !== previousReference) {
-    noteReference(reference);
-    if (reference) {
-      setSlots({ A: reference.key, B: currentKey });
-      setOpened(true); setMode('two-up'); latch('B'); hold(false);
-    }
-  }
   const select = (key: string) => takes.find(take => take.key === key) ?? currentTake;
   const selected: Pair = { A: select(slots.A), B: opened || held ? select(slots.B) : currentTake };
   const restingSide = opened ? latched : 'B';
@@ -54,18 +46,18 @@ export function useTuningCompareSession({ view, current, write, onViewChange, on
   const notify = useEffectEvent((s: Side, take: TuningTake, canEdit: boolean) => onViewChange?.(s, take, canEdit));
   useEffect(() => { notify(side, active, editable); }, [side, active, editable]);
 
-  const first = shown ? presented.A : null;
-  const second = presented.B;
+  const leading = split ? presented.A : active;
+  const trailing = split ? presented.B : undefined;
   const previousSlots = useRef('');
   const notifySlots = useEffectEvent((visibleTakes: readonly TuningTake[]) => onSlotsChange?.(visibleTakes));
   useEffect(() => {
-    const visibleTakes = first ? [first, second] : [second];
+    const visibleTakes = trailing ? [leading, trailing] : [leading];
     // The server may return a fresh object for an unchanged take when another reviewer keeps a snapshot.
     const digest = JSON.stringify(visibleTakes);
     if (previousSlots.current === digest) return;
     previousSlots.current = digest;
     notifySlots(visibleTakes);
-  }, [first, second]);
+  }, [leading, trailing]);
 
   function showMode(next: Mode) {
     setMode(opened && next === mode ? 'flip' : next); setOpened(true);

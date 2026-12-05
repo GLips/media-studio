@@ -1,130 +1,99 @@
-import { tuningLaneAt } from './tuning-lane-clock.ts';
-import { tuningTime } from './tuning-time.ts';
-import { TuningAppearances } from './tuning-appearances.tsx';
-import { tuningFieldOf } from '#lib/platform/tuning/studio/tuning-field.ts';
-import { shadows } from '#web/shared/ui/shadows.ts';
-import { Box, Text, Title, UnstyledButton } from '@mantine/core';
+import { Box, Text, UnstyledButton } from '@mantine/core';
+import { useElementSize, useLocalStorage } from '@mantine/hooks';
 import * as stylex from '@stylexjs/stylex';
-import { MessageSquare, Minus, Plus, X } from 'lucide-react';
-import type { ResolvedTuning, TuningJson, TuningKnob, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import { MessageSquare, RotateCcw, X } from 'lucide-react';
+import { useMemo } from 'react';
+import type { ResolvedTuning, Tuning, TuningKnob, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import { TuningAppearances } from './tuning-appearances.tsx';
+import { TuningControlField } from './tuning-control-field.tsx';
+import { restoreTuningControls, tuningControlsDiffer, tuningGroupSpans } from './tuning-inspector-controls.ts';
+import { tuningLaneAt } from './tuning-lane-clock.ts';
+import { TuningPanelDivider } from './tuning-panel-divider.tsx';
 import { tuningStyles as s } from './tuning-viewer-styles.ts';
 
-import { TuningScalarField } from './tuning-scalar-field.tsx';
-import { tuningTargetName } from './tuning-picture-geometry.ts';
+type Props = {
+  groups: Tuning<unknown>['groups']; selected?: TuningKnob; knobs: readonly TuningKnob[]; presets: readonly TuningTake[];
+  values: TuningValues; loaded: TuningValues; baked: TuningValues; resolved: ResolvedTuning<unknown>; disabled: boolean;
+  onSelect: (id: string) => void; onClose: () => void; onNote: () => void; onSeek?: (frame: number) => void;
+  onEdit: (id: string, values: TuningValues) => void;
+  begin: (id: string) => void; preview: (id: string, value: number) => void; land: (id: string, value: number) => void; cancel: () => void;
+};
 
-/** An inspector stays beside the picture even for controls with no visible occurrence. */
-export function TuningInspector(props: {
-  names?: Readonly<Record<string, string>>;
-  onSeek?: (frame: number) => void;
-  selected: TuningKnob;
-  knobs: readonly TuningKnob[];
-  values: TuningValues;
-  resolved: ResolvedTuning<unknown>;
-  disabled: boolean;
-  onSelect(id: string): void;
-  onClose(): void;
-  onNote(): void;
-  onEdit: (value: TuningJson) => void;
-  scalar: { begin: () => void; preview: (value: number) => void; land: (value: number) => void; cancel: () => void };
+function Resets({ knobs, group, director }: { knobs: readonly TuningKnob[]; group?: boolean; director: Props }) {
+  const { loaded, baked, values, disabled, onEdit } = director;
+  const target = group ? 'group' : knobs[0].label;
+  const restore = (source: TuningValues) => onEdit(knobs[0].id, restoreTuningControls(values, source, knobs));
+  return <Box {...stylex.props(s.group)}>
+    <UnstyledButton aria-label={`Reset ${target} to loaded values`} title="Restore the settings from when you opened this draft"
+      disabled={disabled || !tuningControlsDiffer(loaded, values, knobs)}
+      {...stylex.props(s.textButton)} onClick={() => restore(loaded)}>
+      <RotateCcw size={12} />{group ? 'Reset group' : 'Reset'}
+    </UnstyledButton>
+    {tuningControlsDiffer(loaded, baked, knobs) && <UnstyledButton aria-label={`Restore ${target} to baked values`}
+      title="Restore the settings in the source" disabled={disabled || !tuningControlsDiffer(baked, values, knobs)}
+      {...stylex.props(s.textButton)} onClick={() => restore(baked)}>Use baked {group ? 'settings' : 'value'}</UnstyledButton>}
+  </Box>;
+}
 
-}) {
-  const { selected, values, resolved, names, disabled } = props;
-  const value = values[selected.id];
-  const field = tuningFieldOf(selected);
-  const lane = tuningLaneAt(selected, resolved);
-  const edge = lane.grip;
-
-  const targets = [...new Set(selected.placements.flatMap((p) => (p.target ? [tuningTargetName(p.target, names)] : [])))];
-  const step = selected.editor.step ?? 1;
-  return (
-    <Box component="aside" aria-label="Selected control" {...stylex.props(s.rail)}>
-      <Box {...stylex.props(s.group)}>
-        <Text component="span" size="xs" {...stylex.props(s.detail, s.grow)}>
-          Picture controls
-        </Text>
-        <UnstyledButton aria-label="Close inspector" {...stylex.props(s.button)} onClick={() => props.onClose()}>
-          <X size={13} />
+/** The selected subject stays open while its related fields are adjusted. */
+export function TuningInspector(props: Props) {
+  const { selected, values, resolved, knobs, groups, onSeek } = props;
+  const [width, setWidth] = useLocalStorage({ key: 'tuning-inspector-width', defaultValue: 360 });
+  const { ref, width: displayedWidth } = useElementSize();
+  const available = useMemo(() => {
+    const allowed = new Set(knobs.map(k => k.id));
+    return groups.map(g => ({ ...g, knobs: g.knobs.filter(k => allowed.has(k.id)) })).filter(g => g.knobs.length);
+  }, [groups, knobs]);
+  const group = available.find(g => g.knobs.some(k => k.id === selected?.id)) ?? available[0];
+  const lanes = useMemo(() => group?.knobs.map(k => tuningLaneAt(k, resolved)) ?? [], [group, resolved]);
+  const spans = useMemo(() => tuningGroupSpans(lanes), [lanes]);
+  return <>
+    <TuningPanelDivider axis="width" label="Controls panel width" value={displayedWidth || width} min={208} max={720} onChange={setWidth} />
+    <Box ref={ref} component="aside" aria-label="Direction controls" {...stylex.props(s.rail, s.railWidth(width))}>
+      <Box {...stylex.props(s.railHeader)}>
+        <Box {...stylex.props(s.group)}>
+          <Text size="sm" fw={600} {...stylex.props(s.grow)}>Direct this moment</Text>
+          <UnstyledButton title="Hide controls" aria-label="Hide controls panel" {...stylex.props(s.textButton)} onClick={props.onClose}>
+            <X size={15} />
+          </UnstyledButton>
+        </Box>
+        {group && (available.length === 1
+          ? <Text size="lg" fw={600}>{group.label}</Text>
+          : <Box component="select" fz="md" aria-label="Choose what to direct" value={group.id} {...stylex.props(s.input, s.groupSelect)}
+            onChange={e => {
+              const next = available.find(g => g.id === e.currentTarget.value);
+              if (next) props.onSelect(next.knobs[0].id);
+            }}>
+            {available.map(g => <option key={g.id} value={g.id}>{g.label}</option>)}
+          </Box>)}
+        {group?.description && <Text size="sm" c="dimmed">{group.description}</Text>}
+        {group && <Box {...stylex.props(s.groupMeta)}>
+          {onSeek && <TuningAppearances intervals={spans} fps={resolved.fps} seek={onSeek} />}
+          <Resets knobs={group.knobs} group director={props} />
+        </Box>}
+      </Box>
+      {group?.knobs.map((knob, index) => {
+        const lane = lanes[index];
+        const ownSpans = JSON.stringify(lane.intervals) !== JSON.stringify(spans);
+        return <Box component="section" key={knob.id} aria-label={knob.label} {...stylex.props(s.section)}
+          onFocusCapture={() => { if (selected?.id !== knob.id) props.onSelect(knob.id); }}>
+          <Box {...stylex.props(s.group)}>
+            <UnstyledButton fz="sm" title={`Focus ${knob.label} on the timeline`} aria-pressed={selected?.id === knob.id}
+              {...stylex.props(s.fieldLabel, s.grow)} onClick={() => props.onSelect(knob.id)}>{knob.label}</UnstyledButton>
+            <Resets knobs={[knob]} director={props} />
+          </Box>
+          <TuningControlField knob={knob} value={values[knob.id]} disabled={props.disabled} presets={props.presets}
+            edit={v => { if (knob.editor.validate(v)) props.onEdit(knob.id, { ...values, [knob.id]: v }); }}
+            begin={() => props.begin(knob.id)} preview={v => props.preview(knob.id, v)} land={v => props.land(knob.id, v)} cancel={props.cancel} />
+          {ownSpans && onSeek && <TuningAppearances intervals={lane.intervals} fps={resolved.fps} seek={onSeek} />}
+        </Box>;
+      })}
+      <Box {...stylex.props(s.section)}>
+        {!group && <Text size="sm">You can leave a direction on this picture.</Text>}
+        <UnstyledButton disabled={props.disabled} {...stylex.props(s.button)} onClick={props.onNote}>
+          <MessageSquare size={14} />Note on this moment
         </UnstyledButton>
       </Box>
-      <Box {...stylex.props(s.section)}>
-        {props.knobs.map((k) => (
-            <UnstyledButton
-              key={k.id}
-              aria-pressed={k.id === selected.id}
-              {...stylex.props(s.tab, k.id === selected.id && s.active, k.id === selected.id && shadows.selectedControl)}
-              onClick={() => props.onSelect(k.id)}
-            >
-              {k.label}
-              <Text component="span" size="xs" aria-hidden="true">
-                ›
-              </Text>
-            </UnstyledButton>
-          ))}
-      </Box>
-      <Box {...stylex.props(s.section)}>
-      <Title order={3} {...stylex.props(s.title)}>
-        {selected.label}
-      </Title>
-        <Text size="xs" {...stylex.props(s.detail)}>Applies to {targets.join(' and ') || 'the whole picture'}</Text>
-        {props.onSeek && <TuningAppearances intervals={lane.intervals} fps={resolved.fps} seek={props.onSeek} />}
-        {field?.({ value, label: selected.label, disabled, land: props.onEdit })}
-        {!field && !edge && typeof value === 'number' && (
-          <Box {...stylex.props(s.group)}>
-            {selected.editor.view === 'number' && (
-              <UnstyledButton
-                disabled={disabled || value <= (selected.editor.min ?? -Infinity)}
-                aria-label={`Decrease ${selected.label}`}
-                {...stylex.props(s.button)}
-                onClick={() => props.onEdit(Number((value - step).toFixed(9)))}
-              >
-                <Minus size={12} />
-              </UnstyledButton>
-            )}
-            <Text component="strong" size="sm" {...stylex.props(s.readout)}>
-              {Number(value.toFixed(3))} {selected.unit ?? ''}
-            </Text>
-            {selected.editor.view === 'number' && (
-              <UnstyledButton
-                disabled={disabled || value >= (selected.editor.max ?? Infinity)}
-                aria-label={`Increase ${selected.label}`}
-                {...stylex.props(s.button)}
-                onClick={() => props.onEdit(Number((value + step).toFixed(9)))}
-              >
-                <Plus size={12} />
-              </UnstyledButton>
-            )}
-          </Box>
-        )}
-        {!field && selected.editor.view === 'number' && typeof value === 'number' && (
-          <TuningScalarField knob={selected} value={value} disabled={disabled} {...props.scalar} />
-        )}
-        {!field && selected.editor.view === 'choice' &&
-          selected.editor.choices?.map((choice) => (
-            <UnstyledButton
-              key={JSON.stringify(choice)}
-              disabled={disabled}
-              aria-pressed={choice === value}
-              {...stylex.props(s.button)}
-              onClick={() => props.onEdit(choice)}
-            >
-              {typeof choice === 'string' ? choice : JSON.stringify(choice)}
-            </UnstyledButton>
-          ))}
-        {edge && (
-          <Box {...stylex.props(s.group)}>
-            <UnstyledButton disabled={!props.onSeek} {...stylex.props(s.button)} onClick={() => props.onSeek?.(edge.frame)}>
-              Go to cue · {tuningTime(edge.frame, resolved.fps)}
-            </UnstyledButton>
-            <Text size="xs" {...stylex.props(s.detail)}>
-              {edge.edge.changesSceneEnd ? 'Following scenes shift with this cue' : 'The scene ends at the same time'}
-            </Text>
-          </Box>
-        )}
-      </Box>
-      <UnstyledButton {...stylex.props(s.button)} onClick={() => props.onNote()}>
-        <MessageSquare size={13} />
-        Note here
-      </UnstyledButton>
     </Box>
-  );
+  </>;
 }

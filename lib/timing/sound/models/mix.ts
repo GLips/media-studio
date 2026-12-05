@@ -4,6 +4,8 @@
 // voice, so a quiet track and a hot one sit the same under the same words. Sources are only ever turned down, never
 // boosted, so a source must be at least as loud as its target; lib/output/render/engine/render-pipeline.ts then lifts
 // the finished mix to delivery loudness in one pass.
+import { DEFAULT_VIDEO_FORMAT } from '#lib/picture/frame/models/frame.ts';
+import type { MusicPickup } from '#lib/timing/timeline/models/music-pickup.ts';
 import type { LibraryVoiceSound } from '#lib/timing/voice/models/recorded-speech.ts';
 
 /** Where every voice line sits in the mix, before mastering. Below every TTS line we've had (−11 to −16 LUFS). */
@@ -87,13 +89,32 @@ export type MusicFit = {
 
 export type MusicBed = {
   track: MusicTrack;
-  /** Where in the track the video starts, in seconds. */
-  sourceStartSeconds?: number;
   /** Music level between lines, in LU relative to the voice. Default −8. */
   bedRelativeLu?: number;
   /** Music level under a line, in LU relative to the voice. Default −14: a 6 LU dip from the bed, which keeps the music present under the words. */
   duckedRelativeLu?: number;
-};
+} & (
+  | { /** Where in the track the video starts, in seconds. */ sourceStartSeconds?: number; pickup?: never }
+  | { /** The scene scores its own pickup. Resume the fitted track when the pickup ends. */ pickup: MusicPickup; sourceStartSeconds?: never }
+);
+
+/** The bed's entrance on the video clock and the corresponding start in its source recording. */
+export function musicBedStart(bed: MusicBed) {
+  return { at: bed.pickup?.seconds ?? 0, from: bed.pickup?.sourceSeconds ?? bed.sourceStartSeconds ?? 0 };
+}
+
+/** Place the bed once for preview, the sample mix and sound analysis. A fitted ending rounded up to a frame
+ * leaves the tail of that frame quiet instead of starting the recording again. */
+export function musicBedPlayback(bed: MusicBed, videoSeconds: number, fps: number) {
+  const { at, from } = musicBedStart(bed);
+  const sourceLength = bed.track.duration - from;
+  if (!(sourceLength > 0)) throw new Error('The music bed starts outside its recording');
+  const fitted = !!bed.track.fit && !bed.sourceStartSeconds && Math.abs(at + sourceLength - videoSeconds) <= 0.5 / fps + 1e-6;
+  const duration = Math.max(0, Math.min(videoSeconds - at, fitted ? sourceLength : Infinity));
+  return { at, from, duration, loop: !fitted,
+    sourceAt: (time: number) => time < at || time >= at + duration ? null : from + ((time - at) % sourceLength),
+  };
+}
 
 // The music dips just before a line so the first word lands clear, and comes back after a breath.
 const DUCK_ATTACK = 0.25;
@@ -137,15 +158,15 @@ export function musicGainAt(t: number, spans: readonly { start: number; end: num
  * The bed's gain at video time `t`, as the video plays it: ducked around the voice lines, faded in and out where the
  * track asks for it.
  */
-export function musicBedGainAt(bed: MusicBed, cues: readonly { start: number; end: number }[], videoSeconds: number): (t: number) => number {
+export function musicBedGainAt(bed: MusicBed, cues: readonly { start: number; end: number }[], videoSeconds: number, fps: number = DEFAULT_VIDEO_FORMAT.fps): (t: number) => number {
   const spans = duckSpans(cues);
   // A track played from its own start opens as it was written to, so only one started partway through fades in. A
   // track fitted to this video's length ends on its own ending, so it isn't faded out; after a retime it no longer
   // fits, and fades like any other until `studio music fit` runs again.
-  const endsWithVideo = !!bed.track.fit && !bed.sourceStartSeconds && Math.abs(bed.track.duration - videoSeconds) < 0.02;
-  const fades = { in: !!bed.sourceStartSeconds, out: !endsWithVideo };
+  const start = musicBedPlayback(bed, videoSeconds, fps);
+  const fades = { in: !!bed.sourceStartSeconds, out: start.loop };
   const levels = musicLevels(bed);
-  return (t) => musicGainAt(t, spans, levels, videoSeconds, fades);
+  return (t) => t < start.at ? 0 : musicGainAt(t, spans, levels, videoSeconds, fades);
 }
 
 const smooth = (k: number) => {

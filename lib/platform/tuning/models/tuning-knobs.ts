@@ -10,8 +10,10 @@ export function defineTuningKnob<T extends TuningJson>(id: string, options: Knob
   return { id, label: options.label, initial: options.initial, unit: options.unit, placements: options.placements ?? [], live: options.live ?? 'picture', editor };
 }
 
-/** A bounded scalar or project macro. Its optional grid starts at min. */
-export function numberKnob(id: string, options: KnobOptions<number> & { min: number; max: number; step?: number }): TuningKnob<number> {
+type NumberOptions = KnobOptions<number> & { min: number; max: number; step?: number };
+
+/** A bounded scalar. Its optional grid starts at min. */
+export function numberKnob(id: string, options: NumberOptions): TuningKnob<number> {
   const { min, max, step } = options;
   if (!Number.isFinite(min) || !Number.isFinite(max) || min > max || (step !== undefined && !(Number.isFinite(step) && step > 0))) {
     throw new Error(`Invalid numeric bounds for ${id}`);
@@ -36,4 +38,9 @@ export function choiceKnob<const T extends string | boolean | number>(id: string
 /** A progress curve, initially the author's ease or an explicit cubic. */
 export function curveKnob(id: string, options: KnobOptions<TuningCurveValue>): TuningKnob<TuningCurveValue> {
   return defineTuningKnob(id, options, { view: 'curve', validate: isTuningCurve });
+}
+
+/** One director-facing value drives a project-defined bundle of visual, motion or sound settings. */
+export function macroKnob<T>(id: string, options: NumberOptions & { map: (value: number) => T }) {
+  return { ...numberKnob(id, options), map: options.map };
 }

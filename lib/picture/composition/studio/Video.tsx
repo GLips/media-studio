@@ -6,7 +6,7 @@
 
 import { useMemo, useRef } from 'react';
 import { AbsoluteFill, Sequence, useCurrentFrame, useRemotionEnvironment, useVideoConfig } from 'remotion';
-import { levelGain, musicBedGainAt, recordedPieceClips, VOICE_LUFS } from '#lib/timing/sound/models/mix.ts';
+import { levelGain, musicBedGainAt, musicBedPlayback, recordedPieceClips, VOICE_LUFS } from '#lib/timing/sound/models/mix.ts';
 import { libraryMediaUrl } from '#lib/footage/library/studio/library-media.ts';
 import type { PrevisClip } from '#lib/footage/previs/studio/previs.ts';
 import type { VideoProps } from '#lib/picture/video/models/composition-props.ts';
@@ -114,8 +114,12 @@ function VoiceLineSound({ cue, t }: { cue: LaidVideo['cues'][number]; t: number 
 function MusicBedSound({ video, tl, t }: { video: VideoDef; tl: LaidVideo; t: number }) {
   const bed = video.bed!;
   const { durationInFrames, fps } = useVideoConfig(), seconds = durationInFrames / fps;
-  const gainAt = useMemo(() => musicBedGainAt(bed, tl.cues, seconds), [bed, tl, seconds]);
-  return <SoundClip src={bed.track.src} t={t} at={0} from={bed.sourceStartSeconds ?? 0} duration={seconds} loop volume={gainAt} id="music" />;
+  const { at, from, duration, loop } = musicBedPlayback(bed, seconds, fps);
+  const gain = useMemo(() => {
+    const gainAt = musicBedGainAt(bed, tl.cues, seconds, fps);
+    return (elapsed: number) => gainAt(at + elapsed);
+  }, [at, bed, tl, seconds, fps]);
+  return duration > 0 ? <SoundClip src={bed.track.src} t={t} at={at} from={from} duration={duration} loop={loop} volume={gain} id="music" /> : null;
 }
 
 

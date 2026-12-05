@@ -1,23 +1,24 @@
 import { flushSync } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import type { TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import type { ReviewTimelineView } from '#lib/output/review/models/review-timeline-geometry.ts';
 import type { TuningLanesProps } from './tuning-lane-clock.ts';
 
 export type LaneSample = { values: TuningValues; frame: number; label?: string };
 type LaneEdit = { id: string; owner: Element; start: TuningValues; sample?: LaneSample; pending?: () => LaneSample; raf?: number };
 
 /** One captured gesture and at most one pending inverse/seek, shared by the curve and the time edge. */
-export function useTuningLaneGesture(props: TuningLanesProps) {
+export function useTuningLaneGesture(props: TuningLanesProps, view: ReviewTimelineView) {
   const active = useRef<LaneEdit | null>(null);
   const [readout, setReadout] = useState<string>();
   const [activeId, setActiveId] = useState<string>();
-  const [frozenFrames, setFrozenFrames] = useState<number>();
+  const [frozenView, setFrozenView] = useState<ReviewTimelineView>();
   const release = () => {
     const edit = active.current;
     if (edit?.raf !== undefined) cancelAnimationFrame(edit.raf);
     active.current = null;
     setActiveId(undefined);
-    setFrozenFrames(undefined);
+    setFrozenView(undefined);
     setReadout(undefined);
     return edit;
   };
@@ -49,7 +50,7 @@ export function useTuningLaneGesture(props: TuningLanesProps) {
     setActiveId(id);
     props.onBegin(id);
     props.onSelect(id);
-    setFrozenFrames(props.resolved.frames);
+    setFrozenView(view);
   };
   const preview = (compute: () => LaneSample) => {
     const edit = active.current;
@@ -84,7 +85,7 @@ export function useTuningLaneGesture(props: TuningLanesProps) {
     props.onLand(sample.values, edit.id);
     if (edit.owner instanceof HTMLElement || edit.owner instanceof SVGElement) edit.owner.focus({ preventScroll: true });
   };
-  return { active, activeId, readout, frozenFrames, begin, preview, finish, cancel };
+  return { active, activeId, readout, frozenView, begin, preview, finish, cancel };
 }
 
 export type TuningLaneGesture = ReturnType<typeof useTuningLaneGesture>;

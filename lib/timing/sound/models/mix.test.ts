@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { duckSpans, musicGainAt, musicLevels, recordedPieceClips, VOICE_LUFS, type MusicTrack } from './mix.ts';
+import { duckSpans, musicBedGainAt, musicBedPlayback, musicGainAt, musicLevels, recordedPieceClips, VOICE_LUFS, type MusicTrack } from './mix.ts';
 
 test('music sits at the bed between lines, ducks under them, holds through a short breath, and fades at the ends', () => {
   const track: MusicTrack = { src: 'bed.mp3', duration: 60, lufs: VOICE_LUFS + 2, bpm: 120, beats: [] };
@@ -33,4 +33,21 @@ test('a voiced join tapers only the outgoing clip and the next quiet join stays 
   closeTo(call.at, 1.99);
   closeTo(voice.gain(2 - voice.at) ** 2 + call.gain(2 - call.at) ** 2, 1);
   closeTo(voice.gain(1.98 - voice.at), 1);
+});
+
+test('pickup rests until the dry recording enters and leaves a partial final frame quiet', () => {
+  const track = { src: 'dry.wav', bpm: 120, beats: [], lufs: VOICE_LUFS, duration: 4.991,
+    fit: { source: 'song', spans: [], seams: [], downbeats: [] } };
+  const bed = { track, pickup: { seconds: 2.5, sourceSeconds: 1.5 } };
+  const play = musicBedPlayback(bed, 6, 30), gain = musicBedGainAt(bed, [], 6, 30);
+  assert.equal(gain(2.49), 0);
+  assert.ok(gain(2.5) > 0);
+  assert.equal(play.loop, false);
+  assert.equal(play.sourceAt(2.499), null);
+  assert.equal(play.sourceAt(2.5), 1.5);
+  assert.equal(play.sourceAt(5.99), 4.99);
+  assert.equal(play.sourceAt(5.998), null);
+  const longer = musicBedPlayback(bed, 8, 30);
+  assert.equal(longer.loop, true);
+  closeTo(longer.sourceAt(6)!, 1.509);
 });

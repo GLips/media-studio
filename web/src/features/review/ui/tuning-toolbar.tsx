@@ -1,7 +1,8 @@
+import { laneStyles } from './tuning-lane-styles.ts';
 import { tuningTime } from './tuning-time.ts';
 import { Box, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
-import { Maximize, MessageSquare, Pause, Play, Undo2, Volume2, VolumeX } from 'lucide-react';
+import { Maximize, MessageSquare, Pause, Play, Repeat2, Undo2, Volume2, VolumeX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useHotkeyLabel } from '#web/shared/ui/use-hotkey-label.ts';
 import { tuningStyles as s } from './tuning-viewer-styles.ts';
@@ -26,6 +27,11 @@ export function TuningToolbar({ transport, video, fps, motion, frames, togglePla
               onClick={togglePlay}
             >
               {transport.playing ? <Pause size={13} /> : <Play size={13} />}
+            </UnstyledButton>
+            <UnstyledButton aria-label={transport.looping ? 'Turn off loop playback' : 'Play loop'}
+              aria-pressed={transport.looping} title={transport.looping ? 'Continue through the video' : 'Play the marked range on repeat'}
+              disabled={!motion} {...stylex.props(s.button, transport.looping && laneStyles.toggled)} onClick={transport.toggleLoop}>
+              <Repeat2 size={15} /> {transport.looping ? 'Loop on' : 'Play loop'}
             </UnstyledButton>
             <Text component="span" size="xs" {...stylex.props(s.readout)}>
               {' '}

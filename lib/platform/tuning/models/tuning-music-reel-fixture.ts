@@ -1,6 +1,7 @@
 // A plain-data stand-in for the music reel's turn: two boxes exchange places over eight frames on a 120 BPM grid.
 import { defineTuningGizmo } from './tuning-gizmo.ts';
 import { numberKnob, curveKnob } from './tuning-knobs.ts';
+import { tuningGroups } from './tuning-groups.ts';
 import { tuningCurveAt } from './tuning-curve.ts';
 import { canonicalTuningValues, initialTuningValues } from './tuning-values.ts';
 import type { Tuning, TuningJson, TuningKnob, TuningRect, TuningRoundView, TuningSpan, TuningTimingKnob, TuningValues } from './tuning.ts';
@@ -13,7 +14,7 @@ const reveal: TuningTimingKnob = { ...numericReveal, editor: { ...numericReveal.
 const ease = curveKnob('turn.ease', { label: 'How it arrives', initial: 'original', placements: targets });
 const size = numberKnob('turn.panelSize', { label: 'Incoming panel size', unit: '×', initial: 1, min: 0.5, max: 1.5, step: 0.05, placements: [{ target: 'after' }] });
 const snap = numberKnob('turn.arrivalSnap', { label: 'Arrival snap', initial: 0, min: 0, max: 1, step: 0.1, placements: targets });
-const knobs = [reveal, ease, size, snap];
+const { groups, knobs } = tuningGroups([{ id: 'arrival', label: 'Panel arrival', knobs: [reveal, ease, size, snap] }]);
 const initial = initialTuningValues(knobs);
 
 function read<T extends TuningJson>(control: TuningKnob<T>, values: TuningValues): T {
@@ -24,7 +25,7 @@ function read<T extends TuningJson>(control: TuningKnob<T>, values: TuningValues
 
 /** A resolver the viewer can use without React, a fitted track or a render checkout. Frame coordinates are reel-wide. */
 export const musicReelTuning: Tuning<{ progress(frame: number): number }> = {
-  knobs,
+  groups, knobs,
   presets: [{ key: 'snap', label: 'Snap', values: { ...initial, [snap.id]: 0.7 } }],
   resolve(subject, input) {
     if ((subject.kind !== 'video' && subject.kind !== 'frame') || subject.composition !== 'music-reel') throw new Error('Expected the fixture music reel');

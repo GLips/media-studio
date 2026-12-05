@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cueKnob } from './cue-knob.ts';
+import { timingEdgeOf } from './timing-edge.ts';
 import { resolveStoryboard } from './resolve-storyboard.ts';
 import { defineStoryboard, type Storyboard } from './storyboard.ts';
 
@@ -22,7 +23,7 @@ test('a fitted bar inverts each requested video frame, including picture lead an
   const base = resolve(board), turn = base.scene('turn');
   assert.equal(knob.initial, board.scenes.turn.cues.reveal);
   for (let frame = turn.origin; frame <= turn.beatFrames[3]; frame++) {
-    const candidate = resolve(knob.storyboard(knob.valueAtFrame(base, frame, knob.initial)));
+    const candidate = resolve(knob.storyboard(timingEdgeOf(knob)!.valueAtFrame(base, frame, knob.initial)));
     assert.equal(candidate.cue('turn.reveal'), frame);
     assert.deepEqual(candidate.beatFrames, base.beatFrames);
     assert.equal(candidate.scene('turn').end, turn.end);
@@ -32,9 +33,9 @@ test('a fitted bar inverts each requested video frame, including picture lead an
 test('a frame nudge on a hard grid advances a legal step and stops at a non-aligned maximum', () => {
   const knob = cueKnob(board, 'turn.reveal', { label: 'When', min: 0, max: 3.1, step: 0.5 });
   const base = resolve(board), edge = base.cue('turn.reveal');
-  assert.equal(knob.valueAtFrame(base, edge, 2), 2);
-  assert.equal(knob.valueAtFrame(base, edge - 1, 2), 1.5);
-  assert.equal(knob.valueAtFrame(base, edge + 1, 2), 2.5);
-  assert.equal(knob.valueAtFrame(base, 10000, 2), 3);
+  assert.equal(timingEdgeOf(knob)!.valueAtFrame(base, edge, 2), 2);
+  assert.equal(timingEdgeOf(knob)!.valueAtFrame(base, edge - 1, 2), 1.5);
+  assert.equal(timingEdgeOf(knob)!.valueAtFrame(base, edge + 1, 2), 2.5);
+  assert.equal(timingEdgeOf(knob)!.valueAtFrame(base, 10000, 2), 3);
   assert.throws(() => knob.storyboard(1.9), /Invalid/);
 });

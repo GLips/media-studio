@@ -38,12 +38,14 @@ export function TuningPictureGrip(props: TuningGripInput & { verb: string; edgeH
   const cancelled = useRef(false);
   const gesture = useRef<TuningPictureGesture | null>(null);
   const [over, hover] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [startValue, setStartValue] = useState<number | null>(null);
   const { grip, values, knob } = props;
   function begin(pointer?: { id: number; x: number; y: number; width: number; height: number }) {
     const g = new TuningPictureGesture(props, pointer);
     gesture.current = g;
     const start = values[knob.id];
+    setDragging(true);
     setStartValue(typeof start === 'number' ? start : null);
     return g;
   }
@@ -51,6 +53,7 @@ export function TuningPictureGrip(props: TuningGripInput & { verb: string; edgeH
     if (gesture.current && commit) props.onSelectGrip?.(grip);
     gesture.current?.finish(commit);
     gesture.current = null;
+    setDragging(false);
     setStartValue(null);
   }
   const attach = useCallback(() => () => { gesture.current?.finish(false); }, []);
@@ -106,8 +109,9 @@ export function TuningPictureGrip(props: TuningGripInput & { verb: string; edgeH
       }}
       onBlur={() => { hover(false); if (gesture.current?.pointerId === undefined) end(true); }}>
       {mark ?? <Box component="span" {...stylex.props(styles.square)} />}
-      {startValue === null && <Box component="span" fz="xs" {...bubble}>{over ? props.verb : knob.label} {directions[grip.axis]}</Box>}
-      {startValue !== null && typeof current === 'number' && <Box component="span" fz="xs" {...bubble}>
+      {!dragging && <Box component="span" fz="xs" {...bubble}>{over ? props.verb : knob.label} {directions[grip.axis]}</Box>}
+      {dragging && typeof current === 'string' && <Box component="span" fz="xs" {...bubble}>{current}</Box>}
+      {dragging && startValue !== null && typeof current === 'number' && <Box component="span" fz="xs" {...bubble}>
         {format(current)}{knob.unit} · {delta !== null && delta >= 0 ? '+' : ''}{format(delta ?? 0)}{atBound ? ' · limit' : ''}
       </Box>}
     </UnstyledButton>

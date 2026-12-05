@@ -111,7 +111,9 @@ type VideoSettings = {
 };
 
 /** What `defineVideo` takes: the storyboard, what it's timed against, and a binding per scene. */
-export type VideoSpec<S extends Storyboard> = VideoSettings & {
+export type VideoSpec<S extends Storyboard> = Omit<VideoSettings, 'bed'> & {
+  /** A bed that plays the grid's recording resumes at its storyboard pickup. */
+  bed?: Omit<MusicBed, 'pickup'>;
   /**
    * How it's captioned: a `style` (`pillCaptions()` unless named, or `wordPopCaptions()`); a silent video's `table`,
    * rows per scene from moments of it (a voiced video captions its lines); and `shownInPicture`, lines whose words
@@ -157,10 +159,23 @@ export function defineVideo<const S extends Storyboard>({ storyboard, voice, mus
   const { timeline, voice: placed, diagnostics } = resolveStoryboard(storyboard, { voice, music });
   if (!timeline || diagnostics.length) throw new Error(storyboardDiagnosticsMessage(`the storyboard of ${settings.title}`, diagnostics));
   const table = captions?.table && captionTable(timeline, captions.table);
+  const bed = placeMusicBed(settings.bed, storyboard.grid, music, timeline);
   return {
-    ...settings, ...(captions && { captions: { style: captions.style, table, shownInPicture: captions.shownInPicture } }),
+    ...settings, bed, ...(captions && { captions: { style: captions.style, table, shownInPicture: captions.shownInPicture } }),
     storyboard, timeline, voice: placed, scenes: bindTimeline(timeline, scenes),
   };
+}
+
+/** The fitted bed follows its storyboard, including any scenes before the musical section. */
+function placeMusicBed(bed: VideoSpec<Storyboard>['bed'], grid: Storyboard['grid'], music: StoryboardMusic | undefined, timeline: Timeline): MusicBed | undefined {
+  if (!bed || !grid || !('music' in grid) || !grid.pickup) return bed;
+  const track = music?.[grid.music];
+  if (!track || (track !== bed.track && (!('src' in track) || track.src !== bed.track.src))) return bed;
+  if (bed.sourceStartSeconds) throw new Error('The fitted bed takes its source start from the storyboard pickup');
+  const recording = timeline.audio.find(placed => placed.kind === 'music');
+  if (!recording) throw new Error('A storyboard pickup needs a musical scene');
+  const { sourceStartSeconds: _start, ...settings } = bed;
+  return { ...settings, pickup: { seconds: recording.atSeconds, sourceSeconds: recording.fromSeconds } };
 }
 
 /** The format the video renders at: its timeline's fps, and what it names or the defaults for the rest. */

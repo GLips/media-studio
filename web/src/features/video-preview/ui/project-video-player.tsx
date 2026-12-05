@@ -30,6 +30,8 @@ export type ProjectVideoPlayerProps = CompositionTuningProps & {
   readonly frame?: number;
   /** Remotion's own controls bar; off by default, for a caller with its own transport. */
   readonly controls?: boolean;
+  /** A host following the media clock can play through the end or repeat two inclusive frame marks. */
+  readonly playbackRange?: 'full' | { from: number; end: number };
   /** Burn the video's captions in, as a captioned render does. */
   readonly captions?: boolean;
   readonly onLoadState?: (load: ProjectVideoLoadState) => void;
@@ -62,14 +64,14 @@ type PlayableFormat = { fps: number; durationInFrames: number; width: number; he
 
 const clampFrame = (frame: number, frames: number) => Math.max(0, Math.min(Math.round(frame), frames - 1));
 
-type ProjectVideoStageProps = Pick<ProjectVideoPlayerProps, 'frame' | 'controls' | 'captions' | 'tuningSubject' | 'tuningValues'> & {
+type ProjectVideoStageProps = Pick<ProjectVideoPlayerProps, 'frame' | 'controls' | 'playbackRange' | 'captions' | 'tuningSubject' | 'tuningValues'> & {
   readonly modules: ProjectVideoModules;
   readonly format: PlayableFormat;
   readonly proofAt?: number;
   readonly playerRef: RefObject<PlayerRef | null>;
 };
 
-function ProjectVideoStage({ modules, format, proofAt, playerRef, frame, controls, tuningSubject, tuningValues, captions = false }: ProjectVideoStageProps) {
+function ProjectVideoStage({ modules, format, proofAt, playerRef, frame, controls, playbackRange, tuningSubject, tuningValues, captions = false }: ProjectVideoStageProps) {
   const inputProps = useMemo(() => ({ modules, captions, tuningSubject, tuningValues }), [modules, captions, tuningSubject, tuningValues]);
   useLayoutEffect(() => {
     const player = playerRef.current;
@@ -93,6 +95,10 @@ function ProjectVideoStage({ modules, format, proofAt, playerRef, frame, control
         compositionHeight={format.height}
         initialFrame={frame === undefined ? undefined : clampFrame(frame, format.durationInFrames)}
         controls={controls}
+        loop={typeof playbackRange === 'object'}
+        inFrame={typeof playbackRange === 'object' ? playbackRange.from : undefined}
+        outFrame={typeof playbackRange === 'object' ? playbackRange.end : undefined}
+        moveToBeginningWhenEnded={playbackRange ? false : undefined}
         acknowledgeRemotionLicense
         style={PLAYER_STYLE}
       />
@@ -100,7 +106,7 @@ function ProjectVideoStage({ modules, format, proofAt, playerRef, frame, control
   );
 }
 
-export function ProjectVideoPlayer({ project, tuningSubject, tuningValues, playerRef, frame, controls = false, captions = false, onLoadState, fallback }: ProjectVideoPlayerProps) {
+export function ProjectVideoPlayer({ project, tuningSubject, tuningValues, playerRef, frame, playbackRange, controls = false, captions = false, onLoadState, fallback }: ProjectVideoPlayerProps) {
   const load = useProjectVideo(project);
   const ownRef = useRef<PlayerRef>(null);
   const source = load.state === 'ready' ? load.modules : null;
@@ -124,5 +130,5 @@ export function ProjectVideoPlayer({ project, tuningSubject, tuningValues, playe
   if (load.state !== 'ready') {
     return <Box {...stylex.props(styles.frame, styles.placeholder)}>{fallback ? fallback(load) : <ProjectVideoMessage load={load} />}</Box>;
   }
-  return <ProjectVideoStage modules={load.modules} format={format!} proofAt={proofAt} tuningValues={tuningValues} tuningSubject={tuningSubject} playerRef={playerRef ?? ownRef} frame={frame} controls={controls} captions={captions} />;
+  return <ProjectVideoStage modules={load.modules} format={format!} proofAt={proofAt} tuningValues={tuningValues} tuningSubject={tuningSubject} playerRef={playerRef ?? ownRef} frame={frame} controls={controls} playbackRange={playbackRange} captions={captions} />;
 }

@@ -1,9 +1,9 @@
+import type { useTuningTransport } from './use-tuning-transport.ts';
 import type { ReactNode } from 'react';
-import type { ResolvedTuning, TuningKnob, TuningResolvedLane, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import type { ResolvedTuning, TuningKnob, TuningResolvedLane, TuningTake, TuningTrack, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 
 export type TuningClock = Omit<ResolvedTuning<never>, 'piece'>;
 export type TuningAudition = { from: number; end: number; park: number; loop: boolean };
-export type TuningContextLane = {label:string; bands:ReactNode};
 export type TuningLanesProps = {
   disabled?: boolean;
   motionEnabled?: boolean;
@@ -12,7 +12,7 @@ export type TuningLanesProps = {
   previousEdge?: number;
   presets?: readonly TuningTake[];
 
-  contextLanes?: readonly TuningContextLane[];
+  contextLanes?: readonly TuningTrack[];
   knobs: readonly TuningKnob[];
   resolved: TuningClock;
   baseline: TuningClock;
@@ -25,19 +25,20 @@ export type TuningLanesProps = {
   onPreview: (values: TuningValues, frame: number) => void;
   onLand: (values: TuningValues, id: string, audition?: TuningAudition) => void;
   onCancel: () => void;
-  onReplay: (audition: TuningAudition) => void;
+  transport: ReturnType<typeof useTuningTransport>;
+  shortcutsEnabled: boolean;
+  groupId?: string;
   onSeek: (frame: number) => void;
 };
 
-export function tuningJoin(clock: TuningClock, lane: TuningResolvedLane, frame: number, loop: boolean): TuningAudition {
-  const margin = Math.round(clock.fps / 2);
-  const span = lane.intervals.find(i => i.from <= frame && frame < i.end) ?? lane.intervals[0];
-  const park = lane.grip?.frame ?? span?.from ?? frame;
-  const narrow = span && !lane.grip && span.end - span.from <= clock.fps * 2;
-  return {
-    from: Math.max(0, (narrow ? span.from : park) - margin),
-    end: Math.min(clock.frames - 1, (narrow ? span.end - 1 : park) + margin), park, loop,
-  };
+/** Project landmarks lead the reference rows. A custom track also works in a viewer without built-in rows. */
+export function visibleTuningTracks(authored: readonly TuningTrack[] = [], context: readonly TuningTrack[] = [], from: number, end: number) {
+  const visible = (track: TuningTrack) => track.intervals.filter(i => i.from < end && i.end > from);
+  const rows = (tracks: readonly TuningTrack[], project: boolean) => tracks.flatMap(track => {
+    const intervals = visible(track);
+    return intervals.length ? [{ label: track.label, intervals, project }] : [];
+  });
+  return [...rows(authored, true), ...rows(context, false)];
 }
 
 export function tuningBeatLength(clock: TuningClock, frame: number): number | undefined {
@@ -87,14 +88,6 @@ export function tuningNudge(clock: TuningClock, resolve: TuningLanesProps['resol
     else high = mid;
   }
   return at(from + direction * low);
-}
-
-const signed = (value: number) => value > 0 ? `+${value}` : String(value).replace('-', '−');
-
-export function tuningHoldDelta(current: number, start: number, lane: TuningResolvedLane, fps: number, beat?: number): string {
-  const frames = (current - start) * (lane.grip?.edge.grip === 'from' ? -1 : 1);
-  const units = beat ? `${signed(Number((frames / beat).toFixed(2)))} beat · ` : '';
-  return `Hold ${units}${signed(Number((frames / fps).toFixed(2)))} s`;
 }
 
 /** Unplaced controls apply throughout the piece. A collapsed span still has one seekable moment. */

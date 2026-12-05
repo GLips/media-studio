@@ -119,6 +119,7 @@ test('sign first, keep legacy approvals, attach certified bytes and start a fres
     await assert.rejects(review.write(sign), /source changed/);
     const nextKey = { ...round, epoch: epoch() };
     const next = tuningReview(at, { ...source(nextKey), epoch });
+    await assert.rejects(next.read(round), /source changed/i);
     const fresh = await next.read(nextKey);
     assert.equal(fresh.state, 'available');
     assert.equal(readReviewFile(dir).revision, file.revision);

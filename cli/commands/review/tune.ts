@@ -4,6 +4,7 @@ import { studioProjectArg } from '../../project-arg.ts';
 
 const tuneArgs = {
   project: studioProjectArg,
+  audit: { type: 'boolean', description: 'List authored groups and the duration their controls cover, flag spans under 0.25 s and resolve every named preset' },
   round: { type: 'string', description: 'Post a round declaration from a JSON file. PNG paths are relative to that file.' },
   json: { type: 'boolean', description: 'Print complete snapshots, kept takes, pair answers, notes and signatures as JSON' },
 } as const satisfies ArgsDef;
@@ -18,9 +19,17 @@ export const reviewTuneCommand = defineCommand({
     const { resolveStudioProject, STUDIO_PROJECTS_DIR } = await import('#lib/platform/project/engine/studio-project.ts');
     const { readReviewFile } = await import('#lib/output/review/engine/review-file.ts');
     const { formatReviewTuningHandoff, reviewTuningHandoff } = await import('#lib/output/review/models/review-tuning-handoff.ts');
-    const dir = resolveStudioProject(args.project), project = basename(dir), file = readReviewFile(dir);
+    const dir = resolveStudioProject(args.project), project = basename(dir);
+    if (args.audit) {
+      if (args.round) throw new Error('Choose either --audit or --round');
+      const { projectTuningAudit, formatTuningAudit } = await import('#lib/output/review/engine/project-tuning-audit.ts');
+      const subjects = await projectTuningAudit(dir);
+      console.log(args.json ? JSON.stringify(subjects, null, 2) : formatTuningAudit(subjects));
+      return;
+    }
+    const file = readReviewFile(dir);
     // A copied review can still be read by path without claiming its source is present in this checkout.
-    const local = dir === join(STUDIO_PROJECTS_DIR, project) && file.decisions.some(d => d.tuning);
+    const local = dir === join(STUDIO_PROJECTS_DIR, project);
     const epoch = local ? (await import('#lib/output/render/engine/tuning-source-epoch.ts')).tuningSourceEpoch(project) : undefined;
     if (args.round) {
       if (!local) throw new Error('Post a round in the checkout that owns the tuned project');

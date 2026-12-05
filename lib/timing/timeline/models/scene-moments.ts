@@ -52,5 +52,5 @@ function momentWords(moment: SceneMoment, driver: SceneSpan['driver']): string {
   if (typeof moment !== 'object') return unit(moment);
   if ('after' in moment) return `after ${moment.after}${nudge(moment.frames)}`;
   if ('line' in moment) return `${moment.phrase ? `"${moment.phrase}" in ` : ''}${moment.line}${nudge(moment.frames)}`;
-  return `${unit(moment.at)}${nudge(moment.frames)}`;
+  return `${moment.at === 'cut' ? 'cut' : unit(moment.at)}${nudge(moment.frames)}`;
 }

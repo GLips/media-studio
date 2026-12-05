@@ -40,11 +40,12 @@ type HostProps<P> = {
   artifact: ReviewArtifact | null;
   tuning: Tuning<P>; round: TuningRoundKey; size: { width: number; height: number }; frame?: number;
   renderPicture: (pane: TuningViewerFrame<P>) => ReactNode; displayed?: (side: 'A' | 'B') => number | undefined;
+  readPlayback?: TuningViewerProps<P>['readPlayback'];
   inspectionFrame?: TuningViewerProps<P>['inspectionFrame'];
   fileReview?: ReactNode; renderSwitch?: ReactNode; contextLanes?: TuningViewerProps<P>['contextLanes'];
 };
 
-function LoadedRound<P>({ artifact, initial, tuning, round, size, frame, renderPicture, displayed, fileReview, renderSwitch, contextLanes, inspectionFrame }: HostProps<P> & { initial: TuningRoundView }) {
+function LoadedRound<P>({ artifact, initial, tuning, round, size, frame, renderPicture, displayed, readPlayback, fileReview, renderSwitch, contextLanes, inspectionFrame }: HostProps<P> & { initial: TuningRoundView }) {
   const [search, setSearch] = useReviewSearch();
   const draft = useReviewDraft(JSON.stringify(round));
   const ops = useReviewOps(round.project);
@@ -72,7 +73,7 @@ function LoadedRound<P>({ artifact, initial, tuning, round, size, frame, renderP
       <TuningViewer tuning={tuning} initial={initial} review={service} sourceSize={size}
         lastChecked={proof.data ?? undefined} contextLanes={contextLanes} inspectionFrame={inspectionFrame} noteToRead={noteToRead}
         formatStrip={<Text size="xs" px="inset">{size.width} × {size.height} · {round.subject.kind === 'still' ? round.subject.preset : 'Proof frame'}</Text>}
-        initialFrame={frame ?? search.f ?? (file && roundArrivalFrame(file, round))} renderPicture={renderPicture} displayedFrame={displayed}
+        initialFrame={frame ?? search.f ?? (file && roundArrivalFrame(file, round))} renderPicture={renderPicture} displayedFrame={displayed} readPlayback={readPlayback}
         suspended={drawing && draft.isOpen}
         renderMarks={(pane, selectControl) => {
           if (pin && draft.isOpen && pane.side === pin.note.context.seen.side && pane.frame === pin.note.context.seen.frame) return <TuningNoteMarks draft={draft} point={pin.note.point} drawing={drawing} done={() => draw(false)} />;
@@ -122,6 +123,7 @@ export function ReviewTuningRoute({ project, path, children, artifact }: RoutePr
     const frame = round.subject.kind === 'frame' ? proofFrame(modules.video, round.subject) : undefined;
     if (rendered) return <HasLiveDraft.Provider value>{children}</HasLiveDraft.Provider>;
     return <BoundRound artifact={artifact} tuning={modules.tuning} round={round} size={compositionVideoFormat(modules.video)} frame={frame} inspectionFrame={subject.kind === 'frame' ? candidate => proofFrame(candidate.piece, subject) : undefined} contextLanes={round.subject.kind === 'video' ? tuningContextLanes : undefined} fileReview={artifact ? children : undefined} renderSwitch={renderSwitch}
+      readPlayback={() => b.current ? {frame: b.current.getCurrentFrame(), playing: b.current.isPlaying()} : undefined}
       displayed={side => ref(side).current?.getCurrentFrame()}
       renderPicture={pane => <TuningPlayer project={project} round={round} pane={pane} player={ref(pane.side)} />} />;
   }
@@ -143,17 +145,41 @@ export function ReviewTuningRoute({ project, path, children, artifact }: RoutePr
 function TuningPlayer({ project, round, pane, player }: {
   project: string; round: TuningRoundKey; pane: TuningViewerFrame<unknown>; player: React.RefObject<PlayerRef | null>;
 }) {
+  const previous = useRef<{ started?: number; playing: boolean; frame: number; correction: number }>({playing: false, frame: pane.frame, correction: 0});
   useLayoutEffect(() => {
     const handle = player.current;
     if (!handle) return;
-    if (pane.muted || !pane.playing) handle.mute(); else handle.unmute();
+    const muted = pane.muted || !pane.playing;
+    if (muted !== handle.isMuted()) {
+      if (muted) handle.mute();
+      else handle.unmute();
+    }
+    const {started, playing, frame, correction} = previous.current;
+    const now = performance.now();
+    const current = handle.getCurrentFrame();
+    const next = { started: pane.playback?.started, playing: pane.playing, frame: pane.frame, correction };
+    previous.current = next;
     if (!pane.playing) {
-      handle.pause();
-      if (handle.getCurrentFrame() !== pane.frame) handle.seekTo(pane.frame);
+      if (handle.isPlaying()) handle.pause();
+      if (current !== pane.frame) handle.seekTo(pane.frame);
       return;
     }
-    if (!handle.isPlaying() || Math.abs(handle.getCurrentFrame() - pane.frame) > 2) handle.seekTo(pane.frame);
-    if (!handle.isPlaying()) handle.play();
-  }, [pane.muted, pane.playing, pane.frame, player]);
-  return <ProjectVideoPlayer project={project} tuningSubject={round.subject} tuningValues={pane.take.values} frame={pane.playing ? undefined : pane.frame} playerRef={player} />;
+    if (pane.playback) {
+      // Let this player advance its own composition and audio. Seeking to a wall clock while a clip
+      // buffers keeps restarting both. Only a new transport command positions the media.
+      if (started !== pane.playback.started && current !== pane.playback.from) handle.seekTo(pane.playback.from);
+    } else {
+      const wrapped = pane.frame < frame;
+      const drift = Math.abs(current - pane.frame);
+      if (current !== pane.frame && (!handle.isPlaying() || wrapped || (drift > 2 && now - correction > 300))) {
+        handle.seekTo(pane.frame);
+        next.correction = now;
+      }
+    }
+    if (!handle.isPlaying() && (!pane.playback || !playing || started !== pane.playback.started)) handle.play();
+  }, [pane.muted, pane.playing, pane.frame, pane.playback, player]);
+  const range = pane.playback?.range;
+  const looping = range && range.end > range.from;
+  return <ProjectVideoPlayer project={project} tuningSubject={round.subject} tuningValues={pane.take.values}
+    playbackRange={looping ? range : pane.playback && 'full'} frame={pane.playing ? undefined : pane.frame} playerRef={player} />;
 }

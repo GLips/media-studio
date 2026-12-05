@@ -7,16 +7,7 @@ import { colors, spacing } from '#web/shared/ui/theme.stylex.ts';
 const styles = stylex.create({
   track: { position: 'relative', display: 'flex', alignItems: 'center', height: spacing.row, marginInline: spacing.tight },
   range: { width: '100%', margin: 0, height: spacing.rowDense, accentColor: colors.cream, cursor: 'ew-resize' },
-  ghost: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    pointerEvents: 'none',
-    borderInlineStartWidth: '1px',
-    borderInlineStartStyle: 'dotted',
-    borderInlineStartColor: colors.dim,
-  },
-  at: (percent: number) => ({ left: `${percent}%` }),
+
 });
 type FieldProps = {
   knob: TuningKnob;
@@ -27,7 +18,7 @@ type FieldProps = {
   land: (value: number) => void;
   cancel: () => void;
 };
-const arrows = new Set(['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp']);
+const sliderKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Home', 'End', 'PageUp', 'PageDown']);
 
 /** The bounded scalar is also available when its projected object is off screen. One press or key run lands once. */
 export function TuningScalarField({ knob, value, disabled, begin, preview, land, cancel }: FieldProps) {
@@ -69,19 +60,24 @@ export function TuningScalarField({ knob, value, disabled, begin, preview, land,
       e.preventDefault();
       return;
     }
-    if (!arrows.has(e.key) || min === undefined || max === undefined) return;
+    if (!sliderKeys.has(e.key) || min === undefined || max === undefined) return;
     e.preventDefault();
     e.stopPropagation();
     start();
-    const direction = e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -1 : 1;
-    const next = (active.current?.last ?? value) + direction * (step ?? (max - min) / 100) * (e.shiftKey ? 10 : 1);
-    update(Math.min(max, Math.max(min, Number(next.toFixed(9)))));
+    const down = ['ArrowLeft', 'ArrowDown', 'PageDown'].includes(e.key);
+    const stride = (step ?? (max - min) / 100) * (e.shiftKey || e.key.startsWith('Page') ? 10 : 1);
+    const top = step ? min + step * Math.floor((max - min) / step + 1e-8) : max;
+    let next = (active.current?.last ?? value) + (down ? -stride : stride);
+    if (e.key === 'Home') next = min;
+    if (e.key === 'End') next = top;
+    update(Number(Math.min(top, Math.max(min, next)).toFixed(9)));
   }
   return (
     <Box {...stylex.props(styles.track)}>
       <Box
         component="input"
         aria-label={knob.label}
+        aria-valuetext={`${Number(value.toFixed(4))} ${knob.unit ?? ''}`.trim()}
         type="range"
         min={min}
         max={max}
@@ -103,15 +99,12 @@ export function TuningScalarField({ knob, value, disabled, begin, preview, land,
         onBlur={() => end(true)}
         onKeyDown={key}
         onKeyUp={(e) => {
-          if (arrows.has(e.key)) {
+          if (sliderKeys.has(e.key)) {
             e.stopPropagation();
             end(true);
           }
         }}
       />
-      {typeof knob.initial === 'number' && (
-        <Box aria-hidden {...stylex.props(styles.ghost, styles.at(((knob.initial - min) / (max - min)) * 100))} />
-      )}
     </Box>
   );
 }

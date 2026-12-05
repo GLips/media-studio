@@ -64,8 +64,10 @@ export class TuningWrites {
         // oxlint-disable-next-line no-await-in-loop
         const result = await this.review.write(item.op);
         if (result.result === 'conflict') {
-          for (const pending of this.queue.splice(0)) pending.reject(new Error('Current changed in another review.'));
-          this.publish({ view: result.view, status: 'conflict', message: 'Current changed in another review.' });
+          const sourceChanged = result.view.current.round.epoch !== item.op.round.epoch;
+          const message = sourceChanged ? 'The source changed. Reload to review its current controls.' : 'Current changed in another review.';
+          for (const pending of this.queue.splice(0)) pending.reject(new Error(message));
+          this.publish({ view: sourceChanged ? this.state.view : result.view, status: 'conflict', message });
           return;
         }
         this.queue.shift();

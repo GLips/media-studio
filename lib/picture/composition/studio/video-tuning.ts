@@ -1,8 +1,9 @@
 import { canonicalTuningValues } from '#lib/platform/tuning/models/tuning-values.ts';
-import type { ResolvedTuning, Tuning, TuningJson, TuningKnob, TuningSubject, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import type { ResolvedTuning, Tuning, TuningGroup, TuningJson, TuningKnob, TuningSubject, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import { previsSpan } from '#lib/picture/video/studio/video-timeline-report.ts';
 import type { Timeline } from '#lib/timing/timeline/models/timeline.ts';
-import { tuningMomentFrame } from '#lib/timing/storyboard/models/cue-knob.ts';
+import { timingEdgeOf, tuningMomentFrame } from '#lib/timing/storyboard/models/timing-edge.ts';
+import { tuningGroups } from '#lib/platform/tuning/models/tuning-groups.ts';
 import { laidVideoOf, videoFormatOf, type VideoDef } from '#lib/picture/video/studio/video.ts';
 
 /** An exact project-relative artifact path. A video binding also supplies the source-only project review. */
@@ -10,7 +11,7 @@ export type VideoTuningBinding = { subject: Exclude<TuningSubject, { kind: 'stil
 export type VideoTuning = Tuning<VideoDef> & { bindings: readonly VideoTuningBinding[] };
 export type VideoTuningSource = { default?: VideoDef | null; tuning?: VideoTuning };
 type Controls = <T extends TuningJson>(knob: TuningKnob<T>) => T;
-type Inspection = Pick<ResolvedTuning<VideoDef>, 'lanes' | 'region' | 'grips' | 'moveGrip' | 'moveEdge'>;
+type Inspection = Pick<ResolvedTuning<VideoDef>, 'lanes' | 'tracks' | 'region' | 'grips' | 'moveGrip'>;
 
 function sameSubject(a: TuningSubject, b: VideoTuningBinding['subject']) {
   if (a.kind === 'still' || a.kind !== b.kind || a.composition !== b.composition) return false;
@@ -29,29 +30,47 @@ function movingCue(timeline: Timeline, moving: Set<string>, scene: string, cue: 
 
 /** A project builds its video from typed knob reads. Lane intervals default to each authored span on that video. */
 export function defineVideoTuning(options: {
-  bindings: readonly VideoTuningBinding[]; knobs: readonly TuningKnob[]; presets?: readonly TuningTake[];
+  bindings: readonly VideoTuningBinding[]; groups: readonly TuningGroup[]; presets?: readonly TuningTake[];
   build(read: Controls, subject: TuningSubject): VideoDef;
   inspect?(piece: VideoDef, read: Controls, values: TuningValues, lanes: Inspection['lanes'], subject: TuningSubject): Partial<Inspection>;
 }): VideoTuning {
+  const { groups, knobs } = tuningGroups(options.groups);
+  const resolutions = new WeakMap<TuningValues, { subject: VideoTuningBinding['subject']; candidate: ResolvedTuning<VideoDef> }>();
   return {
-    bindings: options.bindings, knobs: options.knobs, presets: options.presets ?? [],
+    bindings: options.bindings, groups, knobs, presets: options.presets ?? [],
     resolve(subject, input) {
-      if (!options.bindings.some(binding => sameSubject(subject, binding.subject))) throw new Error('No project tuning binding for this subject');
-      const values = canonicalTuningValues(options.knobs, input);
+      if (subject.kind === 'still' || !options.bindings.some(binding => sameSubject(subject, binding.subject))) throw new Error('No project tuning binding for this subject');
+      const cached = resolutions.get(input);
+      if (cached && sameSubject(subject, cached.subject)) return cached.candidate;
+      const values = canonicalTuningValues(knobs, input);
       const read: Controls = knob => {
         const value = values[knob.id];
         if (!knob.editor.validate(value)) throw new Error(`Invalid value for ${knob.id}`);
         return value;
       };
       const piece = options.build(read, subject), { timeline } = piece;
-      const lanes = options.knobs.map(knob => ({
-        id: knob.id, intervals: knob.placements.flatMap(({ spans }) => (spans ?? []).map(span => ({
+      const lanes = knobs.map(knob => {
+        const intervals = knob.placements.flatMap(({ spans }) => (spans ?? []).map(span => ({
           from: tuningMomentFrame(timeline, span.from), end: tuningMomentFrame(timeline, span.to),
-        }))).filter((interval, i, all) => all.findIndex(other => other.from === interval.from && other.end === interval.end) === i),
-      }));
+        }))).filter((interval, i, all) => all.findIndex(other => other.from === interval.from && other.end === interval.end) === i);
+        const binding = timingEdgeOf(knob);
+        if (!binding) return { id: knob.id, intervals };
+        const { edge } = binding, frame = tuningMomentFrame(timeline, edge.span[edge.grip]);
+        if (binding.sectionSeconds) {
+          const frames = frame - tuningMomentFrame(timeline, edge.span.from);
+          const seconds = values[knob.id];
+          if (typeof seconds !== 'number' || Math.abs(frames - seconds * timeline.fps) > 1) {
+            throw new Error(`Section "${knob.label}" resolved to ${frames / timeline.fps} s. Its fill must produce the requested ${JSON.stringify(seconds)} s on the storyboard.`);
+          }
+        }
+        return { id: knob.id, intervals, grip: { frame, edge } };
+      });
       const inspection = options.inspect?.(piece, read, values, lanes, subject);
-      const moving = new Set(inspection?.lanes?.flatMap(lane => lane.grip ? [lane.id] : []));
-      return {
+      const moving = new Set((inspection?.lanes ?? lanes).flatMap(lane => {
+        const edge = lane.grip?.edge, moment = edge && edge.span[edge.grip];
+        return moment && 'cue' in moment ? [`${moment.scene}.${moment.cue}`] : [];
+      }));
+      const candidate: ResolvedTuning<VideoDef> = {
         piece, fps: timeline.fps, frames: laidVideoOf(piece).frames, lanes,
         magnets: [
           ...timeline.scenes.flatMap(scene => scene.lines.flatMap(line => piece.voice[line.id].words.map(word => ({
@@ -60,15 +79,19 @@ export function defineVideoTuning(options: {
           ...timeline.beatFrames.map((frame, i) => ({ frame, label: `Beat ${i + 1}`, kind: 'beat' as const })),
           ...timeline.scenes.flatMap(scene => Object.entries(scene.cues).filter(([cue]) => !movingCue(timeline, moving, scene.id, cue)).map(([cue, frame]) => ({ frame, label: `${scene.id}.${cue}`, kind: 'cue' as const }))),
         ],
-        region: () => null, grips: () => [], moveGrip: () => { throw new Error('No canvas grip'); }, moveEdge: () => { throw new Error('No timing grip'); },
+        region: () => null, grips: () => [], moveGrip: () => { throw new Error('No canvas grip'); },
+        moveEdge(id, frame) {
+          const knob = knobs.find(k => k.id === id), binding = knob && timingEdgeOf(knob), current = values[id];
+          if (!binding || typeof current !== 'number') throw new Error(`No timing edge for ${id}`);
+          return { ...values, [id]: binding.valueAtFrame(timeline, frame, current) };
+        },
         ...inspection,
       };
+      resolutions.set(input, { subject, candidate });
+      return candidate;
     },
   };
 }
-
-// A mounted Player needs the format before mounting its composition. Both readers receive the same immutable props.
-const resolvedVideos = new WeakMap<TuningValues, { tuning: VideoTuning; subject: VideoTuningBinding['subject']; video: VideoDef }>();
 
 /** One resolution for playback, metadata and frame readback. Without tuning input the ordinary export plays. */
 export function resolveCompositionVideo(source: VideoTuningSource, subject: TuningSubject, tuningValues?: TuningValues): VideoDef {
@@ -76,11 +99,7 @@ export function resolveCompositionVideo(source: VideoTuningSource, subject: Tuni
   if (tuningValues === undefined) return source.default;
   if (!source.tuning) throw new Error('Project has no tuning declaration');
   if (subject.kind === 'still') throw new Error('Expected a video-backed tuning subject');
-  const cached = resolvedVideos.get(tuningValues);
-  if (cached?.tuning === source.tuning && sameSubject(subject, cached.subject)) return cached.video;
-  const video = source.tuning.resolve(subject, tuningValues).piece;
-  resolvedVideos.set(tuningValues, { tuning: source.tuning, subject, video });
-  return video;
+  return source.tuning.resolve(subject, tuningValues).piece;
 }
 
 /** A declared frame follows its cue each time values change, inclusive of the last playable frame. */

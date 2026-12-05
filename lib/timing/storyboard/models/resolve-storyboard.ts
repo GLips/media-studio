@@ -183,7 +183,13 @@ function gridOf(storyboard: AnyStoryboard, music: StoryboardMusic | undefined, d
     diagnostics.push({ message: `the grid's music ${grid.music} isn't fitted to the video: run studio music fit --bars` });
     return null;
   }
-  return recordedGrid({ ...track, fit: track.fit }, { steady: grid.steady, beatsPerBar: grid.beatsPerBar });
+  const fitted = { ...track, fit: track.fit };
+  try {
+    return recordedGrid(fitted, { steady: grid.steady, beatsPerBar: grid.beatsPerBar, pickup: grid.pickup });
+  } catch (error) {
+    diagnostics.push({ message: error instanceof Error ? error.message : String(error) });
+    return null;
+  }
 }
 
 const escaped = (id: string) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

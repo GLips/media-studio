@@ -1,26 +1,21 @@
 ---
 name: tuning
-description: Author live review controls, compare takes and bake the reviewer's signed landing into a video or still.
+description: Turn a director’s notes into live controls, audition a passage and bake the signed take.
 ---
 
 # Tuning a piece
 
-Give the reviewer a perceptual choice such as “When it enters”. Bind each artifact path and subject with `defineVideoTuning`. Build ordinary playback, proof frames and delivery from the same knob reads.
+Start with the notes someone would give after watching. “Let the signal struggle longer.” “Have it stutter into the hit.” “Make the stick feel looser.” Say the sentence for each control aloud. Name its subject in a group such as **Opening glitch** or **The slip**. Give that group a few choices whose effects someone can see or hear during one pass.
 
-- Bind a storyboard cue with `cueKnob`. Declare its moving edge and affected span. Use seconds or beats for the reviewer’s labels and units. In video inspection, project the grip on the candidate timeline and pass the dragged position to the cue’s `valueAtFrame`. Tap on the beat, replay the join with sound and check the fixed cut.
-- Bind an arrival with `curveKnob` and `tuningCurveAt`. Use `numberKnob` or `choiceKnob` for named values. A macro can coordinate several changes. Give it fine travel near the likely landing.
-- Offer complete named takes using `initialTuningValues` plus overrides. Flip at the same cue, keep the preferred values and pin a note on the viewed side. Request a checked frame for paint detail.
+Use `defineVideoTuning({ groups, bindings, build })` from `#studio`. Each group has an id, label and knobs. Its placements give controls a shared target and span. Override a placement when a choice acts somewhere else. Disjoint spans let one edit follow a subject through its appearances. Give choices stable ids across rounds.
 
-## Project fields and grips
+- For “hold it longer”, declare `sectionLength` in the storyboard. Its span names the start and the moving end. Its `fill(seconds)` constructs how the scene uses that time. Hold a still and generate fresh faults, repeat a figure, or trim a recording. Build from `length.fill(read(length))`. Check the next cut, the music and a cue either side at both limits.
+- For “build into the hit”, call `rhythmFrames` with a span, count and shape. Drive the picture and sound from the same attacks. Return labelled tracks from `inspect` when someone needs to see where each picture or sound lands, using absolute candidate frames and exclusive ends. A project can supply its own shape.
+- For “make it wilder”, use `macroKnob`. Apply `macro.map(read(macro))` to the related motion, colour and sound settings. Keep individual filter constants inside the scene.
+- Bind a distinct editable event with `cueKnob`. Its timing grip follows the candidate storyboard. For project-specific gestures use `defineTuningGizmo`; supply a direct field with `withTuningField` for custom values.
 
-Use `defineTuningKnob` from `#studio` with a stable ID, initial JSON value and validator. A custom domain uses `view: 'custom'`. Attach a keyboard-accessible field and optional grip mark with `withTuningField(knob, Field, GripMark)`. The field receives value, disabled, label and land. Supply editor.nudge for arrows and editor.stride for Further and Back off.
-
-Call `defineTuningGizmo(knob, values, spec)` in inspection. Give the target an action label and axis. Project a normalized point, region or both from the drawing pose. Return null during absences. Invert the cumulative drag from the captured layout in move. Forward region, grips and moveGrip. A camera audition supplies inclusive from and end frames, park and loop.
-
-Bind a travelling value once across disjoint half-open spans. Edit at re-entry, jump back and check the first appearance.
+Run `studio review tune <project> --audit`. Loop each group and try its extremes with sound. A short accent can matter. If you have to single-step to notice the choice, fold it into the phrase. Offer named takes for meaningful combinations. Use the same build for review, proofs and delivery.
 
 ## Returning a round
 
-Read `studio review tune <project> --json` before editing. Save the signed decision ID, revision and a PNG of the landed take at the bake cue. Capture open pins without images at their own frames. Bake the signed values into ordinary source and capture the corresponding new frame. Replay the join and check the still.
-
-Post both plates, pins and the new epoch with `studio review tune <project> --round <file>`. Declare each stable ID’s outcome. Preserve IDs through renames, declare changed ranges or units and retire one-off controls. See `studio review tune --help` for the declaration format.
+Read `studio review tune <project> --json`. Save the signed decision, revision and proof at its cue before editing source. Archive unresolved pins at their viewed frames. Bake the landing, capture its new proof and replay the join. Post the plates and stable control outcomes with `studio review tune <project> --round <file>`. Its help describes the receipt.

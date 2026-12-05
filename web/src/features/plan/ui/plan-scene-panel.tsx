@@ -78,7 +78,10 @@ export function planCueTimedBy(cue: StoryboardSceneCue | undefined, beats: boole
   if (cue === 'end') return 'at the scene’s end';
   const frames = 'frames' in cue && cue.frames ? `${cue.frames} frames ` : '';
   if ('after' in cue) return `${frames}after ${cue.after}`;
-  if ('at' in cue) return `${frames}${frames ? 'after ' : ''}${cue.at === 'end' ? 'the scene’s end' : unit(cue.at)}`;
+  if ('at' in cue) {
+    const origin = typeof cue.at === 'number' ? unit(cue.at) : { cut: 'the cut into this scene', end: 'the scene’s end' }[cue.at];
+    return `${frames}${frames ? 'after ' : ''}${origin}`;
+  }
   return '';
 }
 

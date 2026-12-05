@@ -13,6 +13,13 @@ function canonicalJson(value: TuningJson): TuningJson {
   return Object.fromEntries(fields.toSorted(([a], [b]) => a < b ? -1 : 1).map(([key, field]) => [key, canonicalJson(field)]));
 }
 
+/** Compare authored or saved values, including objects whose fields arrived in a different order. */
+export function sameTuningValue(a: TuningJson, b: TuningJson): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  return JSON.stringify(canonicalJson(a)) === JSON.stringify(canonicalJson(b));
+}
+
 /** Validate a complete set, including project-defined domains. Missing, repeated and unknown IDs are errors. */
 export function canonicalTuningValues(knobs: readonly TuningKnob[], values: TuningValues): TuningValues {
   if (!values || typeof values !== 'object' || Array.isArray(values)) throw new Error('Expected a tuning values object');

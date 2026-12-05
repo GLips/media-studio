@@ -140,7 +140,7 @@ export function ThreeStage({
       open = false;
     };
     // Marks are read off the first exposure, the only one a draft draws, as its camera saw it.
-    const report = drafting ? (scene: Scene, camera: PerspectiveCamera) => {
+    const report = drafting && !THREE_STAGE_LIVE ? (scene: Scene, camera: PerspectiveCamera) => {
       const marks = readActingMarks(scene, camera, { stage, frame: frameNo, box });
       if (marks.length) logToRenderHost(ACTING_MARKS_PREFIX, JSON.stringify(marks));
     } : undefined;

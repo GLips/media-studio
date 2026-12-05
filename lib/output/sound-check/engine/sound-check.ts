@@ -4,7 +4,7 @@
 // can speak for the picture. `studio mix` prints it. Node only: ffmpeg decodes and measures the files.
 import { fileURLToPath } from 'node:url';
 import { beatGrid, type BeatGrid } from '#lib/timing/timeline/models/beat-grid.ts';
-import { musicBedGainAt, type MusicBed } from '#lib/timing/sound/models/mix.ts';
+import { musicBedGainAt, musicBedPlayback, musicBedStart, type MusicBed } from '#lib/timing/sound/models/mix.ts';
 import type { SfxSound } from '#lib/timing/sound/studio/sfx.tsx';
 import { laidVideoOf, videoFormatOf, type VideoDef } from '#lib/picture/video/studio/video.ts';
 import { randomSeedFromKey } from '#lib/picture/motion/models/random.ts';
@@ -110,11 +110,12 @@ function soundCheckFlags(lands: SoundAgainstMusic['lands'], gapMs: number | null
  * beats can't choose: the tracker puts its beats on attacks, right or wrong.
  */
 function emptyBeatsOf(bed: MusicBed, attacks: readonly number[], videoSeconds: number): EmptyBeats {
-  const start = bed.sourceStartSeconds ?? 0, end = Math.min(videoSeconds, bed.track.duration - start);
+  const { at: entrance, from } = musicBedStart(bed);
+  const start = from - entrance, end = Math.min(videoSeconds, bed.track.duration - start);
   const attacksInVideo = attacks.map((a) => a - start);
   const on = (grid: BeatGrid) => {
     const beats: { beat: number; at: number; offset: number | null }[] = [];
-    for (let n = Math.ceil(grid.beatOf(0)); grid.at(n) < end; n++) {
+    for (let n = Math.ceil(grid.beatOf(entrance)); grid.at(n) < end; n++) {
       const at = grid.at(n), nearest = nearestAttack(attacksInVideo, at, EMPTY_BEAT_REACH);
       beats.push({ beat: n, at, offset: nearest === null ? null : nearest - at });
     }
@@ -170,12 +171,6 @@ function momentaryLoudness(file: string, padSeconds: number): MomentaryLoudness 
 const loudestAround = (rows: MomentaryLoudness, t: number) =>
   Math.max(-Infinity, ...rows.filter((r) => r.end >= t - 1e-6 && r.end <= t + 0.4 + 1e-6).map((r) => r.lufs));
 
-// The music plays from `sourceStartSeconds` and loops back to it at the track's end (see music.md).
-function trackSecondsAt(bed: MusicBed, t: number): number {
-  const start = bed.sourceStartSeconds ?? 0;
-  return start + (t % (bed.track.duration - start));
-}
-
 /**
  * Measures each of the video's `sounds` against its music (see SoundAgainstMusic), and finds the music's empty beats.
  * Null unless the video has both. Sources are files: `src` is a file URL, as it is when the video loads in Node.
@@ -186,9 +181,10 @@ export function checkVideoSoundsAgainstMusic(video: VideoDef): VideoSoundCheck |
   const { fps } = videoFormatOf(video);
   const tl = laidVideoOf(video), videoSeconds = tl.frames / fps;
   const musicFile = fileURLToPath(bed.track.src);
-  const musicAttacks = musicAttackTimes(decodeAttackBands(musicFile));
+  const playback = musicBedPlayback(bed, videoSeconds, fps);
+  const musicAttacks = musicAttackTimes(decodeAttackBands(musicFile)).filter(at => at >= playback.from);
   const musicLoudness = momentaryLoudness(musicFile, 0);
-  const gainAt = musicBedGainAt(bed, tl.cues, videoSeconds), gainDbAt = (t: number) => 20 * Math.log10(gainAt(t));
+  const gainAt = musicBedGainAt(bed, tl.cues, videoSeconds, fps), gainDbAt = (t: number) => 20 * Math.log10(gainAt(t));
   const measured = new Map<string, { bands: AttackBands; loudness: MomentaryLoudness }>();
   const measure = (file: string) => {
     if (!measured.has(file)) measured.set(file, { bands: decodeAttackBands(file), loudness: momentaryLoudness(file, 0.5) });
@@ -201,11 +197,12 @@ export function checkVideoSoundsAgainstMusic(video: VideoDef): VideoSoundCheck |
     const take = takes[randomSeedFromKey(id) % takes.length];
     const { bands, loudness } = measure(fileURLToPath(take.src));
     const landing = soundLanding(bands, take.landsAt);
-    const landsInTrack = trackSecondsAt(bed, sound.at - take.landsAt + landing.t);
-    const nearest = nearestAttack(musicAttacks, landsInTrack, MUSIC_ATTACK_REACH);
-    const gapMs = nearest === null ? null : Math.round((landsInTrack - nearest) * 1000);
+    const landsInTrack = playback.sourceAt(sound.at - take.landsAt + landing.t);
+    const nearest = landsInTrack === null ? null : nearestAttack(musicAttacks, landsInTrack, MUSIC_ATTACK_REACH);
+    const gapMs = nearest === null || landsInTrack === null ? null : Math.round((landsInTrack - nearest) * 1000);
     const soundLufs = loudestAround(loudness, take.landsAt) + 20 * Math.log10(sound.volume ?? 1);
-    const musicLufs = loudestAround(musicLoudness, trackSecondsAt(bed, sound.at)) + gainDbAt(sound.at);
+    const sourceTime = playback.sourceAt(sound.at);
+    const musicLufs = sourceTime === null ? -Infinity : loudestAround(musicLoudness, sourceTime) + gainDbAt(sound.at);
     const lu = musicLufs > SILENT_LUFS && Number.isFinite(soundLufs) ? soundLufs - musicLufs : null;
     return { id: String(id), at: sound.at, lands: landing.lands, gapMs, soundLufs, musicLufs, lu, flags: soundCheckFlags(landing.lands, gapMs, lu) };
   });

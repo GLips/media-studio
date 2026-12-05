@@ -1,17 +1,14 @@
-import { Box, Text, UnstyledButton } from '@mantine/core';
+import { Box, Menu, Modal, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
-import { Clock3, Image, Layers, RefreshCw, ScanLine } from 'lucide-react';
+import { Clock3, Images, RefreshCw, ScanLine } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { TuningFrameJob, TuningFrameRequest, TuningReview } from '#lib/platform/tuning/models/tuning.ts';
-import { colors, fonts, radius, spacing } from '#web/shared/ui/theme.stylex.ts';
+import { colors, radius, spacing } from '#web/shared/ui/theme.stylex.ts';
 
 const styles = stylex.create({
   strip: {
-    display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: spacing.gap, paddingInline: spacing.inset,
-    minHeight: spacing.bar, paddingBlock: spacing.tight, backgroundColor: colors.panel, color: colors.cream,
-    borderTopStyle: 'solid', borderTopWidth: '1px', borderTopColor: colors.line,
+    display: 'inline-flex', alignItems: 'center', gap: spacing.gap, color: colors.cream,
   },
-  state: { display: 'inline-flex', alignItems: 'center', gap: spacing.gap, fontWeight: 600 },
   qualifier: { color: colors.dim, fontWeight: 400 },
   action: {
     display: 'inline-flex', alignItems: 'center', gap: spacing.tight, minHeight: spacing.row,
@@ -19,11 +16,11 @@ const styles = stylex.create({
     backgroundColor: { default: colors.raised, ':hover': colors.line, ':disabled': colors.raised },
   },
   controls: { marginInlineStart: 'auto', display: 'flex', gap: spacing.gap, alignItems: 'center', flexWrap: 'wrap' },
-  stamp: { fontFamily: fonts.mono, color: colors.dim, fontVariantNumeric: 'tabular-nums' },
+  proof: { display: 'block', width: '100%', maxHeight: '75vh', objectFit: 'contain' },
   failure: { color: colors.danger, },
 });
 type ReadyFrame = Extract<TuningFrameJob, { state: 'ready' }>;
-type CheckedProps = { timeFor: (request: TuningFrameRequest) => string; describe: (values: TuningFrameRequest['values']) => string; review: TuningReview; request: TuningFrameRequest; onShow: (job: ReadyFrame) => void; hasEvidence?: boolean; previous?: boolean };
+type CheckedProps = { timeFor: (request: TuningFrameRequest) => string; describe: (values: TuningFrameRequest['values']) => string; review: TuningReview; request: TuningFrameRequest; capture: () => TuningFrameRequest; onShow: (job: ReadyFrame) => void; hasEvidence?: boolean; previous?: boolean };
 type PendingFrame = { state: 'starting'; request: TuningFrameRequest };
 type Failure = { state: 'failed'; request: TuningFrameRequest; reason: string };
 type CheckedState = PendingFrame | TuningFrameJob | Failure;
@@ -34,8 +31,7 @@ function checkedButtonText(job: CheckedState | null) {
     case 'queued':
     case 'starting': return 'Waiting to render';
     case 'drawing': return 'Rendering';
-    case 'ready': return 'Show checked frame';
-    default: return 'Check frame at final quality';
+    default: return 'Render this frame';
   }
 }
 
@@ -44,9 +40,10 @@ export function TuningPictureChecked(props: CheckedProps) {
   return <CheckedFrame key={JSON.stringify(props.request.round)} {...props} />;
 }
 
-function CheckedFrame({ timeFor, describe, review, request, onShow, hasEvidence = true, previous = true }: CheckedProps) {
+function CheckedFrame({ timeFor, describe, review, request, capture, onShow, hasEvidence = true, previous = true }: CheckedProps) {
   const [job, setJob] = useState<CheckedState | null>(null);
   const [proofs, setProofs] = useState<readonly ReadyFrame[]>([]);
+  const [opened, open] = useState<ReadyFrame | null>(null);
   const generation = useRef(0), timer = useRef<number | undefined>(undefined);
   useEffect(() => {
     return () => { generation.current += 1; window.clearTimeout(timer.current); };
@@ -72,22 +69,29 @@ function CheckedFrame({ timeFor, describe, review, request, onShow, hasEvidence 
   const changed = !!job && JSON.stringify(job.request) !== JSON.stringify(request);
   let ButtonIcon = ScanLine;
   if (working) ButtonIcon = Clock3;
-  if (job?.state === 'ready') ButtonIcon = Image;
   if (job?.state === 'failed') ButtonIcon = RefreshCw;
   return <Box component="section" aria-label="Checked frame" {...stylex.props(styles.strip)}>
-    <Box fz="sm" {...stylex.props(styles.state)}><Layers size={14} />{hasEvidence ? 'Last checked' : 'Full-quality frame'}
-      {previous && <Text component="span" inherit {...stylex.props(styles.qualifier)}>· previous values</Text>}
-    </Box>
+    {hasEvidence && previous && <Text size="xs" {...stylex.props(styles.qualifier)}>Last check used earlier settings</Text>}
+    <Modal opened={!!opened} onClose={() => open(null)} size="auto" centered
+      title={opened ? `Rendered at ${timeFor(opened.request)}` : undefined} closeButtonProps={{ 'aria-label': 'Return to draft' }}>
+      {opened && <>
+        <Box component="img" src={opened.imageUrl} alt={`Rendered picture at ${timeFor(opened.request)}`} {...stylex.props(styles.proof)} />
+        <Text size="sm">{describe(opened.request.values)}</Text>
+        <UnstyledButton {...stylex.props(styles.action)} onClick={() => open(null)}>Return to draft</UnstyledButton>
+      </>}
+    </Modal>
     <Box {...stylex.props(styles.controls)}>
       {job?.state === 'failed' && <Text component="span" role="alert" {...stylex.props(styles.failure)}>{job.reason}</Text>}
-      {proofs.map(proof => <UnstyledButton key={proof.id} {...stylex.props(styles.action)} onClick={() => onShow(proof)}>
-        <Box component="img" w={48} src={proof.imageUrl} alt="" />Checked {describe(proof.request.values)} · {timeFor(proof.request)}
-      </UnstyledButton>)}
+      {!!proofs.length && <Menu>
+        <Menu.Target><UnstyledButton fz="sm" {...stylex.props(styles.action)}><Images size={14} />Rendered frames ({proofs.length})</UnstyledButton></Menu.Target>
+        <Menu.Dropdown>{proofs.map(proof => <Menu.Item key={proof.id} leftSection={<Box component="img" w={48} src={proof.imageUrl} alt="" />}
+          onClick={() => { onShow(proof); open(proof); }}>{timeFor(proof.request)} · {describe(proof.request.values)}</Menu.Item>)}</Menu.Dropdown>
+      </Menu>}
       {job?.state !== 'ready' && <UnstyledButton fz="sm" disabled={working} aria-live="polite" {...stylex.props(styles.action)} onClick={() => {
-        render(job?.state === 'failed' ? job.request : request);
+        render(job?.state === 'failed' ? job.request : capture());
       }}><ButtonIcon size={14} />{checkedButtonText(job)}{job?.state === 'failed' && ` ${describe(job.request.values)} · ${timeFor(job.request)}`}</UnstyledButton>}
-      {changed && !working && <UnstyledButton fz="sm" {...stylex.props(styles.action)} onClick={() => render(request)}>
-        <ScanLine size={14} />Check frame at final quality
+      {changed && !working && <UnstyledButton fz="sm" {...stylex.props(styles.action)} onClick={() => render(capture())}>
+        <ScanLine size={14} />Render this frame
       </UnstyledButton>}
     </Box>
   </Box>;

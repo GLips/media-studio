@@ -182,6 +182,7 @@ export function tuningReview(at: ProjectLocation, source: ReviewTuningSource): P
   return {
     async read(key) {
       verify(key);
+      if (key.epoch !== round.epoch) refuse('The source changed. Reload to review its current controls.');
       return structuredClone(tuningRoundView(decisionFor(readReviewFile(at.dir), round), source));
     },
     write, addNote: write,

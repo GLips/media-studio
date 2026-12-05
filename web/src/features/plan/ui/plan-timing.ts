@@ -108,7 +108,7 @@ export function planTimingOf({ storyboard, resolved, music }: ProjectStoryboard)
         .map(({ src, from, at, duration }) => ({ src, from, duration, atSeconds: placed.atSeconds + at, what: placed.line }));
     }
     const grid = storyboard.grid, track = grid && 'music' in grid ? music[grid.music] : undefined;
-    return track ? [{ src: track.src, from: 0, atSeconds: placed.atSeconds, duration: track.duration, what: 'music' }] : [];
+    return track ? [{ src: track.src, from: placed.fromSeconds, atSeconds: placed.atSeconds, duration: track.duration - placed.fromSeconds, what: 'music' }] : [];
   });
   const moves = timeline.scenes.flatMap((s) => Object.values<{ from: number; to: number }>(s.moves));
   const events = [0, ...scenes.map((s) => s.from), ...scenes.flatMap((s) => s.cues.map((c) => c.frame)), ...lines.map((l) => l.from), timeline.end];

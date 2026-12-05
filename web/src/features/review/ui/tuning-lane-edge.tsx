@@ -3,30 +3,31 @@ import { Box, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import type { TuningKnob, TuningResolvedLane } from '#lib/platform/tuning/models/tuning.ts';
-import { tuningBeatLength, tuningHoldDelta, tuningMagnetAt, tuningNudge, tuningReferenceTicks, type TuningClock, type TuningLanesProps } from './tuning-lane-clock.ts';
+import { tuningBeatLength, tuningMagnetAt, tuningNudge, tuningReferenceTicks, type TuningClock, type TuningLanesProps } from './tuning-lane-clock.ts';
 import { laneStyles as s } from './tuning-lane-styles.ts';
 import type { TuningLaneGesture } from './use-tuning-lane-gesture.ts';
 
-export type TuningDragGain = 'Fine' | 'Normal' | 'Coarse';
-const gains = { Fine: 0.25, Normal: 1, Coarse: 4 };
+function edgeTime(label: string, frame: number, origin: number, fps: number) {
+  const delta = frame - origin;
+  const change = delta ? ` · ${tuningTime(Math.abs(delta), fps)} ${delta < 0 ? 'earlier' : 'later'}` : '';
+  return `${label} · ${tuningTime(frame, fps)}${change}`;
+}
 
 type EdgeProps = {
-  dock: TuningLanesProps; lane: TuningResolvedLane; knob: TuningKnob; step: TuningDragGain; snap: TuningClock['magnets'][number]['kind'] | false;
+  dock: TuningLanesProps; lane: TuningResolvedLane; knob: TuningKnob; snap: TuningClock['magnets'][number]['kind'] | false;
   gesture: TuningLaneGesture; frames: number; start: number;
 };
 
 type EdgeDrag = {
   pointer: number; origin: number; raw: number; x: number; px: number; clock: TuningClock;
-  beats?: number; ticks: TuningClock['magnets']; magnet?: TuningClock['magnets'][number];
+  min: number; max: number; ticks: TuningClock['magnets']; magnet?: TuningClock['magnets'][number];
 };
 
-export function TuningLaneEdge({ dock, lane, knob, step, snap, gesture, frames, start }: EdgeProps) {
+export function TuningLaneEdge({ dock, lane, knob, snap, gesture, frames, start }: EdgeProps) {
   const drag = useRef<EdgeDrag | null>(null);
   const keyRun = useRef<{ clock: TuningClock; start: number; frame: number } | null>(null);
   const grip = lane.grip;
   if (!grip) return null;
-  const offset = dock.previousEdge === undefined ? 0 : grip.frame - dock.previousEdge;
-  const description = offset && `${tuningTime(Math.abs(offset), dock.resolved.fps)} ${offset < 0 ? 'earlier' : 'later'} · ${grip.edge.changesSceneEnd ? 'following scenes shift' : 'scene end fixed'}`;
   const pointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 || dock.disabled || gesture.active.current) return;
     e.stopPropagation();
@@ -35,17 +36,23 @@ export function TuningLaneEdge({ dock, lane, knob, step, snap, gesture, frames, 
     e.currentTarget.focus();
     e.currentTarget.setPointerCapture(e.pointerId);
     gesture.begin(knob.id, e.currentTarget);
+    const {min, max, step} = knob.editor;
+    const last = min !== undefined && max !== undefined && step ? Number((min + Math.floor((max - min) / step + 1e-8) * step).toPrecision(14)) : max;
+    const limits = [min, last].flatMap(value => {
+      if (value === undefined || !knob.editor.validate(value)) return [];
+      const edge = dock.resolve({ ...dock.values, [knob.id]: value }).lanes.find(l => l.id === knob.id)?.grip;
+      return edge ? [edge.frame] : [];
+    });
     drag.current = { pointer: e.pointerId, origin: grip.frame, raw: grip.frame, x: e.clientX, px: width / frames,
-      beats: tuningBeatLength(dock.resolved, grip.frame), clock: dock.resolved,
-      ticks: tuningReferenceTicks(dock.resolved, dock.resolve, knob.id, grip.frame).filter(t => t.kind === snap) };
-    gesture.preview(() => ({ values: dock.values, frame: grip.frame, label: tuningHoldDelta(grip.frame, grip.frame, lane, dock.resolved.fps, drag.current?.beats) }));
+      min: limits.length === 2 ? Math.min(...limits) : 0, max: limits.length === 2 ? Math.max(...limits) : dock.resolved.frames, clock: dock.resolved,
+      ticks: snap ? tuningReferenceTicks(dock.resolved, dock.resolve, knob.id, grip.frame).filter(t => t.kind === snap) : [] };
+    gesture.preview(() => ({ values: dock.values, frame: grip.frame, label: edgeTime(knob.label, grip.frame, grip.frame, dock.resolved.fps) }));
   };
   const pointerMove = (e: PointerEvent<HTMLButtonElement>) => {
     const motion = drag.current;
     if (!motion || motion.pointer !== e.pointerId || !gesture.active.current) return;
-    const shiftGain = e.altKey ? gains.Coarse : gains.Fine;
-    const gain = e.shiftKey ? shiftGain : gains[step];
-    motion.raw += (e.clientX - motion.x) * gain / motion.px;
+    const step = (e.clientX - motion.x) * (e.shiftKey ? .25 : 1) / motion.px;
+    motion.raw = Math.max(motion.min, Math.min(motion.max, motion.raw + step));
     motion.x = e.clientX;
     motion.magnet = snap && !e.altKey ? tuningMagnetAt(motion.raw, motion.px, motion.ticks, motion.magnet) : undefined;
     const desired = motion.magnet?.frame ?? Math.round(motion.raw), magnet = motion.magnet?.label;
@@ -53,7 +60,7 @@ export function TuningLaneEdge({ dock, lane, knob, step, snap, gesture, frames, 
       const values = motion.clock.moveEdge(knob.id, desired);
       const frame = dock.resolve(values).lanes.find(l => l.id === knob.id)?.grip?.frame ?? grip.frame;
       const bound = new Map([[knob.editor.min, 'Minimum'], [knob.editor.max, 'Maximum']]).get(Number(values[knob.id]));
-      const delta = tuningHoldDelta(frame, motion.origin, lane, dock.resolved.fps, motion.beats);
+      const delta = edgeTime(knob.label, frame, motion.origin, dock.resolved.fps);
       return { values, frame, label: [delta, bound ?? (frame === desired && magnet)].filter(Boolean).join(' · ') };
     });
   };
@@ -70,7 +77,7 @@ export function TuningLaneEdge({ dock, lane, knob, step, snap, gesture, frames, 
     const nudge = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? beat ?? 10 : 1);
     const sample = tuningNudge(run.clock, dock.resolve, knob.id, run.frame, nudge);
     run.frame = sample.frame;
-    gesture.preview(() => ({ ...sample, label: tuningHoldDelta(sample.frame, run.start, lane, dock.resolved.fps, beat) }));
+    gesture.preview(() => ({ ...sample, label: edgeTime(knob.label, sample.frame, run.start, dock.resolved.fps) }));
   };
   const finishKeys = () => {
     if (!keyRun.current) return;
@@ -92,7 +99,5 @@ export function TuningLaneEdge({ dock, lane, knob, step, snap, gesture, frames, 
     }} onBlur={finishKeys}
     {...stylex.props(s.grip, s.at(`${Math.min(100, Math.max(0, (grip.frame-start) / frames * 100))}%`))}>
     <Box component="span" {...stylex.props(s.handle)} />
-    <Box component="span" fz="xs" {...stylex.props(s.eventName, grip.frame - start > frames * .7 && s.eventAtEnd)}>{knob.label} · {tuningTime(grip.frame, dock.resolved.fps)}{description ? ` · ${description}` : ''}</Box>
-    {gesture.readout && gesture.activeId === knob.id && <Box component="span" fz="xs" {...stylex.props(s.tip)}>{gesture.readout}</Box>}
   </UnstyledButton>;
 }

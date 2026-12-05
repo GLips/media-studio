@@ -1,15 +1,10 @@
-// timeline.ts: a timed video's schedule, resolved into the one result everything reads. A project states it in its
-// storyboard.ts, which resolveStoryboard (lib/timing/storyboard/) builds a spec from.
-//
-// Each scene has exactly one driver: `beatSpan`, `fixedSpan` or `voiceSpan`. The beat scenes form one musical section
-// on one grid. A speech cue sits on a word, so a re-recorded line moves it. Landmarks throw at load where the table and
-// the music disagree. Lengths come only from drivers, so referencing a cue never changes a scene's length.
-//
-// Negative space: there is no absolute-beat function; a scene reaches another's moment only by its cue. Nothing here
-// stretches a recording: a bed under a voice is trimmed, looped or re-fitted.
+// The storyboard resolves each scene against its driver: beats, a recording of its lines, or a fixed span.
+// Beat scenes share one musical section. Landmarks check its recording and word cues follow their speech.
+// Referencing a cue never changes a scene's length.
 
 import { findSpokenPhrase } from '#lib/timing/voice/models/voice-words.ts';
 import type { VoiceTake } from '#lib/timing/voice/models/voice-manifest.ts';
+import { pickupBeatGrid, pickupTime, type MusicPickup } from './music-pickup.ts';
 import { beatGrid as fitBeatGrid, steadyBeatGrid, type BeatGrid } from './beat-grid.ts';
 import { DEFAULT_VIDEO_FORMAT } from '#lib/picture/frame/models/frame.ts';
 import { timelineSceneMoments, type TimelineMoment } from './scene-moments.ts';
@@ -24,7 +19,7 @@ export type FittedTrack = { bpm: number; beats: readonly number[]; duration: num
  * landmarks are checked), or tempo-only, for rhythm before there's any sound (landmarks stay pending).
  */
 export type TimelineGrid =
-  | { kind: 'recorded'; track: FittedTrack; steady: boolean; beats: BeatGrid; beatsPerBar: number }
+  | { kind: 'recorded'; track: FittedTrack; pickup?: MusicPickup; steady: boolean; beats: BeatGrid; beatsPerBar: number }
   | { kind: 'tempo'; bpm: number; beats: BeatGrid; beatsPerBar: number };
 
 /** Beats a bar when a grid names no meter: 4/4. */
@@ -34,8 +29,12 @@ export const DEFAULT_BEATS_PER_BAR = 4;
  * A fitted recording's grid; `steady` fits one tempo and phase through its tracked beats (`beatGrid`'s). `beatsPerBar`
  * is its meter, which a score's `[bar, beat]` counts in.
  */
-export const recordedGrid = (track: FittedTrack, { steady = false, beatsPerBar = DEFAULT_BEATS_PER_BAR } = {}): TimelineGrid =>
-  ({ kind: 'recorded', track, steady, beats: fitBeatGrid(track, { steady }), beatsPerBar });
+export function recordedGrid(track: FittedTrack, { steady = false, beatsPerBar = DEFAULT_BEATS_PER_BAR, pickup }: {
+  steady?: boolean; beatsPerBar?: number; pickup?: MusicPickup;
+} = {}): TimelineGrid {
+  const grid = fitBeatGrid(track, { steady });
+  return { kind: 'recorded', track, steady, beats: pickup ? pickupBeatGrid(grid, pickup, track.duration) : grid, beatsPerBar, pickup };
+}
 
 /** A grid at a fixed tempo, beat 0 `firstBeat` seconds into the section, `beatsPerBar` beats a bar. */
 export const tempoGrid = (bpm: number, { firstBeat = 0, beatsPerBar = DEFAULT_BEATS_PER_BAR } = {}): TimelineGrid =>
@@ -56,11 +55,11 @@ export type SpeechCue<Line extends string = string> = { line: Line; phrase?: str
 
 /**
  * A moment in its own scene: a position (beats in a beat scene, seconds in any other), `'end'` (the scene's nominal
- * end), another of its own cues, or a word of one of its lines; then `frames` more, the escape hatch for a flash a
+ * end), its picture cut-in (`{ at: 'cut' }`), another of its own cues, or a word of one of its lines; then `frames` more, the escape hatch for a flash a
  * frame or two long.
  */
 export type SceneMoment<Line extends string = string> =
-  | number | 'end' | { at: number | 'end'; frames?: number } | { after: string; frames?: number } | SpeechCue<Line>;
+  | number | 'end' | { at: number | 'cut' | 'end'; frames?: number } | { after: string; frames?: number } | SpeechCue<Line>;
 
 /** Where a move's end or a replay's end sits: a moment of the scene that declares it, or another scene's cue. */
 export type MomentRef<Line extends string = string> = SceneMoment<Line> | { cue: string; frames?: number };
@@ -231,7 +230,7 @@ type AnyScenes = Readonly<Record<string, SceneSpan>>;
  * voiced line on its first frame.
  */
 export type TimelineAudio =
-  | { kind: 'music'; track: FittedTrack; atSeconds: number }
+  | { kind: 'music'; track: FittedTrack; atSeconds: number; fromSeconds: number }
   | { kind: 'voice'; line: string; scene: string; frame: number; atSeconds: number; duration: number };
 
 export type Timeline<Scenes extends AnyScenes = AnyScenes, Replays extends ReplayTable<Scenes> = ReplayTable<Scenes>> = {
@@ -345,7 +344,7 @@ export function defineTimeline<const Scenes extends AnyScenes, const Replays ext
     });
   });
   const speechFrame = (k: number, seconds: number) => (spans[k].driver === 'beat' ? plainFrame(seconds) : secondsFrame(k, seconds));
-  const recordingEnd = spec.grid?.kind === 'recorded' && musical.length ? plainFrame(sectionStart + spec.grid.track.duration) : 0;
+  const recordingEnd = spec.grid?.kind === 'recorded' && musical.length ? plainFrame(sectionStart + pickupTime(spec.grid.track.duration, spec.grid.pickup)) : 0;
   // The video runs until its last word has sounded, so a line read past its scene's length still has a picture under it.
   const spokenEnd = Math.max(0, ...placedLines.flatMap((lines, k) => lines.map(({ seconds, take }) => Math.ceil(speechFrame(k, seconds) + take.duration * fps))));
   const end = Math.max(ends.at(-1)!, recordingEnd, spokenEnd);
@@ -376,6 +375,7 @@ export function defineTimeline<const Scenes extends AnyScenes, const Replays ext
     if (typeof moment === 'object' && 'after' in moment) return ownCue(k, moment.after, chain) + (moment.frames ?? 0);
     if (typeof moment === 'object' && 'line' in moment) return spokenAt(k, moment, chain.at(-1) ?? `in scene ${keys[k]}`) + (moment.frames ?? 0);
     const { at, frames = 0 } = typeof moment === 'object' ? moment : { at: moment };
+    if (at === 'cut') return cuts[k] + frames;
     if (at === 'end') return ends[k] + frames;
     return (span.driver === 'beat' ? beatFrame(startBeat[k] + at) : secondsFrame(k, startSeconds[k] + at)) + frames;
   };
@@ -461,7 +461,7 @@ export function defineTimeline<const Scenes extends AnyScenes, const Replays ext
     const moment = span.cues?.[name.slice(dot + 1)];
     if (span.driver !== 'beat' || moment === undefined) throw new Error(`landmark cue ${name} isn't a cue of a beat scene`);
     const at = typeof moment === 'object' ? ('at' in moment ? moment.at : undefined) : moment;
-    if (at === undefined || (typeof moment === 'object' && moment.frames)) throw new Error(`landmark cue ${name} must sit on a beat, not a frame offset`);
+    if (at === undefined || at === 'cut' || (typeof moment === 'object' && moment.frames)) throw new Error(`landmark cue ${name} must sit on a beat, not a frame offset`);
     return startBeat[k] + (at === 'end' ? span.beats : at);
   };
   const landmarks = (spec.landmarks ?? []).map((mark) => ({
@@ -479,7 +479,8 @@ export function defineTimeline<const Scenes extends AnyScenes, const Replays ext
     for (let n = Math.floor(beatAtFrame(0)); beatFrame(n) < end; n++) if (beatFrame(n) >= 0) beatFrames.push(beatFrame(n));
   }
   // The tracker's downbeats wander off a steady grid by up to a quarter beat, so each is taken as its nearest beat.
-  const downbeats = spec.grid?.kind === 'recorded' ? spec.grid.track.fit.downbeats.map((t) => Math.round(grid!.beatOf(t))) : [];
+  const recording = spec.grid?.kind === 'recorded' ? spec.grid : undefined;
+  const downbeats = recording ? recording.track.fit.downbeats.map(t => Math.round(recording.beats.beatOf(pickupTime(t, recording.pickup)))) : [];
   const musicBeatOf = (beat: number) => {
     const on = downbeats.filter((d) => d <= beat + 0.1).at(-1);
     return on === undefined ? null : Math.round((beat - on + 1) * 4) / 4;
@@ -490,7 +491,8 @@ export function defineTimeline<const Scenes extends AnyScenes, const Replays ext
     spec, fps, spb: grid?.spb ?? 0, soundLagSeconds: spec.soundLagSeconds ?? 0, keys,
     scenes: placed, scene: (key) => placed[indexOf(key)] as never, clock: (key) => clocks[indexOf(key)] as never, cue: (name) => cue(name), replays,
     audio: [
-      ...(spec.grid?.kind === 'recorded' && musical.length ? [{ kind: 'music' as const, track: spec.grid.track, atSeconds: sectionStart }] : []),
+      ...(recording && musical.length ? [{ kind: 'music' as const, track: recording.track,
+        atSeconds: sectionStart + (recording.pickup?.seconds ?? 0), fromSeconds: recording.pickup?.sourceSeconds ?? 0 }] : []),
       ...placed.flatMap((scene) => scene.lines.map(({ id, frame, duration }) => ({
         kind: 'voice' as const, line: id, scene: scene.id, frame, atSeconds: frame / fps, duration,
       }))),
@@ -541,7 +543,7 @@ function layVoiceLines(span: VoiceSpan, takeOf: (id: string) => VoiceTake, scrip
 // The music is a recording, re-cut only in whole bars (`studio music fit --bars`), so a scene lengthened in the timeline
 // needs the music re-fitted to match, or the video ends over the wrong bar of it.
 function checkLandmarks(landmarks: Timeline['landmarks'], grid: Extract<TimelineGrid, { kind: 'recorded' }>) {
-  const downbeats = grid.track.fit.downbeats;
+  const downbeats = grid.track.fit.downbeats.map(t => pickupTime(t, grid.pickup));
   const onFinalHit = landmarks.some((mark) => mark.downbeat === -1 || mark.downbeat === downbeats.length - 1);
   if (!onFinalHit) throw new Error('no landmark names the music\'s final hit (downbeat -1): add one, so a timeline that outruns the music fails');
   for (const mark of landmarks) {
@@ -576,7 +578,7 @@ export type TimelineClockTable = {
   cues: Record<string, number>;
   replays: ResolvedReplay[];
   landmarks: Timeline['landmarks'][number][];
-  audio: ({ kind: 'music'; atSeconds: number } | Omit<Extract<TimelineAudio, { kind: 'voice' }>, 'atSeconds'>)[];
+  audio: ({ kind: 'music'; atSeconds: number; fromSeconds?: number } | Omit<Extract<TimelineAudio, { kind: 'voice' }>, 'atSeconds'>)[];
 };
 
 export function timelineClockTable(timeline: Timeline): TimelineClockTable {
@@ -589,6 +591,6 @@ export function timelineClockTable(timeline: Timeline): TimelineClockTable {
     })),
     cues: Object.fromEntries(timeline.scenes.flatMap((scene) => Object.entries(scene.cues as Record<string, number>).map(([name, frame]) => [`${scene.id}.${name}`, frame]))),
     replays: [...timeline.replays], landmarks: [...timeline.landmarks],
-    audio: timeline.audio.map((placed) => (placed.kind === 'music' ? { kind: placed.kind, atSeconds: placed.atSeconds } : { kind: placed.kind, line: placed.line, scene: placed.scene, frame: placed.frame, duration: placed.duration })),
+    audio: timeline.audio.map((placed) => (placed.kind === 'music' ? { kind: placed.kind, atSeconds: placed.atSeconds, ...(placed.fromSeconds && { fromSeconds: placed.fromSeconds }) } : { kind: placed.kind, line: placed.line, scene: placed.scene, frame: placed.frame, duration: placed.duration })),
   };
 }

@@ -20,6 +20,9 @@ export type TuningKnob<T extends TuningJson = TuningJson> = {
   placements: readonly TuningPlacement[]; live: 'picture' | 'proxy' | 'checked-only';
   editor: TuningEditor<T>; // resolved locally, never serialized into a review record
 };
+export type TuningGroup = {
+  id: string; label: string; description?: string; knobs: readonly TuningKnob[]; placements?: readonly TuningPlacement[];
+};
 export type TuningEditor<T extends TuningJson> = {
   validate(value: TuningJson): value is T;
   /** Built-in control the reviewer can present for this domain value. */
@@ -30,6 +33,8 @@ export type TuningEditor<T extends TuningJson> = {
   stride?(action: 'further' | 'back-off', from: T, to: T, current: T): { value: T; label: string };
 };
 export type TuningEdge = { span: TuningSpan; grip: 'from' | 'to'; changesSceneEnd: boolean };
+/** A picture or sound phrase on the candidate timeline. Intervals use absolute frame numbers and an exclusive end. */
+export type TuningTrack = { label: string; intervals: readonly { from: number; end: number; label: string }[] };
 export type TuningResolvedLane = {
   id: string; intervals: readonly { from: number; end: number }[];
   grip?: { frame: number; edge: TuningEdge }; curve?: readonly { frame: number; value: number }[];
@@ -40,6 +45,7 @@ export type TuningCanvasGrip = { knob: string; target: string; at: TuningPoint; 
 export type TuningCurveValue = 'original' | { x1: number; y1: number; x2: number; y2: number };
 export type ResolvedTuning<Piece> = {
   piece: Piece; fps: number; frames: number; lanes: readonly TuningResolvedLane[];
+  tracks?: readonly TuningTrack[];
   magnets: readonly { frame: number; label: string; kind: 'word' | 'beat' | 'cue' }[];
   region(target: string, frame: number): TuningRect | null;
   grips(frame: number): readonly TuningCanvasGrip[];
@@ -47,7 +53,7 @@ export type ResolvedTuning<Piece> = {
   moveEdge(id: string, desiredFrame: number): TuningValues; // inverse of this clock, checks grid/bounds
 };
 export type Tuning<Piece> = {
-  knobs: readonly TuningKnob[]; presets: readonly TuningTake[];
+  groups: readonly TuningGroup[]; knobs: readonly TuningKnob[]; presets: readonly TuningTake[];
   resolve(subject: TuningSubject, values: TuningValues): ResolvedTuning<Piece>;
 };
 export type TuningChange =

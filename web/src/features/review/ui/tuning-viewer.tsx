@@ -1,3 +1,4 @@
+import { sameTuningValue } from '#lib/platform/tuning/models/tuning-values.ts';
 import { tuningTime } from './tuning-time.ts';
 import { Box, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
@@ -53,6 +54,7 @@ export function TuningViewer<P>(props: TuningViewerProps<P>) {
 function TuningReviewSession<P>(props: TuningViewerProps<P>) {
   const { tuning, initial, sourceSize, names, review } = props;
   const round = initial.current.round;
+  const [loaded] = useState(initial.current.values);
   const [writes] = useState(() => new TuningWrites(review, initial));
   const { view, status, message } = useSyncExternalStore(writes.subscribe, writes.snapshot);
   const [draft, setDraft] = useState<TuningValues | null>(null);
@@ -64,19 +66,21 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
   const master = useMemo(() => resolve(current), [current, resolve]);
   const baseline = useMemo(() => resolve(view.original.values), [resolve, view.original.values]);
   const [comparison, setComparison] = useState({ frames: 0, hasCheck: false });
-  const frames = Math.max(master.frames, comparison.frames);
-  const transport = useTuningTransport(props.initialFrame ?? 0, master.fps, frames);
+  const [judging, setJudging] = useState(false);
+  const [visible, setVisible] = useState<{ side: TuningSeen['side']; take: TuningTake; editable: boolean } | null>(null);
+  const comparing = judging || visible?.editable === false;
+  const frames = comparing ? Math.max(master.frames, comparison.frames) : master.frames;
+  const transport = useTuningTransport(props.initialFrame ?? 0, master.fps, frames, comparing ? undefined : props.readPlayback);
   const pauseForNote = useEffectEvent(() => transport.pause());
   useEffect(() => {
     if (props.noteToRead) pauseForNote();
   }, [props.noteToRead]);
   const paneNodes = useRef(new Map<TuningPane['side'], HTMLDivElement>());
-  const [selection, select] = useState<string | null | undefined>(undefined),
-    [pickedTarget, setTarget] = useState<string | null>(null);
+  const [selection, select] = useState<string | undefined>(() =>
+    master.lanes.find(l => l.intervals.some(span => span.from <= transport.frame && transport.frame < span.end))?.id),
+    [pickedTarget, setTarget] = useState<string | null>();
   const [inspector, inspect] = useState(true);
-  const [judging, setJudging] = useState(false);
   const [targetsVisible, showTargets] = useState(round.subject.kind === 'still' || round.subject.kind === 'frame');
-  const [visible, setVisible] = useState<{ side: TuningSeen['side']; take: TuningTake; editable: boolean } | null>(null);
   const active = visible && !visible.editable ? visible.take.values : current;
   const resolved = useMemo(() => (active === current ? master : resolve(active)), [active, current, master, resolve]);
   const controlsHere = props.noteComposer
@@ -101,11 +105,12 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
     const intervals = resolved.lanes.find(l => l.id === k.id)?.intervals;
     return !intervals?.length || intervals.some(i => i.from <= evidenceFrame && evidenceFrame < i.end);
   }) : tuning.knobs;
-  const knob = selection === null ? undefined : available.find(k => k.id === selection) ?? available[0];
+  const knob = available.find(k => k.id === selection) ?? available[0];
   const selected = knob?.id ?? null;
   const placements = knob?.placements.flatMap(p => p.target ? [p.target] : []) ?? [];
-  const target = pickedTarget && placements.includes(pickedTarget) && resolved.region(pickedTarget, evidenceFrame)
+  const projected = pickedTarget && placements.includes(pickedTarget) && resolved.region(pickedTarget, evidenceFrame)
     ? pickedTarget : placements.find(id => resolved.region(id, evidenceFrame)) ?? placements[0] ?? null;
+  const target = pickedTarget === null ? null : projected;
   const { setChecked, reference, lastProof, paint, proofValues, pictureEvidence, liveQuality } =
     useTuningEvidence(tuning.knobs, knob, evidenceFrame, props.lastChecked);
   const motion = !still && !paint && !comparison.hasCheck;
@@ -116,14 +121,13 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
     inspect(!inspector);
   }
   function selectTarget(id: string | null, at?: TuningPoint) {
-    transport.pause();
     setTarget(id);
-    if (!id) { select(null); inspect(false); return; }
+    if (!id) { point.current = undefined; return; }
     point.current = at && { at, frame: evidenceFrame };
     const located = available.filter((k) => k.placements.some((p) => p.target === id));
     const timing = !still && id ? tuningTargetEdges(master, located)[0] : undefined;
     const spatial = still ? master.grips(props.inspectionFrame?.(master) ?? transport.frame).find((g) => g.target === id)?.knob : undefined;
-    select(spatial ?? (timing?.id ?? located[0]?.id) ?? available[0]?.id ?? null);
+    select(spatial ?? (timing?.id ?? located[0]?.id) ?? available[0]?.id);
   }
   function selectKnob(id: string) {
     const picked = tuning.knobs.find((k) => k.id === id);
@@ -143,13 +147,13 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
     transport.begin();
   }
   function cancelEdit() {
-    setDraft(grab.current.values === view.current.values ? null : grab.current.values);
+    setDraft(sameTuningValue(grab.current.values, view.current.values) ? null : grab.current.values);
     setRuler(grab.current.prior);
     transport.cancel();
   }
   function save(values: TuningValues, from: TuningValues) {
-    if (JSON.stringify(from) === JSON.stringify(values)) {
-      setDraft(null);
+    if (sameTuningValue(from, values)) {
+      setDraft(sameTuningValue(from, view.current.values) ? null : from);
       return;
     }
     setHistory((stack) => [...stack, from]);
@@ -174,7 +178,6 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
     setHistory((stack) => stack.slice(0, -1));
     if (!values) return;
     setRuler(null);
-    transport.pause();
     setDraft(values);
     void writes.write({ kind: 'land', values }).then(
       () => setDraft((old) => (old === values ? null : old)),
@@ -200,8 +203,11 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
     tryStride(null); save(step.values, landed); auditionStride(step, false);
   }} />;
   const previousEdge = ruler ? resolve(ruler.from).lanes.find(l => l.id === ruler.id)?.grip?.frame : undefined;
+  function candidateFrame(res: ResolvedTuning<P>) {
+    return props.inspectionFrame?.(res) ?? tuningComparedFrame(transport.frame, master, res, joinFrame);
+  }
   function seenFrame(take: TuningTake, res: ResolvedTuning<P>) {
-    return pictureEvidence(take)?.frame ?? props.inspectionFrame?.(res) ?? tuningComparedFrame(transport.frame, master, res, joinFrame);
+    return pictureEvidence(take)?.frame ?? candidateFrame(res);
   }
   function pauseOnPane(pane: TuningPane, res: ResolvedTuning<P>) {
     const planned = seenFrame(pane.take, res);
@@ -246,7 +252,9 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
     audible: true,
   } as const;
   const signingEvidence = pictureEvidence(activePane.take);
-  const canSign = JSON.stringify(signingEvidence?.values ?? activePane.take.values) === JSON.stringify(current);
+  const canSign = sameTuningValue(signingEvidence?.values ?? activePane.take.values, current);
+  const proofFrame = activePane.take.key === reference?.key && signingEvidence ? signingEvidence.frame : candidateFrame(resolved);
+  const proofRequest = { round, values: activePane.take.values, frame: proofFrame };
   function noteHere() {
     note(activePane, undefined, target ?? undefined);
   }
@@ -276,7 +284,6 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
               if (present) presentFull(false);
               else {
                 inspect(false);
-                select(null);
                 setTarget(null);
               }
             },
@@ -296,11 +303,14 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
     const res = pane.take.values === current ? master : resolve(pane.take.values);
     const frame = seenFrame(pane.take, res);
     const evidence = pictureEvidence(pane.take);
+    const playback = pane.editable ? transport.playback : undefined;
+    const advances = playback ? !playback.range || playback.range.from !== playback.range.end : frame < res.frames - 1;
     const frameProps = {
+      playback,
       ...pane,
       resolved: res,
       frame,
-      playing: transport.playing && motion && frame < res.frames - 1,
+      playing: transport.playing && motion && advances,
       muted: muted || !pane.audible,
     };
     const ratio = sourceSize.width / sourceSize.height;
@@ -349,10 +359,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
               suspended={props.suspended || transport.playing || (!!draft && tuning.knobs.some(k => k.id === ruler?.id && k.editor.view === 'timing'))}
               sourceSize={sourceSize}
               onPan={actual ? panBy : undefined}
-              onTarget={(id, at) => {
-                selectTarget(id, at);
-                pauseOnPane(pane, res);
-              }}
+              onTarget={selectTarget}
               onNoteHere={noteHere}
               onNote={(at) => note(pane, at)}
               onBegin={begin}
@@ -367,9 +374,8 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
             />
           )}
           {props.renderMarks?.(frameProps, id => {
-            transport.pause();
             const spans = res.lanes.find(lane => lane.id === id)?.intervals;
-            if (spans?.length && !spans.some(span => span.from <= frame && frame < span.end)) transport.seek(spans[0].from);
+            if (spans?.length && !spans.some(span => span.from <= frame && frame < span.end)) transport.locate(spans[0].from);
             selectKnob(id);
             inspect(true);
           })}
@@ -444,62 +450,60 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
           }}
           renderPane={paneView}
         />
-        {knob && inspector && !present && !judging && (
+        {inspector && !present && !judging && (
           <TuningInspector
-            onSeek={still ? undefined : transport.seek}
+            onSeek={still ? undefined : transport.locate}
+            groups={tuning.groups}
             selected={knob}
             knobs={available}
-            names={names}
+            presets={tuning.presets}
             values={active}
+            loaded={loaded}
+            baked={initial.original.values}
             resolved={resolved}
             disabled={decided || !activePane.editable}
-            scalar={{
-              begin: () => begin(knob.id),
-              preview: (v) => setDraft({ ...grab.current.values, [knob.id]: v }),
-              land: (v) => land({ ...grab.current.values, [knob.id]: v }, knob.id),
-              cancel: cancelEdit,
-            }}
-            onClose={() => {
-              inspect(false);
-            }}
+            begin={begin}
+            preview={(id, value) => setDraft({ ...grab.current.values, [id]: value })}
+            land={(id, value) => land({ ...grab.current.values, [id]: value }, id)}
+            cancel={cancelEdit}
+            onClose={() => inspect(false)}
             onSelect={id => {
-              transport.pause();
               selectKnob(id);
               const runs = resolved.lanes.find(l => l.id === id)?.intervals;
-              if (!still && runs?.length && !runs.some(i => i.from <= transport.frame && transport.frame < i.end)) transport.seek(runs[0].from);
+              if (!still && runs?.length && !runs.some(i => i.from <= transport.frame && transport.frame < i.end))
+                transport.locate(runs[0].from);
             }}
             onNote={noteHere}
-            onEdit={(v) => {
-              if (knob.editor.validate(v)) edit(knob.id, { ...current, [knob.id]: v });
-            }}
+            onEdit={edit}
           />
         )}
       </Box>
-      {(paint || tuning.knobs.some(k => k.live === 'checked-only')) && !present && (
-        <TuningPictureChecked
-          timeFor={(request) => tuningTime(request.frame, resolve(request.values).fps)} describe={proofValues}
-          review={review}
-          request={{ round, values: current, frame: props.inspectionFrame?.(master) ?? transport.frame }}
-          onShow={(job) => {
-            transport.pause();
-            setChecked({ ...job });
-          }}
-          hasEvidence={!!lastProof} previous={!!lastProof && JSON.stringify(current) !== JSON.stringify(lastProof.values)}
-        />
-      )}
       <TuningToolbar transport={transport} video={!still} fps={master.fps} motion={motion} frames={frames}
         togglePlay={togglePlay} muted={muted} toggleMute={() => mute(!muted)} present={present} toggleFull={() => presentFull(!present)}
         decided={decided} noteHere={noteHere} canUndo={!decided && !!history.length && activePane.editable} undo={undo}
         actual={actual} toggleZoom={() => { zoom(!actual); setPan({ x: 0, y: 0 }); }}>
         {!present && !judging && <UnstyledButton {...stylex.props(s.button)} aria-expanded={inspector} onClick={toggleIndex}>
-          {inspector ? 'Hide' : 'Show'} controls ({available.length})
+          {inspector ? 'Hide controls' : 'Show controls'}
         </UnstyledButton>}
+        <Box hidden={present}>
+          <TuningPictureChecked
+            timeFor={(request) => tuningTime(request.frame, resolve(request.values).fps)} describe={proofValues}
+            review={review}
+            request={proofRequest}
+            capture={() => {
+              const actualFrame = !signingEvidence && props.displayedFrame?.(activePane.side);
+              return { ...proofRequest, frame: typeof actualFrame === 'number' ? Math.min(resolved.frames - 1, Math.max(0, actualFrame)) : proofFrame };
+            }}
+            onShow={(job) => {
+              transport.pause();
+              setChecked({ ...job });
+            }}
+            hasEvidence={!!lastProof} previous={!!lastProof && !sameTuningValue(activePane.take.values, lastProof.values)}
+          />
+        </Box>
         {props.unavailableTracks?.length ? (
           <Text size="xs" c="dimmed">
-            {!present && !judging && <UnstyledButton {...stylex.props(s.button)} aria-expanded={inspector} onClick={toggleIndex}>
-          {inspector ? 'Hide' : 'Show'} controls ({available.length})
-        </UnstyledButton>}
-        {props.unavailableTracks.join(', ')} unavailable for this clock
+            {props.unavailableTracks.join(', ')} unavailable in this view
           </Text>
         ) : null}
         <Text
@@ -528,7 +532,11 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
             <>
               {props.noteComposer}
               {controlsHere > 0 && (
-                <UnstyledButton {...stylex.props(s.mapLink)} onClick={toggleIndex}>
+                <UnstyledButton {...stylex.props(s.mapLink)} onClick={() => {
+                  const first = resolved.lanes.find(l => l.intervals.some(i => i.from <= transport.frame && transport.frame < i.end));
+                  if (first) selectKnob(first.id);
+                  inspect(true);
+                }}>
                   {controlsHere} {controlsHere === 1 ? 'control' : 'controls'} here
                 </UnstyledButton>
               )}
@@ -548,6 +556,9 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
 
           {!still && (
             <TuningLanes
+              transport={transport}
+              shortcutsEnabled={!props.suspended && !props.noteComposer && !props.noteToRead}
+              groupId={tuning.groups.find(g => g.knobs.some(k => k.id === selected))?.id}
               presets={tuning.presets}
               stride={strideActions}
               previousEdge={previousEdge}
@@ -567,13 +578,10 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
               onBegin={begin}
               onPreview={(v, f) => {
                 setDraft(v);
-                transport.seek(f, resolve(v).frames);
+                transport.preview(f, resolve(v).frames);
               }}
               onCancel={cancelEdit}
               onLand={land}
-              onReplay={(join) => {
-                if (motion) transport.replay(join);
-              }}
             />
           )}
         </Box>

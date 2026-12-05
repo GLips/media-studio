@@ -7,6 +7,7 @@
 //
 // Negative space: the grid is data (`{ music: 'drive-fit' }`), never an imported track, so a plan loads with no audio.
 
+import type { MusicPickup } from '#lib/timing/timeline/models/music-pickup.ts';
 import type { TimelineSceneClock } from '#lib/timing/timeline/models/bind-timeline.ts';
 import type { RecordedSpeech } from '#lib/timing/voice/models/recorded-speech.ts';
 import type { CueName, Landmark, MomentRef, MoveSpan, ReplayTable, SceneMoment, SpeechCue, Timeline } from '#lib/timing/timeline/models/timeline.ts';
@@ -145,7 +146,7 @@ export type StoryboardTimelineScenes<Scenes> = { readonly [K in keyof Scenes]: S
  * The musical section's beats: a fixed tempo (beat 0 `firstBeat` seconds in), or a track of music/index.ts by name.
  * `beatsPerBar` is its meter, 4 unless given: a scene's score counts `[bar, beat]` in it.
  */
-export type StoryboardGrid = ({ tempo: number; firstBeat?: number } | { music: string; steady?: boolean }) & { beatsPerBar?: number };
+export type StoryboardGrid = ({ tempo: number; firstBeat?: number } | { music: string; steady?: boolean; pickup?: MusicPickup }) & { beatsPerBar?: number };
 
 export type StoryboardReplays<Scenes> = ReplayTable<StoryboardTimelineScenes<Scenes>>;
 

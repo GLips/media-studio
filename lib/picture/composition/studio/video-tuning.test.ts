@@ -1,31 +1,55 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { numberKnob } from '#lib/platform/tuning/models/tuning-knobs.ts';
+import { sectionLength } from '#lib/timing/storyboard/models/section-length.ts';
 import { initialTuningValues } from '#lib/platform/tuning/models/tuning-values.ts';
+import { defineStoryboard } from '#lib/timing/storyboard/models/storyboard.ts';
 import { defineVideo } from '#lib/picture/video/studio/video.ts';
 
 await import('#lib/output/render/engine/tsx-test-hooks.ts');
 const { defineVideoTuning, resolveCompositionVideo, compositionVideoFormat, proofFrame } = await import('./video-tuning.ts');
 
-test('two simultaneous inputs resolve independent video lengths and proof frames, including after a source reload', () => {
-  const hold = numberKnob('hold', { label: 'Hold', initial: 4, min: 1, max: 5 });
-  const subject = { kind: 'video', composition: 'credit' } as const;
-  const proof = { kind: 'frame', composition: 'credit', at: { scene: 'card', edge: 'end', offsetFrames: -1 } } as const;
-  const make = (fps: number) => defineVideoTuning({
+const subject = { kind: 'video', composition: 'credit' } as const;
+const proof = { kind: 'frame', composition: 'credit', at: { scene: 'card', edge: 'end', offsetFrames: -1 } } as const;
+
+function credit(fps: number, disconnect = false) {
+  const hold = sectionLength('hold', {
+    label: 'Hold the credit', initial: 4, min: 1, max: 5, step: 0.25,
+    span: { from: { scene: 'card', edge: 'start' }, to: { scene: 'card', edge: 'end' } },
+    fill: seconds => defineStoryboard({ title: 'Credit', fps, scenes: {
+      card: { seconds, onScreen: 'Credit', motion: 'Hold', cues: { print: 0.2 } },
+      fade: { seconds: 1, onScreen: 'Logo', motion: 'Fade' },
+    } }),
+  });
+  return defineVideoTuning({
     bindings: [{ subject, path: 'out/video.mp4' }, { subject: proof, path: 'out/stills/card.png' }],
-    knobs: [hold],
+    groups: [{ id: 'credit', label: 'Closing credit', knobs: [hold] }],
+    inspect: piece => ({ tracks: [{ label: 'Picture', intervals: [{
+      label: 'Logo fade', from: piece.timeline.scene('fade').from, end: piece.timeline.end,
+    }] }] }),
     build: read => defineVideo({
-      title: 'Credit', storyboard: { title: 'Credit', fps, scenes: { card: { seconds: read(hold), onScreen: 'Credit', motion: 'Hold' } } },
-      scenes: { card: clock => ({ id: clock.id, render: () => null }) },
+      title: 'Credit', storyboard: hold.fill(disconnect ? hold.initial : read(hold)),
+      scenes: { card: clock => ({ id: clock.id, render: () => null }), fade: clock => ({ id: clock.id, render: () => null }) },
     }),
   });
-  const values = initialTuningValues([hold]), short = { hold: 2 };
-  const tuning = make(30), source = { default: tuning.resolve(subject, values).piece, tuning };
-  const a = resolveCompositionVideo(source, subject), b = resolveCompositionVideo(source, subject, short);
-  assert.equal(compositionVideoFormat(b).durationInFrames, 60);
-  assert.equal(proofFrame(b, proof), 59);
-  assert.equal(proofFrame(a, proof), 119);
-  assert.strictEqual(resolveCompositionVideo(source, subject, short), b);
-  assert.equal(proofFrame(resolveCompositionVideo({ ...source, tuning: make(24) }, proof, short), proof), 47);
+}
+
+test('changing section length shifts the cut and proof, preserves the entrance, and resolves once per candidate', () => {
+  const tuning = credit(30), values = initialTuningValues(tuning.knobs), short = { hold: 2 };
+  const a = tuning.resolve(subject, values), b = tuning.resolve(subject, short);
+  const source = { default: a.piece, tuning };
+  assert.strictEqual(resolveCompositionVideo(source, subject), a.piece);
+  assert.strictEqual(resolveCompositionVideo(source, subject, short), b.piece);
+  assert.deepEqual(b.moveEdge('hold', 1000), { hold: 5 });
+  assert.deepEqual(b.moveEdge('hold', 59), { hold: 1.75 });
+  assert.equal(b.lanes[0].grip?.frame, 60);
+  assert.equal(compositionVideoFormat(b.piece).durationInFrames, 90);
+  assert.equal(proofFrame(b.piece, proof), 59);
+  assert.equal(proofFrame(a.piece, proof), 119);
+  assert.equal(a.piece.timeline.cue('card.print'), b.piece.timeline.cue('card.print'));
+  assert.equal(b.piece.timeline.scene('fade').from, 60);
+  assert.deepEqual(b.tracks, [{ label: 'Picture', intervals: [{ label: 'Logo fade', from: 60, end: 90 }] }]);
+  assert.equal(a.tracks?.[0].intervals[0].from, 120);
+  assert.equal(proofFrame(resolveCompositionVideo({ ...source, tuning: credit(24) }, proof, short), proof), 47);
   assert.throws(() => resolveCompositionVideo(source, { ...proof, at: { ...proof.at, offsetFrames: -3 } }, short), /binding/);
+  assert.throws(() => credit(30, true).resolve(subject, short), /fill must produce/);
 });

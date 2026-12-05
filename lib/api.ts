@@ -327,13 +327,17 @@ export { defineVideoTuning, type VideoTuningBinding, type VideoTuning } from '#l
 /** Describe a bounded value, a choice of treatments, or an arrival curve. */
 export { defineTuningGizmo } from '#lib/platform/tuning/models/tuning-gizmo.ts';
 export { withTuningField } from '#lib/platform/tuning/studio/tuning-field.ts';
-export { defineTuningKnob, numberKnob, choiceKnob, curveKnob } from '#lib/platform/tuning/models/tuning-knobs.ts';
+export { defineTuningKnob, numberKnob, macroKnob, choiceKnob, curveKnob } from '#lib/platform/tuning/models/tuning-knobs.ts';
 /** Sample the authored ease or the reviewer's cubic at normalized progress. */
 export { tuningCurveAt } from '#lib/platform/tuning/models/tuning-curve.ts';
 /** Start a take with the complete set of authored defaults. */
 export { initialTuningValues, canonicalTuningValues } from '#lib/platform/tuning/models/tuning-values.ts';
 /** Move a storyboard cue on its own clock and resolve placements against that clock. */
-export { cueKnob, tuningMomentFrame } from '#lib/timing/storyboard/models/cue-knob.ts';
-export type { Tuning, TuningCanvasGrip, TuningCurveValue, TuningEditor, TuningJson, TuningKnob, TuningMoment, TuningPlacement, TuningPoint, TuningRect, TuningSpan, TuningSubject, TuningTake, TuningValues, ResolvedTuning } from '#lib/platform/tuning/models/tuning.ts';
+export { cueKnob } from '#lib/timing/storyboard/models/cue-knob.ts';
+export { sectionLength } from '#lib/timing/storyboard/models/section-length.ts';
+export { tuningMomentFrame, withTimingEdge } from '#lib/timing/storyboard/models/timing-edge.ts';
+export { tuningGroups } from '#lib/platform/tuning/models/tuning-groups.ts';
+export { rhythmFrames, type RhythmPacing } from '#lib/platform/tuning/models/tuning-rhythm.ts';
+export type { Tuning, TuningCanvasGrip, TuningCurveValue, TuningEditor, TuningGroup, TuningJson, TuningKnob, TuningMoment, TuningPlacement, TuningPoint, TuningRect, TuningSpan, TuningSubject, TuningTake, TuningTrack, TuningValues, ResolvedTuning } from '#lib/platform/tuning/models/tuning.ts';
 /** Declare the exact design, preset and variant that a native still review resolves. */
 export type { NativeStillSubject, StillTuningSource } from '#lib/picture/composition/studio/still-tuning.ts';

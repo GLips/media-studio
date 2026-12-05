@@ -46,3 +46,11 @@ test('a conflicting release rejects queued work and exposes the competing landin
   );
   assert.equal(writes.snapshot().view, latest);
 });
+
+test('a source edit during a landing keeps values compatible with the mounted controls', async () => {
+  const otherRound = { ...initial.current.round, epoch: 'next-source' };
+  const latest = { ...initial, current: { round: otherRound, values: { replacement: 0 }, revision: 0 } };
+  const writes = new TuningWrites(backend(() => Promise.resolve({ result: 'conflict', view: latest })), initial);
+  await assert.rejects(writes.write({ kind: 'land', values: initial.current.values }), /Reload/);
+  assert.equal(writes.snapshot().view, initial);
+});
