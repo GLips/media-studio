@@ -14,7 +14,7 @@ export type { TuningAudition, TuningLanesProps } from './tuning-lane-clock.ts';
 
 const percent = (frame: number, frames: number) => `${100 * frame / frames}%`;
 const includesFrame = (lane: TuningResolvedLane, frame: number) => lane.intervals.some(i => i.from <= frame && frame < i.end);
-const laneIcons = { timing: Clock3, curve: Spline, number: SlidersHorizontal, choice: Component };
+const laneIcons = { timing: Clock3, curve: Spline, number: SlidersHorizontal, choice: Component, custom: Component };
 
 const trace = (l: TuningResolvedLane) => l.curve?.map(p => `${p.frame},${17 - p.value * 14}`).join(' ');
 

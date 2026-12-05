@@ -1,3 +1,4 @@
+import { tuningGripMarkOf } from '#lib/platform/tuning/studio/tuning-field.ts';
 import { Box, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
@@ -39,6 +40,7 @@ export function TuningPictureGrip(props: TuningGripInput) {
     return g;
   }
   function end(commit: boolean) {
+    if (gesture.current && commit) props.onSelectGrip?.(grip);
     gesture.current?.finish(commit);
     gesture.current = null;
     setStartValue(null);
@@ -66,10 +68,11 @@ export function TuningPictureGrip(props: TuningGripInput) {
     g.nudge(dx, dy, e.shiftKey ? 10 : 1);
   }
   const current = values[knob.id];
+  const mark = tuningGripMarkOf(knob, current);
   const delta = startValue !== null && typeof current === 'number' ? current - startValue : null;
   const atBound = current === knob.editor.min || current === knob.editor.max;
   return (
-    <UnstyledButton ref={attach} aria-label={knob.label} {...stylex.props(styles.handle, styles[grip.axis], styles.at(grip.at.x, grip.at.y))}
+    <UnstyledButton ref={attach} title={grip.label} aria-label={grip.label ?? knob.label} {...stylex.props(styles.handle, styles[grip.axis], styles.at(grip.at.x, grip.at.y))}
       onPointerDown={e => {
         if (e.button !== 0 || gesture.current) return;
         e.stopPropagation();
@@ -87,9 +90,9 @@ export function TuningPictureGrip(props: TuningGripInput) {
         end(true);
       }}
       onPointerCancel={() => end(false)} onLostPointerCapture={() => end(false)}
-      onKeyDown={keyDown} onKeyUp={e => { if (e.key.startsWith('Arrow') && gesture.current) { e.stopPropagation(); end(true); } }}
+      onKeyDownCapture={keyDown} onKeyUp={e => { if (e.key.startsWith('Arrow') && gesture.current) { e.stopPropagation(); end(true); } }}
       onBlur={() => { if (gesture.current?.pointerId === undefined) end(true); }}>
-      <Box component="span" {...stylex.props(styles.square)} />
+      {mark ?? <Box component="span" {...stylex.props(styles.square)} />}
       {startValue !== null && typeof current === 'number' && <Box component="span" fz="xs" {...stylex.props(styles.bubble)}>
         {format(current)}{knob.unit} · {delta !== null && delta >= 0 ? '+' : ''}{format(delta ?? 0)}{atBound ? ' · limit' : ''}
       </Box>}

@@ -49,7 +49,7 @@ type PictureResolution = Pick<ResolvedTuning<never>, 'region' | 'grips' | 'moveG
 type PictureMap = { resolved: PictureResolution; knobs: readonly TuningKnob[]; frame: number; target: string | null; names?: Readonly<Record<string, string>> };
 type PictureOverlay = PictureMap & TuningPictureEdit & {
   values: TuningValues; onTarget: (id: string, point: TuningPoint) => void; onNote: (point: TuningPoint) => void;
-  onPan?(dx: number, dy: number): void; editable?: boolean; suspended?: boolean; sourceSize: { width: number; height: number };
+  onPan?(dx: number, dy: number): void; editable?: boolean; suspended?: boolean; playing?: boolean; sourceSize: { width: number; height: number };
   baseline?: PictureResolution;
   /** A cached plate keeps the hit region at its captured values while its inverse starts on Current. */
   editResolution?: PictureResolution;
@@ -101,7 +101,9 @@ export function TuningPictureOverlay(props: PictureOverlay) {
   if (suspended) return null;
   const label = shown ? tuningLabelAnchor(shown, root, !!props.onPan) : null;
   const ghost = target && props.baseline?.region(target, frame);
-  const grips = props.editable === false || !target || active !== target || !shown ? [] : resolved.grips(frame).filter(g => g.target === target);
+  const projected = resolved.grips(frame);
+  const grips = props.editable === false || props.playing ? [] : projected.filter(grip =>
+    grip.label || (grip.target === target && active === target && shown));
   return (
     <Box ref={setRoot} aria-label="Picture targets" {...stylex.props(styles.overlay)}
       onPointerDownCapture={() => { setCursor(null); setFocused(null); }}
@@ -143,7 +145,7 @@ export function TuningPictureOverlay(props: PictureOverlay) {
       {active && shown && label && <>
         <Box {...stylex.props(styles.outline, active === target && styles.picked, inRect(shown), shadows.groundRing)} />
         <Box fz="sm" {...stylex.props(styles.label, active !== target && styles.hoverLabel, shadows.groundRing, styles.anchor(label.x, label.y), label.below && styles.labelBelow)}>
-          <Scan size={12} />{tuningTargetName(active, names)}
+          <Scan size={12} />{projected.find(g => g.target === active)?.label ?? tuningTargetName(active, names)}
         </Box>
       </>}
       {grips.map(grip => {

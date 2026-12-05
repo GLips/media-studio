@@ -1,3 +1,5 @@
+import { TuningAppearances } from './tuning-appearances.tsx';
+import { tuningFieldOf } from '#lib/platform/tuning/studio/tuning-field.ts';
 import { shadows } from '#web/shared/ui/shadows.ts';
 import { Box, Text, Title, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
@@ -12,6 +14,7 @@ import { tuningTargetName } from './tuning-picture-geometry.ts';
 export function TuningInspector(props: {
   target: string | null;
   names?: Readonly<Record<string, string>>;
+  frame: number; onSeek?: (frame: number) => void;
   selected: TuningKnob;
   knobs: readonly TuningKnob[];
   values: TuningValues;
@@ -20,12 +23,13 @@ export function TuningInspector(props: {
   onSelect(id: string): void;
   onClose(): void;
   onNote(): void;
-  onEdit(value: TuningJson): void;
+  onEdit: (value: TuningJson) => void;
   scalar: { begin: () => void; preview: (value: number) => void; land: (value: number) => void; cancel: () => void };
   stride?: { further: string; back: string; next(action: 'further' | 'back-off'): void };
 }) {
   const { selected, values, resolved, names, target, disabled } = props;
   const value = values[selected.id];
+  const field = tuningFieldOf(selected);
   const lane = resolved.lanes.find((l) => l.id === selected.id);
   const edge = lane?.grip;
   const moment = edge?.edge.span[edge.edge.grip];
@@ -81,7 +85,9 @@ export function TuningInspector(props: {
             {targets.join(' and ')}
           </Text>
         )}
-        {typeof value === 'number' && (
+        {lane && <TuningAppearances intervals={lane.intervals} frame={props.frame} seek={props.onSeek} />}
+        {field?.({ value, label: selected.label, disabled, land: props.onEdit })}
+        {!field && typeof value === 'number' && (
           <Box {...stylex.props(s.group)}>
             {selected.editor.view === 'number' && (
               <UnstyledButton
@@ -108,10 +114,10 @@ export function TuningInspector(props: {
             )}
           </Box>
         )}
-        {selected.editor.view === 'number' && typeof value === 'number' && (
+        {!field && selected.editor.view === 'number' && typeof value === 'number' && (
           <TuningScalarField knob={selected} value={value} disabled={disabled} {...props.scalar} />
         )}
-        {selected.editor.view === 'choice' &&
+        {!field && selected.editor.view === 'choice' &&
           selected.editor.choices?.map((choice) => (
             <UnstyledButton
               key={JSON.stringify(choice)}

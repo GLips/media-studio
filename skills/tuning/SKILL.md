@@ -15,3 +15,11 @@ Expose a control when the reviewer can see or hear the choice in context. For a 
 - Offer a few named presets as complete takes using `initialTuningValues` plus overrides. Keep a promising landing, flip against Original and leave a note on the side you judged. Use a checked frame for detail the live preview approximates.
 
 Read `studio review tune <project>` for the landing, comparison notes and signature. An unsigned landing can still move. Bake the signed cue and ease into the source that ordinary playback uses. Replay the join, check the still at its cue and reopen review on the new source. Keep a macro as a named prop when the piece will use that concept again. For a one-off jig, bake the underlying values and retire the mapping, knobs and bindings.
+
+## Writing a knob and canvas gizmo
+
+Use `defineTuningKnob` from `#studio` for a project value. Supply a stable ID, initial JSON value and an editor with a validator. Attach a labelled keyboard-accessible component with `withTuningField(knob, Field, GripMark)`. The field receives `value`, `disabled`, `label` and `land`. The optional mark draws at the projected point and receives the viewed value. For a custom JSON domain use `view: 'custom'`. Supply `editor.nudge` for arrow steps and `editor.stride` for Further and Back off when those actions have meaning in the domain.
+
+In the piece's inspection, call `defineTuningGizmo(knob, values, spec)`. Give it a placed target, an action label, an axis and two functions. `project(frame)` returns a normalized point, a hit region, or both. Return null while absent. `move(frame, from, to)` uses the captured camera or layout to invert the full drag from its starting point. Return a valid authored value. Forward the resulting region, grips and inverse to the inspection. For a camera pose, include an audition with inclusive start (`from`) and end frames, a park frame and a loop flag.
+
+For a travelling value, bind the same knob in both shots and declare each visible run as a half-open span. Project from the same pose that draws the subject. Check the first appearance, the gap and re-entry. Edit at the second appearance and return to the first to verify the shared colour.
