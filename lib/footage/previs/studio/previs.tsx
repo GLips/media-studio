@@ -2,8 +2,8 @@
 
 import { Video } from '@remotion/media';
 import { AbsoluteFill, Freeze, Sequence, useVideoConfig } from 'remotion';
-import type { PrevisClip } from './previs.ts';
-import { checkSourcePins, pinnedSourceTime } from '#lib/footage/capture/studio/take.ts';
+import { previsClipStretches, type PrevisClip } from './previs.ts';
+import { checkSourcePins } from '#lib/footage/capture/studio/take.ts';
 import type { LaidScene } from '#lib/picture/video/studio/video.ts';
 import type { SceneClock } from '#lib/timing/timeline/models/video-layout.ts';
 import { SoundClip } from '#lib/timing/sound/studio/sound-clip.tsx';
@@ -25,14 +25,22 @@ export function PrevisClipPlayer({ scene, clip, clock }: { scene: LaidScene; cli
       </>
     );
   }
-  const pins = previs.retime?.(clock).map(([sceneTime, blockout]) => [sceneTime, blockout - clip.from] as const);
-  if (pins?.length) checkSourcePins('previs clip', pins, (i) => pins[i][1] + clip.from);
-  const time = pins?.length ? pinnedSourceTime(pins, clock.t, clip.duration) : Math.min(clip.duration, Math.max(0, clock.t - clip.from));
-  return (
-    <AbsoluteFill>
-      <Freeze frame={Math.min(Math.round(time * fps), Math.round(clip.duration * fps) - 1)}>
-        <Video src={clip.src} muted objectFit="cover" style={style} />
-      </Freeze>
-    </AbsoluteFill>
-  );
+  const pins = previs.retime?.(clock).map(([sceneTime, blockout]) => [sceneTime, blockout - clip.from] as const) ?? [[clip.from, 0] as const];
+  checkSourcePins('previs clip', pins, (i) => pins[i][1] + clip.from);
+  const lead = scene.from - scene.visible.from;
+  const last = Math.round(clip.duration * fps) - 1;
+  // Each straight stretch of the retime plays as video, so the live player streams it; a frame pinned per frame
+  // makes the player seek the clip on every frame, which stutters. A held stretch is one frozen frame.
+  return <>{previsClipStretches(pins, clip.duration, -lead / fps, (scene.visible.to - scene.from) / fps).map(({ from, to, source, rate }) => {
+    const start = Math.round(from * fps) + lead, frames = Math.round(to * fps) + lead - start;
+    if (frames <= 0) return null;
+    const first = Math.min(Math.round(source * fps), last);
+    return (
+      <Sequence key={start} from={start} durationInFrames={frames} premountFor={fps}>
+        {rate === 0
+          ? <Freeze frame={first}><Video src={clip.src} muted objectFit="cover" style={style} /></Freeze>
+          : <Video src={clip.src} muted objectFit="cover" style={style} trimBefore={first} playbackRate={rate} />}
+      </Sequence>
+    );
+  })}</>;
 }
