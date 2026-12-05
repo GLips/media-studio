@@ -4,11 +4,12 @@
 //
 // Negative space: a video's `clock` isn't pinned, as a render pins it: that stops Date for the whole tab, the page
 // included.
-import { Player, type PlayerRef } from '@remotion/player';
+import { Player, Thumbnail, type PlayerRef } from '@remotion/player';
 import * as stylex from '@stylexjs/stylex';
 import { Box, Text } from '@mantine/core';
-import { useEffect, useEffectEvent, useMemo, useRef, type ReactNode, type RefObject } from 'react';
-import { laidVideoOf, videoFormatOf, type VideoDef } from '#lib/picture/video/studio/video.ts';
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import type { CompositionTuningProps } from '#lib/picture/video/models/composition-props.ts';
+import { compositionVideoFormat, proofFrame, resolveCompositionVideo } from '#lib/picture/composition/studio/video-tuning.ts';
 import { colors, spacing } from '#web/shared/ui/theme.stylex.ts';
 import type { ProjectVideoModules } from '../controllers/project-video-modules.ts';
 import { useProjectVideo } from '../controllers/use-project-video.ts';
@@ -21,7 +22,7 @@ export type ProjectVideoLoadState =
   /** `error`: a newer copy failed to load, and the last that did plays on. */
   | { state: 'ready'; fps: number; durationInFrames: number; width: number; height: number; error: string | null };
 
-export type ProjectVideoPlayerProps = {
+export type ProjectVideoPlayerProps = CompositionTuningProps & {
   readonly project: string;
   /** Remotion's handle on the player: seekTo, play, pause, getCurrentFrame, and its events. */
   readonly playerRef?: RefObject<PlayerRef | null>;
@@ -59,28 +60,27 @@ function ProjectVideoMessage({ load }: { load: Exclude<ProjectVideoLoadState, { 
 
 type PlayableFormat = { fps: number; durationInFrames: number; width: number; height: number };
 
-// Laid out once per video definition: the player re-renders on every tick of a caller's clock.
-const playableFormats = new WeakMap<VideoDef, PlayableFormat>();
-function playableFormatOf(video: VideoDef): PlayableFormat {
-  let format = playableFormats.get(video);
-  if (!format) {
-    const { fps, width, height } = videoFormatOf(video);
-    playableFormats.set(video, (format = { fps, width, height, durationInFrames: Math.max(1, laidVideoOf(video).frames) }));
-  }
-  return format;
-}
+const clampFrame = (frame: number, frames: number) => Math.max(0, Math.min(Math.round(frame), frames - 1));
 
-type ProjectVideoStageProps = Pick<ProjectVideoPlayerProps, 'frame' | 'controls' | 'captions'> & {
+type ProjectVideoStageProps = Pick<ProjectVideoPlayerProps, 'frame' | 'controls' | 'captions' | 'tuningSubject' | 'tuningValues'> & {
   readonly modules: ProjectVideoModules;
+  readonly format: PlayableFormat;
+  readonly proofAt?: number;
   readonly playerRef: RefObject<PlayerRef | null>;
 };
 
-function ProjectVideoStage({ modules, playerRef, frame, controls, captions = false }: ProjectVideoStageProps) {
-  const format = playableFormatOf(modules.video);
-  const inputProps = useMemo(() => ({ modules, captions }), [modules, captions]);
-  useEffect(() => {
-    if (frame !== undefined) playerRef.current?.seekTo(Math.min(frame, format.durationInFrames - 1));
-  }, [frame, format, playerRef]);
+function ProjectVideoStage({ modules, format, proofAt, playerRef, frame, controls, tuningSubject, tuningValues, captions = false }: ProjectVideoStageProps) {
+  const inputProps = useMemo(() => ({ modules, captions, tuningSubject, tuningValues }), [modules, captions, tuningSubject, tuningValues]);
+  useLayoutEffect(() => {
+    const player = playerRef.current;
+    if (!player) return;
+    const current = player.getCurrentFrame(), target = clampFrame(frame ?? current, format.durationInFrames);
+    if (target !== current) player.seekTo(target);
+  }, [frame, format.durationInFrames, playerRef]);
+  if (proofAt !== undefined) {
+    return <Thumbnail lazyComponent={loadProjectVideoComposition} inputProps={inputProps} frameToDisplay={proofAt}
+      compositionWidth={format.width} compositionHeight={format.height} fps={format.fps} durationInFrames={format.durationInFrames} style={PLAYER_STYLE} />;
+  }
   return (
     <Box {...stylex.props(styles.frame)}>
       <Player
@@ -91,7 +91,7 @@ function ProjectVideoStage({ modules, playerRef, frame, controls, captions = fal
         fps={format.fps}
         compositionWidth={format.width}
         compositionHeight={format.height}
-        initialFrame={frame}
+        initialFrame={frame === undefined ? undefined : clampFrame(frame, format.durationInFrames)}
         controls={controls}
         acknowledgeRemotionLicense
         style={PLAYER_STYLE}
@@ -100,21 +100,29 @@ function ProjectVideoStage({ modules, playerRef, frame, controls, captions = fal
   );
 }
 
-export function ProjectVideoPlayer({ project, playerRef, frame, controls = false, captions = false, onLoadState, fallback }: ProjectVideoPlayerProps) {
+export function ProjectVideoPlayer({ project, tuningSubject, tuningValues, playerRef, frame, controls = false, captions = false, onLoadState, fallback }: ProjectVideoPlayerProps) {
   const load = useProjectVideo(project);
   const ownRef = useRef<PlayerRef>(null);
-  // Built from parts that keep their identity across renders, so the caller hears each change once.
-  const { state } = load, format = load.state === 'ready' ? playableFormatOf(load.modules.video) : null;
+  const source = load.state === 'ready' ? load.modules : null;
+  const video = useMemo(() => {
+    if (!source) return null;
+    const subject = tuningSubject ?? { kind: 'video', composition: project };
+    return resolveCompositionVideo({ default: source.video, tuning: source.tuning }, subject, tuningValues);
+  }, [source, project, tuningSubject, tuningValues]);
+  const { state } = load;
+  const format = useMemo(() => video ? compositionVideoFormat(video, tuningSubject) : null, [video, tuningSubject]);
+  const proofAt = video && tuningSubject?.kind === 'frame' ? proofFrame(video, tuningSubject) : undefined;
   const error = load.state === 'ready' || load.state === 'failed' ? load.error : null;
+  const { fps, durationInFrames, width, height } = format ?? {};
   const loadState = useMemo((): ProjectVideoLoadState => {
-    if (format) return { state: 'ready', ...format, error };
+    if (fps !== undefined && durationInFrames !== undefined && width !== undefined && height !== undefined) return { state: 'ready', fps, durationInFrames, width, height, error };
     return state === 'failed' ? { state, error: error ?? '' } : { state: state === 'none' ? 'none' : 'loading' };
-  }, [state, format, error]);
+  }, [state, fps, durationInFrames, width, height, error]);
   const reportLoadState = useEffectEvent((next: ProjectVideoLoadState) => onLoadState?.(next));
   useEffect(() => reportLoadState(loadState), [loadState]);
 
   if (load.state !== 'ready') {
     return <Box {...stylex.props(styles.frame, styles.placeholder)}>{fallback ? fallback(load) : <ProjectVideoMessage load={load} />}</Box>;
   }
-  return <ProjectVideoStage modules={load.modules} playerRef={playerRef ?? ownRef} frame={frame} controls={controls} captions={captions} />;
+  return <ProjectVideoStage modules={load.modules} format={format!} proofAt={proofAt} tuningValues={tuningValues} tuningSubject={tuningSubject} playerRef={playerRef ?? ownRef} frame={frame} controls={controls} captions={captions} />;
 }
