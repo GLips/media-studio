@@ -70,6 +70,7 @@ export const tuningStyles = stylex.create({
     ':hover': { backgroundColor: colors.raised },
     ':disabled': { color: colors.dim, cursor: 'default' },
   },
+  strideButton: { minHeight: spacing.rowDense, whiteSpace: 'nowrap' },
   bar: {
     display: 'flex',
     alignItems: 'center',
@@ -87,6 +88,8 @@ export const tuningStyles = stylex.create({
   error: { color: colors.danger },
   recalled: { flex: 1, minHeight: 0, display: 'grid', placeItems: 'center', overflow: 'hidden', backgroundColor: colors.screen },
   recalledImage: { maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' },
+  noteSurface: { position: 'absolute', inset: 0, cursor: 'crosshair' },
+  evidence: { position: 'absolute', bottom: spacing.gap, left: spacing.gap, zIndex: 2, pointerEvents: 'none', backgroundColor: colors.panel, paddingInline: spacing.gap, color: colors.cream, fontFamily: fonts.mono },
   pane: { position: 'relative', overflow: 'hidden', width: '100%', height: '100%', containerType: 'size', backgroundColor: colors.screen },
   fit: (width: string, ratio: number, x: number, y: number) => ({
     width,

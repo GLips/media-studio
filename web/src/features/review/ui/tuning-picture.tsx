@@ -1,7 +1,7 @@
 import { Box, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { Focus, Frame, Scan } from 'lucide-react';
-import { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useMemo, type ReactNode, useRef, useState, useSyncExternalStore } from 'react';
 import type { ResolvedTuning, TuningKnob, TuningPoint, TuningRect, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import { shadows } from '#web/shared/ui/shadows.ts';
 import { colors, fonts, radius, spacing } from '#web/shared/ui/theme.stylex.ts';
@@ -16,8 +16,12 @@ const styles = stylex.create({
     borderColor: colors.cream, borderRadius: '1px',
   },
   picked: { borderWidth: '2px' },
+  actions: { position: 'absolute', transform: 'translate(-100%, 16px)', zIndex: 2, display: 'flex', whiteSpace: 'nowrap' },
+  requestLabel: { position: 'absolute', transform: 'translate(-100%, -100%)', pointerEvents: 'none', color: colors.cream, backgroundColor: colors.panel, paddingInline: spacing.gap, whiteSpace: 'nowrap' },
+  requested: { borderStyle: 'dashed', borderWidth: '2px' },
   ghost: { borderStyle: 'dotted', borderColor: colors.textMuted },
   rect: (x: number, y: number, w: number, h: number) => ({ left: `${100 * x}%`, top: `${100 * y}%`, width: `${100 * w}%`, height: `${100 * h}%` }),
+  point: (x: number, y: number) => ({ left: `${x * 100}%`, top: `${y * 100}%` }),
   anchor: (x: number, y: number) => ({ left: `clamp(2px, ${100 * x}%, calc(100% - 120px))`, top: `${100 * y}%` }),
   label: {
     position: 'absolute', transform: 'translateY(calc(-100% - 4px))', pointerEvents: 'none',
@@ -25,6 +29,7 @@ const styles = stylex.create({
     borderRadius: radius.control, color: colors.ground, backgroundColor: colors.cream, 
     fontFamily: fonts.display, fontWeight: 600, whiteSpace: 'nowrap',
   },
+  note: { pointerEvents: 'auto', borderInlineStartStyle: 'solid', borderInlineStartWidth: '1px', paddingInlineStart: spacing.gap },
   hoverLabel: { backgroundColor: colors.panel, color: colors.cream },
   labelBelow: { transform: 'translateY(4px)' },
   overlaps: {
@@ -50,7 +55,8 @@ type PictureMap = { resolved: PictureResolution; knobs: readonly TuningKnob[]; f
 type PictureOverlay = PictureMap & TuningPictureEdit & {
   values: TuningValues; onTarget: (id: string, point: TuningPoint) => void; onNote: (point: TuningPoint) => void;
   onPan?(dx: number, dy: number): void; editable?: boolean; suspended?: boolean; sourceSize: { width: number; height: number };
-  baseline?: PictureResolution;
+  onNoteHere: () => void;
+  baseline?: PictureResolution; stride?: { id: string; actions: ReactNode }; requested?: string;
   /** A cached plate keeps the hit region at its captured values while its inverse starts on Current. */
   editResolution?: PictureResolution;
 };
@@ -101,7 +107,8 @@ export function TuningPictureOverlay(props: PictureOverlay) {
   if (suspended) return null;
   const label = shown ? tuningLabelAnchor(shown, root, !!props.onPan) : null;
   const ghost = target && props.baseline?.region(target, frame);
-  const grips = props.editable === false || !target || active !== target || !shown ? [] : resolved.grips(frame).filter(g => g.target === target);
+  const grips = props.editable === false ? [] : (props.editResolution ?? resolved).grips(frame);
+  const requested = target && props.requested && props.editResolution?.region(target, frame);
   return (
     <Box ref={setRoot} aria-label="Picture targets" {...stylex.props(styles.overlay)}
       onPointerDownCapture={() => { setCursor(null); setFocused(null); }}
@@ -144,12 +151,26 @@ export function TuningPictureOverlay(props: PictureOverlay) {
         <Box {...stylex.props(styles.outline, active === target && styles.picked, inRect(shown), shadows.groundRing)} />
         <Box fz="sm" {...stylex.props(styles.label, active !== target && styles.hoverLabel, shadows.groundRing, styles.anchor(label.x, label.y), label.below && styles.labelBelow)}>
           <Scan size={12} />{tuningTargetName(active, names)}
+          {active === target && <UnstyledButton {...stylex.props(styles.note)} onClick={props.onNoteHere}>Note here</UnstyledButton>}
         </Box>
+      </>}
+      {requested && <>
+        <Box {...stylex.props(styles.outline, styles.requested, inRect(requested))}/>
+        <Text component="span" size="xs" {...stylex.props(styles.requestLabel, styles.point(
+          Math.max(.2, Math.min(.99, requested.x + requested.width)), Math.max(.08, Math.min(.93, requested.y + requested.height / 2 - .03))
+        ))}>Requested {props.requested}</Text>
       </>}
       {grips.map(grip => {
         const knob = knobs.find(k => k.id === grip.knob);
-        return knob && <TuningPictureGrip key={grip.knob} {...props} resolved={props.editResolution ?? resolved} grip={grip} knob={knob} />;
+        const rect = (props.editResolution ?? resolved).region(grip.target, frame);
+        const edgeHeight = grip.axis === 'x' && rect && Math.abs(grip.at.y - rect.y - rect.height / 2) < 0.001 &&
+          Math.min(Math.abs(grip.at.x - rect.x), Math.abs(grip.at.x - rect.x - rect.width)) < 0.001 ? rect.height : undefined;
+        return knob && <TuningPictureGrip edgeHeight={edgeHeight} key={grip.knob + grip.target} {...props} resolved={props.editResolution ?? resolved} grip={grip} knob={knob}
+          verb={knob.unit === '×' ? 'Drag to resize' : `Drag to adjust ${knob.label}`} revealed={active === grip.target}
+          onBegin={id => { onTarget(grip.target, grip.at); props.onBegin(id); }} />;
       })}
+      {grips.filter(g => g.target === target && g.knob === props.stride?.id).map(g => <Box key={g.knob}
+        {...stylex.props(styles.actions, styles.anchor(Math.max(.22, g.at.x), Math.min(.9, g.at.y)))}>{props.stride?.actions}</Box>)}
       {overlap && target && overlap.ids.includes(target) && <Box {...stylex.props(styles.overlaps)}>
         <Text component="span" {...stylex.props(styles.caption)}>Also here</Text>
         {overlap.ids.filter(id => id !== target).map(id => <UnstyledButton fz="sm" key={id} {...stylex.props(styles.button)}

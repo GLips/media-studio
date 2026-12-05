@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { ResolvedTuning, TuningKnob, TuningResolvedLane, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import type { ResolvedTuning, TuningKnob, TuningResolvedLane, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 
 export type TuningClock = Omit<ResolvedTuning<never>, 'piece'>;
 export type TuningAudition = { from: number; end: number; park: number; loop: boolean };
@@ -8,7 +8,15 @@ export type TuningLanesProps = {
   onLoopChange?: (enabled:boolean)=>void;
   disabled?: boolean;
   motionEnabled?: boolean;
-  openRequest?: number;
+  indexOpen?: boolean;
+  onIndex?: () => void;
+  mediaFrame?: () => number | undefined;
+  onTapMode?(active: boolean): void;
+  onTapPreview?: (values: TuningValues) => void;
+  stride?: ReactNode;
+  previousEdge?: number;
+  presets?: readonly TuningTake[];
+
   contextLanes?: readonly TuningContextLane[];
   knobs: readonly TuningKnob[];
   resolved: TuningClock;
@@ -19,7 +27,7 @@ export type TuningLanesProps = {
   target?: string;
   selected: string | null;
   onSelect: (id: string) => void;
-  onBegin: () => void;
+  onBegin: (id: string) => void;
   onPreview: (values: TuningValues, frame: number) => void;
   onLand: (values: TuningValues, id: string, audition?: TuningAudition) => void;
   onCancel: () => void;
@@ -97,3 +105,10 @@ export function tuningHoldDelta(current: number, start: number, lane: TuningReso
 
 export const tuningLaneAt = (knob: TuningKnob, resolved: TuningClock): TuningResolvedLane =>
   resolved.lanes.find(l => l.id === knob.id) ?? { id: knob.id, intervals: [] };
+
+/** A target can name its timing knob directly or meet an unplaced timing edge at an authored span boundary. */
+export function tuningTargetEdges(clock: TuningClock, placed: readonly TuningKnob[]) {
+  const intervals = placed.flatMap(knob => tuningLaneAt(knob, clock).intervals);
+  return clock.lanes.filter(lane => lane.grip && (placed.some(knob => knob.id === lane.id) ||
+    intervals.some(span => span.from === lane.grip?.frame || span.end === lane.grip?.frame)));
+}

@@ -9,6 +9,8 @@ const styles = stylex.create({
     position: 'absolute', width: '26px', height: '26px', transform: 'translate(-50%, -50%)', display: 'grid', placeItems: 'center',
     touchAction: 'none', backgroundColor: 'transparent', color: colors.cream, borderRadius: radius.control, zIndex: 1,
   },
+  edge: (height: number) => ({ height: `${100 * height}%` }),
+  quiet: { opacity: { default: 0, ':hover': 1, ':focus-visible': 1 } },
   x: { cursor: 'ew-resize' },
   y: { cursor: 'ns-resize' },
   both: { cursor: 'move' },
@@ -18,7 +20,7 @@ const styles = stylex.create({
     outlineColor: colors.cream, outlineWidth: '1px', outlineStyle: 'solid',
   },
   bubble: {
-    position: 'absolute', top: '100%', right: 0, whiteSpace: 'nowrap',
+    position: 'absolute', top: 'calc(50% + 12px)', right: 0, whiteSpace: 'nowrap',
     borderRadius: radius.control, backgroundColor: colors.cream, color: colors.ground,
     fontFamily: fonts.mono, fontVariantNumeric: 'tabular-nums', paddingInline: spacing.gap, paddingBlock: spacing.tight,
   },
@@ -27,8 +29,10 @@ const styles = stylex.create({
 const format = (value: number) => Number(value.toFixed(3)).toString();
 
 /** The inverse belongs to the resolution at grab. Scale each new pointer delta independently for modifier changes. */
-export function TuningPictureGrip(props: TuningGripInput) {
+export function TuningPictureGrip(props: TuningGripInput & { revealed: boolean; verb: string; edgeHeight?: number }) {
+  const cancelled = useRef(false);
   const gesture = useRef<TuningPictureGesture | null>(null);
+  const [over, hover] = useState(false);
   const [startValue, setStartValue] = useState<number | null>(null);
   const { grip, values, knob } = props;
   function begin(pointer?: { id: number; x: number; y: number; width: number; height: number }) {
@@ -53,6 +57,7 @@ export function TuningPictureGrip(props: TuningGripInput) {
     if (e.key === 'Escape' && gesture.current) {
       e.preventDefault();
       e.stopPropagation();
+      cancelled.current = true;
       end(false);
       return;
     }
@@ -69,7 +74,7 @@ export function TuningPictureGrip(props: TuningGripInput) {
   const delta = startValue !== null && typeof current === 'number' ? current - startValue : null;
   const atBound = current === knob.editor.min || current === knob.editor.max;
   return (
-    <UnstyledButton ref={attach} aria-label={knob.label} {...stylex.props(styles.handle, styles[grip.axis], styles.at(grip.at.x, grip.at.y))}
+    <UnstyledButton ref={attach} onPointerEnter={() => hover(true)} onPointerLeave={() => hover(false)} onFocus={() => hover(true)} aria-label={`${props.verb} · ${knob.label}`} {...stylex.props(styles.handle, props.edgeHeight !== undefined && styles.edge(props.edgeHeight), !props.revealed && styles.quiet, styles[grip.axis], styles.at(grip.at.x, grip.at.y))}
       onPointerDown={e => {
         if (e.button !== 0 || gesture.current) return;
         e.stopPropagation();
@@ -87,9 +92,13 @@ export function TuningPictureGrip(props: TuningGripInput) {
         end(true);
       }}
       onPointerCancel={() => end(false)} onLostPointerCapture={() => end(false)}
-      onKeyDown={keyDown} onKeyUp={e => { if (e.key.startsWith('Arrow') && gesture.current) { e.stopPropagation(); end(true); } }}
-      onBlur={() => { if (gesture.current?.pointerId === undefined) end(true); }}>
+      onKeyDownCapture={keyDown} onKeyUpCapture={e => {
+        if (e.key === 'Escape' && cancelled.current) { cancelled.current = false; e.stopPropagation(); }
+        if (e.key.startsWith('Arrow')) { e.stopPropagation(); if (gesture.current) end(true); }
+      }}
+      onBlur={() => { hover(false); if (gesture.current?.pointerId === undefined) end(true); }}>
       <Box component="span" {...stylex.props(styles.square)} />
+      {over && startValue === null && <Box component="span" fz="xs" {...stylex.props(styles.bubble)}>{props.verb}</Box>}
       {startValue !== null && typeof current === 'number' && <Box component="span" fz="xs" {...stylex.props(styles.bubble)}>
         {format(current)}{knob.unit} · {delta !== null && delta >= 0 ? '+' : ''}{format(delta ?? 0)}{atBound ? ' · limit' : ''}
       </Box>}

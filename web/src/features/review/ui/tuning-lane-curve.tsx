@@ -9,9 +9,6 @@ import { laneStyles as s } from './tuning-lane-styles.ts';
 import type { TuningLaneGesture } from './use-tuning-lane-gesture.ts';
 
 type Cubic = Exclude<TuningCurveValue, 'original'>;
-const shapes = {
-  Original: 'original', Gentle: { x1: 0.35, y1: 0.05, x2: 0.65, y2: 0.95 }, Snap: { x1: 0.14, y1: 0.82, x2: 0.32, y2: 1.08 },
-} satisfies Record<string, TuningCurveValue>;
 const graphX = (x: number) => 3 + 94 * x;
 const graphY = (y: number) => 80 - 60 * y;
 
@@ -40,13 +37,18 @@ export function TuningLaneCurve({ dock, knob, lane, gesture, replay, loop }: Cur
   const curve = dock.values[knob.id];
   const value = isTuningCurve(curve) ? curve : 'original';
   const shape = value === 'original' ? undefined : value;
-  const shapeName = Object.entries(shapes).find(([,preset]) => sameCubicEase(value, preset))?.[0] ?? 'Edited';
+  const original = isTuningCurve(knob.initial) ? knob.initial : 'original';
+  const authored = dock.presets?.find(take => {
+    const preset = take.values[knob.id];
+    return isTuningCurve(preset) && sameCubicEase(value, preset);
+  });
+  const shapeName = sameCubicEase(value, original) ? 'Source' : authored?.label ?? 'Edited';
   const samples = lane.curve ?? [];
   const start = samples[0]?.frame ?? 0, end = samples.at(-1)?.frame ?? start + 1;
   const progress = samples.find(sample => sample.frame === dock.frame)?.value;
   const landPreset = (preset: TuningCurveValue) => {
     const values = { ...dock.values, [knob.id]: preset };
-    dock.onBegin();
+    dock.onBegin(knob.id);
     dock.onPreview(values, dock.frame);
     dock.onLand(values, knob.id, replay ? tuningJoin(dock.resolve(values), lane, dock.frame, loop) : undefined);
   };
@@ -83,9 +85,10 @@ export function TuningLaneCurve({ dock, knob, lane, gesture, replay, loop }: Cur
       active[`y${index}`] + step * (Number(e.key === 'ArrowUp') - Number(e.key === 'ArrowDown')));
   };
   return <Box {...stylex.props(s.row)}>
-    <Box {...stylex.props(s.graphChoices)}>{Object.entries(shapes).map(([name, preset]) =>
-      <UnstyledButton fz="sm" key={name} disabled={dock.disabled} aria-pressed={sameCubicEase(preset, value)}
-        onClick={() => landPreset(preset)} {...stylex.props(s.tool, sameCubicEase(preset, value) && s.toggled)}>{name}</UnstyledButton>)}</Box>
+    <Box {...stylex.props(s.graphChoices)}>
+      {!shape && <UnstyledButton fz="sm" disabled={dock.disabled} onClick={() => landPreset({ x1: 1/3, y1: 1/3, x2: 2/3, y2: 2/3 })} {...stylex.props(s.tool)}>Start linear curve</UnstyledButton>}
+      <UnstyledButton fz="sm" disabled={dock.disabled || sameCubicEase(value, original)} onClick={() => landPreset(original)} {...stylex.props(s.tool)}>Restore source curve</UnstyledButton>
+    </Box>
     <Box {...stylex.props(s.graphPanel)}><Box {...stylex.props(s.plot)}><Box aria-label="Progress over time" {...stylex.props(s.graph)}>
       <svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" {...stylex.props(s.curve)}>
         {[0, 0.25, 0.5, 0.75, 1].map(t => <line key={t} x1={graphX(t)} x2={graphX(t)} y1={6} y2={94} stroke={colors.line} strokeDasharray="1 4" vectorEffect="non-scaling-stroke" />)}
@@ -107,7 +110,7 @@ export function TuningLaneCurve({ dock, knob, lane, gesture, replay, loop }: Cur
           }}
           onPointerMove={pointerMove} onPointerUp={e => { if (handle.current?.pointer === e.pointerId) { pointerMove(e); finish(); } }}
           onLostPointerCapture={() => { if (handle.current) { handle.current = null; gesture.cancel(); } }}
-          onKeyDown={e => keyDown(e, index)} onKeyUp={e => { if (e.key.startsWith('Arrow')) { e.stopPropagation(); finish(); } }}
+          onKeyDownCapture={e => keyDown(e, index)} onKeyUpCapture={e => { if (e.key.startsWith('Arrow')) { e.stopPropagation(); finish(); } }}
           onBlur={() => { if (handle.current && handle.current.pointer === undefined) finish(); }}
           {...stylex.props(s.tangent, s.place(`${graphX(shape[`x${index}`])}%`, `${graphY(shape[`y${index}`])}%`))}>
           <Box component="span" {...stylex.props(s.tangentDot)} />

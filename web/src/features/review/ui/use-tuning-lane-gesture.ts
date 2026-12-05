@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import type { TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import type { TuningLanesProps } from './tuning-lane-clock.ts';
@@ -25,14 +26,20 @@ export function useTuningLaneGesture(props: TuningLanesProps, replay: boolean, l
   const cancelRef = useRef(cancel);
   useEffect(() => { cancelRef.current = cancel; });
   useEffect(() => {
+    let cancelled = false;
     const key = (e: KeyboardEvent) => {
-      if (active.current && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); cancelRef.current(); }
+      if (active.current && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); cancelled = true; cancelRef.current(); }
+    };
+    const keyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && cancelled) { e.stopImmediatePropagation(); cancelled = false; }
     };
     const blur = () => cancelRef.current();
     window.addEventListener('keydown', key, true);
+    window.addEventListener('keyup', keyUp, true);
     window.addEventListener('blur', blur);
     return () => {
       window.removeEventListener('keydown', key, true);
+      window.removeEventListener('keyup', keyUp, true);
       window.removeEventListener('blur', blur);
       blur();
     };
@@ -41,22 +48,32 @@ export function useTuningLaneGesture(props: TuningLanesProps, replay: boolean, l
     if (active.current) return;
     active.current = { id, owner, start: props.values };
     setActiveId(id);
-    props.onBegin();
+    props.onBegin(id);
     props.onSelect(id);
     setFrozenFrames(props.resolved.frames);
   };
   const preview = (compute: () => LaneSample) => {
     const edit = active.current;
     if (!edit) return;
-    edit.pending = compute;
-    if (edit.raf !== undefined) return;
+    const present = (sample: LaneSample) => {
+      edit.sample = sample;
+      flushSync(() => {
+        props.onPreview(sample.values, sample.frame);
+        setReadout(sample.label);
+      });
+    };
+    if (edit.raf !== undefined) {
+      edit.pending = compute;
+      return;
+    }
+    // Most pointer moves already arrive once per paint. Present the first immediately,
+    // and coalesce only the additional events inside the same display interval.
+    present(compute());
     edit.raf = requestAnimationFrame(() => {
       edit.raf = undefined;
-      if (!edit.pending) return;
-      edit.sample = edit.pending();
+      const pending = edit.pending;
       edit.pending = undefined;
-      props.onPreview(edit.sample.values, edit.sample.frame);
-      setReadout(edit.sample.label);
+      if (pending) present(pending());
     });
   };
   const finish = () => {

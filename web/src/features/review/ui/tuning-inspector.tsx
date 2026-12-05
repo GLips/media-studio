@@ -20,9 +20,10 @@ export function TuningInspector(props: {
   onSelect(id: string): void;
   onClose(): void;
   onNote(): void;
+  frame: number; onSeek(frame: number): void;
   onEdit(value: TuningJson): void;
   scalar: { begin: () => void; preview: (value: number) => void; land: (value: number) => void; cancel: () => void };
-  stride?: { further: string; back: string; next(action: 'further' | 'back-off'): void };
+
 }) {
   const { selected, values, resolved, names, target, disabled } = props;
   const value = values[selected.id];
@@ -30,11 +31,7 @@ export function TuningInspector(props: {
   const edge = lane?.grip;
   const moment = edge?.edge.span[edge.edge.grip];
   const targets = [...new Set(selected.placements.flatMap((p) => (p.target ? [tuningTargetName(p.target, names)] : [])))];
-  const targetScenes = new Set(
-    props.knobs.flatMap((k) =>
-      k.placements.filter((p) => p.target === target).flatMap((p) => p.spans?.map((span) => span.from.scene) ?? []),
-    ),
-  );
+  const next = lane?.intervals.find(i => i.from > props.frame) ?? lane?.intervals[0];
   const step = selected.editor.step ?? 1;
   return (
     <Box component="aside" aria-label="Selected control" {...stylex.props(s.rail)}>
@@ -50,18 +47,7 @@ export function TuningInspector(props: {
         {target ? tuningTargetName(target, names) : selected.label}
       </Title>
       <Box {...stylex.props(s.section)}>
-        {props.knobs
-          .filter(
-            (k) =>
-              k.id === selected.id ||
-              !target ||
-              k.placements.some(
-                (p) =>
-                  p.target === target ||
-                  (!p.target && k.editor.view === 'timing' && p.spans?.some((span) => targetScenes.has(span.from.scene))),
-              ),
-          )
-          .map((k) => (
+        {props.knobs.map((k) => (
             <UnstyledButton
               key={k.id}
               aria-pressed={k.id === selected.id}
@@ -123,24 +109,8 @@ export function TuningInspector(props: {
               {typeof choice === 'string' ? choice : JSON.stringify(choice)}
             </UnstyledButton>
           ))}
-        {props.stride && (
-          <Box {...stylex.props(s.group)}>
-            {(['further', 'back-off'] as const).map((action) => {
-              const label = action === 'further' ? props.stride?.further : props.stride?.back;
-              return (
-                <UnstyledButton
-                  key={action}
-                  disabled={disabled || !label}
-                  title={label}
-                  {...stylex.props(s.button)}
-                  onClick={() => props.stride?.next(action)}
-                >
-                  {action === 'further' ? 'Further' : 'Back off'}
-                </UnstyledButton>
-              );
-            })}
-          </Box>
-        )}
+        {next && !lane?.intervals.some(i => i.from <= props.frame && props.frame < i.end) &&
+          <UnstyledButton {...stylex.props(s.button)} onClick={() => props.onSeek(next.from)}>Next appearance · f{next.from}</UnstyledButton>}
         {edge && (
           <Box component="details">
             <Box component="summary">Details</Box>
