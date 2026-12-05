@@ -5,14 +5,9 @@ export type TuningClock = Omit<ResolvedTuning<never>, 'piece'>;
 export type TuningAudition = { from: number; end: number; park: number; loop: boolean };
 export type TuningContextLane = {label:string; bands:ReactNode};
 export type TuningLanesProps = {
-  onLoopChange?: (enabled:boolean)=>void;
   disabled?: boolean;
   motionEnabled?: boolean;
   indexOpen?: boolean;
-  onIndex?: () => void;
-  mediaFrame?: () => number | undefined;
-  onTapMode?(active: boolean): void;
-  onTapPreview?: (values: TuningValues) => void;
   stride?: ReactNode;
   previousEdge?: number;
   presets?: readonly TuningTake[];
@@ -24,7 +19,6 @@ export type TuningLanesProps = {
   resolve: (values: TuningValues) => TuningClock;
   values: TuningValues;
   frame: number;
-  target?: string;
   selected: string | null;
   onSelect: (id: string) => void;
   onBegin: (id: string) => void;
@@ -97,18 +91,30 @@ export function tuningNudge(clock: TuningClock, resolve: TuningLanesProps['resol
 
 const signed = (value: number) => value > 0 ? `+${value}` : String(value).replace('-', '−');
 
-export function tuningHoldDelta(current: number, start: number, lane: TuningResolvedLane, beat?: number): string {
+export function tuningHoldDelta(current: number, start: number, lane: TuningResolvedLane, fps: number, beat?: number): string {
   const frames = (current - start) * (lane.grip?.edge.grip === 'from' ? -1 : 1);
   const units = beat ? `${signed(Number((frames / beat).toFixed(2)))} beat · ` : '';
-  return `Hold ${units}${signed(frames)}f`;
+  return `Hold ${units}${signed(Number((frames / fps).toFixed(2)))} s`;
 }
 
-export const tuningLaneAt = (knob: TuningKnob, resolved: TuningClock): TuningResolvedLane =>
-  resolved.lanes.find(l => l.id === knob.id) ?? { id: knob.id, intervals: [] };
+/** Unplaced controls apply throughout the piece. A collapsed span still has one seekable moment. */
+export function tuningLaneAt(knob: TuningKnob, resolved: TuningClock): TuningResolvedLane {
+  const lane = resolved.lanes.find(l => l.id === knob.id);
+  const intervals = lane?.intervals.length ? lane.intervals : [{ from: 0, end: resolved.frames }];
+  const runs: { from: number; end: number }[] = [];
+  for (const interval of intervals.toSorted((a, b) => a.from - b.from)) {
+    const from = Math.max(0, Math.min(resolved.frames - 1, interval.from));
+    const end = Math.max(from + 1, Math.min(resolved.frames, interval.end));
+    const previous = runs.at(-1);
+    if (previous && from < previous.end) previous.end = Math.max(previous.end, end);
+    else runs.push({ from, end });
+  }
+  return { ...lane, id: knob.id, intervals: runs };
+}
 
 /** A target can name its timing knob directly or meet an unplaced timing edge at an authored span boundary. */
 export function tuningTargetEdges(clock: TuningClock, placed: readonly TuningKnob[]) {
-  const intervals = placed.flatMap(knob => tuningLaneAt(knob, clock).intervals);
+  const intervals = placed.flatMap(knob => clock.lanes.find(l => l.id === knob.id)?.intervals ?? []);
   return clock.lanes.filter(lane => lane.grip && (placed.some(knob => knob.id === lane.id) ||
     intervals.some(span => span.from === lane.grip?.frame || span.end === lane.grip?.frame)));
 }

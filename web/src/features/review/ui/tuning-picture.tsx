@@ -166,7 +166,7 @@ export function TuningPictureOverlay(props: PictureOverlay) {
         const edgeHeight = grip.axis === 'x' && rect && Math.abs(grip.at.y - rect.y - rect.height / 2) < 0.001 &&
           Math.min(Math.abs(grip.at.x - rect.x), Math.abs(grip.at.x - rect.x - rect.width)) < 0.001 ? rect.height : undefined;
         return knob && <TuningPictureGrip edgeHeight={edgeHeight} key={grip.knob + grip.target} {...props} resolved={props.editResolution ?? resolved} grip={grip} knob={knob}
-          verb={grip.label ?? (knob.unit === '×' ? 'Drag to resize' : `Drag to adjust ${knob.label}`)} revealed={!!grip.label && !edgeHeight || active === grip.target}
+          verb={grip.label ?? (knob.unit === '×' ? 'Drag to resize' : `Drag to adjust ${knob.label}`)}
           onBegin={id => { onTarget(grip.target, grip.at); props.onBegin(id); }} />;
       })}
       {grips.filter(g => g.target === target && g.knob === props.stride?.id).map(g => <Box key={g.knob}

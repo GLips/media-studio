@@ -1,10 +1,11 @@
+import { tuningTime } from './tuning-time.ts';
 import { Box, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { isTuningCurve } from '#lib/platform/tuning/models/tuning-curve.ts';
 import type { TuningCurveValue, TuningKnob, TuningResolvedLane } from '#lib/platform/tuning/models/tuning.ts';
 import { colors } from '#web/shared/ui/theme.stylex.ts';
-import { tuningJoin, type TuningLanesProps } from './tuning-lane-clock.ts';
+import type { TuningLanesProps } from './tuning-lane-clock.ts';
 import { laneStyles as s } from './tuning-lane-styles.ts';
 import type { TuningLaneGesture } from './use-tuning-lane-gesture.ts';
 
@@ -27,10 +28,10 @@ function trace(lane?: TuningResolvedLane) {
 }
 
 type CurveProps = {
-  dock: TuningLanesProps; knob: TuningKnob; lane: TuningResolvedLane; gesture: TuningLaneGesture; replay: boolean; loop: boolean;
+  dock: TuningLanesProps; knob: TuningKnob; lane: TuningResolvedLane; gesture: TuningLaneGesture;
 };
 
-export function TuningLaneCurve({ dock, knob, lane, gesture, replay, loop }: CurveProps) {
+export function TuningLaneCurve({ dock, knob, lane, gesture }: CurveProps) {
   const [activeIndex, setActiveIndex] = useState<1 | 2>();
   const handle = useRef<{ index: 1 | 2; rect: DOMRect; curve: Cubic; pointer?: number } | null>(null);
   const baseline = dock.baseline.lanes.find(l => l.id === knob.id);
@@ -50,7 +51,7 @@ export function TuningLaneCurve({ dock, knob, lane, gesture, replay, loop }: Cur
     const values = { ...dock.values, [knob.id]: preset };
     dock.onBegin(knob.id);
     dock.onPreview(values, dock.frame);
-    dock.onLand(values, knob.id, replay ? tuningJoin(dock.resolve(values), lane, dock.frame, loop) : undefined);
+    dock.onLand(values, knob.id);
   };
   const catchHandle = (index: 1 | 2, owner: HTMLButtonElement, pointer?: number) => {
     const rect = owner.parentElement?.getBoundingClientRect();
@@ -67,7 +68,7 @@ export function TuningLaneCurve({ dock, knob, lane, gesture, replay, loop }: Cur
     const next = grip.index === 1 ? { ...grip.curve, x1: nextX, y1: nextY } : { ...grip.curve, x2: nextX, y2: nextY };
     grip.curve = next;
     const frame = Math.round(start + (end - start) * nextX);
-    gesture.preview(() => ({ values: { ...dock.values, [knob.id]: next }, frame, label: `f${frame} · ${Math.round(nextY * 100)}%` }));
+    gesture.preview(() => ({ values: { ...dock.values, [knob.id]: next }, frame, label: `${tuningTime(frame, dock.resolved.fps)} · ${Math.round(nextY * 100)}%` }));
   };
   const pointerMove = (e: PointerEvent<HTMLButtonElement>) => {
     const grip = handle.current;
@@ -86,6 +87,12 @@ export function TuningLaneCurve({ dock, knob, lane, gesture, replay, loop }: Cur
   };
   return <Box {...stylex.props(s.row)}>
     <Box {...stylex.props(s.graphChoices)}>
+      {dock.presets?.map(take => {
+        const preset = take.values[knob.id];
+        if (!isTuningCurve(preset) || sameCubicEase(preset, original)) return null;
+        return <UnstyledButton key={take.key} fz="sm" disabled={dock.disabled} {...stylex.props(s.tool)}
+          onClick={() => landPreset(preset)}>{take.label}</UnstyledButton>;
+      })}
       {!shape && <UnstyledButton fz="sm" disabled={dock.disabled} onClick={() => landPreset({ x1: 1/3, y1: 1/3, x2: 2/3, y2: 2/3 })} {...stylex.props(s.tool)}>Start linear curve</UnstyledButton>}
       <UnstyledButton fz="sm" disabled={dock.disabled || sameCubicEase(value, original)} onClick={() => landPreset(original)} {...stylex.props(s.tool)}>Restore source curve</UnstyledButton>
     </Box>
@@ -116,10 +123,10 @@ export function TuningLaneCurve({ dock, knob, lane, gesture, replay, loop }: Cur
           <Box component="span" {...stylex.props(s.tangentDot)} />
           {gesture.readout && activeIndex === index && <Box component="span" fz="xs" {...stylex.props(s.tip)}>{gesture.readout}</Box>}
         </UnstyledButton>)}
-    </Box><Box fz="xs" {...stylex.props(s.axis)}><Box component="span">f{start}</Box><Box component="span">f{end}</Box></Box></Box>
+    </Box><Box fz="xs" {...stylex.props(s.axis)}><Box component="span">{tuningTime(start, dock.resolved.fps)}</Box><Box component="span">{tuningTime(end, dock.resolved.fps)}</Box></Box></Box>
     <Box {...stylex.props(s.legend)}>
       <Box component="strong" fz="sm">Motion progress</Box>
-      <Box fz="xs" {...stylex.props(s.mono)}>{end - start} frames · {((end - start) / dock.resolved.fps).toFixed(2)}s</Box>
+      <Box fz="xs" {...stylex.props(s.mono)}>{tuningTime(end - start, dock.resolved.fps)}</Box>
       <Box fz="xs" {...stylex.props(s.legendRow)}><Box component="span" {...stylex.props(s.legendLine)}/>{shapeName}</Box>
       {shape && <Box fz="xs" {...stylex.props(s.legendRow)}><Box component="span" {...stylex.props(s.legendLine, s.legendGhost)}/>Source</Box>}
     </Box></Box>

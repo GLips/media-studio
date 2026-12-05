@@ -56,7 +56,7 @@ function downloadReviewFile(project: string, path: string) {
  * (a save that works says nothing), the agent's presence, and the download, unpinned so a replaced render never 410s.
  */
 export function ReviewHeader({ onLoadReplacement }: { readonly onLoadReplacement: () => void }) {
-  const { project, artifact, pulse, draft, search, setSearch } = useReviewScreen();
+  const { project, artifact, pulse, draft, search } = useReviewScreen();
   const navigate = useNavigate();
   const ops = useReviewOps(project);
   const { versions, shown } = useReviewRenderVersions();
@@ -97,7 +97,6 @@ export function ReviewHeader({ onLoadReplacement }: { readonly onLoadReplacement
           </Menu.Dropdown>
         </Menu>
         <ReviewRenderMenu />
-        {search.view === 'render' && <UnstyledButton {...stylex.props(styles.crumb)} onClick={() => setSearch({ view: 'stage', r: undefined })}>View live draft</UnstyledButton>}
         {rendering && (
           <Tooltip label={`${rendering.paths.join(', ')} since ${formatStudioClock(rendering.startedAt)}`} openDelay={400} withinPortal>
             <Text component="span" size="sm" {...stylex.props(styles.rendering)}>

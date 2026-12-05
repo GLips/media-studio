@@ -7,7 +7,7 @@ description: Author live review controls, compare takes and bake the reviewer's 
 
 Give the reviewer a perceptual choice such as “When it enters”. Bind each artifact path and subject with `defineVideoTuning`. Build ordinary playback, proof frames and delivery from the same knob reads.
 
-- Bind a storyboard cue with `cueKnob`. Declare its moving edge and affected span. Tap on the beat, replay the join with sound and check the fixed cut.
+- Bind a storyboard cue with `cueKnob`. Declare its moving edge and affected span. Use seconds or beats for the reviewer’s labels and units. In video inspection, project the grip on the candidate timeline and pass the dragged position to the cue’s `valueAtFrame`. Tap on the beat, replay the join with sound and check the fixed cut.
 - Bind an arrival with `curveKnob` and `tuningCurveAt`. Use `numberKnob` or `choiceKnob` for named values. A macro can coordinate several changes. Give it fine travel near the likely landing.
 - Offer complete named takes using `initialTuningValues` plus overrides. Flip at the same cue, keep the preferred values and pin a note on the viewed side. Request a checked frame for paint detail.
 

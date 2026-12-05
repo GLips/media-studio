@@ -1,3 +1,4 @@
+import { HasLiveDraft, ReviewSourceSwitch } from './review-source-switch.tsx';
 import { roundArrivalFrame, TuningRoundArrival } from './tuning-round-arrival.tsx';
 import type { ReviewArtifact } from '#lib/output/review/models/review-artifact.ts';
 import { TuningNoteMarks } from './tuning-note-marks.tsx';
@@ -65,8 +66,8 @@ function LoadedRound<P>({ artifact, initial, tuning, round, size, frame, renderP
       {note.anchor.tuning?.seen.side} · {note.entries[0].text}
     </Menu.Item>)}</Menu.Dropdown></Menu>;
   if (records.isPending || proof.isLoading) return <Text>Loading review…</Text>;
-  if (fileReview && search.note && file && !focused) return fileReview;
-  return <StudioShell start={<Text>{round.project} · Live draft</Text>} end={<>{noteMenu}{renderSwitch}</>}>
+  if (fileReview && search.note && file && !focused) return <HasLiveDraft.Provider value>{fileReview}</HasLiveDraft.Provider>;
+  return <StudioShell start={<Text>{round.project}</Text>} end={<>{noteMenu}{renderSwitch}</>}>
     <ReviewThreadScopeProvider value={{ project: round.project, subject: { on: 'project' }, draft, ops, media: null, threads: undefined, search, setSearch }}>
       <TuningViewer tuning={tuning} initial={initial} review={service} sourceSize={size}
         lastChecked={proof.data ?? undefined} contextLanes={contextLanes} inspectionFrame={inspectionFrame} noteToRead={noteToRead}
@@ -76,7 +77,7 @@ function LoadedRound<P>({ artifact, initial, tuning, round, size, frame, renderP
         renderMarks={(pane, selectControl) => {
           if (pin && draft.isOpen && pane.side === pin.note.context.seen.side && pane.frame === pin.note.context.seen.frame) return <TuningNoteMarks draft={draft} point={pin.note.point} drawing={drawing} done={() => draw(false)} />;
           return file && pane.side === 'B' && pane.editable && !pane.playing && !draft.isOpen
-            ? <TuningRoundArrival file={file} round={round} knobs={tuning.knobs} selectControl={selectControl} openPin={id => setSearch({ note: id })} /> : null;
+            ? <TuningRoundArrival fps={pane.resolved.fps} file={file} round={round} knobs={tuning.knobs} selectControl={selectControl} openPin={id => setSearch({ note: id })} /> : null;
         }}
         noteComposer={pin && draft.isOpen ? <><Button onClick={() => draw(!drawing)}>{drawing ? 'Finish drawing' : 'Draw on this frame'}</Button>
           <ReviewThreadComposer docked="foot" tuning={pin} /></> : undefined}
@@ -109,16 +110,17 @@ type RouteProps = { project: string; path: string; children: ReactNode; artifact
 export function ReviewTuningRoute({ project, path, children, artifact }: RouteProps) {
   const video = useProjectVideo(project);
   const still = useProjectStill(project);
-  const [, setSearch] = useReviewSearch();
+  const [search] = useReviewSearch();
   const a = useRef<PlayerRef>(null), b = useRef<PlayerRef>(null);
   const ref = (side: 'A' | 'B') => side === 'A' ? a : b;
-  const renderSwitch = artifact && <><Button onClick={() => setSearch({ view: 'render' })}>View render</Button>
-    <Button onClick={() => setSearch({ view: artifact.kind === 'still' ? 'grid' : 'board' })}>{artifact.kind === 'still' ? 'Grid' : 'Board'}</Button></>;
+  const renderSwitch = <ReviewSourceSwitch rendered={false} hasRender={!!artifact}/>;
+  const rendered = search.view && search.view !== 'stage';
   const modules = video.state === 'ready' ? video.modules : null;
   const round = modules && projectTuningRound(project, modules, path);
   if (modules?.tuning && round) {
     const subject = round.subject;
     const frame = round.subject.kind === 'frame' ? proofFrame(modules.video, round.subject) : undefined;
+    if (rendered) return <HasLiveDraft.Provider value>{children}</HasLiveDraft.Provider>;
     return <BoundRound artifact={artifact} tuning={modules.tuning} round={round} size={compositionVideoFormat(modules.video)} frame={frame} inspectionFrame={subject.kind === 'frame' ? candidate => proofFrame(candidate.piece, subject) : undefined} contextLanes={round.subject.kind === 'video' ? tuningContextLanes : undefined} fileReview={artifact ? children : undefined} renderSwitch={renderSwitch}
       displayed={side => ref(side).current?.getCurrentFrame()}
       renderPicture={pane => <TuningPlayer project={project} round={round} pane={pane} player={ref(pane.side)} />} />;
@@ -127,9 +129,11 @@ export function ReviewTuningRoute({ project, path, children, artifact }: RoutePr
   const stillRound = source && projectTuningRound(project, source, path);
   const subject = stillRound?.subject;
   if (source?.tuning && stillRound && subject?.kind === 'still') {
+    if (rendered) return <HasLiveDraft.Provider value>{children}</HasLiveDraft.Provider>;
     return <BoundRound artifact={artifact} tuning={source.tuning} round={stillRound} size={stillSize(source.stills, subject)} fileReview={artifact ? children : undefined} renderSwitch={renderSwitch}
       renderPicture={pane => <ProjectStillPreview source={source.source} subject={subject} tuningValues={pane.take.values} />} />;
   }
+  if (rendered && artifact) return children;
   if (video.state === 'loading' || still.isPending) return <Text>Loading source…</Text>;
   if (!artifact && video.state === 'failed') throw new Error(video.error);
   if (!artifact && still.error) throw still.error;

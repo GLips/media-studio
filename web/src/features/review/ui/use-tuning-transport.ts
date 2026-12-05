@@ -50,7 +50,6 @@ export function useTuningTransport(initial: number, fps: number, frames: number)
     play,
     replay,
     pause: () => setRun(null),
-    setJoinLoop: (loop:boolean) => setRun(clock => clock?.join ? {...clock,join:{...clock.join,loop}} : clock),
     begin: () => {
       previous.current = { frame: clamp(frame, frames), playing: run !== null };
       setRun(null);

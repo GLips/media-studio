@@ -1,3 +1,4 @@
+import { tuningTime } from './tuning-time.ts';
 import { Box, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useState } from 'react';
@@ -39,7 +40,7 @@ export function TuningSelectedLane({ dock, knob, lane, gesture, snap }: Props) {
         {dock.resolved.magnets.filter(t => t.kind === 'beat' && visible(t.frame)).map(t => <Box key={t.frame} {...stylex.props(s.tick, s.at(at(t.frame)))} />)}
         {lane.intervals.filter(i => i.from < end && i.end > start).map(i => {
           const from = Math.max(i.from, start), to = Math.min(i.end, end);
-          return <UnstyledButton key={i.from+'-'+i.end} aria-label={`${knob.label}, frames ${i.from} to ${i.end - 1}`}
+          return <UnstyledButton key={i.from+'-'+i.end} aria-label={`${knob.label}, ${tuningTime(i.from, dock.resolved.fps)} to ${tuningTime(i.end - 1, dock.resolved.fps)}`}
             onClick={() => dock.onSeek(i.from)} {...stylex.props(s.band, s.span(at(from), `${100 * (to - from) / frames}%`))}/>;
         })}
         {lane.curve && <svg aria-hidden="true" viewBox={`${start} 0 ${frames} 20`} preserveAspectRatio="none" {...stylex.props(s.curve)}>
@@ -52,8 +53,8 @@ export function TuningSelectedLane({ dock, knob, lane, gesture, snap }: Props) {
       </Box>
     </Box>
     {window.zoom > 1 && <Box {...stylex.props(s.row)}>
-      <Box fz="xs" {...stylex.props(s.count)}>f{Math.floor(start)}–{Math.ceil(end) - 1}</Box>
-      <Box component="input" type="range" aria-label="Pan timeline" min={0} max={whole - frames} value={start}
+      <Box fz="xs" {...stylex.props(s.count)}>{tuningTime(start, dock.resolved.fps)}–{tuningTime(end - 1, dock.resolved.fps)}</Box>
+      <Box component="input" type="range" aria-label="Pan timeline" aria-valuetext={tuningTime(start, dock.resolved.fps)} min={0} max={whole - frames} value={start}
         disabled={!!gesture.activeId} onChange={event => setWindow({ ...window, start: Number(event.currentTarget.value) })} {...stylex.props(s.pan)} />
     </Box>}
   </Box>;

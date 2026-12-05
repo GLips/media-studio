@@ -15,7 +15,7 @@ test('repeated earlier strides retain the deliberate two frames and back off one
   let values = ruler.to;
   for (const frame of [from - 4, from - 6]) {
     const [further] = tuningStrideControls(ruler, knob, values, resolve)!;
-    assert.equal(further.label, 'Another 2f earlier');
+    assert.equal(further.label, 'Another 0.07 s earlier');
     assert.equal(further.frame, frame);
     values = further.values;
   }

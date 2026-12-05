@@ -7,7 +7,8 @@ import { projectFileUrl } from '#web/shared/media-urls.ts';
 import type { TuningKnob, TuningRoundKey } from '#lib/platform/tuning/models/tuning.ts';
 import { reviewTuningTopic } from '#lib/output/review/models/review-tuning.ts';
 import type { ReviewFile } from '#lib/output/review/models/review-threads.ts';
-import { controlChangeText, roundControls, subjectRoundHistory, type ControlChange } from '#lib/output/review/models/review-tuning-arrival.ts';
+import { tuningTime } from './tuning-time.ts';
+import { roundControls, subjectRoundHistory, type ControlChange } from '#lib/output/review/models/review-tuning-arrival.ts';
 
 const s = stylex.create({
   card: {
@@ -68,13 +69,14 @@ export function roundArrivalFrame(file: ReviewFile, round: TuningRoundKey) {
 type Props = {
   file: ReviewFile;
   round: TuningRoundKey;
+  fps: number;
   knobs: readonly TuningKnob[];
   openPin: (id: string) => void;
   selectControl: (id: string) => void;
 };
 
 /** Lives on the active picture. Both flip plates are immutable images submitted with this receipt. */
-export function TuningRoundArrival({ file, round, knobs, openPin, selectControl }: Props) {
+export function TuningRoundArrival({ file, round, knobs, fps, openPin, selectControl }: Props) {
   const history = useMemo(() => subjectRoundHistory(file, round, roundControls(knobs)), [file, round, knobs]);
   const latest = history.length - 1;
   const key = arrivalStorageKey(round, history[latest]?.id);
@@ -121,6 +123,19 @@ export function TuningRoundArrival({ file, round, knobs, openPin, selectControl 
       selectControl(c.id);
     }
   }
+  function changeLabel(change: ControlChange) {
+    if (change.kind === 'baked') {
+      const shift = change.deltaFrames;
+      const time = shift && entry.epoch === round.epoch
+        ? ` · ${tuningTime(Math.abs(shift), fps)} ${shift < 0 ? 'earlier' : 'later'}` : '';
+      const setting = shift === undefined && change.value !== undefined && typeof change.value !== 'object'
+        && !['f', 'frames'].includes(change.unit ?? '') ? ` · ${change.value}${change.unit ?? ''}` : '';
+      return `${change.label}${time || ''}${setting} · in the new version`;
+    }
+    const status = { added: 'new', changed: 'review again', retained: 'still adjustable', retired: 'retired',
+      removed: 'removed this round', unverified: 'review again' };
+    return `${change.label} · ${status[change.kind]}`;
+  }
   const changes = arrival?.changes ?? [];
   const primary = changes.filter((c) => c.kind === 'baked' || c.kind === 'added' || c.kind === 'changed');
   const preview = [...primary, ...changes.filter((c) => !primary.includes(c))];
@@ -155,7 +170,7 @@ export function TuningRoundArrival({ file, round, knobs, openPin, selectControl 
           )}
           {inspected && (
             <Text size="xs" c="dimmed">
-              {inspected.differences.map((d) => `${d.label} ${JSON.stringify(d.after)}${d.unit ?? ''}`).join(' · ') || 'Source defaults'}
+              {inspected.differences.map((d) => `${d.label}${typeof d.after === 'object' || ['frames', 'f'].includes(d.unit ?? '') ? '' : ` ${d.after}${d.unit ?? ''}`}`).join(' · ') || 'Source defaults'}
             </Text>
           )}
           <Group gap="gap">
@@ -168,23 +183,23 @@ export function TuningRoundArrival({ file, round, knobs, openPin, selectControl 
                   leftSection={c.kind === 'baked' ? <ArrowLeftRight size={13} /> : undefined}
                   onClick={() => select(c)}
                 >
-                  {controlChangeText(c)}
+                  {changeLabel(c)}
                 </Button>
               ) : (
                 <Text key={c.id} size="xs" c="dimmed">
-                  {controlChangeText(c)}
+                  {changeLabel(c)}
                 </Text>
               ),
             )}
           </Group>
           {omitted.length > 0 && (
             <Text size="xs" c="dimmed">
-              {omitted.slice(0, 2).map(controlChangeText).join(' · ')}
+              {omitted.slice(0, 2).map(changeLabel).join(' · ')}
             </Text>
           )}
           {pins.map((t) => (
             <Button key={t.id} size="compact-xs" variant="subtle" justify="start" onClick={() => openPin(t.id)}>
-              Open pin · f{t.anchor.tuning?.seen.frame} · {t.entries[0].text}
+              Open pin · {t.entries[0].text}
             </Button>
           ))}
         </Stack>
@@ -219,7 +234,7 @@ function BakeComparison({ project, bake, back }: { project: string; bake: Baked;
           <Box
             component="img"
             src={projectFileUrl(project, plate.image)}
-            alt={side === 'previous' ? 'Previous landing' : 'New source'}
+            alt={side === 'previous' ? 'Previous draft' : 'New version'}
             {...stylex.props(s.plate)}
           />
         </Box>
@@ -229,10 +244,10 @@ function BakeComparison({ project, bake, back }: { project: string; bake: Baked;
           {bake.proof.cue}
         </Text>
         <Text size="sm" fw={600}>
-          {side === 'previous' ? 'Previous landing' : 'New source'} · f{plate.frame}
+          {side === 'previous' ? 'Previous draft' : 'New version'}
         </Text>
         <Button size="compact-xs" leftSection={<ArrowLeftRight size={13} />} onClick={() => flip(side === 'source' ? 'previous' : 'source')}>
-          Show {side === 'source' ? 'previous landing' : 'new source'}
+          Show {side === 'source' ? 'previous draft' : 'new version'}
         </Button>
         <Button size="compact-xs" variant="subtle" onClick={back}>
           Back

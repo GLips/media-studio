@@ -1,3 +1,5 @@
+import { tuningLaneAt } from './tuning-lane-clock.ts';
+import { tuningTime } from './tuning-time.ts';
 import { TuningAppearances } from './tuning-appearances.tsx';
 import { tuningFieldOf } from '#lib/platform/tuning/studio/tuning-field.ts';
 import { shadows } from '#web/shared/ui/shadows.ts';
@@ -12,9 +14,8 @@ import { tuningTargetName } from './tuning-picture-geometry.ts';
 
 /** An inspector stays beside the picture even for controls with no visible occurrence. */
 export function TuningInspector(props: {
-  target: string | null;
   names?: Readonly<Record<string, string>>;
-  frame: number; onSeek?: (frame: number) => void;
+  onSeek?: (frame: number) => void;
   selected: TuningKnob;
   knobs: readonly TuningKnob[];
   values: TuningValues;
@@ -27,27 +28,24 @@ export function TuningInspector(props: {
   scalar: { begin: () => void; preview: (value: number) => void; land: (value: number) => void; cancel: () => void };
 
 }) {
-  const { selected, values, resolved, names, target, disabled } = props;
+  const { selected, values, resolved, names, disabled } = props;
   const value = values[selected.id];
   const field = tuningFieldOf(selected);
-  const lane = resolved.lanes.find((l) => l.id === selected.id);
-  const edge = lane?.grip;
-  const moment = edge?.edge.span[edge.edge.grip];
+  const lane = tuningLaneAt(selected, resolved);
+  const edge = lane.grip;
+
   const targets = [...new Set(selected.placements.flatMap((p) => (p.target ? [tuningTargetName(p.target, names)] : [])))];
   const step = selected.editor.step ?? 1;
   return (
     <Box component="aside" aria-label="Selected control" {...stylex.props(s.rail)}>
       <Box {...stylex.props(s.group)}>
         <Text component="span" size="xs" {...stylex.props(s.detail, s.grow)}>
-          Selected {target ? 'target' : 'control'}
+          Picture controls
         </Text>
         <UnstyledButton aria-label="Close inspector" {...stylex.props(s.button)} onClick={() => props.onClose()}>
           <X size={13} />
         </UnstyledButton>
       </Box>
-      <Title order={3} {...stylex.props(s.title)}>
-        {target ? tuningTargetName(target, names) : selected.label}
-      </Title>
       <Box {...stylex.props(s.section)}>
         {props.knobs.map((k) => (
             <UnstyledButton
@@ -64,14 +62,13 @@ export function TuningInspector(props: {
           ))}
       </Box>
       <Box {...stylex.props(s.section)}>
-        {targets.length > 1 && (
-          <Text component="span" size="xs" {...stylex.props(s.detail)}>
-            {targets.join(' and ')}
-          </Text>
-        )}
-        {lane && <TuningAppearances intervals={lane.intervals} frame={props.frame} seek={props.onSeek} />}
+      <Title order={3} {...stylex.props(s.title)}>
+        {selected.label}
+      </Title>
+        <Text size="xs" {...stylex.props(s.detail)}>Applies to {targets.join(' and ') || 'the whole picture'}</Text>
+        {props.onSeek && <TuningAppearances intervals={lane.intervals} fps={resolved.fps} seek={props.onSeek} />}
         {field?.({ value, label: selected.label, disabled, land: props.onEdit })}
-        {!field && typeof value === 'number' && (
+        {!field && !edge && typeof value === 'number' && (
           <Box {...stylex.props(s.group)}>
             {selected.editor.view === 'number' && (
               <UnstyledButton
@@ -114,13 +111,12 @@ export function TuningInspector(props: {
             </UnstyledButton>
           ))}
         {edge && (
-          <Box component="details">
-            <Box component="summary">Details</Box>
-            <Text component="p" size="xs" {...stylex.props(s.readout)}>
-              {moment && 'cue' in moment ? moment.cue : edge.edge.grip} · f{edge.frame} · {(edge.frame / resolved.fps).toFixed(2)} s
-            </Text>
-            <Text component="span" size="xs" {...stylex.props(s.detail)}>
-              {edge.edge.changesSceneEnd ? 'Following scenes shift' : 'Scene end stays here'}
+          <Box {...stylex.props(s.group)}>
+            <UnstyledButton disabled={!props.onSeek} {...stylex.props(s.button)} onClick={() => props.onSeek?.(edge.frame)}>
+              Go to cue · {tuningTime(edge.frame, resolved.fps)}
+            </UnstyledButton>
+            <Text size="xs" {...stylex.props(s.detail)}>
+              {edge.edge.changesSceneEnd ? 'Following scenes shift with this cue' : 'The scene ends at the same time'}
             </Text>
           </Box>
         )}

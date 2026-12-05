@@ -1,3 +1,4 @@
+import { tuningTime } from './tuning-time.ts';
 import { Box, Button, Group, Text } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import type { ReactNode } from 'react';
@@ -54,7 +55,7 @@ export function TuningNoteRecall<P>({
       <Group gap="gap" p="inset">
         <Text fw={600}>{take.label}</Text>
         <Text size="xs" c="dimmed">
-          {seen.side} · f{seen.frame} · {seen.quality}
+          {seen.side} {available && `· ${tuningTime(seen.frame, tuning.resolve(round.subject, take.values).fps)}`} · {seen.quality}
         </Text>
         <Text {...stylex.props(s.grow)}>{record.text}</Text>
         <Button onClick={record.close}>Return to review</Button>

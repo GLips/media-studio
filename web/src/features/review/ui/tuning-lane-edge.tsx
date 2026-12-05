@@ -1,3 +1,4 @@
+import { tuningTime } from './tuning-time.ts';
 import { Box, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react';
@@ -25,7 +26,7 @@ export function TuningLaneEdge({ dock, lane, knob, step, snap, gesture, frames, 
   const grip = lane.grip;
   if (!grip) return null;
   const offset = dock.previousEdge === undefined ? 0 : grip.frame - dock.previousEdge;
-  const description = offset && `${Math.abs(offset)}f ${offset < 0 ? 'earlier' : 'later'} · ${grip.edge.changesSceneEnd ? 'following scenes shift' : 'scene end fixed'}`;
+  const description = offset && `${tuningTime(Math.abs(offset), dock.resolved.fps)} ${offset < 0 ? 'earlier' : 'later'} · ${grip.edge.changesSceneEnd ? 'following scenes shift' : 'scene end fixed'}`;
   const pointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 || dock.disabled || gesture.active.current) return;
     e.stopPropagation();
@@ -37,7 +38,7 @@ export function TuningLaneEdge({ dock, lane, knob, step, snap, gesture, frames, 
     drag.current = { pointer: e.pointerId, origin: grip.frame, raw: grip.frame, x: e.clientX, px: width / frames,
       beats: tuningBeatLength(dock.resolved, grip.frame), clock: dock.resolved,
       ticks: tuningReferenceTicks(dock.resolved, dock.resolve, knob.id, grip.frame).filter(t => t.kind === snap) };
-    gesture.preview(() => ({ values: dock.values, frame: grip.frame, label: tuningHoldDelta(grip.frame, grip.frame, lane, drag.current?.beats) }));
+    gesture.preview(() => ({ values: dock.values, frame: grip.frame, label: tuningHoldDelta(grip.frame, grip.frame, lane, dock.resolved.fps, drag.current?.beats) }));
   };
   const pointerMove = (e: PointerEvent<HTMLButtonElement>) => {
     const motion = drag.current;
@@ -52,7 +53,7 @@ export function TuningLaneEdge({ dock, lane, knob, step, snap, gesture, frames, 
       const values = motion.clock.moveEdge(knob.id, desired);
       const frame = dock.resolve(values).lanes.find(l => l.id === knob.id)?.grip?.frame ?? grip.frame;
       const bound = new Map([[knob.editor.min, 'Minimum'], [knob.editor.max, 'Maximum']]).get(Number(values[knob.id]));
-      const delta = tuningHoldDelta(frame, motion.origin, lane, motion.beats);
+      const delta = tuningHoldDelta(frame, motion.origin, lane, dock.resolved.fps, motion.beats);
       return { values, frame, label: [delta, bound ?? (frame === desired && magnet)].filter(Boolean).join(' · ') };
     });
   };
@@ -69,7 +70,7 @@ export function TuningLaneEdge({ dock, lane, knob, step, snap, gesture, frames, 
     const nudge = (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? beat ?? 10 : 1);
     const sample = tuningNudge(run.clock, dock.resolve, knob.id, run.frame, nudge);
     run.frame = sample.frame;
-    gesture.preview(() => ({ ...sample, label: tuningHoldDelta(sample.frame, run.start, lane, beat) }));
+    gesture.preview(() => ({ ...sample, label: tuningHoldDelta(sample.frame, run.start, lane, dock.resolved.fps, beat) }));
   };
   const finishKeys = () => {
     if (!keyRun.current) return;
@@ -82,8 +83,8 @@ export function TuningLaneEdge({ dock, lane, knob, step, snap, gesture, frames, 
     drag.current = null;
     gesture.finish();
   };
-  return <UnstyledButton disabled={dock.disabled} aria-label={`Drag ${knob.label}`} title={`${knob.label} · frame ${grip.frame}`}
-    role="slider" aria-valuenow={grip.frame} aria-valuetext={`Frame ${grip.frame}`}
+  return <UnstyledButton disabled={dock.disabled} aria-label={`Drag ${knob.label}`} title={`${knob.label} · ${tuningTime(grip.frame, dock.resolved.fps)}`}
+    role="slider" aria-valuenow={grip.frame} aria-valuetext={tuningTime(grip.frame, dock.resolved.fps)}
     onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={release} onLostPointerCapture={() => {
       if (drag.current) { drag.current = null; gesture.cancel(); }
     }} onPointerCancel={gesture.cancel} onKeyDownCapture={keyDown} onKeyUpCapture={e => {
@@ -91,7 +92,7 @@ export function TuningLaneEdge({ dock, lane, knob, step, snap, gesture, frames, 
     }} onBlur={finishKeys}
     {...stylex.props(s.grip, s.at(`${Math.min(100, Math.max(0, (grip.frame-start) / frames * 100))}%`))}>
     <Box component="span" {...stylex.props(s.handle)} />
-    <Box component="span" fz="xs" {...stylex.props(s.eventName, grip.frame - start > frames * .7 && s.eventAtEnd)}>{knob.label} · f{grip.frame}{description ? ` · ${description}` : ''}</Box>
+    <Box component="span" fz="xs" {...stylex.props(s.eventName, grip.frame - start > frames * .7 && s.eventAtEnd)}>{knob.label} · {tuningTime(grip.frame, dock.resolved.fps)}{description ? ` · ${description}` : ''}</Box>
     {gesture.readout && gesture.activeId === knob.id && <Box component="span" fz="xs" {...stylex.props(s.tip)}>{gesture.readout}</Box>}
   </UnstyledButton>;
 }

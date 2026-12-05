@@ -38,7 +38,7 @@ const styles = stylex.create({
 
 type Props = {
   matchesEvidence: (take: TuningTake) => boolean;
-  sheet: { cue: number; ratio: number; frameFor: (take: TuningTake, cue: number) => number; render: (take: TuningTake, frame: number) => ReactNode }; targetsVisible: boolean; onTargets: () => void; onJudging: (value: boolean) => void;
+  sheet: { timeFor: (take: TuningTake, frame: number) => string; cue: number; ratio: number; frameFor: (take: TuningTake, cue: number) => number; render: (take: TuningTake, frame: number) => ReactNode }; targetsVisible: boolean; onTargets: () => void; onJudging: (value: boolean) => void;
   view: TuningRoundView; current: TuningValues; write: (change: TuningChange) => Promise<void>;
   renderPane: (pane: TuningPane) => ReactNode; quality?: (take: TuningTake) => string;
   onViewChange?: (side: TuningPane['side'], take: TuningTake, editable: boolean) => void; hotkeysEnabled?: boolean;
@@ -75,13 +75,13 @@ export function TuningCompare({ matchesEvidence, sheet, targetsVisible, onTarget
       {!opened && <Button aria-expanded={targetsVisible} leftSection={<Crosshair size={14}/>} onClick={onTargets}>{targetsVisible ? 'Hide targets' : 'Show targets'}</Button>}
       <Button aria-expanded={opened} leftSection={<ArrowLeftRight size={14}/>} onClick={() => { setSheetCue(sheet.cue); toggle(); }}>{opened ? 'Close takes' : 'Show takes'}</Button>
       {opened && <>
-        {!split && <Box role="group" aria-label="Viewed take" {...stylex.props(styles.latch)}>{sides.map(s => <UnstyledButton key={s} aria-pressed={side === s} aria-label={`View ${s}`}
-          onClick={() => latch(s)} {...stylex.props(styles.tab, side === s && styles.on)}>{s}</UnstyledButton>)}</Box>}
-        <HotkeyTooltip name="Hold to flip" hotkey="Flip (hold)"><Button aria-label="Flip" onPointerDown={event => {
+        {!split && <Box role="group" aria-label="Viewed take" {...stylex.props(styles.latch)}>{sides.map(s => <UnstyledButton key={s} aria-pressed={side === s} aria-label={`View ${selected[s].label} in ${s}`}
+          onClick={() => latch(s)} {...stylex.props(styles.tab, side === s && styles.on)}>{s} · {selected[s].label}</UnstyledButton>)}</Box>}
+        <HotkeyTooltip name="Hold to flip" hotkey="Flip (hold)"><Button aria-label="Hold to compare takes" onPointerDown={event => {
           event.currentTarget.setPointerCapture(event.pointerId); hold(true);
         }} onPointerUp={() => hold(false)} onLostPointerCapture={() => hold(false)} onKeyDown={event => {
           if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); hold(true); }
-        }} onKeyUp={() => hold(false)} onBlur={() => hold(false)}>Flip</Button></HotkeyTooltip>
+        }} onKeyUp={() => hold(false)} onBlur={() => hold(false)}>Hold to compare</Button></HotkeyTooltip>
         <IconButton name="Wipe" active={wiping} onClick={() => showMode('wipe')}><PanelLeftClose size={15}/></IconButton>
         <IconButton name="Side by side" active={twoUp} onClick={() => showMode('two-up')}><Columns2 size={15}/></IconButton>
         <Button disabled={disabled || !!preview || selected.A.key === selected.B.key || !matchesEvidence(selected.A) || !matchesEvidence(selected.B)} onClick={() => void save({kind:'pair',a:selected.A,b:selected.B,answer:'indistinguishable'})}>No preference</Button>
@@ -103,16 +103,16 @@ export function TuningCompare({ matchesEvidence, sheet, targetsVisible, onTarget
       {takes.map(take => {
         const frame = sheet.frameFor(take,sheetCue);
         return <Box key={take.key} {...stylex.props(styles.tile, sides.some(slot => selected[slot].key === take.key) && styles.shortlisted)}>
-          <UnstyledButton aria-label={`Preview ${take.label} at frame ${frame}`}
+          <UnstyledButton aria-label={`Preview ${take.label} at ${sheet.timeFor(take,frame)}`}
             onPointerEnter={() => peek(take.key)} onPointerLeave={() => peek(undefined)}
             onFocus={() => peek(take.key)} onBlur={() => peek(undefined)}
             onClick={() => { choose(side,take); if (split) showMode(twoUp ? 'two-up' : 'wipe'); }}
             {...stylex.props(styles.tileButton)}>
             <Box inert aria-hidden {...stylex.props(styles.preview, styles.ratio(sheet.ratio))}>{sheet.render(take,frame)}</Box>
           </UnstyledButton>
-          <Group justify="space-between" gap="tight"><Text fw={600} size="xs">{take.label}</Text><Text size="xs">f{frame}</Text></Group>
+          <Group justify="space-between" gap="tight"><Text fw={600} size="xs">{take.label}</Text><Text size="xs">{sheet.timeFor(take,frame)}</Text></Group>
           <Group gap="tight">{sides.map(slot => <UnstyledButton key={slot} aria-label={`Compare ${take.label} in ${slot}`} aria-pressed={selected[slot].key === take.key}
-            {...stylex.props(styles.tab, selected[slot].key === take.key && styles.on)} onClick={() => { choose(slot,take); if (!twoUp) showMode('two-up'); }}>{selected[slot].key === take.key ? `In ${slot}` : `Set ${slot}`}</UnstyledButton>)}</Group>
+            {...stylex.props(styles.tab, selected[slot].key === take.key && styles.on)} onClick={() => { choose(slot,take); if (!twoUp) showMode('two-up'); }}>{selected[slot].key === take.key ? `In ${slot}` : `Show in ${slot}`}</UnstyledButton>)}</Group>
         </Box>;
       })}
     </Box>}

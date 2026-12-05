@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import type { ReviewArtifact } from '#lib/output/review/models/review-artifact.ts';
 import { REVIEW_FALLBACK_FPS } from '#lib/output/review/models/review-context.ts';
 import type { ReviewGuideSet } from '#lib/output/review/models/review-guides.ts';
 import { useProjectPulse } from '#web/features/projects/index.ts';
 import { StudioShell } from '#web/shared/ui/studio-shell.tsx';
 import { useReviewSearch, type ReviewSearch, type SetReviewSearch } from '../controllers/review-search.ts';
+import { HasLiveDraft, ReviewSourceSwitch } from './review-source-switch.tsx';
 import { ReviewHeader } from './review-header.tsx';
 import { useReviewPlaybackClock, useReviewPlaybackState } from './review-playback-store.ts';
 import { ReviewScreenProvider, type ReviewScreenMode, type ReviewScreenValue } from './review-screen-context.tsx';
@@ -18,11 +19,13 @@ import type { ReviewDraft } from './use-review-draft.ts';
 function useReviewScreenView(search: ReviewSearch, setSearch: SetReviewSearch): Pick<ReviewScreenValue, 'mode' | 'setMode' | 'guides' | 'setGuides'> {
   const [drawing, setDrawing] = useState(false);
   const [guides, setGuides] = useState<ReviewGuideSet | null>(null);
+  const hasDraft = useContext(HasLiveDraft);
   const onBoard = search.view === 'board';
   const mode: ReviewScreenMode = drawing ? 'draw' : (onBoard && 'board') || 'stage';
   const setMode = (next: ReviewScreenMode) => {
     setDrawing(next === 'draw');
-    if ((next === 'board') !== onBoard) setSearch({ view: next === 'board' ? 'board' : 'stage' });
+    const stage = hasDraft ? 'render' : 'stage';
+    if ((next === 'board') !== onBoard) setSearch({ view: next === 'board' ? 'board' : stage });
   };
   return { mode, setMode, guides, setGuides };
 }
@@ -39,6 +42,7 @@ type ReviewScreenProps = {
  * URL, the project pulse and the stage's view.
  */
 export function ReviewScreen({ artifact, draft, onLoadReplacement }: ReviewScreenProps) {
+  const hasLiveDraft = useContext(HasLiveDraft);
   const fps = artifact.fps ?? REVIEW_FALLBACK_FPS;
   const [search, setSearch] = useReviewSearch();
   const playback = useReviewPlaybackClock(
@@ -53,7 +57,7 @@ export function ReviewScreen({ artifact, draft, onLoadReplacement }: ReviewScree
   };
   return (
     <ReviewScreenProvider value={screen}>
-      <StudioShell start={<ReviewHeader onLoadReplacement={onLoadReplacement} />}>
+      <StudioShell start={<ReviewHeader onLoadReplacement={onLoadReplacement} />} end={hasLiveDraft && <ReviewSourceSwitch rendered />}>
         <ReviewScreenLayout />
       </StudioShell>
     </ReviewScreenProvider>

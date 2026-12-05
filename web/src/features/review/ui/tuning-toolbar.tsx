@@ -1,8 +1,8 @@
+import { tuningTime } from './tuning-time.ts';
 import { Box, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { Maximize, MessageSquare, Pause, Play, Undo2, Volume2, VolumeX } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { formatReviewTimecode } from '#lib/output/review/models/review-timeline-geometry.ts';
 import { useHotkeyLabel } from '#web/shared/ui/use-hotkey-label.ts';
 import { tuningStyles as s } from './tuning-viewer-styles.ts';
 import type { useTuningTransport } from './use-tuning-transport.ts';
@@ -29,11 +29,11 @@ export function TuningToolbar({ transport, video, fps, motion, frames, togglePla
             </UnstyledButton>
             <Text component="span" size="xs" {...stylex.props(s.readout)}>
               {' '}
-              {formatReviewTimecode(transport.frame, fps)}{' '}
+              {tuningTime(transport.frame, fps)}{' '}
             </Text>
             <Box
               component="input"
-              aria-label="Playhead"
+              aria-label="Playhead" aria-valuetext={tuningTime(transport.frame, fps)}
               type="range"
               min={0}
               max={frames - 1}

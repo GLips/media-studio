@@ -34,7 +34,7 @@ function ReviewArtifactRoute() {
   const search = Route.useSearch();
   const artifact = Route.useLoaderData();
   const file = <ReviewArtifactPage key={path} project={project} path={path} />;
-  if (search.r || search.vs || (search.view && search.view !== 'stage')) return file;
+  if (search.r || search.vs) return file;
   return <ReviewTuningRoute key={project + '/' + path} project={project} path={path} artifact={artifact}>{file}</ReviewTuningRoute>;
 }
 

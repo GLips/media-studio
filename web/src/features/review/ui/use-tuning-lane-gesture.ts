@@ -2,13 +2,12 @@ import { flushSync } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import type { TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import type { TuningLanesProps } from './tuning-lane-clock.ts';
-import { tuningJoin } from './tuning-lane-clock.ts';
 
 export type LaneSample = { values: TuningValues; frame: number; label?: string };
 type LaneEdit = { id: string; owner: Element; start: TuningValues; sample?: LaneSample; pending?: () => LaneSample; raf?: number };
 
 /** One captured gesture and at most one pending inverse/seek, shared by the curve and the time edge. */
-export function useTuningLaneGesture(props: TuningLanesProps, replay: boolean, loop: boolean) {
+export function useTuningLaneGesture(props: TuningLanesProps) {
   const active = useRef<LaneEdit | null>(null);
   const [readout, setReadout] = useState<string>();
   const [activeId, setActiveId] = useState<string>();
@@ -81,10 +80,8 @@ export function useTuningLaneGesture(props: TuningLanesProps, replay: boolean, l
     if (!edit) return;
     const sample = edit.pending?.() ?? edit.sample;
     if (!sample || JSON.stringify(sample.values[edit.id]) === JSON.stringify(edit.start[edit.id])) { props.onCancel(); return; }
-    const clock = props.resolve(sample.values);
-    const lane = clock.lanes.find(l => l.id === edit.id);
     props.onPreview(sample.values, sample.frame);
-    props.onLand(sample.values, edit.id, lane && replay ? tuningJoin(clock, lane, sample.frame, loop) : undefined);
+    props.onLand(sample.values, edit.id);
     if (edit.owner instanceof HTMLElement || edit.owner instanceof SVGElement) edit.owner.focus({ preventScroll: true });
   };
   return { active, activeId, readout, frozenFrames, begin, preview, finish, cancel };

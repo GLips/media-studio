@@ -1,3 +1,4 @@
+import { tuningTime } from './tuning-time.ts';
 import type { ResolvedTuning, TuningKnob, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import { tuningStrideValue } from '#lib/platform/tuning/models/tuning-stride.ts';
 
@@ -51,9 +52,9 @@ export function tuningStrideControls(
     if (!delta) {
       const direction = (stop - start) * (kind === 'further' ? 1 : -1);
       const bound = direction < 0 ? 'Minimum' : 'Maximum';
-      label = `${bound} · ${frame ?? Number(now.toFixed(3))}${unit}`;
+      label = `${bound} · ${frame === undefined ? Number(now.toFixed(3)) + unit : tuningTime(frame, resolved.fps)}`;
     } else if (kind === 'further') {
-      if (unit === 'f') label = `Another ${Math.abs(delta)}f ${delta < 0 ? 'earlier' : 'later'}`;
+      if (frame !== undefined) label = `Another ${tuningTime(Math.abs(delta), resolved.fps)} ${delta < 0 ? 'earlier' : 'later'}`;
       else if (unit === '×') label = `Another ${Number((Math.abs(delta) * 100).toFixed(2))}% ${delta < 0 ? 'smaller' : 'larger'}`;
       else label = `Another ${delta > 0 ? '+' : ''}${Number(delta.toFixed(3))}${unit}`;
     }

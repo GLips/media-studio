@@ -23,7 +23,7 @@ const styles = stylex.create({
   failure: { color: colors.danger, },
 });
 type ReadyFrame = Extract<TuningFrameJob, { state: 'ready' }>;
-type CheckedProps = { describe: (values: TuningFrameRequest['values']) => string; review: TuningReview; request: TuningFrameRequest; onShow: (job: ReadyFrame) => void; hasEvidence?: boolean; previous?: boolean };
+type CheckedProps = { timeFor: (request: TuningFrameRequest) => string; describe: (values: TuningFrameRequest['values']) => string; review: TuningReview; request: TuningFrameRequest; onShow: (job: ReadyFrame) => void; hasEvidence?: boolean; previous?: boolean };
 type PendingFrame = { state: 'starting'; request: TuningFrameRequest };
 type Failure = { state: 'failed'; request: TuningFrameRequest; reason: string };
 type CheckedState = PendingFrame | TuningFrameJob | Failure;
@@ -32,10 +32,10 @@ function checkedButtonText(job: CheckedState | null) {
   switch (job?.state) {
     case 'failed': return 'Retry';
     case 'queued':
-    case 'starting': return 'Waiting for GPU';
+    case 'starting': return 'Waiting to render';
     case 'drawing': return 'Rendering';
     case 'ready': return 'Show checked frame';
-    default: return 'Render this frame';
+    default: return 'Check frame at final quality';
   }
 }
 
@@ -44,7 +44,7 @@ export function TuningPictureChecked(props: CheckedProps) {
   return <CheckedFrame key={JSON.stringify(props.request.round)} {...props} />;
 }
 
-function CheckedFrame({ describe, review, request, onShow, hasEvidence = true, previous = true }: CheckedProps) {
+function CheckedFrame({ timeFor, describe, review, request, onShow, hasEvidence = true, previous = true }: CheckedProps) {
   const [job, setJob] = useState<CheckedState | null>(null);
   const [proofs, setProofs] = useState<readonly ReadyFrame[]>([]);
   const generation = useRef(0), timer = useRef<number | undefined>(undefined);
@@ -81,13 +81,13 @@ function CheckedFrame({ describe, review, request, onShow, hasEvidence = true, p
     <Box {...stylex.props(styles.controls)}>
       {job?.state === 'failed' && <Text component="span" role="alert" {...stylex.props(styles.failure)}>{job.reason}</Text>}
       {proofs.map(proof => <UnstyledButton key={proof.id} {...stylex.props(styles.action)} onClick={() => onShow(proof)}>
-        <Box component="img" w={48} src={proof.imageUrl} alt="" />Checked {describe(proof.request.values)} · f{proof.request.frame}
+        <Box component="img" w={48} src={proof.imageUrl} alt="" />Checked {describe(proof.request.values)} · {timeFor(proof.request)}
       </UnstyledButton>)}
       {job?.state !== 'ready' && <UnstyledButton fz="sm" disabled={working} aria-live="polite" {...stylex.props(styles.action)} onClick={() => {
         render(job?.state === 'failed' ? job.request : request);
-      }}><ButtonIcon size={14} />{checkedButtonText(job)}{job?.state === 'failed' && ` ${describe(job.request.values)} · f${job.request.frame}`}</UnstyledButton>}
+      }}><ButtonIcon size={14} />{checkedButtonText(job)}{job?.state === 'failed' && ` ${describe(job.request.values)} · ${timeFor(job.request)}`}</UnstyledButton>}
       {changed && !working && <UnstyledButton fz="sm" {...stylex.props(styles.action)} onClick={() => render(request)}>
-        <ScanLine size={14} />Render this frame
+        <ScanLine size={14} />Check frame at final quality
       </UnstyledButton>}
     </Box>
   </Box>;

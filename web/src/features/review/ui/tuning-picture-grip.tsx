@@ -11,7 +11,7 @@ const styles = stylex.create({
     touchAction: 'none', backgroundColor: 'transparent', color: colors.cream, borderRadius: radius.control, zIndex: 1,
   },
   edge: (height: number) => ({ height: `${100 * height}%` }),
-  quiet: { opacity: { default: 0, ':hover': 1, ':focus-visible': 1 } },
+
   x: { cursor: 'ew-resize' },
   y: { cursor: 'ns-resize' },
   both: { cursor: 'move' },
@@ -21,16 +21,20 @@ const styles = stylex.create({
     outlineColor: colors.cream, outlineWidth: '1px', outlineStyle: 'solid',
   },
   bubble: {
-    position: 'absolute', top: 'calc(50% + 12px)', right: 0, whiteSpace: 'nowrap',
+    position: 'absolute', top: 'calc(50% + 12px)', left: '50%', transform: 'translateX(-50%)', pointerEvents: 'none', whiteSpace: 'nowrap',
     borderRadius: radius.control, backgroundColor: colors.cream, color: colors.ground,
     fontFamily: fonts.mono, fontVariantNumeric: 'tabular-nums', paddingInline: spacing.gap, paddingBlock: spacing.tight,
   },
+  alignLeft: { transform: 'translateX(0)' },
+  alignRight: { transform: 'translateX(-100%)' },
+  above: { top: 'auto', bottom: 'calc(50% + 12px)' },
 });
 
+const directions = { x: '↔', y: '↕', both: '↔ ↕' };
 const format = (value: number) => Number(value.toFixed(3)).toString();
 
 /** The inverse belongs to the resolution at grab. Scale each new pointer delta independently for modifier changes. */
-export function TuningPictureGrip(props: TuningGripInput & { revealed: boolean; verb: string; edgeHeight?: number }) {
+export function TuningPictureGrip(props: TuningGripInput & { verb: string; edgeHeight?: number }) {
   const cancelled = useRef(false);
   const gesture = useRef<TuningPictureGesture | null>(null);
   const [over, hover] = useState(false);
@@ -73,11 +77,12 @@ export function TuningPictureGrip(props: TuningGripInput & { revealed: boolean; 
     g.nudge(dx, dy, e.shiftKey ? 10 : 1);
   }
   const current = values[knob.id];
+  const bubble = stylex.props(styles.bubble, grip.at.x < 0.2 && styles.alignLeft, grip.at.x > 0.8 && styles.alignRight, grip.at.y > 0.88 && styles.above);
   const mark = tuningGripMarkOf(knob, current);
   const delta = startValue !== null && typeof current === 'number' ? current - startValue : null;
   const atBound = current === knob.editor.min || current === knob.editor.max;
   return (
-    <UnstyledButton ref={attach} onPointerEnter={() => hover(true)} onPointerLeave={() => hover(false)} onFocus={() => hover(true)} aria-label={`${props.verb} · ${knob.label}`} {...stylex.props(styles.handle, props.edgeHeight !== undefined && styles.edge(props.edgeHeight), !props.revealed && styles.quiet, styles[grip.axis], styles.at(grip.at.x, grip.at.y))}
+    <UnstyledButton ref={attach} onPointerEnter={() => hover(true)} onPointerLeave={() => hover(false)} onFocus={() => hover(true)} aria-label={`${props.verb} · ${knob.label}`} {...stylex.props(styles.handle, props.edgeHeight !== undefined && styles.edge(props.edgeHeight), styles[grip.axis], styles.at(grip.at.x, grip.at.y))}
       onPointerDown={e => {
         if (e.button !== 0 || gesture.current) return;
         e.stopPropagation();
@@ -101,8 +106,8 @@ export function TuningPictureGrip(props: TuningGripInput & { revealed: boolean; 
       }}
       onBlur={() => { hover(false); if (gesture.current?.pointerId === undefined) end(true); }}>
       {mark ?? <Box component="span" {...stylex.props(styles.square)} />}
-      {over && startValue === null && <Box component="span" fz="xs" {...stylex.props(styles.bubble)}>{props.verb}</Box>}
-      {startValue !== null && typeof current === 'number' && <Box component="span" fz="xs" {...stylex.props(styles.bubble)}>
+      {startValue === null && <Box component="span" fz="xs" {...bubble}>{over ? props.verb : knob.label} {directions[grip.axis]}</Box>}
+      {startValue !== null && typeof current === 'number' && <Box component="span" fz="xs" {...bubble}>
         {format(current)}{knob.unit} · {delta !== null && delta >= 0 ? '+' : ''}{format(delta ?? 0)}{atBound ? ' · limit' : ''}
       </Box>}
     </UnstyledButton>
