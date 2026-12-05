@@ -1,0 +1,77 @@
+// Contracts shared by authored pieces, the live reviewer and the render worker. Only descriptors and values cross the wire.
+
+export type TuningJson = null | boolean | number | string | readonly TuningJson[] | { readonly [k: string]: TuningJson };
+export type TuningValues = Readonly<Record<string, TuningJson>>; // complete, validated, canonical key order
+export type TuningMoment = { scene: string; cue: string; offsetFrames?: number } | { scene: string; edge: 'start' | 'end'; offsetFrames?: number };
+export type TuningSpan = { from: TuningMoment; to: TuningMoment }; // half-open after clock resolution
+export type TuningSubject =
+  | { kind: 'video'; composition: string }
+  | { kind: 'blockout'; composition: string; scene: string }
+  | { kind: 'still'; design: string; preset: string; variant: string }
+  | { kind: 'frame'; composition: string; at: TuningMoment };
+export type TuningRoundKey = { project: string; subject: TuningSubject; epoch: string };
+export type TuningTake = { key: string; label: string; values: TuningValues };
+export type TuningSnapshot = { round: TuningRoundKey; values: TuningValues; revision: number };
+export type TuningSeen = { frame: number; side: 'A' | 'B'; quality: 'draft' | 'proxy' | 'checked'; imageHash?: string };
+export type TuningNoteContext = { snapshot: TuningSnapshot; seen: TuningSeen; target?: string }; // point/marks stay on thread
+export type TuningPlacement = { target?: string; spans?: readonly TuningSpan[] };
+export type TuningKnob<T extends TuningJson = TuningJson> = {
+  id: string; label: string; initial: T; unit?: string;
+  placements: readonly TuningPlacement[]; live: 'picture' | 'proxy' | 'checked-only';
+  editor: TuningEditor<T>; // resolved locally, never serialized into a review record
+};
+export type TuningEditor<T extends TuningJson> = {
+  validate(value: TuningJson): value is T;
+  /** Built-in control the reviewer can present for this domain value. */
+  view: 'number' | 'choice' | 'curve' | 'timing';
+  min?: number; max?: number; step?: number; choices?: readonly T[];
+};
+export type TuningEdge = { span: TuningSpan; grip: 'from' | 'to'; changesSceneEnd: boolean };
+export type TuningResolvedLane = {
+  id: string; intervals: readonly { from: number; end: number }[];
+  grip?: { frame: number; edge: TuningEdge }; curve?: readonly { frame: number; value: number }[];
+};
+export type TuningRect = { x: number; y: number; width: number; height: number }; // normalized
+export type TuningPoint = { x: number; y: number };
+export type TuningCanvasGrip = { knob: string; target: string; at: TuningPoint; axis: 'x' | 'y' | 'both' };
+export type TuningCurveValue = 'original' | { x1: number; y1: number; x2: number; y2: number };
+export type ResolvedTuning<Piece> = {
+  piece: Piece; fps: number; frames: number; lanes: readonly TuningResolvedLane[];
+  magnets: readonly { frame: number; label: string; kind: 'word' | 'beat' | 'cue' }[];
+  region(target: string, frame: number): TuningRect | null;
+  grips(frame: number): readonly TuningCanvasGrip[];
+  moveGrip(grip: TuningCanvasGrip, frame: number, from: TuningPoint, to: TuningPoint): TuningValues;
+  moveEdge(id: string, desiredFrame: number): TuningValues; // inverse of this clock, checks grid/bounds
+};
+export type Tuning<Piece> = {
+  knobs: readonly TuningKnob[]; presets: readonly TuningTake[];
+  resolve(subject: TuningSubject, values: TuningValues): ResolvedTuning<Piece>;
+};
+export type TuningChange =
+  | { kind: 'land'; values: TuningValues }
+  | { kind: 'keep'; take: TuningTake }
+  | { kind: 'pair'; a: TuningTake; b: TuningTake; answer: 'a' | 'b' | 'indistinguishable' }
+  | { kind: 'sign'; values: TuningValues; seen: TuningSeen };
+export type TuningWrite = { round: TuningRoundKey; expectedRevision: number; operationId: string; change: TuningChange };
+export type TuningFrameRequest = { round: TuningRoundKey; values: TuningValues; frame: number }; // full size, local
+export type TuningFrameJob = { id: string; request: TuningFrameRequest } & (
+  | { state: 'queued' | 'drawing' }
+  | { state: 'ready'; imageUrl: string; imageHash: string }
+  | { state: 'failed'; reason: string }
+);
+export type TuningRoundView = {
+  current: TuningSnapshot; original: TuningTake; takes: readonly TuningTake[];
+  state: 'available' | 'open' | 'decided'; decisionId?: string;
+};
+export type TuningReview = {
+  read(round: TuningRoundKey): Promise<TuningRoundView>;
+  write(op: TuningWrite): Promise<{ result: 'saved' | 'conflict'; view: TuningRoundView }>;
+  requestFrame(input: TuningFrameRequest): Promise<TuningFrameJob>;
+  frameJob(id: string): Promise<TuningFrameJob>;
+};
+
+/** A storyboard-owned timing control provides the span and the one edge its binding can move. */
+export type TuningTimingKnob = TuningKnob<number> & {
+  editor: TuningEditor<number> & { view: 'timing' };
+  edge: TuningEdge;
+};

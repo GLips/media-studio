@@ -126,7 +126,7 @@ export const LIB_LAYERS: readonly LibLayer[] = [
     features: [
       'platform/process', 'platform/temp', 'platform/git', 'platform/zip', 'platform/wav', 'platform/ffmpeg', 'platform/raster',
       'platform/paid-generation', 'platform/photoshop', 'platform/project', 'platform/host', 'platform/web', 'platform/browser',
-      'platform/gpu', 'platform/files', 'platform/hash', 'platform/remote', 'platform/trace', 'platform/transfer',
+      'platform/gpu', 'platform/files', 'platform/hash', 'platform/remote', 'platform/trace', 'platform/transfer', 'platform/tuning',
     ],
   },
   // What footage logs of itself: transcription stands below voice, which aligns a script to it, and below footage and
