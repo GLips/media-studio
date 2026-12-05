@@ -10,7 +10,7 @@ export type TuningDragGain = 'Fine' | 'Normal' | 'Coarse';
 const gains = { Fine: 0.25, Normal: 1, Coarse: 4 };
 
 type EdgeProps = {
-  dock: TuningLanesProps; lane: TuningResolvedLane; knob: TuningKnob; step: TuningDragGain; snap: boolean;
+  dock: TuningLanesProps; lane: TuningResolvedLane; knob: TuningKnob; step: TuningDragGain; snap: TuningClock['magnets'][number]['kind'] | false;
   gesture: TuningLaneGesture; frames: number; start: number;
 };
 
@@ -24,6 +24,8 @@ export function TuningLaneEdge({ dock, lane, knob, step, snap, gesture, frames, 
   const keyRun = useRef<{ clock: TuningClock; start: number; frame: number } | null>(null);
   const grip = lane.grip;
   if (!grip) return null;
+  const offset = dock.previousEdge === undefined ? 0 : grip.frame - dock.previousEdge;
+  const description = offset && `${Math.abs(offset)}f ${offset < 0 ? 'earlier' : 'later'} · ${grip.edge.changesSceneEnd ? 'following scenes shift' : 'scene end fixed'}`;
   const pointerDown = (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 || dock.disabled || gesture.active.current) return;
     e.stopPropagation();
@@ -34,7 +36,7 @@ export function TuningLaneEdge({ dock, lane, knob, step, snap, gesture, frames, 
     gesture.begin(knob.id, e.currentTarget);
     drag.current = { pointer: e.pointerId, origin: grip.frame, raw: grip.frame, x: e.clientX, px: width / frames,
       beats: tuningBeatLength(dock.resolved, grip.frame), clock: dock.resolved,
-      ticks: tuningReferenceTicks(dock.resolved, dock.resolve, knob.id, grip.frame) };
+      ticks: tuningReferenceTicks(dock.resolved, dock.resolve, knob.id, grip.frame).filter(t => t.kind === snap) };
     gesture.preview(() => ({ values: dock.values, frame: grip.frame, label: tuningHoldDelta(grip.frame, grip.frame, lane, drag.current?.beats) }));
   };
   const pointerMove = (e: PointerEvent<HTMLButtonElement>) => {
@@ -84,11 +86,12 @@ export function TuningLaneEdge({ dock, lane, knob, step, snap, gesture, frames, 
     role="slider" aria-valuenow={grip.frame} aria-valuetext={`Frame ${grip.frame}`}
     onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={release} onLostPointerCapture={() => {
       if (drag.current) { drag.current = null; gesture.cancel(); }
-    }} onPointerCancel={gesture.cancel} onKeyDown={keyDown} onKeyUp={e => {
+    }} onPointerCancel={gesture.cancel} onKeyDownCapture={keyDown} onKeyUpCapture={e => {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.stopPropagation(); finishKeys(); }
     }} onBlur={finishKeys}
     {...stylex.props(s.grip, s.at(`${Math.min(100, Math.max(0, (grip.frame-start) / frames * 100))}%`))}>
     <Box component="span" {...stylex.props(s.handle)} />
+    <Box component="span" fz="xs" {...stylex.props(s.eventName, grip.frame - start > frames * .7 && s.eventAtEnd)}>{knob.label} · f{grip.frame}{description ? ` · ${description}` : ''}</Box>
     {gesture.readout && gesture.activeId === knob.id && <Box component="span" fz="xs" {...stylex.props(s.tip)}>{gesture.readout}</Box>}
   </UnstyledButton>;
 }

@@ -16,6 +16,8 @@ export type TuningViewerProps<P> = {
   sourceSize: { width: number; height: number };
   names?: Readonly<Record<string, string>>;
   renderPicture: (frame: TuningViewerFrame<P>) => ReactNode;
+  /** Provide a frozen tile for a custom picture host. The ordinary video route uses a Remotion thumbnail. */
+  renderThumbnail?: (frame: TuningViewerFrame<P>) => ReactNode;
   displayedFrame?: (side: TuningPane['side']) => number | undefined;
   onNote(note: TuningViewerNote, capture: TuningNoteDraft['capture'], accept: (view: TuningRoundView) => void): void;
   /** Freeze the native picture at pin time. Final marks are composed when the note is posted. */

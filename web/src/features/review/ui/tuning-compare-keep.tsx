@@ -14,7 +14,7 @@ export function TuningCompareKeep({ values, nextName, keep, disabled }: {
     if (draft && !disabled && draft.label.trim() && await keep({ ...draft, label: draft.label.trim() })) setDraft(null);
   }
   return <Popover opened={draft !== null} onDismiss={() => setDraft(null)} trapFocus returnFocus position="bottom-end" withinPortal>
-    <Popover.Target><Button leftSection={<BookmarkPlus size={14}/>} onClick={() => setDraft({ key: reviewIdOfBytes(crypto.getRandomValues(new Uint8Array(REVIEW_ID_BYTES))), label: nextName, values })}>Keep this take</Button></Popover.Target>
+    <Popover.Target><Button disabled={disabled} leftSection={<BookmarkPlus size={14}/>} onClick={() => setDraft({ key: reviewIdOfBytes(crypto.getRandomValues(new Uint8Array(REVIEW_ID_BYTES))), label: nextName, values })}>Keep Current</Button></Popover.Target>
     <Popover.Dropdown>{draft && <form onSubmit={event => { event.preventDefault(); void submit(); }}><Stack gap="gap"><TextInput data-autofocus label="Take name" size="xs" value={draft.label} onFocus={event => event.currentTarget.select()} onChange={event => setDraft({ ...draft, label: event.currentTarget.value })}/>
       <Group justify="flex-end" gap="tight"><Button onClick={() => setDraft(null)}>Cancel</Button><Button type="submit" disabled={disabled || !draft.label.trim()}>Keep</Button></Group>
     </Stack></form>}</Popover.Dropdown>

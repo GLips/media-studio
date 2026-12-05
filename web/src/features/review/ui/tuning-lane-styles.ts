@@ -4,7 +4,10 @@ import { colors, fonts, radius, spacing } from '#web/shared/ui/theme.stylex.ts';
 export const laneStyles = stylex.create({
   group: { backgroundColor: colors.panel, color: colors.cream, fontFamily: fonts.display,
     borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: colors.line, minWidth: 0, userSelect: 'none' },
-  heading: { display: 'flex', alignItems: 'center', gap: spacing.inset, rowGap: spacing.tight, flexWrap: 'wrap', minHeight: spacing.bar, paddingBlock: spacing.hairline, paddingInline: spacing.inset },
+  strideAt: { position: 'absolute', top: 0, height: '100%', alignItems: 'center', display: 'flex', gap: spacing.tight, zIndex: 1, backgroundColor: colors.panel },
+  eventAtEnd: { left: 'auto', right: '62%' },
+  eventName: { position: 'absolute', top: 0, left: '62%', height: '100%', whiteSpace: 'nowrap', paddingInline: spacing.gap, backgroundColor: colors.cream, color: colors.ground, display: 'flex', alignItems: 'center', borderRadius: radius.control },
+  heading: { position: 'relative', display: 'flex', alignItems: 'center', gap: spacing.inset, flexWrap: 'nowrap', overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'thin', height: spacing.bar, boxSizing: 'border-box', paddingBlock: spacing.hairline, paddingInline: spacing.inset },
   title: { display: 'inline-flex', alignItems: 'center', gap: spacing.gap, fontWeight: 600, color: colors.cream },
   muted: { color: colors.dim },
   count: { fontFamily: fonts.mono, color: colors.dim, fontWeight: 400 },
