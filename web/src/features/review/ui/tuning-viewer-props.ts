@@ -25,7 +25,7 @@ export type TuningViewerProps<P> = {
   unavailableTracks?: readonly string[];
   lastChecked?: Evidence;
   /** The stage supplies its drawing layer and pins above the target hit surface. */
-  renderMarks?(frame: TuningViewerFrame<P>): ReactNode;
+  renderMarks?(frame: TuningViewerFrame<P>, selectControl: (id: string) => void): ReactNode;
   noteComposer?: ReactNode;
   noteToRead?: TuningNoteToRead;
   suspended?: boolean;

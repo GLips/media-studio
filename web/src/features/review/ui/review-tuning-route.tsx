@@ -1,3 +1,4 @@
+import { roundArrivalFrame, TuningRoundArrival } from './tuning-round-arrival.tsx';
 import type { ReviewArtifact } from '#lib/output/review/models/review-artifact.ts';
 import { TuningNoteMarks } from './tuning-note-marks.tsx';
 import { reviewTuningTopic } from '#lib/output/review/models/review-tuning.ts';
@@ -48,7 +49,8 @@ function LoadedRound<P>({ artifact, initial, tuning, round, size, frame, renderP
   const [drawing, draw] = useState(false);
   const [pin, setPin] = useState<TuningNoteDraft>();
   const pulse = useProjectPulse(round.project);
-  const file = useQuery(reviewFileQueryOptions(round.project, pulse.revision)).data;
+  const records = useQuery(reviewFileQueryOptions(round.project, pulse.revision));
+  const file = records.data;
   const notes = file?.threads.filter(t => t.anchor.tuning && reviewTuningTopic(t.anchor.tuning.snapshot.round) === reviewTuningTopic(round));
   const focused = notes?.find(t => t.id === search.note);
   const noteContext = focused?.anchor.tuning;
@@ -59,16 +61,20 @@ function LoadedRound<P>({ artifact, initial, tuning, round, size, frame, renderP
     <Menu.Dropdown>{notes.map(note => <Menu.Item key={note.id} onClick={() => setSearch({ note: note.id })}>
       {note.anchor.tuning?.seen.side} · {note.entries[0].text}
     </Menu.Item>)}</Menu.Dropdown></Menu>;
+  if (records.isPending) return <Text>Loading review…</Text>;
   if (fileReview && search.note && file && !focused) return fileReview;
   return <StudioShell start={<Text>{round.project} · Live draft</Text>} end={<>{noteMenu}{renderSwitch}</>}>
     <ReviewThreadScopeProvider value={{ project: round.project, subject: { on: 'project' }, draft, ops, media: null, threads: undefined, search, setSearch }}>
       <TuningViewer tuning={tuning} initial={initial} review={service} sourceSize={size}
         contextLanes={contextLanes} inspectionFrame={inspectionFrame} noteToRead={noteToRead}
         formatStrip={<Text size="xs" px="inset">{size.width} × {size.height} · {round.subject.kind === 'still' ? round.subject.preset : 'Proof frame'}</Text>}
-        initialFrame={frame ?? search.f} renderPicture={renderPicture} displayedFrame={displayed}
+        initialFrame={frame ?? search.f ?? (file && roundArrivalFrame(file, round))} renderPicture={renderPicture} displayedFrame={displayed}
         suspended={drawing && draft.isOpen}
-        renderMarks={pane => pin && draft.isOpen && pane.side === pin.note.context.seen.side && pane.frame === pin.note.context.seen.frame
-          ? <TuningNoteMarks draft={draft} point={pin.note.point} drawing={drawing} done={() => draw(false)} /> : null}
+        renderMarks={(pane, selectControl) => {
+          if (pin && draft.isOpen && pane.side === pin.note.context.seen.side && pane.frame === pin.note.context.seen.frame) return <TuningNoteMarks draft={draft} point={pin.note.point} drawing={drawing} done={() => draw(false)} />;
+          return file && pane.side === 'B' && pane.editable && !pane.playing && !draft.isOpen
+            ? <TuningRoundArrival file={file} round={round} knobs={tuning.knobs} selectControl={selectControl} openPin={id => setSearch({ note: id })} /> : null;
+        }}
         noteComposer={pin && draft.isOpen ? <><Button onClick={() => draw(!drawing)}>{drawing ? 'Finish drawing' : 'Draw on this frame'}</Button>
           <ReviewThreadComposer docked="foot" tuning={pin} /></> : undefined}
         onNote={(note, capture, accept) => {

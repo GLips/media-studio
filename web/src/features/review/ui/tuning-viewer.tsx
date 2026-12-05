@@ -384,7 +384,12 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
               onCancel={cancelEdit}
             />
           )}
-          {props.renderMarks?.(frameProps)}
+          {props.renderMarks?.(frameProps, id => {
+            transport.pause();
+            const spans = res.lanes.find(lane => lane.id === id)?.intervals;
+            if (spans?.length && !spans.some(span => span.from <= frame && frame < span.end)) transport.seek(spans[0].from);
+            selectKnob(id);
+          })}
         </Box>
       </Box>
     );

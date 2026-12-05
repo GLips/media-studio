@@ -152,3 +152,37 @@ test('an invalid first write leaves no records and an open epoch is retired only
     assert.deepEqual(file.signoffs, [legacy]);
     assert.deepEqual(reviewTuningHandoff(file, 'source-after-sign').map(r => r.stale), [true, true]);
   }));
+
+test('a posted bake freezes the landing, compares stable IDs and survives retries without landing the new defaults', () =>
+  withStudioTemp('review-round-declaration', async dir => {
+    const { postTuningRound, readRoundDeclaration } = await import('./review-round-declaration.ts');
+    const at = location(dir), review = tuningReview(at, source());
+    await review.write(op(0, 'land', { kind: 'land', values: moved }));
+    const signed = await review.write(op(1, 'sign', { kind: 'sign', values: moved, seen }));
+    const nextKey = { ...round, epoch: 'baked' };
+    const next = { ...source(nextKey), tuning: { ...musicReelTuning, knobs: musicReelTuning.knobs.map(k =>
+      Object.assign({}, k, k.id === 'turn.panelSize' && { unit: '%', label: 'Panel' }, k.id === 'turn.reveal' && { initial: moved['turn.reveal'] })) } };
+    writeFileSync(join(dir, 'plate.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+y9ZkAAAAASUVORK5CYII=', 'base64'));
+    const plate = { frame: 90, png: 'plate.png' };
+    const path = join(dir, 'round.json');
+    writeFileSync(path, JSON.stringify({ from: signed.view.decisionId, revision: 2, epoch: nextKey.epoch,
+      changes: [{ id: 'turn.reveal', kind: 'baked', cue: 'Entrance', previous: plate, source: plate }] }));
+    const input = readRoundDeclaration(path);
+    assert.throws(() => postTuningRound(at, next, { ...input, revision: 1 }), /revision changed/);
+    assert.throws(() => postTuningRound(at, next, { ...input, changes: [{ id: 'turn.panelSize', kind: 'retained' }] }), /is changed/);
+    postTuningRound(at, next, input);
+    const file = readReviewFile(dir);
+    postTuningRound(at, next, input);
+    assert.equal(readReviewFile(dir).revision, file.revision);
+    const receipt = file.decisions.at(-1)?.tuning;
+    assert.equal(receipt?.arrival?.changes.find(c => c.id === 'turn.panelSize')?.kind, 'changed');
+    const baked = receipt?.arrival?.changes[0];
+    assert.ok(baked?.kind === 'baked');
+    assert.equal(baked.value, moved['turn.reveal']);
+    assert.ok(existsSync(join(dir, baked.proof.previous.image)));
+    assert.ok(receipt);
+    assert.equal(receipt.current.revision, 0);
+    assert.equal(receipt.current.values['turn.reveal'], moved['turn.reveal']);
+    assert.equal(file.decisions[0].state, 'decided');
+    assert.match(cli(dir), /When it enters -2f baked/);
+  }));
