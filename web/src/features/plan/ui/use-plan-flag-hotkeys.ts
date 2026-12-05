@@ -1,4 +1,4 @@
-import { useHotkeys } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import type { PlanScreenValue } from './plan-screen-context.tsx';
 import { planFlagStepFrom, planSceneIndexAt } from './plan-timing.ts';
 
@@ -18,7 +18,7 @@ export function usePlanFlagHotkeys({ timing, playback, search, setSearch, focuse
     if (scene !== focusedScene) setSearch({ scene, ...(search.note !== undefined && { note: undefined }) });
     document.querySelector(`[data-plan-scene="${CSS.escape(scene)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   };
-  useHotkeys([
+  useStudioHotkeys([
     { hotkey: 'F', callback: () => stepFlag(1), options: { enabled: timing !== null, meta: { group: 'plan', name: 'Next flag' } } },
     { hotkey: 'Shift+F', callback: () => stepFlag(-1), options: { enabled: timing !== null, meta: { group: 'plan', name: 'Previous flag' } } },
   ]);

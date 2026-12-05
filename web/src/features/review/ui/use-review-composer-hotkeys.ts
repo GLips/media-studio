@@ -1,4 +1,4 @@
-import { useHotkeys } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import { useEffect, useRef, type RefObject } from 'react';
 import { focusNoteFieldAtEnd } from '#web/shared/ui/textarea.tsx';
 import type { ReviewDraft } from './use-review-draft.ts';
@@ -28,11 +28,11 @@ export function useReviewComposerHotkeys(
     const timer = setTimeout(() => focusNoteFieldAtEnd(fieldRef.current));
     return () => clearTimeout(timer);
   }, [pin, fieldRef]);
-  useHotkeys([
+  useStudioHotkeys([
     { hotkey: 'Mod+Enter', callback: save, options: { meta: { group: 'composer', name: 'Save note' } } },
     { hotkey: 'Escape', callback: leave, options: { ignoreInputs: false, meta: { group: 'composer', name: 'Leave note' } } },
   ], { target: composerRef });
-  useHotkeys([
+  useStudioHotkeys([
     { hotkey: 'Tab', callback: cycleKind, options: { ignoreInputs: false, meta: { group: 'composer', name: 'Kind' } } },
   ], { target: fieldRef });
 }

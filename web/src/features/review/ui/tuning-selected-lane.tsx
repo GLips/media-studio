@@ -24,7 +24,12 @@ export function TuningSelectedLane({ dock, knob, lane, view, gesture, snap }: Pr
     <Box {...stylex.props(s.track)}>
       {lane.intervals.filter(i => i.from < end && i.end > start).map(i =>
         <UnstyledButton key={i.from+'-'+i.end} aria-label={`${knob.label}, ${tuningTime(i.from, dock.resolved.fps)} to ${tuningTime(i.end, dock.resolved.fps)}`}
-          onClick={() => dock.transport.locate(i.from)} {...stylex.props(s.band, s.span(at(i.from), `${100 * (i.end-i.from)/frames}%`))}/>)}
+          title={`${knob.label} · Double-click to loop`}
+          onClick={e => {
+            if (e.detail === 0 && dock.motionEnabled) dock.transport.playLoop({from: i.from, end: i.end - 1});
+            else dock.transport.locate(i.from);
+          }}
+          onDoubleClick={() => { if (dock.motionEnabled) dock.transport.playLoop({from: i.from, end: i.end - 1}); }} {...stylex.props(s.band, s.span(at(i.from), `${100 * (i.end-i.from)/frames}%`))}/>)}
       {lane.curve && <svg aria-hidden="true" viewBox={`${start} 0 ${frames} 20`} preserveAspectRatio="none" {...stylex.props(s.curve)}>
         <polyline points={lane.curve.map(p => `${p.frame},${17 - p.value * 14}`).join(' ')} fill="none" stroke={colors.cream} vectorEffect="non-scaling-stroke" />
       </svg>}

@@ -5,7 +5,7 @@ import type { TuningNoteDraft, TuningViewerNote } from './tuning-note.ts';
 import type { TuningNoteToRead } from './tuning-note-recall.tsx';
 
 export type Evidence = { values: TuningValues; frame: number; imageHash: string; imageUrl: string };
-export type TuningViewerFrame<P> = TuningPane & { resolved: ResolvedTuning<P>; frame: number; playing: boolean; muted: boolean;
+export type TuningViewerFrame<P> = TuningPane & { resolved: ResolvedTuning<P>; frame: number; playing: boolean; muted: boolean; playbackRate?: number;
   /** A single live draft runs on its media clock, including audio buffering and the native loop. */
   playback?: { started: number; from: number; range?: { from: number; end: number } };
 };

@@ -1,6 +1,6 @@
 // use-review-timeline-view.ts: the dock's zoom and scroll, kept per clock rather than in the dock, so the transport's
 // stage-edge playhead reads the same view the lanes are drawn in.
-import { useHotkeys } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import {
   reviewTimelineFit, reviewTimelineRelengthed, reviewTimelineResized, reviewTimelineScrolledBy, reviewTimelineShowing,
@@ -112,9 +112,11 @@ export function useReviewTimelineViewport(playback: ReviewPlayback): ReviewTimel
     return reviewTimelineZoomedAt(v, v.zoom * factor, at);
   }), [playback, store]);
   const fit = useCallback(() => store.set((v) => reviewTimelineFit(v.durationInFrames, v.width)), [store]);
-  useHotkeys([
+  useStudioHotkeys([
     { hotkey: '=', callback: () => zoomBy(REVIEW_TIMELINE_ZOOM_STEP), options: { meta: { group: 'timeline', name: 'Zoom in' } } },
+    { hotkey: { key: '=', shift: true }, callback: () => zoomBy(REVIEW_TIMELINE_ZOOM_STEP), options: { meta: { group: 'timeline', name: 'Zoom in' } } },
     { hotkey: '-', callback: () => zoomBy(1 / REVIEW_TIMELINE_ZOOM_STEP), options: { meta: { group: 'timeline', name: 'Zoom out' } } },
+    { hotkey: 'Shift+Z', callback: fit, options: { meta: { group: 'timeline', name: 'Fit timeline' } } },
     { hotkey: '0', callback: fit, options: { meta: { group: 'timeline', name: 'Fit timeline' } } },
   ]);
   const hover = useReviewDockHover(lanes);

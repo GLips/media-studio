@@ -4,7 +4,8 @@ import { useMemo } from 'react';
 import { FadeScroll } from './fade-scroll.tsx';
 import type { StudioHotkeyGroup } from './hotkey-meta.d.ts';
 import { colors, fonts, spacing, typography } from './theme.stylex.ts';
-import { studioHotkeyBindings, useHotkeyRegistryString } from './use-hotkey-label.ts';
+import { studioHotkeyBindings } from './studio-keymap-registry.ts';
+import { useHotkeyRegistryString } from './use-hotkey-label.ts';
 
 /** The cheatsheet's sections in reading order: what works everywhere, then the screen's own groups. */
 const HOTKEY_GROUP_ORDER: readonly StudioHotkeyGroup[] = [
@@ -86,7 +87,7 @@ export function HotkeyCheatsheet({ opened, onClose }: { readonly opened: boolean
     // Keys pressed over the sheet stay in it: the screen's under it (`→`, `M`) mustn't act unseen. Escape (Mantine
     // closes on the window) and `?` (`Shift+/` closes it too) go through, and every key once it's closing: focus stays
     // in it while it fades, and `Mod+K` pressed then must still open quick-open.
-    <Modal opened={opened} onClose={onClose} title="Keys" size="960px" centered
+    <Modal data-studio-keys-open={opened} opened={opened} onClose={onClose} title="Keys" size="960px" centered
       onKeyDown={(event) => opened && event.key !== '?' && event.key !== 'Escape' && event.stopPropagation()}>
       <HotkeyCheatsheetGroups />
     </Modal>

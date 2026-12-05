@@ -1,3 +1,4 @@
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import { flushSync } from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
 import type { TuningValues } from '#lib/platform/tuning/models/tuning.ts';
@@ -25,21 +26,13 @@ export function useTuningLaneGesture(props: TuningLanesProps, view: ReviewTimeli
   const cancel = () => { if (release()) props.onCancel(); };
   const cancelRef = useRef(cancel);
   useEffect(() => { cancelRef.current = cancel; });
+  useStudioHotkeys(activeId ? [{hotkey: 'Escape', callback: cancel, options: {
+    escapeLayer: 'gesture', meta: {group: 'timeline', name: 'Cancel timing adjustment'},
+  }}] : []);
   useEffect(() => {
-    let cancelled = false;
-    const key = (e: KeyboardEvent) => {
-      if (active.current && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); cancelled = true; cancelRef.current(); }
-    };
-    const keyUp = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && cancelled) { e.stopImmediatePropagation(); cancelled = false; }
-    };
     const blur = () => cancelRef.current();
-    window.addEventListener('keydown', key, true);
-    window.addEventListener('keyup', keyUp, true);
     window.addEventListener('blur', blur);
     return () => {
-      window.removeEventListener('keydown', key, true);
-      window.removeEventListener('keyup', keyUp, true);
       window.removeEventListener('blur', blur);
       blur();
     };

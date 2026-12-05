@@ -1,4 +1,4 @@
-import { useHotkeys } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import type { RefObject } from 'react';
 import { studioSpatialStepOf, type StudioStepDirection } from '#web/shared/studio-spatial-step.ts';
 import { LIBRARY_SHELF_ROW_ATTRIBUTE } from './library-shelf-row.tsx';
@@ -19,7 +19,7 @@ export function focusLibraryShelfRow(list: HTMLElement | null, direction: Studio
 
 /** The shelf's keys: `/` to search, the arrows move through the rows or the grid's tiles, `Enter` opens the focused one. */
 export function useLibraryShelfHotkeys(listRef: RefObject<HTMLElement | null>, searchRef: RefObject<HTMLInputElement | null>) {
-  useHotkeys([
+  useStudioHotkeys([
     { hotkey: '/', callback: () => searchRef.current?.focus(), options: { meta: { group: 'library', name: 'Search' } } },
     { hotkey: 'ArrowDown', callback: () => focusLibraryShelfRow(listRef.current, 'down'), options: { meta: { group: 'library', name: 'Move down' } } },
     { hotkey: 'ArrowUp', callback: () => focusLibraryShelfRow(listRef.current, 'up'), options: { meta: { group: 'library', name: 'Move up' } } },

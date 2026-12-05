@@ -1,7 +1,8 @@
 // sound-clip.tsx: every sound a video plays, placed on a scene's clock. Rendering, a clip plays nothing: it leaves a
 // mark, SoundClipProbe gathers each frame's marks, and the mix (sound-mix.ts) plays them with the gain applied per
-// sample. In the Studio and Player it plays through Remotion's <Audio>, whose volume steps once a frame: a preview.
+// sample. Studio and Player schedule the same envelope on Remotion's playback clock.
 import { Audio } from '@remotion/media';
+import { PreviewSoundEnvelope } from './preview-sound-envelope.tsx';
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Artifact, Sequence, useCurrentFrame, useDelayRender, useRemotionEnvironment, useVideoConfig } from 'remotion';
 import { soundClipArtifactName, soundEnvelopeOf, type SoundClipFrameReport, type SoundClipMark } from '../models/sound-clip.ts';
@@ -33,7 +34,7 @@ export function SoundClip({ src, t, at, from = 0, duration, loop = false, volume
   if (typeof volume === 'function' && duration === undefined) throw new Error(`${name}'s volume changes over it, so give it a duration`);
   return isRendering
     ? <SoundClipMarkSpan src={src} fromNow={at - t} from={from} duration={duration} loop={loop} volume={volume} id={name} />
-    : <SoundClipPreview src={src} fromNow={at - t} from={from} duration={duration} loop={loop} volume={volume} />;
+    : <SoundClipPreview id={name} src={src} fromNow={at - t} from={from} duration={duration} loop={loop} volume={volume} />;
 }
 
 type PlacedProps = { src: string; fromNow: number; from: number; duration: number | undefined; loop: boolean; volume: number | ((seconds: number) => number) };
@@ -45,15 +46,23 @@ function SoundClipMarkSpan({ src, fromNow, from, duration, loop, volume, id }: P
   return <span hidden data-sound-clip={JSON.stringify(mark)} />;
 }
 
-function SoundClipPreview({ src, fromNow, from, duration, loop, volume }: PlacedProps) {
+function SoundClipPreview({ src, fromNow, from, duration, loop, volume, id }: PlacedProps & { id: string }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  // A start between frames plays from the next one, with the fraction trimmed off the sound's front.
-  const exact = frame + fromNow * fps, placed = Math.ceil(exact - 1e-6), lead = (placed - exact) / fps;
+  // Work from one stable placement. Reconstructing it on successive frames can differ by a
+  // floating-point epsilon, which the decoder treats as a new trim and seeks again.
+  const start = Math.round((frame + fromNow * fps) * 1e6) / 1e6;
+  const frameVolume = typeof volume === 'number' ? volume : (f: number) => volume(f / fps);
+  const audio = (automated: boolean) => <Audio src={src} trimBefore={from * fps} {...(duration !== undefined && !loop && { trimAfter: (from + duration) * fps })}
+    loop={loop} loopVolumeCurveBehavior="extend" volume={automated ? 1 : frameVolume}
+    fallbackHtml5AudioProps={automated ? { useWebAudioApi: true } : undefined} />;
+  // A one-frame attack needs to be decoded and queued before the picture reaches it.
   return (
-    <Sequence from={placed} {...(duration !== undefined && { durationInFrames: Math.max(1, Math.round((duration - lead) * fps)) })} layout="none" name="sound">
-      <Audio src={src} trimBefore={(from + lead) * fps} {...(duration !== undefined && !loop && { trimAfter: (from + duration) * fps })}
-        loop={loop} loopVolumeCurveBehavior="extend" volume={typeof volume === 'number' ? volume : (f) => volume(f / fps + lead)} />
+    <Sequence from={start} durationInFrames={duration === undefined ? undefined : duration * fps}
+      premountFor={fps} style={{ display: 'none' }} name="sound">
+      {typeof volume === 'function' && duration !== undefined
+        ? <PreviewSoundEnvelope fps={fps} volume={volume} duration={duration} id={id}>{audio}</PreviewSoundEnvelope>
+        : audio(false)}
     </Sequence>
   );
 }

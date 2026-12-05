@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { musicReelTuning, musicReelTuningRound } from '#lib/platform/tuning/models/tuning-music-reel-fixture.ts';
 import type { TuningValues } from '#lib/platform/tuning/models/tuning.ts';
-import { tuningLaneAt, visibleTuningTracks, tuningBeatLength, tuningMagnetAt, tuningNudge, tuningReferenceTicks, type TuningClock } from './tuning-lane-clock.ts';
+import { adjacentTuningEdit, tuningEditFrames, tuningLaneAt, visibleTuningTracks, tuningBeatLength, tuningMagnetAt, tuningNudge, tuningReferenceTicks, type TuningClock } from './tuning-lane-clock.ts';
 
 const { current } = musicReelTuningRound;
 const resolve = (values: TuningValues) => musicReelTuning.resolve(current.round.subject, values);
@@ -45,4 +45,16 @@ test('authored picture and sound lead the visible reference tracks and disappear
   const view = (from: number) => visibleTuningTracks([signal, pickup], [beats], from, from + 2);
   assert.deepEqual(view(2).map(row => row.label), ['Signal', 'Pickup', 'Beats']);
   assert.deepEqual(view(5), [{ label: 'Beats', project: false, intervals: [beats.intervals[1]] }]);
+});
+
+test('edit navigation lands once on coincident cuts and skips decorative beats, words and end-exclusive overflow', () => {
+  const sample = {
+    ...clock, frames: 60, magnets: [{kind: 'cue' as const, frame: 12, label: 'Hit'}, {kind: 'beat' as const, frame: 5, label: '2'}],
+    tracks: [{label: 'Sound', intervals: [{label: 'Attack', from: 12, end: 18}]}],
+  };
+  const edits = tuningEditFrames(sample, {label: 'Scenes', intervals: [{from: 0, end: 30, label: 'Open'}, {from: 30, end: 60, label: 'Cut'}]});
+  assert.deepEqual(edits, [0, 12, 18, 30, 59]);
+  assert.equal(adjacentTuningEdit(edits, 12, 1), 18);
+  assert.equal(adjacentTuningEdit(edits, 12, -1), 0);
+  assert.equal(adjacentTuningEdit(edits, 0, -1), undefined);
 });

@@ -1,16 +1,5 @@
-import { DEFAULT_SEQUENCE_TIMEOUT, getSequenceManager, useHotkeys, useHotkeySequences } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys, useStudioHotkeySequences } from './studio-keymap.ts';
 import { useLocation, useNavigate, useParams } from '@tanstack/react-router';
-
-/**
- * Whether a `G` sequence has begun and waits for its next key, so a single key that ends one (`N` in `G N`) leaves
- * it be. Read in a single key's callback, it sees the sequence before it completes: the root registers its keys,
- * then its sequences, so the key manager's listener runs first.
- */
-export function hotkeySequencePending(): boolean {
-  const now = Date.now();
-  return [...getSequenceManager().registrations.state.values()]
-    .some((s) => s.matchedStepCount > 0 && now - s.partialMatchLastKeyTime <= (s.options.timeout ?? DEFAULT_SEQUENCE_TIMEOUT));
-}
 
 /**
  * One level up from where the app is: a project's screens go to its page, its page to the dashboard; a library item
@@ -44,7 +33,7 @@ export function useGlobalHotkeys({ toggleCheatsheet, openQuickOpen }: GlobalHotk
   const navigate = useNavigate();
   const up = useStudioUp();
   const { project } = useParams({ strict: false });
-  useHotkeys([
+  useStudioHotkeys([
     // Raw: the typed spellings leave out shifted punctuation. Matched by key code, so `?` on any layout's `/` key.
     { hotkey: { key: '/', shift: true }, callback: toggleCheatsheet, options: { meta: { group: 'global', name: 'Keys' } } },
     { hotkey: 'Mod+K', callback: openQuickOpen, options: { meta: { group: 'global', name: 'Open…' } } },
@@ -52,12 +41,12 @@ export function useGlobalHotkeys({ toggleCheatsheet, openQuickOpen }: GlobalHotk
     ...(up ? [{ hotkey: 'Mod+ArrowUp' as const, callback: () => void navigate(up), options: { meta: { group: 'global' as const, name: 'Up a level' } } }] : []),
     { hotkey: 'Mod+L', callback: () => void navigator.clipboard.writeText(window.location.href), options: { meta: { group: 'global', name: 'Copy link' } } },
   ]);
-  useHotkeySequences([
+  useStudioHotkeySequences([
     { sequence: ['G', 'D'], callback: () => void navigate({ to: '/' }), options: { meta: { group: 'global', name: 'Dashboard' } } },
     { sequence: ['G', 'L'], callback: () => void navigate({ to: '/library' }), options: { meta: { group: 'global', name: 'Library' } } },
     ...(project === undefined ? [] : [
       { sequence: ['G', 'P'], callback: () => void navigate({ to: '/projects/$project', params: { project } }), options: { meta: { group: 'global', name: 'Project' } } },
       { sequence: ['G', 'S'], callback: () => void navigate({ to: '/projects/$project/plan', params: { project } }), options: { meta: { group: 'global', name: 'Plan' } } },
-    ] satisfies Parameters<typeof useHotkeySequences>[0]),
+    ] satisfies Parameters<typeof useStudioHotkeySequences>[0]),
   ]);
 }

@@ -82,7 +82,6 @@ export const tuningStyles = stylex.create({
     paddingInline: spacing.gap,
   },
   grow: { flex: 1, minWidth: 0 },
-  scrub: { flex: 1, minWidth: 0, height: spacing.rowDense, accentColor: colors.cream, cursor: 'pointer' },
   mapLink: { marginInline: spacing.inset, color: colors.textMuted, textDecoration: 'underline', paddingBlock: spacing.tight },
   error: { color: colors.danger },
   recalled: { position: 'relative', containerType: 'size', flex: 1, minHeight: 0, display: 'grid', placeItems: 'center', overflow: 'hidden', backgroundColor: colors.screen },

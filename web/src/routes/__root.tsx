@@ -1,6 +1,5 @@
 import { ColorSchemeScript, MantineProvider, mantineHtmlProps } from '@mantine/core';
 import type { QueryClient } from '@tanstack/react-query';
-import { HotkeysProvider } from '@tanstack/react-hotkeys';
 import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { StudioWaitingTitle, studioQuickOpenEntries } from '#web/features/projects/index.ts';
@@ -47,13 +46,10 @@ function RootDocument({ children }: { children: ReactNode }) {
       </head>
       <body>
         <MantineProvider theme={mantineTheme} cssVariablesResolver={themeVariables} forceColorScheme="dark">
-          {/* A key bound twice on one target throws, so a collision between two screens' groups shows in dev. */}
-          <HotkeysProvider defaultOptions={{ hotkey: { conflictBehavior: 'error' } }}>
-            <QuickOpenEntriesProvider source={studioQuickOpenEntries}>
-              <StudioWaitingTitle />
-              <StudioOverlaysProvider>{children}</StudioOverlaysProvider>
-            </QuickOpenEntriesProvider>
-          </HotkeysProvider>
+          <QuickOpenEntriesProvider source={studioQuickOpenEntries}>
+            <StudioWaitingTitle />
+            <StudioOverlaysProvider>{children}</StudioOverlaysProvider>
+          </QuickOpenEntriesProvider>
         </MantineProvider>
         <Scripts />
       </body>

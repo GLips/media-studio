@@ -1,6 +1,6 @@
 import { Box } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
-import { useHotkey } from '@tanstack/react-hotkeys';
+import { useStudioHotkey } from '#web/shared/ui/studio-keymap.ts';
 import { useRef, useState, type ReactNode, type Ref } from 'react';
 import { colors, spacing } from '#web/shared/ui/theme.stylex.ts';
 
@@ -31,7 +31,7 @@ type ReviewThreadSplitProps = {
 export function ReviewThreadSplit({ children, thread, rootRef }: ReviewThreadSplitProps) {
   const [threadOpen, setThreadOpen] = useState(true);
   const threadBox = useRef<HTMLDivElement>(null);
-  useHotkey('Mod+\\', () => {
+  useStudioHotkey('Mod+\\', () => {
     // Folding away a thread that holds focus lets the focus go, so no hidden row keeps taking the arrows.
     const focused = document.activeElement;
     if (threadOpen && focused instanceof HTMLElement && threadBox.current?.contains(focused)) focused.blur();

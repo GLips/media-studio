@@ -1,4 +1,6 @@
-import { useHotkeys, useKeyHold, type UseHotkeyDefinition } from '@tanstack/react-hotkeys';
+import { useState } from 'react';
+import type { UseHotkeyDefinition } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import type { ReviewMark } from '#lib/output/review/models/review-threads.ts';
 
 /** What a drag does in draw mode: draws a stroke of that kind, or with `select`, picks a stroke up and moves it. */
@@ -32,18 +34,14 @@ const stageKey = (hotkey: UseHotkeyDefinition['hotkey'], group: 'playback' | 'st
  * its binding. Answers whether `\` is held, which flips to the other version.
  */
 export function useReviewStageHotkeys({ group, toggleActualSize, cycleGuides, toggleDraw, compare, draw }: ReviewStageHotkeyActions): { flipped: boolean } {
-  const backslashHeld = useKeyHold('\\');
-  // `Mod+\` folds the thread away: that press isn't a flip.
-  const metaHeld = useKeyHold('Meta');
-  const controlHeld = useKeyHold('Control');
-  const modHeld = metaHeld || controlHeld;
-  useHotkeys([
+  const [held, hold] = useState(false);
+  useStudioHotkeys([
     stageKey('Z', group, 'Fit / 1:1', toggleActualSize),
     stageKey('H', group, 'Guides', cycleGuides),
     stageKey('D', group, 'Draw', toggleDraw),
-    // The flip itself is the key being held (useKeyHold); its press only readies the other version.
     ...(compare ? [
-      stageKey('\\', 'compare', 'Flip (hold)', compare.flip),
+      { hotkey: '\\' as const, callback: () => { compare.flip(); hold(true); },
+        options: { onRelease: () => hold(false), requireReset: true, meta: { group: 'compare' as const, name: 'Flip (hold)' } } },
       stageKey('W', 'compare', 'Wipe', compare.wipe),
       stageKey('Shift+W', 'compare', 'Side by side', compare.side),
     ] : []),
@@ -57,5 +55,5 @@ export function useReviewStageHotkeys({ group, toggleActualSize, cycleGuides, to
       stageKey('Escape', 'draw', 'Done drawing', draw.back),
     ] : []),
   ]);
-  return { flipped: compare !== null && backslashHeld && !modHeld };
+  return { flipped: compare !== null && held };
 }

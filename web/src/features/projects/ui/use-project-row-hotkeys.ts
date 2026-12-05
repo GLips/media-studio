@@ -1,4 +1,4 @@
-import { useHotkeys } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import type { RefObject } from 'react';
 import { studioSpatialStepOf, type StudioStepDirection } from '#web/shared/studio-spatial-step.ts';
 import { PROJECT_ROW_ATTRIBUTE } from './project-target-link.tsx';
@@ -20,7 +20,7 @@ function focusProjectItem(list: HTMLElement | null, direction: StudioStepDirecti
  * Document-wide: these screens have no other list to hold the arrows.
  */
 export function useProjectRowHotkeys(listRef: RefObject<HTMLElement | null>) {
-  useHotkeys([
+  useStudioHotkeys([
     { hotkey: 'ArrowDown', callback: () => focusProjectItem(listRef.current, 'down'), options: { meta: { group: 'dashboard', name: 'Move down' } } },
     { hotkey: 'ArrowUp', callback: () => focusProjectItem(listRef.current, 'up'), options: { meta: { group: 'dashboard', name: 'Move up' } } },
     { hotkey: 'ArrowLeft', callback: () => focusProjectItem(listRef.current, 'left'), options: { meta: { group: 'dashboard', name: 'Move left' } } },

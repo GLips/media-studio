@@ -145,10 +145,11 @@ export function ReviewTuningRoute({ project, path, children, artifact }: RoutePr
 function TuningPlayer({ project, round, pane, player }: {
   project: string; round: TuningRoundKey; pane: TuningViewerFrame<unknown>; player: React.RefObject<PlayerRef | null>;
 }) {
+  const [ready, setReady] = useState(false);
   const previous = useRef<{ started?: number; playing: boolean; frame: number; correction: number }>({playing: false, frame: pane.frame, correction: 0});
   useLayoutEffect(() => {
     const handle = player.current;
-    if (!handle) return;
+    if (!ready || !handle) return;
     const muted = pane.muted || !pane.playing;
     if (muted !== handle.isMuted()) {
       if (muted) handle.mute();
@@ -159,11 +160,7 @@ function TuningPlayer({ project, round, pane, player }: {
     const current = handle.getCurrentFrame();
     const next = { started: pane.playback?.started, playing: pane.playing, frame: pane.frame, correction };
     previous.current = next;
-    if (!pane.playing) {
-      if (handle.isPlaying()) handle.pause();
-      if (current !== pane.frame) handle.seekTo(pane.frame);
-      return;
-    }
+    if (!pane.playing) return;
     if (pane.playback) {
       // Let this player advance its own composition and audio. Seeking to a wall clock while a clip
       // buffers keeps restarting both. Only a new transport command positions the media.
@@ -177,9 +174,9 @@ function TuningPlayer({ project, round, pane, player }: {
       }
     }
     if (!handle.isPlaying() && (!pane.playback || !playing || started !== pane.playback.started)) handle.play();
-  }, [pane.muted, pane.playing, pane.frame, pane.playback, player]);
+  }, [pane.muted, pane.playing, pane.frame, pane.playback, player, ready]);
   const range = pane.playback?.range;
   const looping = range && range.end > range.from;
   return <ProjectVideoPlayer project={project} tuningSubject={round.subject} tuningValues={pane.take.values}
-    playbackRange={looping ? range : pane.playback && 'full'} frame={pane.playing ? undefined : pane.frame} playerRef={player} />;
+    onLoadState={load => setReady(load.state === 'ready')} playbackRate={pane.playbackRate} playbackRange={looping ? range : pane.playback && 'full'} frame={pane.playing ? undefined : pane.frame} playerRef={player} />;
 }

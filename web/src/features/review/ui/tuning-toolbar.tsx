@@ -1,16 +1,15 @@
-import { laneStyles } from './tuning-lane-styles.ts';
 import { tuningTime } from './tuning-time.ts';
 import { Box, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
-import { Maximize, MessageSquare, Pause, Play, Repeat2, Undo2, Volume2, VolumeX } from 'lucide-react';
+import { Maximize, MessageSquare, Pause, Play, Undo2, Volume2, VolumeX } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useHotkeyLabel } from '#web/shared/ui/use-hotkey-label.ts';
 import { tuningStyles as s } from './tuning-viewer-styles.ts';
 import type { useTuningTransport } from './use-tuning-transport.ts';
 
-export function TuningToolbar({ transport, video, fps, motion, frames, togglePlay, muted, toggleMute,
+export function TuningToolbar({ transport, video, fps, motion, togglePlay, muted, toggleMute,
   present, toggleFull, decided, noteHere, canUndo, undo, actual, toggleZoom, children }: {
-  transport: ReturnType<typeof useTuningTransport>; video: boolean; fps: number; motion: boolean; frames: number;
+  transport: ReturnType<typeof useTuningTransport>; video: boolean; fps: number; motion: boolean;
   togglePlay: () => void; muted: boolean; toggleMute: () => void; present: boolean; toggleFull: () => void;
   decided: boolean; noteHere: () => void; canUndo: boolean; undo: () => void; actual: boolean; toggleZoom: () => void; children: ReactNode;
 }) {
@@ -28,25 +27,12 @@ export function TuningToolbar({ transport, video, fps, motion, frames, togglePla
             >
               {transport.playing ? <Pause size={13} /> : <Play size={13} />}
             </UnstyledButton>
-            <UnstyledButton aria-label={transport.looping ? 'Turn off loop playback' : 'Play loop'}
-              aria-pressed={transport.looping} title={transport.looping ? 'Continue through the video' : 'Play the marked range on repeat'}
-              disabled={!motion} {...stylex.props(s.button, transport.looping && laneStyles.toggled)} onClick={transport.toggleLoop}>
-              <Repeat2 size={15} /> {transport.looping ? 'Loop on' : 'Play loop'}
-            </UnstyledButton>
             <Text component="span" size="xs" {...stylex.props(s.readout)}>
               {' '}
               {tuningTime(transport.frame, fps)}{' '}
+              {transport.playing && transport.rate !== 1 && <Box component="span" aria-label={`Playback speed ${transport.rate} times`}>{transport.rate}×</Box>}
             </Text>
-            <Box
-              component="input"
-              aria-label="Playhead" aria-valuetext={tuningTime(transport.frame, fps)}
-              type="range"
-              min={0}
-              max={frames - 1}
-              value={transport.frame}
-              onChange={(e) => transport.seek(Number(e.target.value))}
-              {...stylex.props(s.scrub)}
-            />
+            <Box {...stylex.props(s.grow)}/>
             <UnstyledButton aria-label={muted ? 'Unmute' : 'Mute'} {...stylex.props(s.button)} onClick={toggleMute}>
               {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
             </UnstyledButton>

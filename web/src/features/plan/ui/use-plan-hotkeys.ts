@@ -1,6 +1,5 @@
-import { useHotkeys } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import type { RefObject } from 'react';
-import { hotkeySequencePending } from '#web/shared/ui/use-global-hotkeys.ts';
 import { planNoteAnchorOf, planSceneOpenNoteCount, planSelectionIn } from './plan-notes.ts';
 import type { PlanScreenValue } from './plan-screen-context.tsx';
 
@@ -26,7 +25,6 @@ export function usePlanHotkeys(screen: PlanScreenValue, body: RefObject<HTMLElem
   };
   const note = () => {
     // The N of `G N` goes to the thread, not to a note.
-    if (hotkeySequencePending()) return;
     const selected = body.current ? planSelectionIn(body.current) : null;
     const on = selected?.target ?? target ?? (focusedScene === null ? null : { field: 'scene' as const, scene: focusedScene });
     if (!on) return;
@@ -37,7 +35,7 @@ export function usePlanHotkeys(screen: PlanScreenValue, body: RefObject<HTMLElem
   };
   const signOffFocused = () => {
     // The S of `G S` goes to the plan, which this already is.
-    if (hotkeySequencePending() || focusedScene === null) return;
+    if (focusedScene === null) return;
     const scene = focusedScene, state = signoffs.get(scene)?.state;
     if (state === 'unknown' || state === 'signed') return;
     const open = planSceneOpenNoteCount(screen.threads, scene);
@@ -48,7 +46,7 @@ export function usePlanHotkeys(screen: PlanScreenValue, body: RefObject<HTMLElem
     signOff(scene);
   };
   const takeBackFocused = () => {
-    if (hotkeySequencePending() || focusedScene === null) return;
+    if (focusedScene === null) return;
     const state = signoffs.get(focusedScene)?.state;
     if (state === 'signed' || state === 'stale') screen.takeBack(focusedScene);
   };
@@ -57,7 +55,7 @@ export function usePlanHotkeys(screen: PlanScreenValue, body: RefObject<HTMLElem
     setTarget(null);
     if (search.note !== undefined) setSearch({ note: undefined });
   };
-  useHotkeys([
+  useStudioHotkeys([
     { hotkey: 'Space', callback: playback.toggle, options: { meta: { group: 'plan', name: 'Play' } } },
     { hotkey: 'J', callback: moveScene(1), options: { meta: { group: 'plan', name: 'Next scene' } } },
     { hotkey: 'K', callback: moveScene(-1), options: { meta: { group: 'plan', name: 'Previous scene' } } },

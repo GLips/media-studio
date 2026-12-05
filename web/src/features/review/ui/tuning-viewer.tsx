@@ -2,7 +2,7 @@ import { sameTuningValue } from '#lib/platform/tuning/models/tuning-values.ts';
 import { tuningTime } from './tuning-time.ts';
 import { Box, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
-import { useHotkeys } from '@tanstack/react-hotkeys';
+import { useTuningPlaybackHotkeys } from './use-tuning-playback-hotkeys.ts';
 import { TuningToolbar } from './tuning-toolbar.tsx';
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type {
@@ -26,7 +26,7 @@ import { TuningCompare } from './tuning-compare.tsx';
 import { tuningComparedFrame } from './tuning-compare-clock.ts';
 import type { TuningPane } from './tuning-compare-pane.tsx';
 import { TuningInspector } from './tuning-inspector.tsx';
-import { tuningTargetEdges } from './tuning-lane-clock.ts';
+import { tuningEditFrames, tuningTargetEdges } from './tuning-lane-clock.ts';
 import { TuningLanes } from './tuning-lanes.tsx';
 import { TuningPictureOverlay, TuningPictureRegions } from './tuning-picture.tsx';
 import { TuningPictureChecked } from './tuning-picture-checked.tsx';
@@ -262,35 +262,15 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
     if (transport.playing) transport.pause();
     else if (motion) transport.play(transport.frame >= frames - 1 ? 0 : transport.frame);
   }
-  useHotkeys(
-    props.suspended || props.noteToRead || props.noteComposer
-      ? []
-      : [
-          {
-            hotkey: 'ArrowLeft',
-            callback: () => transport.seek(transport.frame - 1),
-            options: { enabled: motion, meta: { name: 'Previous frame', group: 'playback' } },
-          },
-          {
-            hotkey: 'ArrowRight',
-            callback: () => transport.seek(transport.frame + 1),
-            options: { enabled: motion, meta: { name: 'Next frame', group: 'playback' } },
-          },
-          { hotkey: 'N', callback: noteHere, options: { meta: { name: 'Note here', group: 'notes' } } },
-          { hotkey: 'Space', callback: togglePlay, options: { meta: { name: 'Play', group: 'playback' } } },
-          {
-            hotkey: 'Escape',
-            callback: () => {
-              if (present) presentFull(false);
-              else {
-                inspect(false);
-                setTarget(null);
-              }
-            },
-            options: { meta: { name: 'Leave full frame', group: 'playback' } },
-          },
-        ],
-  );
+  const edits = useMemo(() => tuningEditFrames(resolved, contextLanes?.find(row => row.label === 'Scenes')), [resolved, contextLanes]);
+  let escape;
+  if (props.noteToRead) escape = { name: 'Leave note', run: props.noteToRead.close };
+  else if (present) escape = { name: 'Leave full frame', run: () => presentFull(false) };
+  else if (inspector || target) escape = { name: 'Close inspector', run: () => { inspect(false); setTarget(null); } };
+  useTuningPlaybackHotkeys({
+    transport, frames, edits, playable: motion && !props.noteToRead, editing: !!(props.suspended || props.noteToRead || props.noteComposer),
+    togglePlay, note: noteHere, escape: props.noteComposer ? undefined : escape,
+  });
   function thumbnail(take: TuningTake, frame: number) {
     const proof = pictureEvidence(take);
     if (proof) return <Box component="img" src={proof.imageUrl} alt={`Checked ${proofValues(proof.values)} · ${tuningTime(proof.frame, resolve(proof.values).fps)}`} {...stylex.props(s.image)} />;
@@ -310,7 +290,9 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
       ...pane,
       resolved: res,
       frame,
-      playing: transport.playing && motion && advances,
+      // Reverse shuttling presents successive paused frames. Native media plays the forward shuttle.
+      playing: transport.rate > 0 && motion && advances,
+      playbackRate: Math.max(1, transport.rate),
       muted: muted || !pane.audible,
     };
     const ratio = sourceSize.width / sourceSize.height;
@@ -478,7 +460,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
           />
         )}
       </Box>
-      <TuningToolbar transport={transport} video={!still} fps={master.fps} motion={motion} frames={frames}
+      <TuningToolbar transport={transport} video={!still} fps={master.fps} motion={motion}
         togglePlay={togglePlay} muted={muted} toggleMute={() => mute(!muted)} present={present} toggleFull={() => presentFull(!present)}
         decided={decided} noteHere={noteHere} canUndo={!decided && !!history.length && activePane.editable} undo={undo}
         actual={actual} toggleZoom={() => { zoom(!actual); setPan({ x: 0, y: 0 }); }}>
@@ -526,7 +508,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
           </UnstyledButton>
         )}
       </TuningToolbar>
-      {!present && (!judging || props.noteComposer) && (
+      {!present && (
         <Box {...stylex.props(s.dock)}>
           {props.noteComposer && (
             <>
@@ -543,7 +525,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
             </>
           )}
           {still && props.formatStrip}
-          {targetsVisible && (
+          {!judging && targetsVisible && (
             <TuningPictureRegions
               resolved={resolved}
               knobs={available}
@@ -556,6 +538,8 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
 
           {!still && (
             <TuningLanes
+              rulerOnly={judging}
+              timelineFrames={frames}
               transport={transport}
               shortcutsEnabled={!props.suspended && !props.noteComposer && !props.noteToRead}
               groupId={tuning.groups.find(g => g.knobs.some(k => k.id === selected))?.id}
@@ -565,7 +549,7 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
               motionEnabled={motion}
               contextLanes={contextLanes}
               knobs={available}
-              resolved={resolved}
+              resolved={judging ? master : resolved}
               baseline={baseline}
               resolve={resolve}
               values={active}

@@ -1,6 +1,6 @@
 import { Box, Code, Text } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
-import { useHotkeys } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import { ChevronUp, Ellipsis } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { AnchorLink } from '#web/shared/ui/anchor-link.tsx';
@@ -102,7 +102,7 @@ export function ProjectsDashboardPage() {
   const { projects, now } = useProjectsAwaiting();
   const listRef = useRef<HTMLDivElement>(null);
   useProjectRowHotkeys(listRef);
-  useHotkeys([
+  useStudioHotkeys([
     { hotkey: '/', callback: () => document.getElementById(STUDIO_PROJECT_FILTER_ID)?.focus(), options: { meta: { group: 'dashboard', name: 'Filter projects' } } },
   ]);
   const awaiting = awaitingProjectRunsOf(projects, useWorktreesAwaiting());

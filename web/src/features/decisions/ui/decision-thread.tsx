@@ -1,6 +1,6 @@
 import { Box, Group, Text } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
-import { useHotkey } from '@tanstack/react-hotkeys';
+import { useStudioHotkey } from '#web/shared/ui/studio-keymap.ts';
 import { useMemo, useRef, useState } from 'react';
 import type { PlacedReviewThread } from '#lib/output/review/models/review-placement.ts';
 import { reviewCandidateIsTimed } from '#lib/output/review/models/review-threads.ts';
@@ -28,7 +28,7 @@ export function DecisionThread() {
   const [filter, setFilter] = useState<ReviewThreadScope['search']['filter']>();
   const box = useRef<HTMLDivElement>(null);
   // The composer is the review's: its field is reached through the DOM, as the panel offers no ref to it.
-  useHotkey('N', () => focusNoteFieldAtEnd(box.current?.querySelector('textarea')), { meta: { group: 'decision', name: 'Note' } });
+  useStudioHotkey('N', () => focusNoteFieldAtEnd(box.current?.querySelector('textarea')), { meta: { group: 'decision', name: 'Note' } });
   // A decision's notes are about no frame or file, so each is placed as it stands.
   const threads = useMemo(() => view.threads.map((t): PlacedReviewThread => ({ ...t, placement: { shifted: false } })), [view.threads]);
   const candidate = decision.candidates.find((c) => c.key === focused);

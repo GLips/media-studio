@@ -1,7 +1,7 @@
 import { REVIEW_ID_BYTES, reviewIdOfBytes } from '#lib/output/review/models/review-threads.ts';
 import { Box, Button, Group, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
-import { useHotkeys } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import { CornerDownLeft, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { reviewAnchorOnLaidSlice, reviewCueNameOf, reviewNoteImageFrameOf, reviewVideoAnchorAt } from '#lib/output/review/models/review-placement.ts';
@@ -168,7 +168,7 @@ export function ReviewThreadComposer({ docked, tuning }: { readonly docked: 'hea
   // A still's composer rests as a one-line prompt until `N` or a click opens a draft on the still.
   const collapsed = scope.subject.on === 'still' && !draft.isOpen;
   const openOnStill = () => draft.setAnchor({ on: 'still' });
-  useHotkeys(collapsed ? [{ hotkey: 'N', callback: openOnStill, options: { meta: { group: 'still', name: 'New note' } } }] : []);
+  useStudioHotkeys(collapsed ? [{ hotkey: 'N', callback: openOnStill, options: { meta: { group: 'still', name: 'New note' } } }] : []);
   const placeholder = REVIEW_COMPOSER_PROMPTS[scope.subject.on];
   // What the note will pin to leads the field, before a word is typed (the moment, a point, a cue, strokes).
   const pins = (media && scope.subject.on === 'video') || pinned?.point || pinned?.cue || draft.marks.length > 0;

@@ -18,5 +18,7 @@ test('loop playback includes both marks and handles dropped ticks and one-frame 
   const range = {from: 40, end: 42};
   assert.deepEqual([0, 1, 2, 3, 10].map(t => loopFrameAt(41, t, range)), [41, 42, 40, 41, 42]);
   assert.equal(loopFrameAt(68, 0, range), 40);
+  assert.deepEqual([0, -1, -2, -3, -10].map(t => loopFrameAt(41, t, range)), [41, 40, 42, 41, 40]);
+  assert.equal(loopFrameAt(68, -3, range), 42);
   assert.equal(loopFrameAt(10, 75, {from: 30, end: 30}), 30);
 });

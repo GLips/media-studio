@@ -2,7 +2,8 @@
 // moment order is sought, compared against the render it was written on and looped, so a fix is looked at before `E`
 // resolves it, `U` reopens it or `Shift+V` passes it by. The walk itself is review-check-queue.ts; this binds it to
 // the clock, the URL and the keys.
-import { useHotkeys, type UseHotkeyDefinition } from '@tanstack/react-hotkeys';
+import type { UseHotkeyDefinition } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { type PlacedReviewThread, reviewNoteLoopOf, reviewThreadFrameOf } from '#lib/output/review/models/review-placement.ts';
 import type { ReviewLoopRange } from './review-playback-store.ts';
@@ -36,7 +37,7 @@ export type ReviewCheck = {
 };
 
 const checkKey = (hotkey: UseHotkeyDefinition['hotkey'], name: string, callback: () => void, ignoreInputs?: boolean): UseHotkeyDefinition =>
-  ({ hotkey, callback, options: { meta: { group: 'notes', name }, ...(ignoreInputs !== undefined && { ignoreInputs }) } });
+  ({ hotkey, callback, options: { meta: { group: 'notes', name }, ...(ignoreInputs !== undefined && { ignoreInputs }), ...(hotkey === 'Escape' && { escapeLayer: 'mode' as const }) } });
 
 /**
  * Check mode over `scoped`, the panel's threads, on a render's thread (`enabled`). A note leaves the queue by any
@@ -98,7 +99,7 @@ export function useReviewCheckQueue(scoped: readonly PlacedReviewThread[], actio
   };
   const check = queue ? skip : start;
   // Left out, not disabled, when they don't apply: a disabled key still holds its binding.
-  useHotkeys([
+  useStudioHotkeys([
     ...(check ? [checkKey('Shift+V', queue ? 'Next to check' : 'Check addressed', check)] : []),
     ...(queue && id !== undefined ? [
       checkKey('E', 'Resolve and next', () => actions.resolve([id])),

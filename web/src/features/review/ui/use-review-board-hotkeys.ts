@@ -1,4 +1,5 @@
-import { useHotkeys, type UseHotkeyDefinition } from '@tanstack/react-hotkeys';
+import type { UseHotkeyDefinition } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import { useReviewScreen } from './review-screen-context.tsx';
 import { useReviewStillSiblings } from './review-still-siblings.ts';
 
@@ -24,7 +25,7 @@ export function reviewTileArrowKeys(step: (by: ReviewTileStep) => void): ReviewB
  * would still hold its binding.
  */
 export function useReviewBoardHotkeys(keys: readonly ReviewBoardKey[], group: 'board' | 'still') {
-  useHotkeys(keys.map(({ hotkey, name, run }) => ({ hotkey, callback: run, options: { meta: { group, name } } })));
+  useStudioHotkeys(keys.map(({ hotkey, name, run }) => ({ hotkey, callback: run, options: { meta: { group, name } } })));
 }
 
 /**

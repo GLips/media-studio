@@ -1,4 +1,5 @@
-import { useHotkeys, useHotkeySequences, type UseHotkeyDefinition } from '@tanstack/react-hotkeys';
+import type { UseHotkeyDefinition } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys, useStudioHotkeySequences } from '#web/shared/ui/studio-keymap.ts';
 import type { ReviewId } from '#lib/output/review/models/review-threads.ts';
 import type { RefObject } from 'react';
 import { type PlacedReviewThread, reviewThreadFrameOf } from '#lib/output/review/models/review-placement.ts';
@@ -89,7 +90,7 @@ export function useReviewThreadHotkeys({ threadRef, listed, actions, currentId, 
     if (next) actions.open(next);
   };
 
-  useHotkeys([
+  useStudioHotkeys([
     onThread('ArrowUp', 'Up the thread', (event) => focusRowBeside(event, -1)),
     onThread('ArrowDown', 'Down the thread', (event) => focusRowBeside(event, 1)),
     onThread('Enter', 'Open note', (event) => {
@@ -131,7 +132,7 @@ export function useReviewThreadHotkeys({ threadRef, listed, actions, currentId, 
       }
     }),
   ], { target: threadRef });
-  useHotkeys([
+  useStudioHotkeys([
     ...(screenThread ? [
       // From anywhere, so thirty addressed notes resolve in one key without first finding the thread.
       onScreen('Shift+E', 'notes', 'Resolve all addressed', () => actions.resolveAddressed()),
@@ -145,7 +146,7 @@ export function useReviewThreadHotkeys({ threadRef, listed, actions, currentId, 
       onScreen({ key: ']' }, noteStepGroup, 'Next note', stepNote(screenPlayback, 1)),
     ] : []),
   ]);
-  useHotkeySequences(screenThread
+  useStudioHotkeySequences(screenThread
     ? [{ sequence: ['G', 'N'], callback: () => focusThreadRow(currentId), options: { meta: { group: 'global', name: 'Go to thread' } } }]
     : []);
 }

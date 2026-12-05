@@ -80,8 +80,8 @@ export function TuningCompare({ matchesEvidence, sheet, targetsVisible, onTarget
         <HotkeyTooltip name="Hold to flip" hotkey="Flip (hold)"><Button aria-label="Hold to compare takes" onPointerDown={event => {
           event.currentTarget.setPointerCapture(event.pointerId); hold(true);
         }} onPointerUp={() => hold(false)} onLostPointerCapture={() => hold(false)} onKeyDown={event => {
-          if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); hold(true); }
-        }} onKeyUp={() => hold(false)} onBlur={() => hold(false)}>Hold to compare</Button></HotkeyTooltip>
+          if (event.key === 'Enter') { event.preventDefault(); hold(true); }
+        }} onKeyUp={event => { if (event.key === 'Enter') hold(false); }} onBlur={() => hold(false)}>Hold to compare</Button></HotkeyTooltip>
         <IconButton name="Wipe" active={wiping} onClick={() => showMode('wipe')}><PanelLeftClose size={15}/></IconButton>
         <IconButton name="Side by side" active={twoUp} onClick={() => showMode('two-up')}><Columns2 size={15}/></IconButton>
         <Button disabled={disabled || !!preview || selected.A.key === selected.B.key || !matchesEvidence(selected.A) || !matchesEvidence(selected.B)} onClick={() => void save({kind:'pair',a:selected.A,b:selected.B,answer:'indistinguishable'})}>No preference</Button>

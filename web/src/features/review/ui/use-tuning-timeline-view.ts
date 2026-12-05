@@ -10,7 +10,7 @@ export function useTuningTimelineView(frames: number, scope: string, focus: Tuni
   const [axis, attachAxis] = useState<HTMLElement | null>(null);
   const [surface, attachSurface] = useState<HTMLElement | null>(null);
   const [width, setWidth] = useState(1);
-  const [choice, choose] = useState<{ scope: string; view: ReviewTimelineView | 'whole' | 'loop' } | null>(null);
+  const [choice, choose] = useState<{ scope: string; view: ReviewTimelineView | 'whole' | 'loop'; panned?: boolean } | null>(null);
   const fitted = reviewTimelineFit(frames, width);
   const chosen = choice?.scope === scope ? choice.view : undefined;
   const range = chosen === 'loop' ? loop : focus;
@@ -24,7 +24,8 @@ export function useTuningTimelineView(frames: number, scope: string, focus: Tuni
     const pivot = x ?? (at >= 0 && at < width ? at : width / 2);
     choose({ scope, view: reviewTimelineZoomedAt(view, view.zoom * factor, pivot) });
   }
-  if (follow && view.zoom > 1) {
+  const panned = choice?.scope === scope && choice.panned;
+  if (follow && !panned && view.zoom > 1) {
     const next = reviewTimelineShowing(view, frame);
     if (Math.abs(next.start - view.start) > .01) choose({scope, view: next});
   }
@@ -40,7 +41,7 @@ export function useTuningTimelineView(frames: number, scope: string, focus: Tuni
     const pan = e.deltaX || (e.shiftKey ? e.deltaY : 0);
     if (view.zoom > 1 && pan) {
       e.preventDefault();
-      choose({scope, view: reviewTimelineScrolledBy(view, pan * unit)});
+      choose({scope, panned: true, view: reviewTimelineScrolledBy(view, pan * unit)});
     }
   });
   useEffect(() => {
@@ -58,6 +59,6 @@ export function useTuningTimelineView(frames: number, scope: string, focus: Tuni
   return {
     view, attachAxis, attachSurface, zoom,
     fit: (mode: 'whole' | 'loop' | 'selection') => choose(mode === 'selection' ? null : { scope, view: mode }),
-    pan: (start: number) => choose({ scope, view: reviewTimelineCenteredOn(view, start + reviewTimelineVisibleFrames(view) / 2) }),
+    pan: (start: number) => choose({ scope, panned: true, view: reviewTimelineCenteredOn(view, start + reviewTimelineVisibleFrames(view) / 2) }),
   };
 }

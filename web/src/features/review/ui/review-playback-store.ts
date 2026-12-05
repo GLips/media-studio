@@ -5,6 +5,7 @@
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react';
 import { linkedMediaFrameAt, linkedMediaTimeOf } from '#lib/platform/web/models/linked-media-window.ts';
 import { createLinkedMediaClock, type LinkedMediaClock } from '#web/shared/ui/linked-media-clock.ts';
+import { reviewShuttleRate } from './review-shuttle.ts';
 import { playMedia } from '#web/shared/ui/play-media.ts';
 
 /** The CSS custom property the playing frame is written to, a bare number of frames on the render's clock. */
@@ -17,14 +18,11 @@ export type ReviewLoopRange = { from: number; to: number };
 const REVIEW_LOOP_RATES = [1, 0.5, 0.25] as const;
 export type ReviewLoopRate = (typeof REVIEW_LOOP_RATES)[number];
 
-/** The fastest a J or L shuttle doubles to. */
-const REVIEW_SHUTTLE_MAX_RATE = 8;
-
 export type ReviewPlaybackState = {
   /** The frame the clock last settled on: where it paused or seeked. Stale while playing; read frameNow() then. */
   frame: number;
   playing: boolean;
-  /** The shuttle's signed rate: 1 plays, 2 and 4 are L pressed again, negatives are J. 0 when stopped. */
+  /** The shuttle's signed rate: J and L double through 1, 2, 4 and 8 in either direction. 0 when stopped. */
   rate: number;
   loop: ReviewLoopRange | null;
   loopRate: ReviewLoopRate;
@@ -86,10 +84,16 @@ export function createReviewPlayback({ fps, durationInFrames, startFrame }: Revi
   // Reverse play is stepped here: a media element can't play backwards.
   const steer = (elapsed: number) => {
     if (!media) return halt();
-    if (state.rate < 0) media.currentTime = Math.max(0, media.currentTime + elapsed * state.rate);
+    if (state.rate < 0) {
+      const next = media.currentTime + elapsed * state.rate * (state.loop ? state.loopRate : 1);
+      const frame = linkedMediaFrameAt(next, fps);
+      if (state.loop && (frame < state.loop.from || frame > state.loop.to)) setMediaFrame(state.loop.to);
+      else media.currentTime = Math.max(0, next);
+      if (!state.loop && next <= 0) halt();
+      return;
+    }
     const frame = frameNow();
     if (state.loop && (frame > state.loop.to || frame < state.loop.from)) setMediaFrame(state.loop.from);
-    if (state.rate < 0 && media.currentTime <= 0) halt();
   };
   const clock = createLinkedMediaClock({ frameNow, steer });
   clock.onTick(writeFrame);
@@ -114,6 +118,8 @@ export function createReviewPlayback({ fps, durationInFrames, startFrame }: Revi
       media.playbackRate = state.loop ? rate * state.loopRate : rate;
       playMedia(media);
     } else {
+      const frame = frameNow(), from = state.loop?.from ?? 0, end = state.loop?.to ?? state.durationInFrames - 1;
+      if (frame <= from || frame > end) setMediaFrame(end);
       media.pause();
     }
     publish({ playing: true, rate });
@@ -179,8 +185,7 @@ export function createReviewPlayback({ fps, durationInFrames, startFrame }: Revi
       seek(from + frames);
     },
     shuttle(direction) {
-      const same = Math.sign(state.rate) === direction;
-      run(same ? direction * Math.min(REVIEW_SHUTTLE_MAX_RATE, Math.abs(state.rate) * 2) : direction);
+      run(reviewShuttleRate(state.rate, direction));
     },
     setLoop(range) {
       publish({ loop: range });

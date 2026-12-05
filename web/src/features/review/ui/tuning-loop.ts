@@ -22,6 +22,9 @@ export function proposedLoop(intervals: readonly { from: number; end: number }[]
 
 /** Retain elapsed time across a wrap, even when the browser delivers several frames in one tick. */
 export function loopFrameAt(origin: number, elapsedFrames: number, range: TuningLoop) {
-  const first = origin < range.from || origin > range.end ? range.from : origin;
-  return range.from + ((first - range.from + elapsedFrames) % (range.end - range.from + 1));
+  const length = range.end - range.from + 1;
+  const entry = elapsedFrames < 0 ? range.end : range.from;
+  const first = origin < range.from || origin > range.end ? entry : origin;
+  const offset = (first - range.from + elapsedFrames) % length;
+  return range.from + (offset < 0 ? offset + length : offset);
 }

@@ -5,6 +5,9 @@ import type { ResolvedTuning, TuningKnob, TuningResolvedLane, TuningTake, Tuning
 export type TuningClock = Omit<ResolvedTuning<never>, 'piece'>;
 export type TuningAudition = { from: number; end: number; park: number; loop: boolean };
 export type TuningLanesProps = {
+  rulerOnly?: boolean;
+  /** A comparison can outlast the current cut. Its ruler covers both takes. */
+  timelineFrames?: number;
   disabled?: boolean;
   motionEnabled?: boolean;
   indexOpen?: boolean;
@@ -39,6 +42,23 @@ export function visibleTuningTracks(authored: readonly TuningTrack[] = [], conte
     return intervals.length ? [{ label: track.label, intervals, project }] : [];
   });
   return [...rows(authored, true), ...rows(context, false)];
+}
+
+/** Positions a director can jump to: cuts, authored cue grips, fixed cues, and the picture and sound events they direct. */
+export function tuningEditFrames(clock: TuningClock, scenes?: TuningTrack): number[] {
+  const frames = [
+    0, clock.frames - 1,
+    ...(scenes?.intervals ?? []).flatMap(i => [i.from, i.end]),
+    ...clock.magnets.filter(tick => tick.kind === 'cue').map(tick => tick.frame),
+    ...clock.lanes.flatMap(lane => lane.grip ? [lane.grip.frame] : []),
+    ...(clock.tracks ?? []).flatMap(track => track.intervals.flatMap(i => [i.from, i.end])),
+  ];
+  return [...new Set(frames.filter(at => at >= 0 && at < clock.frames))].toSorted((a, b) => a - b);
+}
+
+/** Strictly past the current playhead, so coincident picture and sound cuts take one press. */
+export function adjacentTuningEdit(edits: readonly number[], frame: number, direction: -1 | 1) {
+  return direction < 0 ? edits.findLast(at => at < frame) : edits.find(at => at > frame);
 }
 
 export function tuningBeatLength(clock: TuningClock, frame: number): number | undefined {

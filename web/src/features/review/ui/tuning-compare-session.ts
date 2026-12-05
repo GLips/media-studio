@@ -1,4 +1,4 @@
-import { useHotkeys } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { TuningChange, TuningRoundView, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import type { TuningPane } from './tuning-compare-pane.tsx';
@@ -84,17 +84,11 @@ export function useTuningCompareSession({ view, current, write, onViewChange, on
       setFailure({ change, reason: error instanceof Error ? error.message : 'Could not save take' }); return false;
     } finally { saving.current = false; setBusy(false); }
   }
-  useHotkeys(hotkeysEnabled ? [
-    { hotkey: '\\', callback: () => hold(true), options: { meta: { group: 'compare', name: 'Flip (hold)' } } },
+  useStudioHotkeys(hotkeysEnabled ? [
+    { hotkey: '\\', callback: () => hold(true), options: { requireReset: true, onRelease: () => hold(false), meta: { group: 'compare', name: 'Flip (hold)' } } },
     { hotkey: 'W', callback: () => showMode('wipe'), options: { requireReset: true, meta: { group: 'compare', name: 'Wipe' } } },
     { hotkey: 'Shift+W', callback: () => showMode('two-up'), options: { requireReset: true, meta: { group: 'compare', name: 'Side by side' } } },
   ] : []);
-  useEffect(() => {
-    function keyUp(event: KeyboardEvent) { if (event.code === 'Backslash' || event.key === '\\') hold(false); }
-    const reset = () => hold(false);
-    window.addEventListener('keyup', keyUp); window.addEventListener('blur', reset);
-    return () => { window.removeEventListener('keyup', keyUp); window.removeEventListener('blur', reset); };
-  }, []);
   return { opened, toggle, side, latch, hold, wiping, twoUp, showMode, busy, save, motion,
     selected, presented, peek, preview, shown, split, compareWithCurrent, choose, takes, failure };
 }

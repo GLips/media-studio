@@ -1,4 +1,5 @@
-import { useHotkeys, type UseHotkeyDefinition } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
+import type { UseHotkeyDefinition } from '@tanstack/react-hotkeys';
 import { libraryFlagBeside, type LibraryFlagFilter } from '#lib/footage/library/models/library-flags.ts';
 import type { LibraryItemScreenValue } from './library-item-context.tsx';
 import { LIBRARY_VOLUME_STEP } from './library-item-playback.ts';
@@ -57,5 +58,5 @@ export function useLibraryItemHotkeys(screen: LibraryItemScreenValue) {
   // Not from a field: there Escape is the composer's.
   if (focused) defs.push(libraryKey('Escape', 'Leave flag', () => focusFlag(undefined), true));
   else if (marked) defs.push(libraryKey('Escape', 'Clear range', () => setMarked(null), true));
-  useHotkeys(defs);
+  useStudioHotkeys(defs);
 }

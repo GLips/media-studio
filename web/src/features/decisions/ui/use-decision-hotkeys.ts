@@ -1,4 +1,5 @@
-import { useHotkeys, type UseHotkeyDefinition } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
+import type { UseHotkeyDefinition } from '@tanstack/react-hotkeys';
 import { decisionCandidateBeside } from './decision-two-up-pair.ts';
 import type { DecisionScreenValue } from './decision-screen-context.tsx';
 
@@ -64,5 +65,5 @@ export function useDecisionHotkeys(screen: DecisionScreenValue) {
       }, true),
     );
   }
-  useHotkeys(defs);
+  useStudioHotkeys(defs);
 }

@@ -1,7 +1,7 @@
-import { getKeyStateTracker, useHotkeys, type UseHotkeyDefinition } from '@tanstack/react-hotkeys';
+import { getKeyStateTracker, type UseHotkeyDefinition } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import { reviewMediaIsTimed } from '#lib/output/review/models/review-context.ts';
 import { type PlacedReviewThread, reviewNoteLoopOf } from '#lib/output/review/models/review-placement.ts';
-import { hotkeySequencePending } from '#web/shared/ui/use-global-hotkeys.ts';
 import type { ReviewLoopRange } from './review-playback-store.ts';
 import { useReviewScreen, type ReviewScreenMode, type ReviewScreenValue } from './review-screen-context.tsx';
 import { useReviewThreads } from './use-review-threads.ts';
@@ -66,12 +66,12 @@ export function useReviewPlaybackHotkeys() {
   const threads = useReviewThreads();
   const sceneStarts = (artifact.scenes ?? []).map((s) => s.from);
   const cueFrames = [...new Set((artifact.marks?.moments ?? []).map((m) => m.frame))].toSorted((a, b) => a - b);
+  const edits = [...new Set([...sceneStarts, ...cueFrames])].toSorted((a, b) => a - b);
   const jump = (frames: readonly number[], direction: -1 | 1) => () => {
     const to = reviewFrameBeside(frames, playback.frameNow(), direction);
     if (to !== undefined) playback.seek(to);
   };
   const noteAtPlayhead = () => {
-    if (hotkeySequencePending()) return;
     playback.pause();
     const frame = playback.frameNow(), writtenOn = { path: artifact.path, hash: artifact.render.hash };
     const marked = search.in !== undefined || search.out !== undefined
@@ -97,6 +97,12 @@ export function useReviewPlaybackHotkeys() {
     playbackKey('End', 'End', () => playback.seek(timing.durationInFrames - 1)),
     playbackKey('I', 'Mark in', () => setSearch({ in: playback.frameNow() })),
     playbackKey('O', 'Mark out', () => setSearch({ out: playback.frameNow() })),
+    playbackKey('Alt+I', 'Clear in', () => setSearch({ in: undefined })),
+    playbackKey('Alt+O', 'Clear out', () => setSearch({ out: undefined })),
+    playbackKey('Shift+I', 'Go to in', () => playback.seek(search.in ?? 0)),
+    playbackKey('Shift+O', 'Go to out', () => playback.seek(search.out ?? timing.durationInFrames - 1)),
+    playbackKey('ArrowUp', 'Previous edit or cue', jump(edits, -1)),
+    playbackKey('ArrowDown', 'Next edit or cue', jump(edits, 1)),
     playbackKey('Alt+X', 'Clear marks', () => setSearch({ in: undefined, out: undefined })),
     // Shifted brackets are spelled raw: the typed spellings leave out shifted punctuation, which moves with the layout.
     playbackKey({ key: '[', shift: true }, 'Previous scene', jump(sceneStarts, -1)),
@@ -120,5 +126,5 @@ export function useReviewPlaybackHotkeys() {
     },
   ];
   // Left out rather than disabled: a disabled key still holds its binding, and the Board binds the arrows and Enter.
-  useHotkeys(reviewMediaIsTimed(artifact.kind) ? keys.filter((k) => k.modes.includes(mode)) : []);
+  useStudioHotkeys(reviewMediaIsTimed(artifact.kind) ? keys.filter((k) => k.modes.includes(mode)) : []);
 }

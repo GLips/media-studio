@@ -1,6 +1,6 @@
 import { Group } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
-import { useHotkeys } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from './studio-keymap.ts';
 import { LayoutGrid, List } from 'lucide-react';
 import { IconButton } from './icon-button.tsx';
 import { colors, radius } from './theme.stylex.ts';
@@ -22,7 +22,7 @@ const STUDIO_COLLECTION_VIEW_ACTION = 'List or grid';
  */
 export function StudioCollectionViewToggle({ bindsKey = true }: { readonly bindsKey?: boolean }) {
   const { view, setView } = useStudioCollectionView();
-  useHotkeys(bindsKey ? [
+  useStudioHotkeys(bindsKey ? [
     { hotkey: 'V', callback: () => setView(view === 'grid' ? 'list' : 'grid'), options: { meta: { group: 'global', name: STUDIO_COLLECTION_VIEW_ACTION } } },
   ] : []);
   return (

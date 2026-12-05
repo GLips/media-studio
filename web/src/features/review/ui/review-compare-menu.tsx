@@ -1,6 +1,6 @@
 import { Group, Menu, Text, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
-import { useHotkeys } from '@tanstack/react-hotkeys';
+import { useStudioHotkeys } from '#web/shared/ui/studio-keymap.ts';
 import { ArrowLeftRight, Columns2, Diff } from 'lucide-react';
 import { useState } from 'react';
 import { HotkeyTooltip } from '#web/shared/ui/hotkey-tooltip.tsx';
@@ -38,7 +38,7 @@ export function ReviewCompareMenu() {
   const sliced = useReviewSplices().laid.length > 0;
   const [opened, setOpened] = useState(false);
   // Left out, not disabled, with nothing to choose: a disabled key still holds its binding.
-  useHotkeys(other ? [{ hotkey: 'V', callback: () => setOpened((o) => !o), options: { meta: { group: 'compare', name: 'Compare with' } } }] : []);
+  useStudioHotkeys(other ? [{ hotkey: 'V', callback: () => setOpened((o) => !o), options: { meta: { group: 'compare', name: 'Compare with' } } }] : []);
   if (!other) return null;
   const choices = versions.filter((v) => v.hash !== artifact.render.hash).toReversed();
   const comparing = search.vs !== undefined;
