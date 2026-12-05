@@ -325,7 +325,9 @@ export { PaintedShot, PaintedShotCanvas } from '#lib/paint/shot/studio/painted-s
 /** Bind review controls to the piece and declare the artifact paths that open them. */
 export { defineVideoTuning, type VideoTuningBinding, type VideoTuning } from '#lib/picture/composition/studio/video-tuning.ts';
 /** Describe a bounded value, a choice of treatments, or an arrival curve. */
-export { numberKnob, choiceKnob, curveKnob } from '#lib/platform/tuning/models/tuning-knobs.ts';
+export { defineTuningGizmo } from '#lib/platform/tuning/models/tuning-gizmo.ts';
+export { withTuningField } from '#lib/platform/tuning/studio/tuning-field.ts';
+export { defineTuningKnob, numberKnob, choiceKnob, curveKnob } from '#lib/platform/tuning/models/tuning-knobs.ts';
 /** Sample the authored ease or the reviewer's cubic at normalized progress. */
 export { tuningCurveAt } from '#lib/platform/tuning/models/tuning-curve.ts';
 /** Start a take with the complete set of authored defaults. */

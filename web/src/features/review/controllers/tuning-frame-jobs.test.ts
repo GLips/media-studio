@@ -62,3 +62,17 @@ test('unobserved dependencies bypass reuse, failures permit retry, and completed
   assert.throws(() => jobs.frameJob(first.id), /expired/);
   assert.equal(jobs.frameJob(next.id).state, 'ready');
 });
+
+test('reopening a round finds its last completed proof even after browsing an older job', async () => {
+  const jobs = createTuningFrameJobs();
+  jobs.setGeneration(project, input.round.epoch);
+  const first = jobs.requestFrame(project, input, async () => png);
+  await setImmediate();
+  jobs.requestFrame(project, { ...input, frame: 9 }, async () => png);
+  await setImmediate();
+  jobs.frameJob(first.id);
+  assert.equal(jobs.lastChecked(project, input.round)?.frame, 9);
+  assert.equal(jobs.lastChecked(project, { ...input.round, subject: { kind: 'video', composition: 'other' } }), null);
+  jobs.setGeneration(project, 'new');
+  assert.equal(jobs.lastChecked(project, input.round), null);
+});

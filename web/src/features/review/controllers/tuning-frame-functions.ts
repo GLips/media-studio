@@ -24,3 +24,10 @@ export const frameJobFn = createServerFn({ method: 'GET' }).validator(Schema.toS
     observeTuningGeneration(projectLocationOfRef(job.request.round.project));
     return tuningFrameJobs.frameJob(data);
   });
+
+export const lastCheckedFrameFn = createServerFn({ method: 'GET' }).validator(Schema.toStandardSchemaV1(ReviewTuningKeySchema))
+  .handler(({ data }) => {
+    const at = projectLocationOfRef(data.project);
+    observeTuningGeneration(at);
+    return tuningFrameJobs.lastChecked(at.dir, data);
+  });

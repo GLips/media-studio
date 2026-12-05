@@ -1,3 +1,4 @@
+import { tuningGripMarkOf } from '#lib/platform/tuning/studio/tuning-field.ts';
 import { Box, UnstyledButton } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
@@ -43,6 +44,7 @@ export function TuningPictureGrip(props: TuningGripInput & { revealed: boolean; 
     return g;
   }
   function end(commit: boolean) {
+    if (gesture.current && commit) props.onSelectGrip?.(grip);
     gesture.current?.finish(commit);
     gesture.current = null;
     setStartValue(null);
@@ -71,6 +73,7 @@ export function TuningPictureGrip(props: TuningGripInput & { revealed: boolean; 
     g.nudge(dx, dy, e.shiftKey ? 10 : 1);
   }
   const current = values[knob.id];
+  const mark = tuningGripMarkOf(knob, current);
   const delta = startValue !== null && typeof current === 'number' ? current - startValue : null;
   const atBound = current === knob.editor.min || current === knob.editor.max;
   return (
@@ -97,7 +100,7 @@ export function TuningPictureGrip(props: TuningGripInput & { revealed: boolean; 
         if (e.key.startsWith('Arrow')) { e.stopPropagation(); if (gesture.current) end(true); }
       }}
       onBlur={() => { hover(false); if (gesture.current?.pointerId === undefined) end(true); }}>
-      <Box component="span" {...stylex.props(styles.square)} />
+      {mark ?? <Box component="span" {...stylex.props(styles.square)} />}
       {over && startValue === null && <Box component="span" fz="xs" {...stylex.props(styles.bubble)}>{props.verb}</Box>}
       {startValue !== null && typeof current === 'number' && <Box component="span" fz="xs" {...stylex.props(styles.bubble)}>
         {format(current)}{knob.unit} · {delta !== null && delta >= 0 ? '+' : ''}{format(delta ?? 0)}{atBound ? ' · limit' : ''}

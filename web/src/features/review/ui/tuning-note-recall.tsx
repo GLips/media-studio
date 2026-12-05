@@ -11,20 +11,21 @@ export type TuningNoteToRead = { note: TuningViewerNote; imageUrl?: string; text
 
 /** Opening a note is read-only. A compatible snapshot can be landed explicitly after reading it. */
 export function TuningNoteRecall<P>({
-  record,
+  record, sourceSize,
   decided,
   round,
   tuning,
   renderPicture,
   apply,
 }: {
-  record: TuningNoteToRead;
+  record: TuningNoteToRead; sourceSize: { width: number; height: number };
   decided: boolean;
   round: TuningRoundKey;
   tuning: Tuning<P>;
   renderPicture: (frame: TuningViewerFrame<P>) => ReactNode;
   apply: (values: TuningValues) => void;
 }) {
+  const ratio = sourceSize.width / sourceSize.height;
   const { note, imageUrl } = record;
   const { seen, snapshot } = note.context;
   const sameSource =
@@ -49,7 +50,7 @@ export function TuningNoteRecall<P>({
   else picture = <Text c={colors.dim}>Source changed · Frame grab unavailable</Text>;
   return (
     <Box {...stylex.props(s.root)}>
-      <Box {...stylex.props(s.recalled)}>{picture}</Box>
+      <Box {...stylex.props(s.recalled)}><Box {...stylex.props(s.media, s.fit(`min(100cqw, ${ratio * 100}cqh)`, ratio, 0, 0))}>{picture}</Box></Box>
       <Group gap="gap" p="inset">
         <Text fw={600}>{take.label}</Text>
         <Text size="xs" c="dimmed">

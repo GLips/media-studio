@@ -17,7 +17,17 @@ export function tuningStrideControls(
   const start = ruler.from[id],
     stop = ruler.to[id],
     now = values[id];
-  if (id !== knob.id || typeof start !== 'number' || typeof stop !== 'number' || typeof now !== 'number' || start === stop)
+  if (id !== knob.id) return undefined;
+  if (knob.editor.stride) {
+    if (JSON.stringify(start) === JSON.stringify(stop)) return undefined;
+    return (['further', 'back-off'] as const).map(kind => {
+      const next = knob.editor.stride?.(kind, start, stop, now);
+      const enabled = next && knob.editor.validate(next.value) && JSON.stringify(next.value) !== JSON.stringify(now);
+      const label = kind === 'further' ? 'Further' : 'Back off';
+      return { kind, label: next ? `${label} · ${next.label}` : label, disabled: !enabled, values: enabled ? { ...values, [id]: next.value } : values };
+    });
+  }
+  if (typeof start !== 'number' || typeof stop !== 'number' || typeof now !== 'number' || start === stop)
     return undefined;
   const resolved = resolve(values);
   const grip = (r: ResolvedTuning<unknown>) => r.lanes.find((l) => l.id === id)?.grip?.frame;

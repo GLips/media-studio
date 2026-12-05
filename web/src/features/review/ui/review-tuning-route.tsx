@@ -17,6 +17,7 @@ import { REVIEW_ID_BYTES, reviewIdOfBytes } from '#lib/output/review/models/revi
 import { useProjectStill, projectTuningRound, ProjectVideoPlayer, ProjectStillPreview, useProjectVideo } from '#web/features/video-preview/index.ts';
 import { StudioShell } from '#web/shared/ui/studio-shell.tsx';
 import { reviewTuning } from '../controllers/review-tuning.ts';
+import { lastCheckedFrameFn } from '../controllers/tuning-frame-functions.ts';
 import { tuningFrames } from '../controllers/tuning-frames.ts';
 import { useReviewOps } from '../controllers/use-review-ops.ts';
 import { useReviewSearch } from '../controllers/review-search.ts';
@@ -50,6 +51,8 @@ function LoadedRound<P>({ artifact, initial, tuning, round, size, frame, renderP
   const [pin, setPin] = useState<TuningNoteDraft>();
   const pulse = useProjectPulse(round.project);
   const records = useQuery(reviewFileQueryOptions(round.project, pulse.revision));
+  const proof = useQuery({ queryKey: ['last-checked-frame', round], queryFn: () => lastCheckedFrameFn({ data: round }),
+    enabled: tuning.knobs.some(k => k.live === 'checked-only'), refetchOnWindowFocus: false });
   const file = records.data;
   const notes = file?.threads.filter(t => t.anchor.tuning && reviewTuningTopic(t.anchor.tuning.snapshot.round) === reviewTuningTopic(round));
   const focused = notes?.find(t => t.id === search.note);
@@ -61,12 +64,12 @@ function LoadedRound<P>({ artifact, initial, tuning, round, size, frame, renderP
     <Menu.Dropdown>{notes.map(note => <Menu.Item key={note.id} onClick={() => setSearch({ note: note.id })}>
       {note.anchor.tuning?.seen.side} · {note.entries[0].text}
     </Menu.Item>)}</Menu.Dropdown></Menu>;
-  if (records.isPending) return <Text>Loading review…</Text>;
+  if (records.isPending || proof.isLoading) return <Text>Loading review…</Text>;
   if (fileReview && search.note && file && !focused) return fileReview;
   return <StudioShell start={<Text>{round.project} · Live draft</Text>} end={<>{noteMenu}{renderSwitch}</>}>
     <ReviewThreadScopeProvider value={{ project: round.project, subject: { on: 'project' }, draft, ops, media: null, threads: undefined, search, setSearch }}>
       <TuningViewer tuning={tuning} initial={initial} review={service} sourceSize={size}
-        contextLanes={contextLanes} inspectionFrame={inspectionFrame} noteToRead={noteToRead}
+        lastChecked={proof.data ?? undefined} contextLanes={contextLanes} inspectionFrame={inspectionFrame} noteToRead={noteToRead}
         formatStrip={<Text size="xs" px="inset">{size.width} × {size.height} · {round.subject.kind === 'still' ? round.subject.preset : 'Proof frame'}</Text>}
         initialFrame={frame ?? search.f ?? (file && roundArrivalFrame(file, round))} renderPicture={renderPicture} displayedFrame={displayed}
         suspended={drawing && draft.isOpen}

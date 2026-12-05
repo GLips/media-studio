@@ -150,7 +150,7 @@ export function TuningPictureOverlay(props: PictureOverlay) {
       {active && shown && label && <>
         <Box {...stylex.props(styles.outline, active === target && styles.picked, inRect(shown), shadows.groundRing)} />
         <Box fz="sm" {...stylex.props(styles.label, active !== target && styles.hoverLabel, shadows.groundRing, styles.anchor(label.x, label.y), label.below && styles.labelBelow)}>
-          <Scan size={12} />{tuningTargetName(active, names)}
+          <Scan size={12} />{grips.find(g => g.target === active)?.label ?? tuningTargetName(active, names)}
           {active === target && <UnstyledButton {...stylex.props(styles.note)} onClick={props.onNoteHere}>Note here</UnstyledButton>}
         </Box>
       </>}
@@ -166,7 +166,7 @@ export function TuningPictureOverlay(props: PictureOverlay) {
         const edgeHeight = grip.axis === 'x' && rect && Math.abs(grip.at.y - rect.y - rect.height / 2) < 0.001 &&
           Math.min(Math.abs(grip.at.x - rect.x), Math.abs(grip.at.x - rect.x - rect.width)) < 0.001 ? rect.height : undefined;
         return knob && <TuningPictureGrip edgeHeight={edgeHeight} key={grip.knob + grip.target} {...props} resolved={props.editResolution ?? resolved} grip={grip} knob={knob}
-          verb={knob.unit === '×' ? 'Drag to resize' : `Drag to adjust ${knob.label}`} revealed={active === grip.target}
+          verb={grip.label ?? (knob.unit === '×' ? 'Drag to resize' : `Drag to adjust ${knob.label}`)} revealed={!!grip.label && !edgeHeight || active === grip.target}
           onBegin={id => { onTarget(grip.target, grip.at); props.onBegin(id); }} />;
       })}
       {grips.filter(g => g.target === target && g.knob === props.stride?.id).map(g => <Box key={g.knob}

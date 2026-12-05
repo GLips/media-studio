@@ -23,8 +23,11 @@ export type TuningKnob<T extends TuningJson = TuningJson> = {
 export type TuningEditor<T extends TuningJson> = {
   validate(value: TuningJson): value is T;
   /** Built-in control the reviewer can present for this domain value. */
-  view: 'number' | 'choice' | 'curve' | 'timing';
+  view: 'number' | 'choice' | 'curve' | 'timing' | 'custom';
   min?: number; max?: number; step?: number; choices?: readonly T[];
+  /** Optional authored steps for a domain such as a palette or a world-space vector. */
+  nudge?(value: T, dx: number, dy: number): T;
+  stride?(action: 'further' | 'back-off', from: T, to: T, current: T): { value: T; label: string };
 };
 export type TuningEdge = { span: TuningSpan; grip: 'from' | 'to'; changesSceneEnd: boolean };
 export type TuningResolvedLane = {
@@ -33,7 +36,7 @@ export type TuningResolvedLane = {
 };
 export type TuningRect = { x: number; y: number; width: number; height: number }; // normalized
 export type TuningPoint = { x: number; y: number };
-export type TuningCanvasGrip = { knob: string; target: string; at: TuningPoint; axis: 'x' | 'y' | 'both' };
+export type TuningCanvasGrip = { knob: string; target: string; at: TuningPoint; axis: 'x' | 'y' | 'both'; label?: string; audition?: { from: number; end: number; park: number; loop: boolean } };
 export type TuningCurveValue = 'original' | { x1: number; y1: number; x2: number; y2: number };
 export type ResolvedTuning<Piece> = {
   piece: Piece; fps: number; frames: number; lanes: readonly TuningResolvedLane[];

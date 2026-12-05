@@ -1,9 +1,10 @@
+import { isDeepStrictEqual } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
-import type { TuningFrameJob, TuningFrameRequest } from '#lib/platform/tuning/models/tuning.ts';
+import type { TuningFrameJob, TuningFrameRequest, TuningRoundKey } from '#lib/platform/tuning/models/tuning.ts';
 import { tuningSnapshotDigest } from '#lib/platform/tuning/models/tuning-values.ts';
 
 type Draw = (project: string, request: TuningFrameRequest, drawing: () => void, signal: AbortSignal) => Promise<Buffer>;
-type Entry = { job: TuningFrameJob; project: string; key: string; bytes: number; worker: AbortController };
+type Entry = { job: TuningFrameJob; project: string; key: string; bytes: number; finished: number; worker: AbortController };
 const expired = 'Source or media changed. Request a frame from the current draft.';
 
 /** One store per web process. Project paths and observed epochs come only from the server's source loader. */
@@ -12,7 +13,7 @@ export function createTuningFrameJobs({ maxEntries = 32, maxBytes = 64 * 1024 * 
   const entries = new Map<string, Entry>();
   const reusable = new Map<string, Entry>();
   const completed = new Map<string, Entry>();
-  let bytes = 0, pending = 0;
+  let bytes = 0, pending = 0, sequence = 0;
 
   function forgetKey(entry: Entry) {
     if (reusable.get(entry.key) === entry) reusable.delete(entry.key);
@@ -71,7 +72,7 @@ export function createTuningFrameJobs({ maxEntries = 32, maxBytes = 64 * 1024 * 
       if (pending >= maxPending) throw new Error('The checked-frame queue is full. Retry when a job finishes.');
       const request = structuredClone(input), id = randomUUID();
       const job: TuningFrameJob = { request, id, state: 'queued' };
-      const entry: Entry = { job, project, key, bytes: 0, worker: new AbortController() };
+      const entry: Entry = { job, project, key, bytes: 0, finished: 0, worker: new AbortController() };
       entries.set(id, entry);
       if (epoch !== undefined) reusable.set(key, entry);
       pending++;
@@ -85,6 +86,7 @@ export function createTuningFrameJobs({ maxEntries = 32, maxBytes = 64 * 1024 * 
           if (imageUrl.length > maxBytes) throw new Error('The checked frame exceeds the image cache capacity.');
           entry.job = { request, id, state: 'ready', imageUrl, imageHash: createHash('sha256').update(png).digest('hex') };
           entry.bytes = imageUrl.length;
+          entry.finished = ++sequence;
           finish(entry);
         } catch (error) {
           if (entry.job.state !== 'failed') fail(entry, error instanceof Error ? error.message : String(error));
@@ -93,6 +95,19 @@ export function createTuningFrameJobs({ maxEntries = 32, maxBytes = 64 * 1024 * 
         }
       })();
       return job;
+    },
+
+    lastChecked(project: string, round: TuningRoundKey) {
+      let latest = 0;
+      let proof = null;
+      for (const entry of completed.values()) {
+        const { job } = entry;
+        if (entry.project === project && entry.finished > latest && job.state === 'ready' && isDeepStrictEqual(job.request.round, round)) {
+          latest = entry.finished;
+          proof = { frame: job.request.frame, values: job.request.values, imageHash: job.imageHash, imageUrl: job.imageUrl };
+        }
+      }
+      return proof;
     },
 
     frameJob(id: string) {
