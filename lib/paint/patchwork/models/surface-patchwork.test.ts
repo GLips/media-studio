@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, SphereGeometry, type Object3D } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, SphereGeometry, TorusGeometry, type Object3D } from 'three';
 import { shotCameraLookingAt } from '#lib/picture/shot-camera/models/shot-camera.ts';
 import { defineSubjectFromThree, type SubjectThreeAnnotation } from '#lib/paint/subject/models/subject-three.ts';
 import { findSubjectPart } from '#lib/paint/subject/models/subject.ts';
-import { checkPatchwork, patchworkFaults } from './patchwork-check.ts';
+import { checkPatchwork, patchworkFaults, patchworkNarrows } from './patchwork-check.ts';
 import { surfacePatchwork, type Patchwork, type PatchworkNetwork } from './surface-patchwork.ts';
 import { surfacePatchCut, type SurfacePatchCutSettings } from './surface-patch-cut.ts';
 
@@ -93,13 +93,14 @@ test('detail ruled absorbed goes into the patch around it, with no border of its
 test('the patchwork check names dead ends, self borders, narrow pieces and small pieces, and refuses a drawing with any', () => {
   const map: PatchworkNetwork = {
     pieces: [{ patch: { kind: 'patch', key: 'a', part: 'p', seed: 1 }, area: 400, rings: [square(0, 0, 20)] },
-      { patch: { kind: 'patch', key: 'b', part: 'p', seed: 2 }, area: 60, rings: [square(20, 0, 3)] }],
+      { patch: { kind: 'patch', key: 'b', part: 'p', seed: 2 }, area: 400, rings: [[{ x: 20, y: 0 }, { x: 22, y: 0 }, { x: 22, y: 200 }, { x: 20, y: 200 }]] },
+      { patch: { kind: 'patch', key: 'c', part: 'p', seed: 3 }, area: 9, rings: [square(40, 0, 3)] }],
     junctions: [{ x: 10, y: 0 }, { x: 10, y: 8 }],
     borders: [
-      // A dead end into piece a, and two parallel borders 2 px apart for 20 px.
+      // A dead end into piece a, and two parallel borders 2 px apart for 200 px, a neck no tip's worth of lead covers.
       { points: [{ x: 10, y: 0 }, { x: 10, y: 8 }], left: 0, right: 0, closed: false, from: 0, to: 1 },
-      { points: [{ x: 20, y: 0 }, { x: 20, y: 20 }], left: 0, right: 1, closed: true },
-      { points: [{ x: 22, y: 0 }, { x: 22, y: 20 }], left: 1, right: -1, closed: true },
+      { points: [{ x: 20, y: 0 }, { x: 20, y: 200 }], left: 0, right: 1, closed: true },
+      { points: [{ x: 22, y: 0 }, { x: 22, y: 200 }], left: 1, right: -1, closed: true },
     ],
   };
   const faults = patchworkFaults(map, minimums);
@@ -129,4 +130,49 @@ test('a merge the drawing before made holds while the patch stays small, so its 
   const apart = alone.pieces.find((piece, p) => p !== small.p && !alone.borders.some(b => [b.left, b.right].includes(small.p) && [b.left, b.right].includes(p)))!.patch;
   const kept = surfacePatchwork(subject, settings, { ...alone, mergedInto: new Map([[small.piece.patch.key, apart]]) });
   assert.ok(kept.pieces.some(piece => piece.patch.key === small.piece.patch.key));
+});
+
+test('a narrow belongs to the piece it pinches, and a tip of a piece under minArea is no narrow', () => {
+  const patch = { kind: 'patch', key: 'cord', part: 'p', seed: 1 } as const;
+  // A hairpin 2 px thick, bent round on itself, with vertices only at its corners: one border, piece one side, outside the other, all along it. Outside
+  // lies 10 px across between its arms, so only the piece is narrow.
+  const hairpin = [{ x: 0, y: 0 }, { x: 200, y: 0 }, { x: 200, y: 14 }, { x: 0, y: 14 }, { x: 0, y: 12 }, { x: 198, y: 12 }, { x: 198, y: 2 }, { x: 0, y: 2 }];
+  const bent: PatchworkNetwork = { pieces: [{ patch, area: 820, rings: [hairpin] }], junctions: [], borders: [{ points: [...hairpin, hairpin[0]], left: -1, right: 0, closed: true }] };
+  const narrows = patchworkNarrows(bent, minimums);
+  assert.ok(narrows.length > 0 && narrows.every(n => n.piece === 0));
+  // A loop of glass 2 px wide round an eye, its corners its only vertices: thin all round, outline to hole.
+  const outer = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }], eye = [{ x: 2, y: 2 }, { x: 2, y: 98 }, { x: 98, y: 98 }, { x: 98, y: 2 }];
+  const loop: PatchworkNetwork = { pieces: [{ patch, area: 784, rings: [outer, eye] }], junctions: [], borders: [{ points: outer, left: -1, right: 0, closed: true }, { points: eye, left: -1, right: 0, closed: true }] };
+  assert.ok(patchworkNarrows(loop, minimums).some(n => n.piece === 0));
+  // A wedge whose last 4 px narrow under minWidth cuts off a tip a few px² big, which the lead covers.
+  const wedge = [{ x: 0, y: 0 }, { x: 40, y: 10 }, { x: 0, y: 20 }];
+  const tipped: PatchworkNetwork = { pieces: [{ patch, area: 400, rings: [wedge] }], junctions: [], borders: [{ points: [...wedge, wedge[0]], left: -1, right: 0, closed: true }] };
+  assert.deepEqual(patchworkNarrows(tipped, minimums), []);
+});
+
+test('a cord thinner than minWidth hanging off a body keeps its glass to its end, straight or looped', () => {
+  const head = shotCameraLookingAt({ frame: { width: 320, height: 320 }, fov: 40, near: 0.1, far: 100 }, { position: [0, 0, 12], target: [0, 0, 0] });
+  const lowestGlass = (loop: boolean, swing: number) => {
+    const material = new MeshBasicMaterial(), root = Object.assign(new Group(), { name: 'figure' }), hang = Object.assign(new Group(), { name: 'hang' });
+    const body = Object.assign(new Mesh(new BoxGeometry(3, 2, 2), material), { name: 'body' });
+    const cord = Object.assign(new Mesh(loop ? new TorusGeometry(0.8, 0.03, 8, 48) : new CylinderGeometry(0.03, 0.03, 3, 8, 8), material), { name: 'cord' });
+    body.position.y = 1.5;
+    hang.position.y = 0.5;
+    hang.rotation.z = swing;
+    cord.position.y = loop ? -0.8 : -1.5;
+    hang.add(cord);
+    root.add(body, hang);
+    const subject = defineSubjectFromThree({
+      id: 'figure', root, camera: head, cellPx: 1.5,
+      annotations: new Map<Object3D, SubjectThreeAnnotation<'body' | 'cord', never>>([[body, { kind: 'part', part: 'body' }], [cord, { kind: 'part', part: 'cord' }]]),
+      materials: [{ id: 'clay', localColor: '#a0522d' }], parts: [{ id: 'body', material: 'clay' }, { id: 'cord', material: 'clay' }], features: [],
+    });
+    const map = surfacePatchwork(subject, { ...drawing, cut: surfacePatchCut(subject.surface!, { seed: 'test', rule: part => (part === 'cord' ? { kind: 'whole' } : { kind: 'cut', area: 2 }) }) });
+    return Math.max(...map.pieces.flatMap(p => p.rings.flat().map(v => v.y)));
+  };
+  // The straight cord's end sits near y 252 on the frame, the loop's foot near 205; the body ends near 160.
+  for (const swing of [0, 0.3]) {
+    assert.ok(lowestGlass(false, swing) > 240, `straight cord at swing ${swing}`);
+    assert.ok(lowestGlass(true, swing) > 195, `looped cord at swing ${swing}`);
+  }
 });
