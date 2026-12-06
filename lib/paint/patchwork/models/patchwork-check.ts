@@ -3,7 +3,7 @@
 // and are never too short to cut; no piece is under the minimum. surfacePatchwork builds a network that keeps them, and
 // this proves it did, drawing by drawing. (A leaded window keeps these rules: its cames are the borders.)
 
-import { stampRingArea, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
+import { stampPolygonInside, stampRingArea, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 import type { PatchworkNetwork } from './surface-patchwork.ts';
 
 /**
@@ -36,9 +36,22 @@ function properCross(a: StampPoint, b: StampPoint, c: StampPoint, d: StampPoint)
   return turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
 }
 
+/** Where `at` falls on the outline `rings`: the nearest point of its nearest edge, as ring, edge (from vertex) and point. */
+function outlinePlace(rings: readonly (readonly StampPoint[])[], at: StampPoint) {
+  let best = { ring: 0, edge: 0, along: 0, point: at, off: Infinity };
+  rings.forEach((ring, r) => ring.forEach((a, edge) => {
+    const b = ring[(edge + 1) % ring.length], dx = b.x - a.x, dy = b.y - a.y, length = dx * dx + dy * dy;
+    const along = length ? Math.max(0, Math.min(1, ((at.x - a.x) * dx + (at.y - a.y) * dy) / length)) : 0;
+    const point = { x: a.x + along * dx, y: a.y + along * dy }, off = Math.hypot(point.x - at.x, point.y - at.y);
+    if (off < best.off) best = { ring: r, edge, along, point, off };
+  }));
+  return best;
+}
+
 /**
  * Each place two borders run closer than `minWidth`: away from a junction both reach, or along one border folding back
- * on itself. `piece` is the piece between them (the side both borders bound), or -1 for the outside.
+ * on itself, unless the narrow cuts off a tip of its piece under `minArea`, which their lead covers.
+ * `piece` is the piece between them (the side both borders bound), or -1 for the outside.
  */
 export function patchworkNarrows(map: PatchworkNetwork, minimums: PatchworkMinimums): { readonly site: StampPoint; readonly piece: number }[] {
   const tile = minimums.minWidth, bins = new Map<string, { border: number; x: number; y: number; s: number }[]>(), narrows: { site: StampPoint; piece: number }[] = [];
@@ -54,14 +67,28 @@ export function patchworkNarrows(map: PatchworkNetwork, minimums: PatchworkMinim
   });
   const junctionsOf = (c: number) => { const border = map.borders[c]; return border.closed ? [] : [border.from, border.to]; };
   const nearJunction = (p: StampPoint, junction: number) => Math.hypot(p.x - map.junctions[junction].x, p.y - map.junctions[junction].y) < 2 * minimums.minWidth;
+  // The smaller side of `piece` a chord from p to q cuts off: a tip under minArea is lead's to cover, not a neck. The
+  // sites lie on the piece's outline, which shares every edge with its borders, so the chord splits it where they fall.
+  const cutOff = (piece: number, p: StampPoint, q: StampPoint) => {
+    if (piece < 0) return Infinity;
+    const rings = map.pieces[piece].rings, from = outlinePlace(rings, p), to = outlinePlace(rings, q);
+    // A chord from an outline to a hole's cuts nothing off: the piece runs on round the hole either way.
+    if (from.ring !== to.ring) return Infinity;
+    const ring = rings[from.ring], ahead = to.edge > from.edge || (to.edge === from.edge && to.along >= from.along);
+    const span = (to.edge - from.edge + ring.length) % ring.length || (ahead ? 0 : ring.length);
+    // The outline from p's point forward to q's, closed by the chord.
+    const part = Math.abs(stampRingArea([from.point, ...Array.from({ length: span }, (_, k) => ring[(from.edge + 1 + k) % ring.length]), to.point]));
+    return Math.min(part, Math.abs(stampRingArea(ring)) - part);
+  };
+  const sharedSides = (c: number, d: number) => [map.borders[c].left, map.borders[c].right].filter(side => side === map.borders[d].left || side === map.borders[d].right);
   const between = (c: number, i: number, d: number, q: StampPoint) => {
-    const a = map.borders[c], b = map.borders[d], shared = [a.left, a.right].filter(side => side === b.left || side === b.right);
+    const a = map.borders[c], b = map.borders[d], shared = sharedSides(c, d);
     if (shared.length === 1) return shared[0];
-    // One border folding back, or two bounding the same two pieces: the piece is on the side the gap opens to.
-    const line = lines[c].out, p = line[i], next = line[Math.min(i + 1, line.length - 1)], prev = line[Math.max(i - 1, 0)];
-    // A border's left is its direction turned by (−dy, dx), as tracePatchworkBorders traces it.
-    const leftward = -(next.y - prev.y) * (q.x - p.x) + (next.x - prev.x) * (q.y - p.y);
-    return leftward > 0 ? a.left : a.right;
+    // One border folding back, or two bounding the same two pieces: the piece the gap's middle lies in. The side the
+    // gap opens to by the border's direction misreads a tight fold, so a piece's thin neck read as a neck of outside.
+    const p = lines[c].out[i], mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+    const holds = (side: number) => side >= 0 && map.pieces[side].rings.filter(ring => stampPolygonInside(ring, mid.x, mid.y)).length % 2 === 1;
+    return [a.left, a.right, b.left, b.right].find(holds) ?? -1;
   };
   const reported = new Set<string>();
   map.borders.forEach((border, c) => {
@@ -73,8 +100,11 @@ export function patchworkNarrows(map: PatchworkNetwork, minimums: PatchworkMinim
             const apart = border.closed ? Math.min(Math.abs(p.s - q.s), lines[c].length - Math.abs(p.s - q.s)) : Math.abs(p.s - q.s);
             if (apart < Math.PI * minimums.minWidth) continue;
           } else if (junctionsOf(c).some(j => junctionsOf(q.border).includes(j) && nearJunction(p, j) && nearJunction(q, j))) continue;
-          const site = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, key = `${Math.round(site.x / minimums.minWidth)},${Math.round(site.y / minimums.minWidth)}`;
-          if (!reported.has(key)) { reported.add(key); narrows.push({ site, piece: between(c, i, q.border, q) }); }
+          const site = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, key = `${Math.round(site.x / minimums.minWidth)},${Math.round(site.y / minimums.minWidth)}`, piece = between(c, i, q.border, q);
+          // A chord along a piece both borders bound cuts its tip off, whichever side the middle falls on.
+          if (reported.has(key) || [piece, ...sharedSides(c, q.border)].some(side => cutOff(side, p, q) < minimums.minArea)) continue;
+          reported.add(key);
+          narrows.push({ site, piece });
         }
       }
     }
