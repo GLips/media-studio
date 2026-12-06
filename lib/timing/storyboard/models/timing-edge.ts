@@ -19,7 +19,7 @@ type EdgeBinding = {
 type TimingBounds = NonNullable<NonNullable<TuningResolvedLane['grip']>['bounds']>;
 
 /** The clock owns the ends of this domain. Before building it we can check units and the author's grid. */
-export function timingKnob(id: string, options: Pick<TuningKnob<number>, 'unit' | 'label' | 'initial' | 'placements'> & { step?: number }) {
+export function timingKnob(id: string, options: Pick<TuningKnob<number>, 'unit' | 'label' | 'description' | 'initial' | 'placements'> & { step?: number }) {
   if ('min' in options || 'max' in options) throw new Error(`Timing control ${id} takes its limits from the resolved span`);
   const { step } = options;
   if (step !== undefined && (!Number.isFinite(step) || step <= 0)) throw new Error(`Invalid timing grid for ${id}`);

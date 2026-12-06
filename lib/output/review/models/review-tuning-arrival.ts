@@ -14,6 +14,14 @@ export type ControlChange = { id: string; label: string; value?: TuningValues[st
 );
 export type RoundArrival = { carriedDraft?: boolean; issues?: readonly TuningCarryIssue[]; from: string; revision: number; changes: readonly ControlChange[] };
 
+/** The director's receipt follows the edits on the arriving draft. The full inventory is kept for migration and bake proofs. */
+export function landingChanges(file: ReviewFile, arrival?: RoundArrival): readonly ControlChange[] {
+  if (!arrival) return [];
+  const prior = file.decisions.find(d => d.id === arrival.from)?.tuning;
+  const set = new Set(prior?.differences.map(d => d.id));
+  return arrival.changes.filter(c => set.has(c.id) && c.kind !== 'retained' && c.kind !== 'unverified');
+}
+
 /** Keep the value domain across source edits, including edits that only rename a control. */
 export function roundControls(knobs: readonly TuningKnob[]): RoundControl[] {
   return knobs.map(({ id, label, unit, editor }) => {

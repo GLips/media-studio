@@ -12,7 +12,7 @@ export type VideoTuningBinding = { subject: Exclude<TuningSubject, { kind: 'stil
 export type VideoTuning = Tuning<VideoDef> & { bindings: readonly VideoTuningBinding[] };
 export type VideoTuningSource = { default?: VideoDef | null; tuning?: VideoTuning };
 type Controls = <T extends TuningJson>(knob: TuningKnob<T>) => T;
-type Inspection = PerformanceBindings & Pick<ResolvedTuning<VideoDef>, 'pictureHistory' | 'pictureInputs' | 'lanes' | 'tracks' | 'breakages' | 'samplePose' | 'region' | 'grips' | 'moveGrip'>;
+type Inspection = PerformanceBindings & Pick<ResolvedTuning<VideoDef>, 'beats' | 'pictureHistory' | 'pictureInputs' | 'lanes' | 'tracks' | 'breakages' | 'samplePose' | 'region' | 'grips' | 'moveGrip'>;
 
 function sameSubject(a: TuningSubject, b: VideoTuningBinding['subject']) {
   if (a.kind === 'still' || a.kind !== b.kind || a.composition !== b.composition) return false;

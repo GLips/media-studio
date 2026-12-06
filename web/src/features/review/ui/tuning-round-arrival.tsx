@@ -8,7 +8,7 @@ import type { TuningCarryIssue, TuningKnob, TuningRoundKey } from '#lib/platform
 import { reviewTuningTopic } from '#lib/output/review/models/review-tuning.ts';
 import type { ReviewFile } from '#lib/output/review/models/review-threads.ts';
 import { tuningTime } from './tuning-time.ts';
-import { carryIssueText, roundControls, subjectRoundHistory, type ControlChange } from '#lib/output/review/models/review-tuning-arrival.ts';
+import { carryIssueText, landingChanges, roundControls, subjectRoundHistory, type ControlChange } from '#lib/output/review/models/review-tuning-arrival.ts';
 
 const s = stylex.create({
   card: {
@@ -50,7 +50,7 @@ function arrivalStorageKey(round: TuningRoundKey) {
 /** An explicit frame in the URL wins. A return without one opens at the agent's proof cue. */
 export function roundArrivalFrame(file: ReviewFile, round: TuningRoundKey) {
   const record = file.decisions.findLast((d) => d.topic === reviewTuningTopic(round) && d.tuning?.current.round.epoch === round.epoch);
-  return record?.tuning?.arrival?.changes.find((c): c is Baked => c.kind === 'baked')?.proof.source.frame;
+  return landingChanges(file, record?.tuning?.arrival).find((c): c is Baked => c.kind === 'baked')?.proof.source.frame;
 }
 type Props = {
   file: ReviewFile;
@@ -74,11 +74,10 @@ export function TuningRoundArrival({ file, round, knobs, fps, carryIssues, openP
   const entry = history[active];
   const inspected = mode === 'history' && file.decisions.find((d) => d.id === entry?.id)?.tuning;
   const arrival = entry?.arrival;
-  const changes = arrival?.changes ?? [];
-  const primary = changes.filter(c => c.kind !== 'retained' && c.kind !== 'unverified');
+  const changes = landingChanges(file, arrival);
   const issues = arrival?.issues ?? [];
   const hasPins = !!arrival && file.threads.some(t => t.state !== 'resolved' && t.anchor.tuningDecision === arrival.from);
-  const hasNews = !!(primary.length || issues.length || hasPins);
+  const hasNews = !!(changes.length || issues.length || hasPins);
   useEffect(() => {
     if (hasNews && mode === 'arrival') localStorage.setItem(key, 'seen');
   }, [key, hasNews, mode]);
@@ -121,14 +120,13 @@ export function TuningRoundArrival({ file, round, knobs, fps, carryIssues, openP
       const time = shift && entry.epoch === round.epoch
         ? ` · ${tuningTime(Math.abs(shift), fps)} ${shift < 0 ? 'earlier' : 'later'}` : '';
       const setting = shift === undefined && change.value !== undefined && typeof change.value !== 'object'
-        && !['f', 'frames'].includes(change.unit ?? '') ? ` · ${change.value}${change.unit ?? ''}` : '';
+        && !['f', 'fr', 'frame', 'frames'].includes(change.unit ?? '') ? ` · ${change.value}${change.unit ?? ''}` : '';
       return `${change.label}${time || ''}${setting} · in the new version`;
     }
     const status = { added: 'new', changed: 'review again', retained: 'still adjustable', retired: 'retired',
       removed: 'removed this round', unverified: 'review again' };
     return `${change.label} · ${status[change.kind]}`;
   }
-  const visible = mode === 'history' ? changes : primary;
   const shot = changes.find((c): c is Baked => c.kind === 'baked')?.proof.cue;
   const title = mode === 'history' ? 'Round history' : [shot, `Round ${active + 1}`].filter(Boolean).join(' · ');
   return (
@@ -158,11 +156,11 @@ export function TuningRoundArrival({ file, round, knobs, fps, carryIssues, openP
           )}
           {inspected && (
             <Text size="xs" c="dimmed">
-              {inspected.differences.map((d) => `${d.label}${typeof d.after === 'object' || ['frames', 'f'].includes(d.unit ?? '') ? '' : ` ${d.after}${d.unit ?? ''}`}`).join(' · ') || 'Source defaults'}
+              {inspected.differences.map((d) => `${d.label}${typeof d.after === 'object' || ['f', 'fr', 'frame', 'frames'].includes(d.unit ?? '') ? '' : ` ${d.after}${d.unit ?? ''}`}`).join(' · ') || 'Source defaults'}
             </Text>
           )}
           <Group gap="gap">
-            {visible.map((c) =>
+            {changes.map((c) =>
               c.kind === 'baked' || (active === latest && ['added', 'changed', 'retained'].includes(c.kind)) ? (
                 <Button
                   key={c.id}

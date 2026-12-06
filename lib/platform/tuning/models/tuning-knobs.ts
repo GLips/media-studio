@@ -1,13 +1,13 @@
 import { isTuningCurve, tuningCurveAt } from './tuning-curve.ts';
 import type { TuningCurveValue, TuningEditor, TuningJson, TuningKnob, TuningValues } from './tuning.ts';
 
-type KnobOptions<T extends TuningJson> = Pick<TuningKnob<T>, 'label' | 'initial' | 'unit'> & Partial<Pick<TuningKnob<T>, 'placements' | 'live'>>;
+type KnobOptions<T extends TuningJson> = Pick<TuningKnob<T>, 'label' | 'description' | 'initial' | 'unit'> & Partial<Pick<TuningKnob<T>, 'placements' | 'live'>>;
 
 /** Define a project value with the same validation and defaults as the built-ins. */
 export function defineTuningKnob<T extends TuningJson>(id: string, options: KnobOptions<T>, editor: TuningEditor<T>): TuningKnob<T> {
   if (!id.trim() || !options.label.trim()) throw new Error('A tuning knob needs an ID and a label');
   if (!editor.validate(options.initial)) throw new Error(`Invalid initial value for ${id}`);
-  return { id, label: options.label, initial: options.initial, unit: options.unit, placements: options.placements ?? [], live: options.live ?? 'picture', editor };
+  return { id, label: options.label, description: options.description, initial: options.initial, unit: options.unit, placements: options.placements ?? [], live: options.live ?? 'picture', editor };
 }
 
 const exception = Symbol('range exception');

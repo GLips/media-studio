@@ -1,6 +1,7 @@
 import { validatePropertyGraph } from '#lib/platform/tuning/models/tuning-object.ts';
 import { retimeTrackEvent } from '#lib/platform/tuning/models/property-retime.ts';
 import { sampleTuningExtreme } from './tuning-extremes.ts';
+import { checkTuningPresentation } from './review-beat-audit.ts';
 import { checkTuningRange, tuningRange } from './review-range-audit.ts';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -33,6 +34,7 @@ function auditSource(tuning: Source) {
   return tuning.bindings.map(({ subject, path }) => {
     const resolved = tuning.resolve(subject, defaults);
     validatePropertyGraph(tuning.knobs, resolved);
+    checkTuningPresentation(tuning.knobs, tuning.groups, resolved);
     const { lanes, fps, frames } = resolved;
     for (const knob of tuning.knobs) {
       const lane = lanes.find(l => l.id === knob.id);
@@ -52,6 +54,7 @@ function auditSource(tuning: Source) {
         const values = { ...defaults, [knob.id]: value };
         try {
           const candidate = tuning.resolve(subject, values);
+          checkTuningPresentation(tuning.knobs, tuning.groups, candidate);
           sampleTuningExtreme(candidate, knob, values);
         } catch (error) {
           throw new Error(`${knob.id} = ${JSON.stringify(value)}: ${String(error)}`, {cause: error});

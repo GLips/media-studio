@@ -3,7 +3,7 @@ import type { Timeline } from '#lib/timing/timeline/models/timeline.ts';
 import { timingBounds, timingGridValue, timingKnob, tuningMomentFrame, withTimingEdge } from './timing-edge.ts';
 
 type SectionLength<T> = {
-  label: string; initial: number; min?: never; max?: never; step?: number;
+  label: string; description?: string; initial: number; min?: never; max?: never; step?: number;
   span: TuningSpan; target?: string; changesSceneEnd?: boolean;
   fill: (seconds: number) => T;
 };

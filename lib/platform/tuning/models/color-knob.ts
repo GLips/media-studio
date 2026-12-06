@@ -10,7 +10,7 @@ export function tuningColor(value: string, swatches: readonly TuningSwatch[]) {
 
 /** Pick a colour live on the picture. Swatches may keep stable domain keys beside free RGB values. */
 export function colorKnob(id: string, options: Pick<TuningKnob<string>, 'initial' | 'label'> &
-  Partial<Pick<TuningKnob<string>, 'placements' | 'live'>> & { swatches?: readonly TuningSwatch[] }) {
+  Partial<Pick<TuningKnob<string>, 'description' | 'placements' | 'live'>> & { swatches?: readonly TuningSwatch[] }) {
   const swatches = options.swatches ?? [];
   const keys = swatches.map(s => s.value ?? s.color);
   if (new Set(keys).size !== keys.length || swatches.some(s => !s.label.trim() || !rgb.test(s.color) ||

@@ -6,6 +6,7 @@ import { numberDomain, choiceDomain, pointDomain } from './property-domain.ts';
 import { composePropertyLayers, drivenProperty } from './property-layers.ts';
 import { setPropertyKey, samplePropertyKeys, type PropertyKeys } from './property-keys.ts';
 import { bindPropertyTrack, propertyTrack } from './property-track.ts';
+import type { TuningJson } from './tuning.ts';
 import { retimePropertyKey, retimeTrackEvent } from './property-retime.ts';
 import { propertyPictureInputs, validatePropertyGraph } from './tuning-object.ts';
 import { initialTuningValues } from './tuning-values.ts';
@@ -34,6 +35,31 @@ test('director keys mix with the moving base, have exact endpoints and local, se
   const switches = setPropertyKey(setPropertyKey({version:1,runs:[]},5,'on' as const),9,'off' as const);
   assert.equal(samplePropertyKeys(switches,3,'off',choice),'off');
   assert.equal(samplePropertyKeys(switches,8,'off',choice),'on');
+});
+
+// The leaf under test is a number property, so its samples are numbers.
+const sampledNumber = (value: TuningJson) => Number(value);
+
+test('a mark on a moving limb approaches its exact position without reversing and meets the release pose', () => {
+  const compare = (value: number) => {
+    const layer = setPropertyKey(leaf.initial, 4, value);
+    const track = bindPropertyTrack(leaf, { arm: layer }, { ...span, base: frame => frame * 10 });
+    return Array.from({ length: 7 }, (_, i) => sampledNumber(track.sample(span.from + i + 1)));
+  };
+  const positions = compare(15);
+  assert.deepEqual(positions, positions.toSorted((a, b) => a - b));
+  assert.deepEqual([positions[0], positions[3], positions[6]], [10, 15, 70]);
+  assert.deepEqual(compare(40), [10, 20, 30, 40, 50, 60, 70]);
+});
+
+test('a key beside the cut blends toward the last available drawing', () => {
+  const layer = setPropertyKey(leaf.initial, 3, 10);
+  const track = bindPropertyTrack(leaf, {arm: layer}, {from: 20, end: 25, base: local => {
+    assert.ok(local >= 0 && local < 5);
+    return local;
+  }});
+  assert.equal(track.sample(23), 10);
+  assert.ok(sampledNumber(track.sample(24)) < 10);
 });
 
 test('the projector, held-drawing clock and retimed diamond write the same property', () => {

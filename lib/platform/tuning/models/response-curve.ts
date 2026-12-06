@@ -54,7 +54,7 @@ export function responseCurveAt({ points }: TuningResponseCurve, progress: numbe
 }
 
 type Options = Pick<TuningKnob<TuningResponseCurve>, 'initial' | 'label'> &
-  Partial<Pick<TuningKnob<TuningResponseCurve>, 'placements' | 'unit' | 'live'>> & {
+  Partial<Pick<TuningKnob<TuningResponseCurve>, 'description' | 'placements' | 'unit' | 'live'>> & {
     accepts?: (curve: TuningResponseCurve) => boolean;
     sample?: TuningEditor<TuningResponseCurve>['response'];
     carry?: TuningEditor<TuningResponseCurve>['carry'];

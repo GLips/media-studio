@@ -20,7 +20,7 @@ function validEvents(v: TuningJson): v is EventEdits {
 }
 
 /** An object's editable occurrences. Persist offsets from the appearance start, keyed by stable authored event IDs. */
-export function eventTrack(id: string, options: {label: string; placements?: readonly TuningPlacement[]; locked?: readonly string[]; fixed?: boolean}) {
+export function eventTrack(id: string, options: {label: string; description?: string; placements?: readonly TuningPlacement[]; locked?: readonly string[]; fixed?: boolean}) {
   const initial: EventEdits = {version: 1, moves: {}};
   const locked = new Set(options.locked);
   const knob = defineTuningKnob<EventEdits>(id, {...options, initial}, {view: 'events', extremes: [initial], validate: (v): v is EventEdits =>
@@ -54,9 +54,9 @@ export function eventTrack(id: string, options: {label: string; placements?: rea
   return {...knob, fixed: options.fixed ?? false, locked, move, frames, schedule};
 }
 
-export type BoundEvents = PropertySpan & {id: string; label: string; events: readonly TrackEvent[]; parked?: readonly TrackEvent[]; pictureAt?(localFrame: number, events: readonly TrackEvent[]): TuningJson; locked: ReadonlySet<string>; edits: EventEdits; fixed: boolean; bounds?:(id:string)=>{min:number;max:number}; missing: readonly string[]};
-/** Resolve event edits on the candidate clock. Unbound overrides survive future source changes. */
-export function bindEventTrack(track: ReturnType<typeof eventTrack>, values: TuningValues, spec: PropertySpan & Pick<BoundEvents, 'bounds'|'pictureAt'> & {events: readonly TrackEvent[]}): BoundEvents {
+export type BoundEvents = PropertySpan & {id: string; label: string; events: readonly TrackEvent[]; parked?: readonly TrackEvent[]; pictureAt?(localFrame: number, events: readonly TrackEvent[]): TuningJson; locked: ReadonlySet<string>; edits: EventEdits; fixed: boolean; bounds?:(id:string)=>{min:number;max:number}; relativeTo?: number; missing: readonly string[]};
+/** Resolve event edits on the candidate clock. Supply relativeTo (an absolute frame) to direct a delay from a preceding moment. */
+export function bindEventTrack(track: ReturnType<typeof eventTrack>, values: TuningValues, spec: PropertySpan & Pick<BoundEvents, 'bounds'|'pictureAt'|'relativeTo'> & {events: readonly TrackEvent[]}): BoundEvents {
   const edits = values[track.id];
   if (!track.editor.validate(edits)) throw new Error('Invalid events on ' + track.id);
   const {events,parked} = track.schedule(edits, spec.events, spec.end-spec.from, spec.bounds);

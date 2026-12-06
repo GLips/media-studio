@@ -341,7 +341,7 @@ export { initialTuningValues, canonicalTuningValues } from '#lib/platform/tuning
 export { cueKnob } from '#lib/timing/storyboard/models/cue-knob.ts';
 export { sectionLength } from '#lib/timing/storyboard/models/section-length.ts';
 export { tuningMomentFrame, withTimingEdge } from '#lib/timing/storyboard/models/timing-edge.ts';
-export { directablePart, type DirectablePart } from '#lib/platform/tuning/models/tuning-object.ts';
+export { directionBeat, directablePart, type DirectablePart } from '#lib/platform/tuning/models/tuning-object.ts';
 export { numberDomain, jointDomain, pointDomain, choiceDomain, type PropertyDomain } from '#lib/platform/tuning/models/property-domain.ts';
 export { composePropertyLayers, drivenProperty } from '#lib/platform/tuning/models/property-layers.ts';
 export { propertyTrack, bindPropertyTrack, type PropertyTrack, type BoundProperty, type PropertyClock } from '#lib/platform/tuning/models/property-track.ts';
@@ -350,6 +350,6 @@ export { actionStrip, bindActionStrip, actionSpanFrames, type ActionPlacement, t
 export { eventTrack, bindEventTrack, type TrackEvent, type EventEdits } from '#lib/platform/tuning/models/event-track.ts';
 export { tuningGroups } from '#lib/platform/tuning/models/tuning-groups.ts';
 export { rhythmFrames, type RhythmPacing } from '#lib/platform/tuning/models/tuning-rhythm.ts';
-export type { Tuning, TuningCanvasGrip, TuningCurveValue, TuningEditor, TuningGroup, TuningJson, TuningKnob, TuningMoment, TuningPlacement, TuningPoint, TuningRect, TuningSpan, TuningSubject, TuningTake, TuningTrack, TuningValues, ResolvedTuning } from '#lib/platform/tuning/models/tuning.ts';
+export type { Tuning, TuningBeat, TuningCanvasGrip, TuningCurveValue, TuningEditor, TuningGroup, TuningJson, TuningKnob, TuningMoment, TuningPlacement, TuningPoint, TuningRect, TuningSpan, TuningSubject, TuningTake, TuningTrack, TuningValues, ResolvedTuning } from '#lib/platform/tuning/models/tuning.ts';
 /** Declare the exact design, preset and variant that a native still review resolves. */
 export type { NativeStillSubject, StillTuningSource } from '#lib/picture/composition/studio/still-tuning.ts';

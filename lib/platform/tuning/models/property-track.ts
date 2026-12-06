@@ -6,12 +6,12 @@ import type { TuningCanvasGrip, TuningJson, TuningKnob, TuningPlacement, TuningP
 
 export type PropertyTrack<T extends TuningJson> = TuningKnob<PropertyKeys<T>> & {
   domain: PropertyDomain<T>; drivers: readonly string[];
-  sample(layer: PropertyKeys<T>, frame: number, base: T): T;
+  sample(layer: PropertyKeys<T>, frame: number, base: T | ((localFrame: number) => T)): T;
 };
 
 /** A directable leaf. Its persisted value contains director keys only; the project supplies its live base. */
 export function propertyTrack<T extends TuningJson>(id: string, options: {
-  label: string; domain: PropertyDomain<T>; placements?: readonly TuningPlacement[]; drivers?: readonly string[];
+  label: string; description?: string; domain: PropertyDomain<T>; placements?: readonly TuningPlacement[]; drivers?: readonly string[];
 }): PropertyTrack<T> {
   const {domain} = options;
   const empty: PropertyKeys<T> = {version: 1, runs: []};
@@ -46,7 +46,9 @@ export function bindPropertyTrack<T extends TuningJson>(track: PropertyTrack<T>,
   const {domain, id, label} = track, layer = values[id];
   if (!track.editor.validate(layer)) throw new Error('Invalid director layer for ' + id);
   const clock = spec.clock ?? {id:'appearance-frames',toLocal: (f: number) => f-spec.from, toFrame: (f: number) => f+spec.from};
-  const sample = (f: number) => track.sample(layer, clock.toLocal(f), spec.base(clock.toLocal(f)));
+  const first = clock.toLocal(spec.from), last = clock.toLocal(spec.end - 1);
+  const source = (local: number) => spec.base(Math.max(first, Math.min(last, local)));
+  const sample = (f: number) => track.sample(layer, clock.toLocal(f), source);
   const key = (f: number, value: TuningJson, runId?: string | null) => {
     if (f < spec.from || f >= spec.end || !domain.validate(value)) throw new Error('Invalid key on ' + label);
     return {...values, [id]: setPropertyKey(layer, Math.round(clock.toLocal(f)), value, runId)};

@@ -11,7 +11,7 @@ type NumericCues<S extends Storyboard> = {
   }[keyof S['scenes'][K]['cues'] & string]
 }[keyof S['scenes'] & string];
 
-type CueOptions = { label: string; min?: never; max?: never; step?: number; target?: string; reserveFrames?: number };
+type CueOptions = { label: string; description?: string; min?: never; max?: never; step?: number; target?: string; reserveFrames?: number };
 
 /** Bind a numeric cue in its own scene, in seconds or fitted beats. reserveFrames is the exposure the
  * action needs between its onset and the next cut (default one frame). An optional grid starts at zero. */

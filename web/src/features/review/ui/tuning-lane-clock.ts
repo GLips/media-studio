@@ -1,12 +1,13 @@
 import { actionSpanFrames } from '#lib/platform/tuning/models/action-strip.ts';
 import type { useTuningTransport } from './use-tuning-transport.ts';
 import type { ReactNode } from 'react';
-import type { ResolvedTuning, TuningKnob, TuningResolvedLane, TuningTake, TuningTrack, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import type { ResolvedTuning, TuningBeat, TuningKnob, TuningResolvedLane, TuningTake, TuningTrack, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 
 export type TuningClock = Omit<ResolvedTuning<never>, 'piece'>;
 export type TuningAudition = { from: number; end: number; park: number; loop: boolean };
 export type TuningLanesProps = {
   rulerOnly?: boolean;
+  beat?: TuningBeat; onBeat?: (beat: TuningBeat) => void; beforeEdit?: TuningClock;
   /** A comparison can outlast the current cut. Its ruler covers both takes. */
   timelineFrames?: number;
   disabled?: boolean;

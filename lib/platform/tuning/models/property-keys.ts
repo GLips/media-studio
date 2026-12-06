@@ -1,4 +1,5 @@
 import type { PropertyDomain } from './property-domain.ts';
+import { sameTuningValue } from './tuning-values.ts';
 import type { TuningJson } from './tuning.ts';
 
 export type PropertyCurve = 'linear' | 'smooth' | 'hold';
@@ -34,17 +35,7 @@ export function validPropertyKeys<T extends TuningJson>(value: TuningJson, domai
   });
 }
 
-function runAt<T extends TuningJson>(run: PropertyRun<T>, at: number, base: T, domain: PropertyDomain<T>) {
-  const first = run.keys[0], last = run.keys[run.keys.length - 1];
-  if (at < first.at) {
-    if (domain.discrete || at <= first.at - run.before) return base;
-    return domain.mix(base, first.value, smooth(1 - (first.at - at) / run.before));
-  }
-  if (at > last.at) {
-    if (run.hold) return last.value;
-    if (at >= last.at + run.after) return base;
-    return domain.discrete ? last.value : domain.mix(base, last.value, smooth(1 - (at - last.at) / run.after));
-  }
+function betweenKeys<T extends TuningJson>(run: PropertyRun<T>, at: number, domain: PropertyDomain<T>) {
   const next = run.keys.findIndex(key => key.at >= at);
   const b = run.keys[next];
   if (b.at === at) return b.value;
@@ -53,17 +44,35 @@ function runAt<T extends TuningJson>(run: PropertyRun<T>, at: number, base: T, d
   return domain.mix(a.value, b.value, a.curve === 'smooth' ? smooth(u) : u);
 }
 
-/** Evaluate over the moving lower stack. Limit neighboring fades to the gap between the runs. */
-export function samplePropertyKeys<T extends TuningJson>(layer: PropertyKeys<T>, at: number, base: T, domain: PropertyDomain<T>): T {
-  let result = base;
-  for (const [index, run] of layer.runs.entries()) {
-    const first = run.keys[0].at, next = layer.runs[index + 1];
-    if (at < first - run.before) break;
-    if (next && at >= next.keys[0].at) continue;
-    if (index > 0 && at <= layer.runs[index - 1].keys.at(-1)!.at) continue;
-    result = runAt(run, at, result, domain);
+/** Give a moving source as a sampler. Fade from its position at entry and meet its position at release.
+ * Chasing each intermediate source value can overshoot a mark and reverse on the way into it. */
+export function samplePropertyKeys<T extends TuningJson>(layer: PropertyKeys<T>, at: number, base: T | ((frame: number) => T), domain: PropertyDomain<T>): T {
+  const source = typeof base === 'function' ? base : () => base;
+  let prior: PropertyRun<T> | undefined;
+  const next = layer.runs.find(run => {
+    if (at <= run.keys[run.keys.length - 1].at) return true;
+    prior = run;
+    return false;
+  });
+  if (next && next.keys[0].at <= at) return betweenKeys(next, at, domain);
+  const last = prior?.keys.at(-1);
+  function leaving(frame: number) {
+    if (!last || !prior) return source(frame);
+    if (prior.hold) return last.value;
+    const end = last.at + prior.after;
+    if (frame >= end) return source(frame);
+    if (domain.discrete) return last.value;
+    if (sameTuningValue(source(last.at), last.value)) return source(frame);
+    return domain.mix(last.value, source(end), smooth((frame - last.at) / prior.after));
   }
-  return result;
+  if (next && !domain.discrete) {
+    const first = next.keys[0];
+    const start = Math.max(0, first.at - next.before, last?.at ?? 0);
+    if (at > start && !sameTuningValue(leaving(first.at), first.value)) {
+      return domain.mix(leaving(start), first.value, smooth((at - start) / (first.at - start)));
+    }
+  }
+  return leaving(at);
 }
 
 /** Insert or update a key, extending an existing run unless a new passage was requested. */

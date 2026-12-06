@@ -7,7 +7,7 @@ export type ActionExposure = ActionPlacement & { localFrame: number; elapsed: nu
 type Output<K extends string, V extends TuningJson> = Readonly<Record<K,V>>;
 type Stroke<K extends string, V extends TuningJson> = (phase: number, size: number, exposure: ActionExposure) => Output<K,V>;
 type StripSpec<K extends string, V extends TuningJson> = {
-  label: string; definition?: string; initial: ActionPlacement; writes: readonly K[]; placements?: readonly TuningPlacement[];
+  label: string; description?: string; definition?: string; initial: ActionPlacement; writes: readonly K[]; placements?: readonly TuningPlacement[];
   tailFrames?: number; sample: Stroke<K,V>; accepts?(sample: Output<K,V>): boolean;
 };
 function finiteSample(value: TuningJson): boolean {
@@ -61,10 +61,20 @@ function defineStrip<K extends string,V extends TuningJson>(id: string, options:
   return {...knob, definition: options.definition ?? id, writes: options.writes, tailFrames: options.tailFrames ?? 0, sample};
 }
 
-export type BoundAction = PropertySpan & {id: string; definition?: string; label: string; writes: readonly string[]; placement: ActionPlacement; tailFrames: number};
-/** Resolve the strip on the same half-open appearance used by its sampler. */
-export function bindActionStrip(strip: Pick<BoundAction,'id'|'definition'|'label'|'writes'|'tailFrames'>, values: TuningValues, spec: PropertySpan & {tailFrames?: number}): BoundAction {
+export type BoundAction = PropertySpan & {withCount(count: number): ActionPlacement; id: string; definition?: string; label: string; writes: readonly string[]; placement: ActionPlacement; tailFrames: number};
+/** Resolve the strip on its sampled appearance. Set repeatUntil to an absolute frame to fit newly requested
+ * repetitions before a physical deadline, e.g. a hand releasing its prop. Direct period edits stay exact. */
+export function bindActionStrip(strip: Pick<BoundAction,'id'|'definition'|'label'|'writes'|'tailFrames'> & {initial?: ActionPlacement}, values: TuningValues, spec: PropertySpan & {tailFrames?: number; repeatUntil?: number}): BoundAction {
   const placement = values[strip.id];
   if (!validAction(placement)) throw new Error('Invalid action placement for ' + strip.id);
-  return { ...spec, id: strip.id, definition:strip.definition ?? strip.id, label: strip.label, writes: strip.writes, placement, tailFrames: spec.tailFrames ?? strip.tailFrames };
+  const withCount = (count: number) => {
+    // A single-exposure gesture has no visible return stroke. Start repetitions at the author's normal cadence.
+    if (count <= 1 || count <= placement.count) return { ...placement, count };
+    const cadence = placement.period < 2 ? Math.max(2, strip.initial?.period ?? 2) : placement.period;
+    const available = (spec.repeatUntil ?? Infinity) - (spec.from + placement.at);
+    const period = Math.min(cadence, Math.max(2, Math.floor(available / count)));
+    return { ...placement, count, period };
+  };
+  return { ...spec, id: strip.id, definition:strip.definition ?? strip.id, label: strip.label, writes: strip.writes, placement,
+    withCount, tailFrames: spec.tailFrames ?? strip.tailFrames };
 }

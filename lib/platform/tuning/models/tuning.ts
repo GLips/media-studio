@@ -19,7 +19,7 @@ export type TuningSeen = { frame: number; side: 'A' | 'B'; quality: 'draft' | 'p
 export type TuningNoteContext = { snapshot: TuningSnapshot; seen: TuningSeen; target?: string }; // point/marks stay on thread
 export type TuningPlacement = { target?: string; spans?: readonly TuningSpan[] };
 export type TuningKnob<T extends TuningJson = TuningJson> = {
-  id: string; label: string; initial: T; unit?: string;
+  id: string; label: string; description?: string; initial: T; unit?: string;
   comparison?: readonly [{ label: string; value: T }, { label: string; value: T }];
   placements: readonly TuningPlacement[]; live: 'picture' | 'proxy' | 'checked-only';
   editor: TuningEditor<T>; // resolved locally, never serialized into a review record
@@ -48,6 +48,13 @@ export type TuningEditor<T extends TuningJson> = {
 export type TuningEdge = { span: TuningSpan; grip: 'from' | 'to'; changesSceneEnd: boolean };
 /** A picture or sound phrase on the candidate timeline. Intervals use absolute frame numbers and an exclusive end. */
 export type TuningTrack = { label: string; intervals: readonly { from: number; end: number; label: string }[] };
+/** A director's moment on the resolved candidate clock. Headline and detail IDs address the same authored controls. */
+export type TuningBeat = {
+  id: string; scene?: string; label: string; description: string; from: number; end: number;
+  controls: readonly string[]; details?: readonly string[];
+  /** The sampled property that shows the consequence of directing this beat. */
+  curve?: string;
+};
 export type TuningResolvedLane = {
   id: string; intervals: readonly { from: number; end: number }[];
   grip?: { frame: number; edge: TuningEdge; bounds?: { min: number; max: number; extend?: boolean } };
@@ -62,7 +69,7 @@ export type TuningCurveValue = 'original' | { x1: number; y1: number; x2: number
 export type ResolvedTuning<Piece> = PerformanceBindings & {
   objects?: readonly DirectablePart[]; values?: TuningValues; pictureInputs?(this: void, frame: number): string; pictureHistory?(frame: number): readonly number[];
   piece: Piece; fps: number; frames: number; lanes: readonly TuningResolvedLane[];
-  tracks?: readonly TuningTrack[];
+  tracks?: readonly TuningTrack[]; beats?: readonly TuningBeat[];
   /** Known rig failures at this exposure, in normalized picture coordinates. */
   breakages?(frame: number): readonly PoseBreakage<TuningPoint>[];
   /** Numeric landmarks from the same model used to draw this exposure. */

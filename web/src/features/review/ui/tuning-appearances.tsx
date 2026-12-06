@@ -10,7 +10,7 @@ export function TuningAppearances({ intervals, fps, seek }: {
 }) {
   return <Box {...stylex.props(s.group)}>
     {intervals.map(({ from, end }) => {
-      const duration = end - from < 2 ? tuningTime(from, fps) : `${Number((from / fps).toFixed(2))}–${tuningTime(end, fps)}`;
+      const duration = end <= from ? tuningTime(from, fps) : `${Number((from / fps).toFixed(2))}–${tuningTime(end, fps)}`;
       return <UnstyledButton key={from} title={`Jump to ${duration}`} aria-label={`Jump to ${duration}`}
         {...stylex.props(s.textButton)} onClick={() => seek(from)}><LocateFixed size={13} />{duration}</UnstyledButton>;
     })}

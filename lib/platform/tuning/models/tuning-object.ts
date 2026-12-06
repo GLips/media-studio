@@ -1,12 +1,19 @@
 import { actionSpanFrames, type BoundAction } from './action-strip.ts';
 import type { BoundEvents } from './event-track.ts';
 import type { BoundProperty } from './property-track.ts';
-import type { TuningGroup, TuningJson, TuningKnob, TuningResolvedLane, TuningValues } from './tuning.ts';
+import type { TuningBeat, TuningGroup, TuningJson, TuningKnob, TuningResolvedLane, TuningValues } from './tuning.ts';
 
 export type DirectablePart = TuningGroup & { properties: readonly TuningKnob[] };
 /** Declare an independently selectable object. Every control derives its address and owning row from these properties. */
 export function directablePart({properties,...options}: Omit<TuningGroup,'knobs'> & {properties: readonly TuningKnob[]}): DirectablePart {
   return {...options, properties, knobs: properties};
+}
+type Control = Pick<TuningKnob, 'id'>;
+/** Present a named action over its resolved, half-open span. Show its headline controls first and keep the rest in More. */
+export function directionBeat({ controls, details, curve, ...beat }: Omit<TuningBeat, 'controls' | 'details' | 'curve'> & {
+  controls: readonly Control[]; details?: readonly Control[]; curve?: Control;
+}): TuningBeat {
+  return { ...beat, controls: controls.map(k => k.id), details: details?.map(k => k.id), curve: curve?.id };
 }
 export type PerformanceBindings = {
   propertyTracks?: readonly BoundProperty[];

@@ -6,14 +6,15 @@ import {
 import type { TuningLoop } from './tuning-loop.ts';
 
 /** A timeline that follows the selected moment until the director chooses a different scale. */
-export function useTuningTimelineView(frames: number, scope: string, focus: TuningLoop, loop: TuningLoop, frame: number, follow: boolean) {
+export function useTuningTimelineView(frames: number, scope: string, focus: TuningLoop, loop: TuningLoop, frame: number, follow: boolean, selection = focus) {
   const [axis, attachAxis] = useState<HTMLElement | null>(null);
   const [surface, attachSurface] = useState<HTMLElement | null>(null);
   const [width, setWidth] = useState(1);
-  const [choice, choose] = useState<{ scope: string; view: ReviewTimelineView | 'whole' | 'loop'; panned?: boolean } | null>(null);
+  const [choice, choose] = useState<{ scope: string; view: ReviewTimelineView | 'whole' | 'loop' | 'selection'; panned?: boolean } | null>(null);
   const fitted = reviewTimelineFit(frames, width);
   const chosen = choice?.scope === scope ? choice.view : undefined;
-  const range = chosen === 'loop' ? loop : focus;
+  const ranges = {loop, selection};
+  const range = chosen === 'loop' || chosen === 'selection' ? ranges[chosen] : focus;
   const size = Math.max(1, range.end - range.from + 1);
   const framed = reviewTimelineCenteredOn(reviewTimelineZoomedAt(fitted, frames / (size * 1.12), 0), range.from + size / 2);
   let view = chosen === 'whole' ? fitted : framed;
@@ -58,7 +59,7 @@ export function useTuningTimelineView(frames: number, scope: string, focus: Tuni
   }, [surface]);
   return {
     view, attachAxis, attachSurface, zoom,
-    fit: (mode: 'whole' | 'loop' | 'selection') => choose(mode === 'selection' ? null : { scope, view: mode }),
+    fit: (mode: 'whole' | 'loop' | 'selection') => choose({ scope, view: mode }),
     pan: (start: number) => choose({ scope, panned: true, view: reviewTimelineCenteredOn(view, start + reviewTimelineVisibleFrames(view) / 2) }),
   };
 }

@@ -11,7 +11,7 @@ import { withPaintingCanvases } from '#lib/paint/document/models/painting-canvas
 import { paintingCanvasReader } from '#lib/paint/document/studio/painting-canvas-reader.ts';
 import { createContext, useContext, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { useDelayRender } from 'remotion';
+import { useBufferState, useDelayRender, useRemotionEnvironment } from 'remotion';
 import { paintSpanShownProblems } from '#lib/paint/animation/models/paint-span-moments.ts';
 import type { BrushRef, StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
 import { paintingRenderDrawings, paintingRenderDrawUntil, type PaintingRenderDrawings } from '#lib/paint/document/studio/painting-render-drawings.ts';
@@ -116,6 +116,8 @@ export function PaintedShot({ shot, t, box: given, effects = NO_SHOT_EFFECTS, ch
   const sceneDur = useSceneOrNull()?.dur ?? null, pictureDrawn = usePictureDrawn(), trace = usePageTrace();
   const holder = useRef<HTMLDivElement>(null);
   const { delayRender, continueRender, cancelRender } = useDelayRender();
+  const { delayPlayback } = useBufferState(), { isPlayer } = useRemotionEnvironment();
+  const firstPicture = useRef<ReturnType<typeof delayPlayback> | null>(null);
   const lensMode = useLensMode();
   // Read by a load as its warm starts: the frame it loads in names the warm's span and says whether its solves are
   // traced in detail.
@@ -150,6 +152,9 @@ export function PaintedShot({ shot, t, box: given, effects = NO_SHOT_EFFECTS, ch
 
   useLayoutEffect(() => {
     const handle = delayRender('loading the painted shot onto the GPU');
+    // The Player's clock and buffering poster must wait for visible pixels, including the first draw after warm-up.
+    const hold = isPlayer && pictureDrawn ? delayPlayback() : null;
+    firstPicture.current = hold;
     let open = true, live = true;
     const release = () => {
       if (open) continueRender(handle);
@@ -168,16 +173,18 @@ export function PaintedShot({ shot, t, box: given, effects = NO_SHOT_EFFECTS, ch
       flushSync(() => setScene(loading));
       return release();
     }, (error: Error) => {
+      hold?.unblock();
       if (live) cancelRender(error);
     });
     return () => {
       live = false;
+      hold?.unblock();
       void loading.dispose();
       ownHost?.remove();
       setScene(null);
       release();
     };
-  }, [shot, effects, canvases, fps, sceneDur, lensMode, pictureDrawn, trace, delayRender, continueRender, cancelRender]);
+  }, [shot, effects, canvases, fps, sceneDur, lensMode, pictureDrawn, trace, delayRender, continueRender, cancelRender, isPlayer, delayPlayback]);
 
   useLayoutEffect(() => {
     if (!scene) return undefined;
@@ -188,9 +195,12 @@ export function PaintedShot({ shot, t, box: given, effects = NO_SHOT_EFFECTS, ch
       if (open) continueRender(handle);
       open = false;
     };
-    scene.draw(t, lensMode, { frame: frameDrawn, detail }).then(release, (error: Error) => {
+    scene.draw(t, lensMode, { frame: frameDrawn, detail }).then(() => {
+      if (live) { firstPicture.current?.unblock(); firstPicture.current = null; }
+      return release();
+    }, (error: Error) => {
       // A frame overtaken by new props or an unmount may fail as its scene goes; only a live frame's failure counts.
-      if (live) cancelRender(error);
+      if (live) { firstPicture.current?.unblock(); cancelRender(error); }
     });
     return () => {
       live = false;

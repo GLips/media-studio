@@ -7,7 +7,7 @@ class Control {
   readonly readOnly = false;
   readonly type: string;
   constructor(type: string) { this.type = type; }
-  closest() { return null; }
+  closest(selector: string): Control | null { return this.type === 'select' && selector === 'select' ? this : null; }
 }
 class Field extends Control {}
 class TextArea extends Control {}
@@ -55,6 +55,10 @@ test('the focused control, the active Escape mode and an uninterrupted sequence 
 
   const page = key('Escape', 'page');
   const mode = key('Escape', 'mode', { escapeLayer: 'mode' });
+  doc.focus(new Control('select'));
+  assert.equal(doc.press('Escape', 'Escape'), false);
+  assert.equal(doc.press(' ', 'Space'), false);
+  doc.focus(check);
   const drag = key('Escape', 'drag', { escapeLayer: 'gesture' });
   doc.press('Escape', 'Escape');
   drag();

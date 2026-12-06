@@ -7,6 +7,7 @@ import { shadows } from '#web/shared/ui/shadows.ts';
 import { colors, fonts, radius, spacing } from '#web/shared/ui/theme.stylex.ts';
 import { tuningLabelAnchor, tuningPictureHits, tuningPictureRect, tuningTargetIds, tuningTargetName } from './tuning-picture-geometry.ts';
 import { TuningPictureGrip } from './tuning-picture-grip.tsx';
+import { TuningMotionGhost } from './tuning-motion-ghost.tsx';
 import type { TuningPictureEdit } from './tuning-picture-gesture.ts';
 
 const styles = stylex.create({
@@ -56,7 +57,7 @@ type PictureOverlay = PictureMap & TuningPictureEdit & {
   values: TuningValues; selectedProperty?: string | null; onTarget: (id: string, point: TuningPoint) => void; onNote: (point: TuningPoint) => void;
   onPan?(dx: number, dy: number): void; editable?: boolean; suspended?: boolean; sourceSize: { width: number; height: number };
   onNoteHere: () => void;
-  baseline?: PictureResolution; stride?: { id: string; actions: ReactNode }; requested?: string;
+  baseline?: PictureResolution & Pick<ResolvedTuning<never>, 'fps' | 'frames'>; stride?: { id: string; actions: ReactNode }; requested?: string;
   /** A cached plate keeps the hit region at its captured values while its inverse starts on Current. */
   editResolution?: PictureResolution;
 };
@@ -108,7 +109,8 @@ export function TuningPictureOverlay(props: PictureOverlay) {
   if (suspended) return null;
   const label = shown ? tuningLabelAnchor(shown, root, !!props.onPan) : null;
   const ghost = target && props.baseline?.region(target, frame);
-  const grips = props.editable === false ? [] : (props.editResolution ?? resolved).grips(frame).toSorted(
+  const projected = props.editable === false ? [] : (props.editResolution ?? resolved).grips(frame);
+  const grips = projected.filter(g => knobs.some(k => k.id === g.knob)).toSorted(
     (a,b) => Number(a.knob === props.selectedProperty) - Number(b.knob === props.selectedProperty));
   const requested = target && props.requested && props.editResolution?.region(target, frame);
   return (
@@ -157,6 +159,7 @@ export function TuningPictureOverlay(props: PictureOverlay) {
           if (r) onTarget(id, { x: Math.max(0, Math.min(1, r.x + r.width / 2)), y: Math.max(0, Math.min(1, r.y + r.height / 2)) });
         }} tabIndex={tuningPictureRect(root, resolved, id, frame) ? 0 : -1} />)}
       {ghost && shown && active === target && !sameRect(ghost, shown) && <Box {...stylex.props(styles.outline, styles.ghost, inRect(ghost))} />}
+      {props.baseline && <TuningMotionGhost before={props.baseline} now={projected} frame={frame} selected={props.selectedProperty} />}
       {active && shown && label && <>
         <Box {...stylex.props(styles.outline, active === target && styles.picked, inRect(shown), shadows.groundRing)} />
         <Box fz="sm" {...stylex.props(styles.label, active !== target && styles.hoverLabel, shadows.groundRing, styles.anchor(label.x, label.y), label.below && styles.labelBelow)}>

@@ -24,6 +24,7 @@ export type TuningStageHandle = {
 const styles = stylex.create({ preparing: { position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', backgroundColor: colors.screen, color: colors.cream } });
 const loadPictures = () => import('./tuning-stage-pictures.tsx').then(module => ({ default: module.TuningStagePictures }));
 const fit = { width: '100%' } as const;
+const loadingPicture = () => <Box role="status" {...stylex.props(styles.preparing)}><Text size="sm">Drawing preview…</Text></Box>;
 
 function useStageTake({ resolved, values, audible, offset, side }: Take) {
   return useMemo(() => ({resolved, values, audible, offset, side}), [resolved, values, audible, offset, side]);
@@ -69,5 +70,6 @@ export function TuningStagePlayer({ stage, modules, subject, screen, clock }: {
   return <><Player ref={player} lazyComponent={loadPictures} inputProps={input} initialFrame={origin}
     fps={fps} durationInFrames={frames} compositionWidth={width} compositionHeight={height} style={fit}
     inFrame={advancing ? from : undefined} outFrame={advancing ? end : undefined} loop={!!playback?.loop}
+    renderPoster={loadingPicture} showPosterWhenBuffering showPosterWhenBufferingAndPaused
     moveToBeginningWhenEnded={false} playbackRate={Math.max(1, rate)} acknowledgeRemotionLicense />{preparing}{screen && preparing && createPortal(preparing, screen)}</>;
 }

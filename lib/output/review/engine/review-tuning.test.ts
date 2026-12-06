@@ -11,6 +11,7 @@ import { responseCurveKnob } from '#lib/platform/tuning/models/response-curve.ts
 import type { TuningChange, TuningRoundKey, TuningSeen } from '#lib/platform/tuning/models/tuning.ts';
 import { reviewDecisionOpenNotes } from '../models/review-decisions.ts';
 import { reviewTuningHandoff } from '../models/review-tuning-handoff.ts';
+import { landingChanges } from '../models/review-tuning-arrival.ts';
 import { applyReviewOps, readReviewFile } from './review-file.ts';
 import { tuningReview } from './review-tuning.ts';
 import { waitForReviewChange } from './review-watch.ts';
@@ -178,6 +179,7 @@ test('a posted bake freezes the landing, compares stable IDs and survives retrie
     assert.equal(readReviewFile(dir).revision, file.revision);
     const receipt = file.decisions.at(-1)?.tuning;
     assert.equal(receipt?.arrival?.changes.find(c => c.id === 'turn.panelSize')?.kind, 'changed');
+    assert.deepEqual(landingChanges(file, receipt?.arrival).map(c => c.id), ['turn.reveal']);
     const baked = receipt?.arrival?.changes[0];
     assert.ok(baked?.kind === 'baked');
     assert.equal(baked.value, moved['turn.reveal']);

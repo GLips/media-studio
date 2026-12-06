@@ -51,6 +51,7 @@ function priority(options: StudioKeyOptions, event: KeyboardEvent, context: Hotk
       const helpToggle = dialog.closest('[data-studio-keys-open="true"]') && key === '/' && event.shiftKey;
       if (!helpToggle) return -1;
     }
+    if (node.closest('select') && (key === 'Escape' || key === 'Space' || key === 'Enter')) return -1;
     if (textField(node) && (options.ignoreInputs ?? (!ctrl && !meta))) return -1;
     if (!node.closest('[data-studio-playhead]') && node.closest('select,input[type="range"],[role="slider"]') && /^(Arrow|Home$|End$|Page)/.test(key)) return -1;
   }

@@ -32,7 +32,7 @@ export const tuningStyles = stylex.create({
   },
   groupSelect: { fontWeight: 600, minHeight: spacing.bar },
   scalar: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', alignItems: 'center', gap: spacing.gap },
-  number: { width: '8ch', fontFamily: fonts.mono, fontVariantNumeric: 'tabular-nums' },
+  number: { width: '10ch', fontFamily: fonts.mono, fontVariantNumeric: 'tabular-nums' },
   fieldLabel: { fontWeight: 600, textAlign: 'start', color: colors.cream, lineHeight: typography.proseLeading },
   textButton: {
     display: 'inline-flex', alignItems: 'center', gap: spacing.tight, minHeight: spacing.row,
@@ -49,6 +49,7 @@ export const tuningStyles = stylex.create({
     display: 'grid',
     gap: spacing.gap,
   },
+  disclosure: { cursor: 'pointer', color: colors.textMuted },
   detail: { color: colors.dim, lineHeight: typography.lineHeight },
   readout: { fontFamily: fonts.mono, fontVariantNumeric: 'tabular-nums' },
   button: {
@@ -96,5 +97,7 @@ export const tuningStyles = stylex.create({
   }),
   media: { position: 'absolute', top: '50%', left: '50%', overflow: 'hidden', isolation: 'isolate' },
   image: { width: '100%', height: '100%', display: 'block' },
+  motionDock: { display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 },
+  dockExtras: { maxHeight: '22vh', flex: '0 1 auto', overflow: 'auto' },
   dock: { flexShrink: 0, maxHeight: '45%', overflow: 'auto' },
 });

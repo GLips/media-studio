@@ -5,21 +5,19 @@ description: Turn a director’s notes into live controls, audition a passage an
 
 # Tuning a piece
 
-Name the object the director sees and the parts they can move independently. A brush arm, a hinged stick, a camera target and interference strength can each own motion. Keep property and event IDs stable. Use the rig’s full travel and the artist’s units.
+Name a moment the director recognizes. Choose one to three controls and describe what each changes in the picture or sound. Put finer adjustments under More. Use seconds for time. An object can appear in several beats.
 
 ## Author the motion
 
-Declare properties with `directablePart` and pass the parts under `objects` to `defineVideoTuning` from `#studio`. Each property inherits its owner’s target and appearance. Resolve structural settings against the storyboard first. Use the resulting clock for pictures, handles and checked frames.
+Declare properties with `directablePart` and pass the parts under `objects` to `defineVideoTuning` from `#studio`. Keep property and event IDs stable. A property inherits its owner’s target and appearance. Resolve structural settings against the storyboard first. Use that clock for beats, pictures, handles and checked frames. In the inspection, use `directionBeat` to place each moment on its actual span and name the curve that shows its effect.
 
-- Declare sampled positions and strengths with `propertyTrack`. Choose a joint, numeric, point, choice or custom domain. Give `bindPropertyTrack` the same lower-layer sample the picture uses. For held drawings, supply both directions of the exposure clock. Project handles through the actual shot.
-- Name the inputs to `drivenProperty`. A stick can read a motor and a brush can inherit its release velocity from earlier exposures. Declare those historical picture reads. Enforce timing order only when physically necessary.
-- Declare an `actionStrip` with its exact writable leaves. Bind its instance with `bindActionStrip`. Apply active masked contributions in take order with `composePropertyLayers`, then sample director keys. A brush wave can leave the face, card and left hand independent.
-- Use `eventTrack` and `bindEventTrack` for attacks or entrances. Use `sectionLength.fill(seconds)` for a moving cut. Source settings can have custom fields, swatches, response curves and world-space gestures.
+- Declare sampled positions and strengths with `propertyTrack`. Choose a joint, numeric, point, choice or custom domain. Give `bindPropertyTrack` the lower-layer sampler the picture uses. For held drawings, supply both directions of the exposure clock. Project handles through the shot.
+- Name the inputs to `drivenProperty`. A stick can follow a turn. A brush can inherit its release velocity from earlier exposures. Declare these historical picture reads.
+- Give each `actionStrip` its writable leaves. Bind it with `bindActionStrip`. Use `composePropertyLayers` to apply masked contributions in take order, then director keys. Keep the wave editable independently of the fall.
+- Bind editable attacks with `eventTrack` and `bindEventTrack`. Use `sectionLength.fill(seconds)` for a moving cut.
 
 ## Direct and bake
 
-Expand the part. Drag its picture handle or double-click the curve to key the current exposure. A lone key eases over three local exposures on either side. A second key extends the passage. Use **New passage** for a separate adjustment or **Hold to cut** to sustain it.
+Select a beat, change one thing and play through its consequences. A direct timing edit pins an automatic event. Choose **Follow the motion** to release it. To pose a part, scrub to the moment and drag its handle or add a key. A lone key blends into and out of position. A second key extends the passage. Use **New passage** for a separate adjustment or **Hold to cut** to sustain it.
 
-Move a strip across another part’s beat. Try different counts, periods and sizes. Scrub both sides of release. Declare rig failures with `definePoseChecks`, including requested and achieved contacts when available.
-
-Run `studio review tune <project> --audit`. Audition extremes with sound, compare takes, and proof the signed revision at its cue. Read `--json` before baking. Archive unresolved pins and post before/after plates with `--round <file>`. When splitting properties, migrate each entire draft and kept take. Check its carry receipt.
+Run `studio review tune <project> --audit`. Audition extremes with sound. Scrub through contacts and declare rig failures with `definePoseChecks`. Compare takes and proof the signed revision at its cue. Read `--json` before baking. Archive unresolved pins and post before/after plates with `--round <file>`. When splitting properties, migrate each draft and kept take. Check its carry receipt.
