@@ -32,15 +32,15 @@ storyboard's `replays`, handed in.
 
 `video.tsx` gives `defineVideo` the storyboard and a binding per scene, and each binding gets its scene's clock, in
 frames from its own beat 0: `clock.beat(n)` reaches every beat of the scene, its end (`beat(beats)`) included, and
-off-beats are fractions (`beat(1.5)` is the "and"); `clock.cues` and `clock.moves` are its own. Its type is
+off-beats are fractions (`beat(1.5)` is the "and"). Read its local cue frames from `clock.cues`. Its type is
 `StoryboardSceneClock<typeof storyboard, '<id>'>`. Any scene, whatever its driver, turns its clock into a scene with
 `blockingScene` while blocked (its note is the row's) and `sceneForTimelineClock` once built; `sceneCueSeconds(clock)`
 gives its cues in `s.t`'s seconds.
 
-A **move** that must keep its length is declared in the scene's `moves`: a start plus a duration anchored at one end
-(`{ from: { at: 'end', frames: -3.75 }, to: { at: 'end', frames: -1 } }`), never pinned between two scenes' moments.
-The workspace's retime check lengthens each scene of every storyboard in turn and fails if anything before it moves or
-anything after it moves by other than what was added, which is how a pinned move shows.
+To keep a dive three frames long, give it an ID, a start at `{cue: 'hit'}` and `duration: 3`.
+Place its recovery at `{move: 'dive', edge: 'end'}`. Resolve the moves against the scene clock with
+`resolveMoveTimes(moves, clock.cues)`. A project retime test can give `assertTimelineRetimes` the named
+moves' resolved placements to check their duration as it lengthens each scene.
 
 ## Music: the final hit and the lead
 

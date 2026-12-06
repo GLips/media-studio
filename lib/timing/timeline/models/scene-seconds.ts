@@ -34,7 +34,7 @@ export type SceneClockSeconds<Cue extends string = string, AnyCue extends string
 };
 
 /** `clock` read in seconds of its scene's `s.t`, for code drawing a scene in seconds: a shot's keys, a play's `at`. */
-export function sceneSecondsOf<Cue extends string, AnyCue extends string>(clock: ResolvedSceneClock<string, Cue, string, AnyCue>): SceneClockSeconds<Cue, AnyCue> {
+export function sceneSecondsOf<Cue extends string, AnyCue extends string>(clock: ResolvedSceneClock<string, Cue, AnyCue>): SceneClockSeconds<Cue, AnyCue> {
   const { fps, spb } = clock, seconds = (frame: number) => (frame - clock.from) / fps;
   const beatFrames = clock.beatFrames, framesPerBeat = spb * fps;
   const ownCue = (name: string): number => {

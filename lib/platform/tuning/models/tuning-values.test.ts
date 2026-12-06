@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { tuningCurveAt } from './tuning-curve.ts';
+import { isTuningCurve, tuningCurveAt } from './tuning-curve.ts';
 import { choiceKnob, numberKnob } from './tuning-knobs.ts';
 import { musicReelTuning, musicReelTuningRound } from './tuning-music-reel-fixture.ts';
 import { tuningStrideValue } from './tuning-stride.ts';
@@ -8,7 +8,7 @@ import { canonicalTuningValues, tuningSnapshotDigest } from './tuning-values.ts'
 
 const { current } = musicReelTuningRound;
 
-test('landed values round-trip through the project macro and reject invalid writes', () => {
+test('landed values round-trip through the reel and reject invalid writes', () => {
   const { knobs, presets } = musicReelTuning;
   const saved: unknown = JSON.parse(JSON.stringify(presets[0].values));
   assert.deepStrictEqual(saved, presets[0].values);
@@ -33,7 +33,11 @@ test('snapshot digest ignores insertion order, including nested curve coordinate
 
 const original = (x: number) => x * x;
 
-test('ease solves time before reading progress and preserves the original function', () => {
+test('saved cubic settings preserve the authored ease and out-of-range displacement', () => {
+  const overshoot = { x1: .2, y1: 2, x2: .8, y2: 2 };
+  assert.ok(isTuningCurve(overshoot));
+  assert.ok(tuningCurveAt(overshoot, .5, original) > 1);
+  assert.equal(isTuningCurve({ ...overshoot, x1: .9 }), false);
   // x(t) = t³, y(t) = t. At x = 1/8, y must be 1/2.
   assert.ok(Math.abs(tuningCurveAt({ x1: 0, x2: 0, y1: 1 / 3, y2: 2 / 3 }, 0.125, original) - 0.5) < 1e-9);
   assert.equal(tuningCurveAt('original', 0.5, original), 0.25);

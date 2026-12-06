@@ -1,9 +1,9 @@
 // A plain-data stand-in for the music reel's turn: two boxes exchange places over eight frames on a 120 BPM grid.
 import { defineTuningGizmo } from './tuning-gizmo.ts';
-import { numberKnob, curveKnob } from './tuning-knobs.ts';
+import { numberKnob } from './tuning-knobs.ts';
 import { directablePart } from './tuning-object.ts';
 import { tuningGroups } from './tuning-groups.ts';
-import { tuningCurveAt } from './tuning-curve.ts';
+import { responseCurveAt, responseCurveKnob } from './response-curve.ts';
 import { canonicalTuningValues, initialTuningValues } from './tuning-values.ts';
 import type { Tuning, TuningJson, TuningKnob, TuningRect, TuningRoundView, TuningSpan, TuningTimingKnob, TuningValues } from './tuning.ts';
 
@@ -12,7 +12,8 @@ const exchange: TuningSpan = { from: beforeReveal.to, to: { ...beforeReveal.to, 
 const targets = ['before', 'after'].map(target => ({ target, spans: [exchange] }));
 const numericReveal = numberKnob('turn.reveal', { label: 'When it enters', unit: 'beats', initial: 2, min: 0, max: 3, placements: [{ spans: [beforeReveal] }] });
 const reveal: TuningTimingKnob = { ...numericReveal, editor: { ...numericReveal.editor, view: 'timing' }, edge: { span: beforeReveal, grip: 'to', changesSceneEnd: false } };
-const ease = curveKnob('turn.ease', { label: 'How it arrives', initial: 'original', placements: targets });
+const ease = responseCurveKnob('turn.ease', { label: 'How it arrives', placements: targets,
+  initial: { points: [{ x: 0, y: 0, slope: 0 }, { x: 1, y: 1, slope: 0 }] } });
 const size = numberKnob('turn.panelSize', { label: 'Incoming panel size', unit: '×', initial: 1, min: 0.5, max: 1.5, step: 0.05, placements: [{ target: 'after' }] });
 const snap = numberKnob('turn.arrivalSnap', { label: 'Arrival snap', initial: 0, min: 0, max: 1, step: 0.1, placements: targets });
 const { objects, groups, knobs } = tuningGroups([directablePart({ id: 'arrival', label: 'Panel arrival', properties: [reveal, ease, size, snap] })]);
@@ -36,7 +37,7 @@ export const musicReelTuning: Tuning<{ progress(frame: number): number }> = {
     const scale = read(size, values), strength = read(snap, values), shape = read(ease, values);
     const progress = (frame: number) => {
       const t = Math.max(0, Math.min(1, (frame - edge) / 8));
-      return tuningCurveAt(shape, 1 - (1 - t) ** (1 + strength * 3), x => x * x * (3 - 2 * x));
+      return responseCurveAt(shape, 1 - (1 - t) ** (1 + strength * 3));
     };
     const region = (target: string, frame: number): TuningRect | null => {
       if (frame < start || frame >= end || (target !== 'before' && target !== 'after')) return null;

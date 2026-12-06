@@ -11,8 +11,8 @@ test('resetting a group restores its opening or baked take while retaining unrel
   assert.deepEqual(restoreTuningControls(current, loaded, subject), { ...loaded, 'turn.arrivalSnap': 0.7 });
   assert.deepEqual(restoreTuningControls(current, baked, [subject[0]]), { ...current, 'turn.reveal': baked['turn.reveal'] });
   assert.equal(tuningControlsDiffer(baked, loaded, subject), true);
-  const curve = { x1: 0.2, y1: 0, x2: 0.6, y2: 1 };
-  const savedCurve = { x1: 0.2, x2: 0.6, y1: 0, y2: 1 };
+  const curve = { points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] };
+  const savedCurve = { points: [{ y: 0, x: 0 }, { y: 1, x: 1 }] };
   assert.equal(tuningControlsDiffer({ 'turn.ease': curve }, { 'turn.ease': savedCurve }, [reel.knobs[1]]), false);
 });
 

@@ -31,7 +31,7 @@ function movingCue(timeline: Timeline, moving: Set<string>, scene: string, cue: 
 
 /** A project builds its video from typed knob reads. Lane intervals default to each authored span on that video. */
 export function defineVideoTuning(options: {
-  objects: readonly DirectablePart[]; bindings: readonly VideoTuningBinding[]; presets?: readonly TuningTake[]; migrate?: (saved: TuningValues) => TuningValues;
+  objects: readonly DirectablePart[]; bindings: readonly VideoTuningBinding[]; presets?: readonly TuningTake[]; migrate?: Tuning<VideoDef>['migrate'];
   build(read: Controls, subject: TuningSubject): VideoDef;
   inspect?(piece: VideoDef, read: Controls, values: TuningValues, lanes: Inspection['lanes'], subject: TuningSubject): Partial<Inspection>;
 }): VideoTuning {

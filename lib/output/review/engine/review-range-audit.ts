@@ -21,7 +21,7 @@ export function checkTuningRange(knob: TuningKnob, fps?: number, track?: BoundPr
   const frames = knob.unit === 'fr' ? width : exposureTravel;
   const brief = frames !== undefined && frames <= Math.max(2, Math.floor((fps ?? 0) / 4));
   if (brief || (range.step && width < 4 * range.step) || width <= Math.abs(initial) / 2 || (knob.unit === '°' && width < 30)) {
-    throw new Error(`Narrow range for ${knob.label} (${knob.id}): ${range.min}–${range.max}${knob.unit ?? ''}. Widen it or declare narrowRange(reason).`);
+    throw new Error(`Narrow range for ${knob.label} (${knob.id}): ${range.min}–${range.max}${knob.unit ?? ''}. Widen it or explain the constraint with narrowReason.`);
   }
   return undefined;
 }

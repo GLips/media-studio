@@ -6,7 +6,7 @@
 
 import { lookCadence, type LookCatalog } from '#lib/paint/techniques/models/look-catalog.ts';
 import { CUE_TIME_SLACK, drawingSchedule, type DrawingPhase, type DrawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
-import { performance, resolveMoveTimes, type MoveTime } from '#lib/platform/tuning/models/move.ts';
+import { performance, resolveMoveTimes, type Move, type MoveTime } from '#lib/platform/tuning/models/move.ts';
 import { sceneSecondsOf } from '#lib/timing/timeline/models/scene-seconds.ts';
 import { isCueChoiceMove, type AnyCueCharacter, type CueCharacterState } from './cue-character.ts';
 import { cueColumnExposures, lagCueTracks, planCueColumns } from './cue-columns.ts';
@@ -38,12 +38,12 @@ type Write = {
   /** When its key is reached: what a held exposure draws. A move's end, or its start while it plays on. */
   readonly lands: number;
   readonly row: number;
-  readonly target: (t: number) => CueLeaf;
   readonly duration: number;
   readonly ease?: (progress: number) => number;
-  readonly procedural?: boolean;
-  readonly openMove?: boolean;
-};
+} & (
+  | { readonly to: Move<CueLeaf>['to'] }
+  | { readonly clip: (elapsed: number) => CueLeaf; readonly openMove: boolean }
+);
 
 type StageState = { character: CueState; actor: { position: CueVector; squash: number }; camera: CueState };
 
@@ -70,7 +70,7 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
   const writePatch = (row: number, seconds: number, prefix: string, patch: CuePatch<CueState>, timing: Pick<Write, 'duration' | 'ease'>) => {
     for (const leaf of cueSchemaLeaves(schema, prefix)) {
       const value = cuePatchLeaf(patch, schema.paths[leaf].slice(prefix.length + 1));
-      if (value !== undefined) tracks[leaf].push({ start: seconds, lands: seconds, row, target: () => value, ...timing });
+      if (value !== undefined) tracks[leaf].push({ start: seconds, lands: seconds, row, to: value, ...timing });
     }
   };
 
@@ -91,11 +91,10 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
     if (returns.some((leaf) => !leaves.includes(leaf))) throw new Error(`${where(n)}: ${label} returns a control it doesn't write`);
     if (call.end !== undefined && call.end !== 'hold' && ends === Infinity) throw new Error(`${where(n)}: ${label} plays on until a cue ends it, so it returns only with an until`);
     const index = moves.push({ row: n, begins, ends, leaves, returns, end: call.end ?? 'hold' }) - 1;
-    const local = (t: number) => Math.min(Math.max(t - begins, 0), ends - begins) * rate;
     let memo: { seconds: number; patch: CuePatch<CueState> } | undefined;
     let clip: ((s: number) => CuePatch<CueState>) | undefined;
-    const sampleAt = (t: number) => {
-      const s = local(t);
+    const sampleAt = (elapsed: number) => {
+      const s = Math.min(Math.max(elapsed, 0), ends - begins) * rate;
       // SAFETY: a character's moves sample its own state, and entryOf rebuilds exactly that state from its own schema.
       clip ??= move.build(entryOf(index) as never, clock.fps);
       if (memo?.seconds !== s) memo = { seconds: s, patch: clip(s) };
@@ -103,7 +102,7 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
     };
     for (const leaf of leaves) {
       const path = schema.paths[leaf].slice('character.'.length);
-      tracks[leaf].push({ start: begins, lands: Number.isFinite(ends) ? ends : begins, openMove: ends === Infinity, row: n, ...timing, procedural: true, target: (t) => cuePatchLeaf(sampleAt(t), path) ?? entryLeaves(index)[leaf] });
+      tracks[leaf].push({ start: begins, lands: Number.isFinite(ends) ? ends : begins, openMove: ends === Infinity, row: n, ...timing, clip: (elapsed) => cuePatchLeaf(sampleAt(elapsed), path) ?? entryLeaves(index)[leaf] });
     }
   }
 
@@ -127,17 +126,12 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
       const leaf = schema.index.get(`character.${slider.path}`)!;
       if (slider.angular) {
         if (typeof value !== 'function') throw new TypeError(`${where(n)}: ${name} needs a directional goal or a literal displacement`);
-        const target = () => {
-          const preceding = tracks[leaf].findIndex(w => w.start >= seconds - CUE_TIME_SLACK);
-          const entry = leafAt(leaf, seconds, preceding);
-          if (typeof entry !== 'number') throw new TypeError(`Invalid angle at ${slider.path}`);
-          return value(entry);
-        };
-        tracks[leaf].push({ start: seconds, lands: seconds, row: n, target, ...timing });
-      } else {
-        if (typeof value !== 'number' || !(value >= slider.min && value <= slider.max)) throw new Error(`${where(n)}: ${name} ${String(value)} is outside ${slider.min}–${slider.max}`);
-        tracks[leaf].push({ start: seconds, lands: seconds, row: n, target: () => value, ...timing });
+        if (typeof start[leaf] !== 'number') throw new TypeError(`Invalid angle at ${slider.path}`);
+      } else if (typeof value !== 'number' || !(value >= slider.min && value <= slider.max)) {
+        throw new Error(`${where(n)}: ${name} ${String(value)} is outside ${slider.min}–${slider.max}`);
       }
+      // SAFETY: an angular goal is only compiled on the slider's numeric leaf.
+      tracks[leaf].push({ start: seconds, lands: seconds, row: n, to: value as Move<CueLeaf>['to'], ...timing });
     }
     if (row.position) writePatch(n, seconds, 'actor', { position: row.position }, timing);
     if (row.squash !== undefined) {
@@ -155,7 +149,7 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
     const duration = end.return / clock.fps;
     for (const leaf of move.returns) {
       if (tracks[leaf].some((w) => w.row !== move.row && w.start > move.begins && w.start <= move.ends)) continue;
-      tracks[leaf].push({ start: move.ends, lands: move.ends, row: move.row, duration, target: () => entryLeaves(index)[leaf] });
+      tracks[leaf].push({ start: move.ends, lands: move.ends, row: move.row, duration, to: () => entryLeaves(index)[leaf] });
     }
   }
 
@@ -257,25 +251,30 @@ function cueTrackReader(tracks: readonly (readonly Write[])[], start: readonly C
     while (k >= 0 && track[k].start > t + CUE_TIME_SLACK) k--;
     if (k < 0) return start[leaf];
     const write = track[k];
-    if (landed) return write.target(write.lands);
-    const time = Math.abs(t - write.start - write.duration) < 1e-10 ? write.start + write.duration : Math.max(write.start, t);
+    if (landed && 'clip' in write) return write.clip(write.lands - write.start);
+    const time = landed || Math.abs(t - write.start - write.duration) < 1e-10 ? write.start + write.duration : Math.max(write.start, t);
     let sample = compiled[leaf].get(k);
     if (!sample) {
-      if (write.procedural) {
+      if ('clip' in write) {
         const entry = read(leaf, write.start, k);
         const entrance = performance(0, [{ at: write.start, duration: write.duration, to: 1, ease: write.ease }]);
         sample = at => {
-          const weight = entrance(at), target = write.target(at);
+          const weight = entrance(at), target = write.clip(at - write.start);
           return weight === 1 ? target : mixCueLeaf(entry, target, weight, false);
         };
       } else {
         // Every consecutive pose on this property belongs to one performance. Interrupting one
         // carries its incoming speed; a preceding clip supplies the base at the handoff.
-        let first = k;
-        while (first > 0 && !track[first - 1].procedural) first--;
-        const base = first ? read(leaf, track[first].start, first) : start[leaf];
-        sample = performance(base, track.slice(first, k + 1).map(w =>
-          ({ at: w.start, duration: w.duration, to: w.target(w.start), ease: w.ease })), (a, b, p) => mixCueLeaf(a, b, p, false));
+        const moves: Move<CueLeaf>[] = [];
+        let prior = k;
+        while (prior >= 0) {
+          const pose = track[prior];
+          if (!('to' in pose)) break;
+          moves.push({ at: pose.start, duration: pose.duration, to: pose.to, ease: pose.ease });
+          prior--;
+        }
+        const base = prior >= 0 ? read(leaf, track[prior + 1].start, prior + 1) : start[leaf];
+        sample = performance(base, moves.toReversed(), (a, b, p) => mixCueLeaf(a, b, p, false));
       }
       compiled[leaf].set(k, sample);
     }
@@ -287,7 +286,7 @@ function cueTrackReader(tracks: readonly (readonly Write[])[], start: readonly C
 /** Whether a control is still on its way to a key at `t`: its write there is blending in, or a move is playing it. */
 function cueTrackTravelling(track: readonly Write[], t: number): boolean {
   const write = track.findLast((w) => w.start <= t + CUE_TIME_SLACK);
-  return write !== undefined && (write.openMove === true || t - write.start < write.duration - CUE_TIME_SLACK || t < write.lands - CUE_TIME_SLACK);
+  return write !== undefined && (('clip' in write && write.openMove) || t - write.start < write.duration - CUE_TIME_SLACK || t < write.lands - CUE_TIME_SLACK);
 }
 
 /**

@@ -284,9 +284,7 @@
     },
     "lib/timing/timeline/models/retime.ts": {
       "const spec = timeline.spec as TimelineSpec;": 1,
-      "const shift = (moved.cues as Record<string, number>)[name] - (scene.cues as Record<string, number>)[name];": 2,
-      "const was = (scene.moves as Record<string, { from: number; to: number }>)[name];": 1,
-      "const now = (moved.moves as Record<string, { from: number; to: number }>)[name];": 1
+      "const shift = (moved.cues as Record<string, number>)[name] - (scene.cues as Record<string, number>)[name];": 2
     },
     "lib/timing/timeline/models/timeline.ts": {
       "({ driver: 'beat', beats, ...options }) as { driver: 'beat'; beats: number } & O;": 1,

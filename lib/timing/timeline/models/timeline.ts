@@ -61,15 +61,8 @@ export type SpeechCue<Line extends string = string> = { line: Line; phrase?: str
 export type SceneMoment<Line extends string = string> =
   | number | 'end' | { at: number | 'cut' | 'end'; frames?: number } | { after: string; frames?: number } | SpeechCue<Line>;
 
-/** Where a move's end or a replay's end sits: a moment of the scene that declares it, or another scene's cue. */
-export type MomentRef<Line extends string = string> = SceneMoment<Line> | { cue: string; frames?: number };
-
-/** A move that keeps its length when a scene is lengthened: the retime runner holds it (retime.ts). */
-export type MoveSpan<Line extends string = string> = { from: MomentRef<Line>; to: MomentRef<Line> };
-
 type SceneOptions<Line extends string = string> = {
   cues?: Readonly<Record<string, SceneMoment<Line>>>;
-  moves?: Readonly<Record<string, MoveSpan<Line>>>;
   /** Seconds the cut into this scene crossfades over, centred on the cut. Default 0: a hard cut. */
   crossfade?: number;
 };
@@ -122,7 +115,6 @@ export const voiceSpan = <const Line extends string, const O extends VoiceOption
 // ---------- the timeline ----------
 
 export type CueNamesOf<Span> = Span extends { cues?: infer C } ? keyof NonNullable<C> & string : never;
-export type MoveNamesOf<Span> = Span extends { moves?: infer M } ? keyof NonNullable<M> & string : never;
 /** Every line a timeline's scenes speak: the voice must record each. */
 export type LinesOf<Scenes> = {
   [K in keyof Scenes]: Scenes[K] extends { driver: 'voice'; lines: readonly (infer L)[] } ? L : LinesOfBeatOptions<Scenes[K]>;
@@ -162,7 +154,7 @@ export type TimelineSpec<Scenes extends Readonly<Record<string, SceneSpan>> = Re
 export const LANDMARK_TOLERANCE_SECONDS = 0.05;
 
 /** A scene's frames, counted from the video's first frame (`ResolvedScene`) or from the scene's origin (`ResolvedSceneClock`). */
-type SceneFrames<Cue extends string, Move extends string> = {
+type SceneFrames<Cue extends string> = {
   /** Its cut (the video's first frame for the first scene), and the next scene's cut, or the video's end. */
   from: number;
   to: number;
@@ -175,7 +167,6 @@ type SceneFrames<Cue extends string, Move extends string> = {
   /** The lines it plays, in order: each one's first frame and its length in seconds. */
   lines: readonly { id: string; frame: number; duration: number }[];
   cues: Readonly<Record<Cue, number>>;
-  moves: Readonly<Record<Move, { from: number; to: number }>>;
 };
 
 type SceneFacts<Key extends string> = {
@@ -199,7 +190,7 @@ type SceneFacts<Key extends string> = {
  * One scene placed on the video, in video frames (each instant rounded once, then the picture lead taken off a musical
  * one): what `studio clock`, the checks and the tools read. The scene's own code gets its `ResolvedSceneClock` instead.
  */
-export type ResolvedScene<Key extends string = string, Cue extends string = string, Move extends string = string> = SceneFacts<Key> & SceneFrames<Cue, Move> & {
+export type ResolvedScene<Key extends string = string, Cue extends string = string> = SceneFacts<Key> & SceneFrames<Cue> & {
   /** Its origin, its clock's frame 0: its beat 0, or where a non-musical scene starts. */
   origin: number;
 };
@@ -211,8 +202,8 @@ declare const resolvedClock: unique symbol;
  * starts), so nothing in it depends on where the video places the scene. Its cut is frame 0, but later for a scene
  * that cuts in after its first beat, and negative for a first scene with a pickup.
  */
-export type ResolvedSceneClock<Key extends string = string, Cue extends string = string, Move extends string = string, AnyCue extends string = string> =
-  SceneFacts<Key> & SceneFrames<Cue, Move> & {
+export type ResolvedSceneClock<Key extends string = string, Cue extends string = string, AnyCue extends string = string> =
+  SceneFacts<Key> & SceneFrames<Cue> & {
     readonly [resolvedClock]: true;
     /** The frame its own beat `n` hits on, counted from its first beat; throws outside the frames it plays. */
     beat(n: number): number;
@@ -243,9 +234,9 @@ export type Timeline<Scenes extends AnyScenes = AnyScenes, Replays extends Repla
   keys: readonly (keyof Scenes & string)[];
   /** Each scene where the video places it, in video frames. */
   scenes: readonly ResolvedScene<keyof Scenes & string>[];
-  scene<K extends keyof Scenes & string>(key: K): ResolvedScene<K, CueNamesOf<Scenes[K]>, MoveNamesOf<Scenes[K]>>;
+  scene<K extends keyof Scenes & string>(key: K): ResolvedScene<K, CueNamesOf<Scenes[K]>>;
   /** The clock scene `key`'s code draws on, in frames from its origin. */
-  clock<K extends keyof Scenes & string>(key: K): ResolvedSceneClock<K, CueNamesOf<Scenes[K]>, MoveNamesOf<Scenes[K]>, CueName<Scenes>>;
+  clock<K extends keyof Scenes & string>(key: K): ResolvedSceneClock<K, CueNamesOf<Scenes[K]>, CueName<Scenes>>;
   cue(name: CueName<Scenes>): number;
   replays: readonly ResolvedReplay[];
   audio: readonly TimelineAudio[];
@@ -401,15 +392,12 @@ export function defineTimeline<const Scenes extends AnyScenes, const Replays ext
     return ownCue(indexOf(name.slice(0, dot)), name.slice(dot + 1));
   };
   spans.forEach((span, k) => Object.keys(span.cues ?? {}).forEach((name) => ownCue(k, name)));
-  const refFrame = (k: number, ref: MomentRef) =>
-    (typeof ref === 'object' && 'cue' in ref ? cue(ref.cue) + (ref.frames ?? 0) : ownMoment(k, ref, []));
 
   const placed = spans.map((span, k): ResolvedScene<keyof Scenes & string> => ({
     id: keys[k], n: k + 1, driver: span.driver, origin: origins[k], from: cuts[k], to: nexts[k], end: ends[k],
     visible: { from: Math.floor(cuts[k] - halfFade(k)), to: Math.ceil(nexts[k] + halfFade(k + 1)) }, crossfade: span.crossfade ?? 0,
     beats: span.driver === 'beat' ? span.beats : 0, spb: grid?.spb ?? 0, beatsPerBar: spec.grid?.beatsPerBar ?? DEFAULT_BEATS_PER_BAR, fps,
     cues: Object.fromEntries(Object.keys(span.cues ?? {}).map((name) => [name, ownCue(k, name)])),
-    moves: Object.fromEntries(Object.entries(span.moves ?? {}).map(([name, move]) => [name, { from: refFrame(k, move.from), to: refFrame(k, move.to) }])),
     beatFrames: span.driver === 'beat' ? Array.from({ length: span.beats }, (_, n) => beatFrame(startBeat[k] + n)) : [],
     lines: placedLines[k].map(({ id, seconds, take }) => ({ id, frame: speechFrame(k, seconds), duration: take.duration })),
   }));
@@ -433,10 +421,6 @@ export function defineTimeline<const Scenes extends AnyScenes, const Replays ext
       ...facts, from: local(scene.from), to: local(scene.to), end: local(scene.end),
       visible: { from: local(scene.visible.from), to: local(scene.visible.to) },
       cues: Object.fromEntries(Object.entries(scene.cues).map(([name, frame]) => [name, local(frame)])),
-      moves: Object.fromEntries(Object.entries(scene.moves).map(([name, move]) => {
-        const { from, to } = move;
-        return [name, { from: local(from), to: local(to) }];
-      })),
       beatFrames: scene.beatFrames.map(local), lines: scene.lines.map((line) => ({ ...line, frame: local(line.frame) })),
       beat, cue: (name: string) => local(cue(name)),
     } as unknown as ResolvedSceneClock<keyof Scenes & string>;

@@ -7,7 +7,6 @@ import { fullFrameRect, type FrameSize } from '#lib/picture/frame/models/frame.t
 import { clamp, lerp, sineInOutEase } from '#lib/picture/motion/models/motion.ts';
 import { strainMatrix3 } from '#lib/picture/motion/models/strain.ts';
 import { shotCameraFocalPx, shotCameraFromAxes } from '#lib/picture/shot-camera/models/shot-camera.ts';
-import { glyphPunchScale } from './glyph-field.ts';
 import { columnFieldPoint, type ColumnBall, type ColumnBallState, type ColumnCameraMove, type ColumnCameraPose, type ColumnCameraState, type ColumnCell, type ColumnFieldSpec } from './column-field.ts';
 
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -29,10 +28,9 @@ export function topDownPose({ pitch, fov = 27, centre = [0, 0], height = 0, fram
 }
 
 /**
- * The camera at t, making a `frame` of px. `punchAt` evaluates the punches at another moment: a frame's exposures
- * share the frame's, since a one-frame punch smeared across the shutter would be lost. `ballAt` feeds the follow.
+ * The camera at the exposure's time, making a `frame` of px. `ballAt` feeds the follow.
  */
-export function columnCameraAt(move: ColumnCameraMove, t: number, o: { frame: FrameSize; punchAt?: number; ballAt?: (t: number) => Vector3 | null }): ColumnCameraState {
+export function columnCameraAt(move: ColumnCameraMove, t: number, o: { frame: FrameSize; ballAt?: (t: number) => Vector3 | null }): ColumnCameraState {
   const { from, crane, pan: pans = [] } = move;
   const to = typeof crane.to === 'function' ? crane.to(from) : crane.to;
   const times = resolveMoveTimes([crane, ...pans]);
@@ -55,23 +53,12 @@ export function columnCameraAt(move: ColumnCameraMove, t: number, o: { frame: Fr
 
   let pan = performance(0, pans.map(({ duration, to: goal, ease }, i) => ({ at: times[i + 1].at, duration, to: goal, ease: ease ?? sineInOutEase })))(t);
   if (move.follow && o.ballAt) pan += move.follow.amount * k * followPan(position, forward, o.ballAt, t - move.follow.lag);
-  let whip = 0;
-  if (move.whip && t > move.whip.at) {
-    const { rate = 30, double = 0.02 } = move.whip;
-    const growth = 2 ** ((t - move.whip.at) / double);
-    pan += ((rate * double) / Math.LN2) * (growth - 1);
-    whip = clamp(Math.log2(growth) / 5);
-  }
   const turn = new Quaternion().setFromAxisAngle(worldUp(), -rad(pan));
   for (const v of [forward, right, up]) v.applyQuaternion(turn);
 
-  let zoom = 1;
-  const tp = o.punchAt ?? t;
-  // The columns match-cut from the glyph grid and use its same beat punch.
-  for (const p of move.punches ?? []) zoom *= glyphPunchScale(tp, { beats: [p.at], amount: p.amount, tau: move.punchDecay ?? 0.025 });
-  const fov = deg(2 * Math.atan(Math.tan(rad(lerp(from.fov, to.fov, k)) / 2) / zoom));
+  const fov = deg(2 * Math.atan(Math.tan(rad(lerp(from.fov, to.fov, k)) / 2) / (move.zoom ?? 1)));
   const camera = shotCameraFromAxes({ frame: o.frame, fov, ...COLUMN_CAMERA_DEPTH }, { position: position.toArray(), right: right.toArray(), up: up.toArray(), forward: forward.toArray() });
-  return { camera, target: target.toArray(), crane: k, whip };
+  return { camera, target: target.toArray(), crane: k };
 }
 
 /** Degrees right that would aim the view at the ball's recent place, averaged over 0.1 s to follow travel, not hops. */
@@ -90,11 +77,11 @@ function followPan(position: Vector3, forward: Vector3, ballAt: (t: number) => V
 
 /**
  * The field's camera at t, for a video `format` big: its frame is the field's `box` (px from the box's top left), the
- * whole frame without one. `punchAt` as columnCameraAt's.
+ * whole frame without one.
  */
-export function columnFieldCameraAt<C extends ColumnCell>(spec: ColumnFieldSpec<C>, t: number, frame: FrameSize, punchAt = t): ColumnCameraState {
+export function columnFieldCameraAt<C extends ColumnCell>(spec: ColumnFieldSpec<C>, t: number, frame: FrameSize): ColumnCameraState {
   const ballAt = spec.ball && spec.camera.follow ? (at: number) => columnBallAt(spec, at)?.position ?? null : undefined;
-  return columnCameraAt(spec.camera, t, { frame, punchAt, ballAt });
+  return columnCameraAt(spec.camera, t, { frame, ballAt });
 }
 
 /** The frame a field draws in a video of `format`: its box's size, the whole frame's unless it has one. */

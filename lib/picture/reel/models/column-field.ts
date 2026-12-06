@@ -18,27 +18,21 @@ export type ColumnCameraPose = { target: ShotPoint; distance: number; elevation:
 
 /**
  * One continuous move: a crane between two poses over `crane.duration` seconds (default in-out sine), then `drift` per
- * second. On top: `punches` (the image grows by `amount`, 0.019 = 1.9 %, relaxing over `punchDecay` s), `pan`
- * (degrees, + right), a `follow` panning `amount` of the way toward where the ball was `lag` s ago, and a `whip` right.
+ * second. Pan moves turn the view in degrees (+ right). A follow pans toward the ball's recent position.
  */
 export type ColumnCameraMove = {
   from: ColumnCameraPose;
   /** Crane to this pose. Camera angles in the pose are literal, unwrapped degrees. */
   crane: Move<ColumnCameraPose>;
   drift?: { azimuth?: number; distance?: number };
-  punches?: readonly { at: number; amount: number }[];
-  punchDecay?: number;
+  /** Image scale at the centre of this frame (1 at rest). Its shutter exposures share the same scale. */
+  zoom?: number;
   pan?: readonly AngleMove[];
   follow?: { amount: number; lag: number };
-  /**
-   * From `at`, a turn at `rate` °/s (30; negative whips left) doubling every `double` s (0.02, the reference's 0.5, 1.2,
-   * 2.3 °/f at 60 fps). The focus gives way by `defocus` of its distance; its frames take `samples` exposures (32).
-   */
-  whip?: { at: number; rate?: number; double?: number; defocus?: number; samples?: number };
 };
 
-/** The camera at a moment (punches in), the point it orbits, and its crane progress and whip (0..1). */
-export type ColumnCameraState = { camera: ShotCamera; target: ShotPoint; crane: number; whip: number };
+/** The camera at a moment, the point it orbits, and its crane progress (0..1). */
+export type ColumnCameraState = { camera: ShotCamera; target: ShotPoint; crane: number };
 
 /**
  * A ball landing on column tops at `contacts` (seconds, cell, squash 0.13–0.27 in the reference), hopping between them

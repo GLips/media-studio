@@ -8,10 +8,10 @@
 
 import { CUE_TIME_SLACK, drawingSchedule, type DrawingCadence, type DrawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import type { AnyCueCharacter, CueExposure } from './cue-character.ts';
-import { cueSchemaLeaves, type CueLeaf, type CueSchema } from './cue-state.ts';
+import { cueSchemaLeaves, type CueSchema } from './cue-state.ts';
 
 /** What a column needs of a track's write. `lands` is when its key is reached, which a held exposure shows: a move's end. */
-export type CueColumnWrite = { readonly start: number; readonly lands: number; readonly row: number; readonly target: (t: number) => CueLeaf };
+export type CueColumnWrite = { readonly start: number; readonly lands: number; readonly row: number };
 
 /** A character's columns read against its schema: which column owns each leaf, and each column's terms. */
 export type CueColumnPlan = {
@@ -76,7 +76,7 @@ export function lagCueTracks<W extends CueColumnWrite>(tracks: readonly (readonl
     const drawn = track.map((w) => {
       const { on = plan.exposures[column], kills } = exposureOf(w.row);
       const lag = kills || on === 'hold' ? 0 : overlap * on / fps;
-      return lag ? { ...w, start: w.start + lag, lands: w.lands + lag, target: (t: number) => w.target(t - lag) } : w;
+      return lag ? { ...w, start: w.start + lag, lands: w.lands + lag } : w;
     });
     return drawn.filter((w, k) => !drawn.slice(k + 1).some((later) => later.start <= w.start + CUE_TIME_SLACK)).toSorted((a, b) => a.start - b.start);
   });

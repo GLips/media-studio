@@ -4,6 +4,7 @@
 //
 // Signatures are the declarations' own source text (with their inline property comments) where there is one, and
 // the checker's type where a const is an expression.
+import { globSync } from 'node:fs';
 import { relative } from 'node:path';
 import type { Node } from 'typescript/unstable/ast';
 import { isArrowFunction, isFunctionDeclaration, isFunctionExpression, isInterfaceDeclaration, isTypeAliasDeclaration, isTypeReferenceNode, isVariableDeclaration } from 'typescript/unstable/ast/is';
@@ -31,12 +32,17 @@ export type StudioApiExport = {
   tags: { name: string; text?: string }[];
 };
 
-/** Every export of each module the reference reads: #studio's first, each module's in file order. */
-export function readStudioApiExports(): StudioApiExport[] {
+/** The project index in file order. Named lookups also search reel models by their feature import. */
+export function readStudioApiExports(scope: 'index' | 'lookup' = 'index'): StudioApiExport[] {
   const api = new API({ cwd: STUDIO_ROOT });
   try {
     const project = api.updateSnapshot({ openProjects: [`${STUDIO_ROOT}/tsconfig.json`] }).getProjects()[0];
-    return STUDIO_API_MODULES.flatMap(({ path, importFrom }) => readStudioApiModule(project, path, importFrom));
+    const modules = [...STUDIO_API_MODULES];
+    if (scope === 'lookup') {
+      const models = globSync('lib/picture/reel/models/*.ts', { cwd: STUDIO_ROOT, exclude: ['**/*.test.ts'] }).toSorted();
+      modules.push(...models.map(path => ({ path, importFrom: `#${path}` })));
+    }
+    return modules.flatMap(({ path, importFrom }) => readStudioApiModule(project, path, importFrom));
   } finally {
     api.close();
   }
@@ -141,7 +147,7 @@ export function formatStudioApiIndex(exports: readonly StudioApiExport[]): strin
 /** One export's signatures, doc and tags. */
 export function formatStudioApiExport(entry: StudioApiExport): string {
   const tags = entry.tags.map((t) => `@${t.name}${t.text ? ` ${t.text}` : ''}`);
-  const from = `import { ${entry.name} } from '${entry.importFrom}';`;
+  const from = `import ${entry.kind === 'type' ? 'type ' : ''}{ ${entry.name} } from '${entry.importFrom}';`;
   return [entry.importFrom === `#${entry.file}` ? from : `${from}  // ${entry.file}`, '', ...entry.signatures.flatMap((s) => [s, '']), entry.doc, ...(tags.length ? ['', ...tags] : [])].join('\n').trimEnd();
 }
 
@@ -150,5 +156,5 @@ export function findStudioApiExport(exports: readonly StudioApiExport[], name: s
   const exact = exports.find((e) => e.name === name) ?? exports.filter((e) => e.name.toLowerCase() === name.toLowerCase()).at(0);
   if (exact) return exact;
   const near = exports.filter((e) => e.name.toLowerCase().includes(name.toLowerCase())).map((e) => e.name);
-  throw new Error(`no module \`studio api\` reads exports ${name}${near.length ? `; did you mean ${near.join(', ')}?` : '; `studio api` lists every export'}`);
+  throw new Error(`no module \`studio api\` reads exports ${name}${near.length ? `; did you mean ${near.join(', ')}?` : '; `studio api` lists the project index'}`);
 }

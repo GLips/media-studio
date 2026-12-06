@@ -5,8 +5,7 @@ export type ContactEvidence = { requested: {x: number; y: number}; achieved: {x:
 /** Locate a failure in the rig's own space; keep requested and achieved points when a contact misses. */
 export type RigCheck<Sample, Point> = {
   id: string; label: string;
-  locate(this: void, sample: Sample): Point | null;
-  evidence?(this: void, sample: Sample): ContactEvidence;
+  locate(this: void, sample: Sample): { at: Point; evidence?: ContactEvidence } | null;
 };
 const violation = Symbol('rig observation');
 export type PoseBreakage<Point> = { [violation]: true; id: string; label: string; at: Point; evidence?: ContactEvidence };
@@ -36,9 +35,9 @@ export function defineRig<const Parts extends readonly {readonly id: string}[],
     throw new Error('Rig checks need distinct IDs and visible labels');
   }
   function breakages(sample: Sample): PoseBreakage<Point>[] {
-    return checks.flatMap(({id, label, locate, evidence}) => {
-      const at = locate(sample);
-      return at === null ? [] : [{ [violation]: true as const, id, label, at, ...(evidence && {evidence: evidence(sample)}) }];
+    return checks.flatMap(({id, label, locate}) => {
+      const hit = locate(sample);
+      return hit === null ? [] : [{ ...hit, [violation]: true as const, id, label }];
     });
   }
   return { parts, joints, poses, breakages };

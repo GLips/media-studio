@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { columnDiscCells, columnFieldPoint, columnNoise, type ColumnFieldSpec } from './column-field.ts';
+import { by, performance } from '#lib/platform/tuning/models/move.ts';
+import { fieldPulse } from './glyph-field.ts';
 import { shotCameraProject } from '#lib/picture/shot-camera/models/shot-camera.ts';
 import { columnBallAt, columnFieldCameraAt, topDownPose } from './column-field-motion.ts';
 
@@ -34,6 +36,32 @@ test('lands on each column top as it stands on the beat, and meets and leaves it
     for (const edge of [at, at + spec.ball!.contact!]) {
       const before = columnBallAt(spec, edge - 1e-7)!.position, after = columnBallAt(spec, edge + 1e-7)!.position;
       assert.ok(before.distanceTo(after) < 1e-4, `no jump at ${edge} s`);
+    }
+  }
+});
+
+test('a beat zoom holds across the shutter while an accelerating pan moves through the exposures', () => {
+  const from = { target: [0, 0, 0], distance: 15, elevation: 37, azimuth: -30, fov: 27 } as const;
+  // At 60 fps the exit doubles its pan rate every .02 s. The shot cuts after six doublings.
+  const pan = [{ at: 1, duration: 0.12, to: by(30 * 0.02 * 63 / Math.LN2), ease: (u: number) => (2 ** (6 * u) - 1) / 63 }];
+  const hit = performance(1, fieldPulse(1, 0.019, 0.025, 1));
+  const secondHit = performance(1, fieldPulse(1.05, 0.0067, 0.025, 1));
+  // The screen x of the same column at the opening, middle and close of a half-frame shutter,
+  // measured before moving the reference's two beat punches and exit pan into the recipe.
+  const reference = [
+    [59, [1091.63828786, 1091.63828786, 1091.63828786]],
+    [60, [1094.13941533, 1094.13941533, 1089.58831182]],
+    [62, [1041.83229101, 1029.51730988, 1015.29281242]],
+    [63, [979.96765479, 957.94877407, 932.50866442]],
+    [66, [312.65775081, 180.13965248, 22.37882096]],
+  ] as const;
+  for (const [frame, expected] of reference) {
+    const t = frame / 60;
+    const camera = { from, crane: { at: 0, duration: 0, to: from }, zoom: hit(t) * secondHit(t), pan };
+    for (const [index, offset] of [-0.25, 0, 0.25].entries()) {
+      const exposure = columnFieldCameraAt({ cells: [], camera }, t + offset / 60, FRAME);
+      const x = shotCameraProject(exposure.camera, [1, 1, 0])!.x;
+      assert.ok(Math.abs(x - expected[index]) < 1e-7, `frame ${frame} exposure ${index} at ${x}`);
     }
   }
 });

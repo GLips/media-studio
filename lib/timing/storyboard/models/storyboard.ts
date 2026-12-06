@@ -10,7 +10,7 @@
 import type { MusicPickup } from '#lib/timing/timeline/models/music-pickup.ts';
 import type { TimelineSceneClock } from '#lib/timing/timeline/models/bind-timeline.ts';
 import type { RecordedSpeech } from '#lib/timing/voice/models/recorded-speech.ts';
-import type { CueName, Landmark, MomentRef, MoveSpan, ReplayTable, SceneMoment, SpeechCue, Timeline } from '#lib/timing/timeline/models/timeline.ts';
+import type { CueName, Landmark, ReplayTable, SceneMoment, SpeechCue, Timeline } from '#lib/timing/timeline/models/timeline.ts';
 
 // ---------- lines and cues ----------
 
@@ -57,9 +57,6 @@ export type StoryboardBeatLine = StoryboardLine & { at: number };
  */
 export type StoryboardSceneCue = Exclude<SceneMoment, SpeechCue>;
 
-/** A move's end: a moment of its own scene, or `{ cue: '<scene>.<cue>' }` of another. */
-export type StoryboardMove = { from: Exclude<MomentRef, SpeechCue>; to: Exclude<MomentRef, SpeechCue> };
-
 // ---------- scenes ----------
 
 type StoryboardRow = {
@@ -70,7 +67,6 @@ type StoryboardRow = {
   /** What a viewer should take from it, each a sentence. */
   reads?: readonly string[];
   cues?: Readonly<Record<string, StoryboardSceneCue>>;
-  moves?: Readonly<Record<string, StoryboardMove>>;
 };
 
 type SharedTiming = {
@@ -123,11 +119,9 @@ export type StoryboardLineIdsOf<S> = KeysOf<LinesOfScene<S>>;
 type WordCueNamesOf<S> = { [L in StoryboardLineIdsOf<S>]: LinesOfScene<S>[L] extends { cues?: infer C } ? KeysOf<NonNullable<C>> : never }[StoryboardLineIdsOf<S>];
 /** Every cue scene `S` declares: its lines' word cues and its own. */
 export type StoryboardCueNamesOf<S> = WordCueNamesOf<S> | (S extends { cues?: infer C } ? KeysOf<NonNullable<C>> : never);
-type MoveNamesOfScene<S> = S extends { moves?: infer M } ? KeysOf<NonNullable<M>> : never;
 
 type SpanFacts<S> = {
   cues?: Readonly<Record<StoryboardCueNamesOf<S>, SceneMoment>>;
-  moves?: Readonly<Record<MoveNamesOfScene<S>, MoveSpan>>;
   crossfade?: number;
 };
 
@@ -188,7 +182,7 @@ export type Storyboard<Scenes extends StoryboardScenes = StoryboardScenes, Repla
   leftOut?: readonly string[];
 };
 
-/** A project's plan, typed so its scene, line, cue and move names are literals its scenes' clocks are checked against. */
+/** A project's plan, typed so its scene, line and cue names are literals its scenes' clocks are checked against. */
 export function defineStoryboard<const Scenes extends StoryboardScenes, const Replays extends StoryboardReplays<Scenes> = {}>(
   storyboard: Storyboard<Scenes, Replays> & { landmarks?: NoInfer<Storyboard<Scenes>['landmarks']> },
 ): Storyboard<Scenes, Replays> {
@@ -204,5 +198,5 @@ export type TimelineOfStoryboard<S> = Timeline<
   Extract<ReplaysOfStoryboard<S>, StoryboardReplays<ScenesOfStoryboard<S>>>
 >;
 
-/** The clock scene `K` of storyboard `S` draws on: its word and scene cues, its moves, and every cue by name. */
+/** The clock scene `K` of storyboard `S` draws on: its word and scene cues, and every cue by name. */
 export type StoryboardSceneClock<S, K extends keyof ScenesOfStoryboard<S> & string> = TimelineSceneClock<TimelineOfStoryboard<S>, K>;

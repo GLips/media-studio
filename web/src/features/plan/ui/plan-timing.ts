@@ -13,7 +13,7 @@ import type { VoiceLine } from '#lib/timing/voice/models/voice-manifest.ts';
 
 /** A silence longer than this, between two things said or before the first, is flagged. */
 export const PLAN_SILENCE_FLAG_SECONDS = 0.5;
-/** A stretch longer than this with nothing planned on it (no cut, cue, line being said, or move) is flagged as a hold. */
+/** A stretch longer than this with nothing planned on it (no cut, cue or line being said) is flagged as a hold. */
 export const PLAN_HOLD_FLAG_SECONDS = 2;
 
 /** A word as said and as captioned: `*emphasis*` and `` `keycap` `` marked, the markup itself left off `text`. */
@@ -110,9 +110,8 @@ export function planTimingOf({ storyboard, resolved, music }: ProjectStoryboard)
     const grid = storyboard.grid, track = grid && 'music' in grid ? music[grid.music] : undefined;
     return track ? [{ src: track.src, from: placed.fromSeconds, atSeconds: placed.atSeconds, duration: track.duration - placed.fromSeconds, what: 'music' }] : [];
   });
-  const moves = timeline.scenes.flatMap((s) => Object.values<{ from: number; to: number }>(s.moves));
   const events = [0, ...scenes.map((s) => s.from), ...scenes.flatMap((s) => s.cues.map((c) => c.frame)), ...lines.map((l) => l.from), timeline.end];
-  const flags = [...planSilencesOf(lines, fps), ...planHoldsOf(events, [...moves, ...lines], fps)].toSorted((a, b) => a.from - b.from);
+  const flags = [...planSilencesOf(lines, fps), ...planHoldsOf(events, lines, fps)].toSorted((a, b) => a.from - b.from);
   return { fps, end: timeline.end, scenes, lines, flags, audio };
 }
 
@@ -146,8 +145,7 @@ function planSilencesOf(lines: readonly PlanLine[], fps: number): PlanFlag[] {
 }
 
 /**
- * Stretches over 2 s between planned events (cuts, cues, line starts), less what is running over them: a move, or a
- * line being said. Speech is itself something happening, so a long line holds nothing up.
+ * Stretches over 2 s between planned events (cuts, cues, line starts), excluding time covered by a spoken line.
  */
 function planHoldsOf(events: readonly number[], covered: readonly { from: number; to: number }[], fps: number): PlanFlag[] {
   const frames = [...new Set(events)].toSorted((a, b) => a - b);

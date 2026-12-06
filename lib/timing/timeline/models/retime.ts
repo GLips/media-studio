@@ -12,12 +12,13 @@ import {
   type TimelineSpec, type TimelineVoice,
 } from './timeline.ts';
 
-/** A project's own event on the video's frame, owned by one scene: a sound's frame, a kick. */
-export type TimelinePlacement = { scene: string; id: string; frame: number };
+/** A project's event on the video clock. Include a move's duration in frames to check that it survives each retime. */
+export type TimelinePlacement = { scene: string; id: string; frame: number; duration?: number };
 
 /**
  * Throws, listing every failure, unless each scene of `timeline` can be lengthened as a retime must. `placements`
- * binds the project's scenes to a re-resolved timeline and lists their events, so the runner holds what they place too.
+ * binds the project's scenes to each re-resolved timeline. In a project test, resolve its named Moves against
+ * `score.scene(id).cues` and return their video-frame starts as `frame`, with `scene`, `id` and `duration`.
  */
 export function assertTimelineRetimes(
   timeline: Timeline,
@@ -33,7 +34,7 @@ export function assertTimelineRetimes(
   const firstMusicScene = keys.findIndex((key) => spec.scenes[key].driver === 'beat');
   const voice: TimelineVoice = spec.voice ?? {};
   const before = synthetic(spec, spec.scenes, voice, framesPerBeat, fps);
-  const placedBefore = placements && new Map(placements(before).map((p) => [`${p.scene}/${p.id}`, p.frame]));
+  const placedBefore = placements && new Map(placements(before).map((p) => [`${p.scene}/${p.id}`, p]));
 
   for (let k = 0; k < keys.length; k++) {
     const key = keys[k];
@@ -65,13 +66,6 @@ export function assertTimelineRetimes(
         const shift = (moved.cues as Record<string, number>)[name] - (scene.cues as Record<string, number>)[name];
         if (shift !== cueShift(`${scene.id}.${name}`)) fail(`cue ${scene.id}.${name} moves ${shift} frames, not ${cueShift(`${scene.id}.${name}`)}`);
       }
-      for (const name of Object.keys(spec.scenes[scene.id].moves ?? {})) {
-        const was = (scene.moves as Record<string, { from: number; to: number }>)[name];
-        const now = (moved.moves as Record<string, { from: number; to: number }>)[name];
-        if (now.to - now.from !== was.to - was.from) {
-          fail(`move ${scene.id}.${name} runs ${now.to - now.from} frames, not ${was.to - was.from}: anchor it at one end and give it a length`);
-        }
-      }
     });
     // A replay stays aligned when both its ends move with their cues: on its target cue, its source's cue still plays.
     before.replays.forEach((replay, r) => {
@@ -96,13 +90,20 @@ export function assertTimelineRetimes(
     if (after.end < after.scenes.at(-1)!.end) fail(`the video ends on frame ${after.end}, before its last scene does`);
 
     if (placedBefore) {
+      const missing = new Map(placedBefore);
       for (const now of placements(after)) {
-        const then = placedBefore.get(`${now.scene}/${now.id}`);
-        if (then === undefined) { fail(`${now.scene}/${now.id} appears`); continue; }
-        const i = keys.indexOf(now.scene), shift = now.frame - then;
+        const name = `${now.scene}/${now.id}`;
+        const then = missing.get(name);
+        if (then === undefined) { fail(`${name} appears`); continue; }
+        missing.delete(name);
+        if (now.duration !== then.duration) {
+          fail(`move ${now.scene}.${now.id} runs ${now.duration} frames, not ${then.duration}: anchor it at one end and give it a length`);
+        }
+        const i = keys.indexOf(now.scene), shift = now.frame - then.frame;
         // Inside the lengthened scene, an event holds or rides with its end; nowhere else may it do either.
         if (shift !== shiftOf(i) && !(i === k && shift === added)) fail(`${now.scene}/${now.id} moves ${shift} frames, not ${shiftOf(i)}`);
       }
+      for (const name of missing.keys()) fail(`${name} disappears`);
     }
 
     if (spec.grid?.kind === 'recorded') {

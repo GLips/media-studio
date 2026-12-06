@@ -8,7 +8,6 @@ import { tuningLaneAt, tuningNudge, visibleTuningTracks, type TuningLanesProps }
 import { TuningBeatLanes } from './tuning-beat-lanes.tsx';
 import { TuningPartLanes, TuningPropertyRow } from './tuning-object-lanes.tsx';
 import { TuningSelectedLane } from './tuning-selected-lane.tsx';
-import { TuningLaneCurve } from './tuning-lane-curve.tsx';
 import { laneStyles as s } from './tuning-lane-styles.ts';
 import { TuningTimelineOverview } from './tuning-timeline-overview.tsx';
 import { TuningLoopRuler } from './tuning-loop-ruler.tsx';
@@ -116,7 +115,6 @@ export function TuningLanes(dock: TuningLanesProps) {
         </Box>
       </Box>)}
       {knob && lane && !['property','events','strip'].includes(knob.editor.view) && <TuningSelectedLane dock={dock} knob={knob} lane={lane} view={view} gesture={gesture} snap={magnet}/>}
-      {knob && lane && knob.editor.view === 'curve' && <TuningLaneCurve dock={dock} knob={knob} lane={lane} gesture={gesture}/>}
     </Box>
     {beat && !allTracks && activeCurve && <Box {...stylex.props(s.fixedRuler)}>
       <TuningPropertyRow key={activeCurve.id} knob={activeCurve} dock={dock} view={view}/>

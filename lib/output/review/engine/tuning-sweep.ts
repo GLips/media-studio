@@ -4,7 +4,7 @@ import type { ResolvedTuning, TuningJson, TuningKnob } from '#lib/platform/tunin
 import { tuningRange } from './review-range-audit.ts';
 
 type Span = { from: number; end: number };
-type Gesture = 'count' | 'start' | 'speed';
+type Gesture = 'count' | 'start' | 'speed' | 'driver' | 'pin';
 type Probe = { value: TuningJson; frames: number[]; gesture?: Gesture };
 
 const center = ({from, end}: Span) => Math.floor((from + end - 1) / 2);
@@ -43,10 +43,14 @@ export function sweepControl(piece: ResolvedTuning<unknown>, knob: TuningKnob) {
       for (const value of values) add(property.key(frame, value)[property.id], [frame]);
     }
   } else if (cues) {
+    if (cues.driver) {
+      const { min, max, step } = cues.driver;
+      for (const amount of grid(min, max, step)) add({ ...cues.edits, moves: {}, amount }, [], 'driver');
+    }
     for (const event of cues.events.filter(e => !cues.locked.has(e.id))) {
       const { min, max } = cues.bounds?.(event.id) ?? { min: 0, max: cues.end - cues.from - 1 };
       for (const f of grid(min, max, 1)) add(retimeTrackEvent(cues, event.id, cues.from + f).value,
-        [cues.from + f, cues.from + event.frame, cues.from + Math.floor((event.frame + f) / 2)]);
+        [cues.from + f, cues.from + event.frame, cues.from + Math.floor((event.frame + f) / 2)], cues.driver ? 'pin' : undefined);
     }
     // A schedule with just its locked first cue can still be directed by adding an occurrence.
     if (!probes.length && !cues.fixed && cues.end - cues.from > 1) {

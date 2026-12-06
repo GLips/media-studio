@@ -14,15 +14,17 @@ import { sampleTuningExtreme } from './tuning-extremes.ts';
 const {current} = musicReelTuningRound;
 const base = musicReelTuning.resolve(current.round.subject, current.values);
 const knob = musicReelTuning.knobs[0];
+const evidence = {requested: {x: .1, y: .3}, achieved: {x: .2, y: .4}, unit: 'H'};
 const hand = defineRig({parts: [{id: 'hand'}], joints: {}, poses: {}, checks: [{ id: 'palm', label: 'Palm off rail',
-  locate: (frame: number) => frame >= 64 && frame <= 66 ? {x: .2, y: .4} : null }]});
+  locate: (frame: number) => frame >= 64 && frame <= 66 ? {at: evidence.achieved, evidence} : null }]});
 
 test('a drawable broken contact passes the gate and survives as a frame range for the baker', () => {
   const candidate = {...base, breakages: hand.breakages};
   const [example] = sampleTuningExtreme(candidate, knob, current.values);
   assert.equal(example.frame, 64);
   assert.equal(example.label, 'Palm off rail');
-  assert.deepEqual(tuningBakeIntent(candidate)?.breakages, [{id: 'palm', label: 'Palm off rail', from: 64, end: 67}]);
+  assert.deepEqual(tuningBakeIntent(candidate)?.breakages, [{id: 'palm', label: 'Palm off rail', from: 64, end: 67,
+    samples: [64, 65, 66].map(frame => ({frame, requested: evidence.requested, achieved: evidence.achieved, unit: evidence.unit}))}]);
   assert.equal(tuningBakeIntent({...base, breakages: () => []}), undefined);
 });
 

@@ -51,37 +51,22 @@ export { ClickRipple, ClipToBox, Cursor, CursorPath, Glass, Highlight, Spotlight
 export { hashRandom, randomSeedFromKey, seededRandom } from '#lib/picture/motion/models/random.ts';
 export { SEEDED_SCATTER_ATTEMPTS, seededScatter, type SeededScatterArea, type SeededScatterItem, type SeededScatterOptions } from '#lib/picture/motion/models/scatter.ts';
 // The reel pieces: the high-energy register of music-led videos (skills/video-motion/references/reel-pieces.md).
-// Each model is re-exported by name: the helpers it exports only for its own drawing stay out of the barrel.
+// Drawing components live here. Look up a reel model with studio api <name> for its feature import.
 export { BounceBall, FieldSwell, type BounceCallout } from '#lib/picture/reel/studio/bounce.tsx';
-export { bouncingBallAt, type BallLaunch, type BallPhase, type BallPose, type BounceParams, type BounceTiming } from '#lib/picture/reel/models/bounce.ts';
-export { fieldSwellAt, type FieldSwellOptions, type SwellFrom, type SwellPose } from '#lib/picture/reel/models/bounce-swell.ts';
 export { DropWord } from '#lib/picture/reel/studio/letter-drop.tsx';
-export { letterDropAt, letterDropDuration, type LetterDropOptions, type LetterDropPose } from '#lib/picture/reel/models/letter-drop.ts';
 export { CapturePlane, type CapturePlaneProps } from '#lib/picture/reel/studio/capture-plane.tsx';
-export { PLANE_REST_POSE, capturePlaneProjection, capturePlaneView, lerpPlanePose, planeLiftStart, type CapturePlaneProjection, type PlaneLift, type PlanePose } from '#lib/picture/reel/models/capture-plane.ts';
 export { ColumnField, type ColumnFieldProps } from '#lib/picture/reel/studio/column-field.tsx';
-export { columnDiscCells, columnFieldHeight, columnFieldPoint, columnNoise, type ColumnBall, type ColumnBallState, type ColumnCameraMove, type ColumnCameraPose, type ColumnCameraState, type ColumnCell, type ColumnFieldLights, type ColumnFieldSpec, type ColumnLabel, type ColumnLight, type ColumnRise } from '#lib/picture/reel/models/column-field.ts';
-export { columnBallAt, columnCameraAt, columnFieldCameraAt, columnFieldFrame, topDownPose } from '#lib/picture/reel/models/column-field-motion.ts';
 export { columnTitaniumMaterial } from '#lib/picture/reel/studio/column-field-materials.ts';
 export { FieldFlash, GlyphField, ShockRing } from '#lib/picture/reel/studio/glyph-field.tsx';
-export { GLYPH_FIELD_COLORS, GLYPH_SHAPES, glyphFieldLayout, glyphPunchScale, glyphRegroupPlan, glyphWaveArrivals, type GlyphCell, type GlyphMoves, type GlyphFieldSlot, type GlyphFilterStep, type GlyphFilterTiming, type GlyphFront, type GlyphHit, type GlyphImplode, type GlyphLayout, type GlyphPunch, type GlyphRegroup, type GlyphShape, type GlyphWave } from '#lib/picture/reel/models/glyph-field.ts';
-export { glyphFieldFrame, parseGlyphColor, type GlyphDraw, type GlyphFieldFrame, type GlyphFieldProps, type GlyphRest, type GlyphSample } from '#lib/picture/reel/models/glyph-field-frame.ts';
 export { ReelHud, type ReelHudProps } from '#lib/picture/reel/studio/hud.tsx';
-export { REEL_HUD_BOOT_DECODE, REEL_HUD_GLYPHS, REEL_HUD_PALETTE, REEL_HUD_SLOTS, REEL_HUD_SWAP_DECODE, reelHudBoxPoints, reelHudBoxes, reelHudDecode, reelHudGrounds, reelHudLitSquare, reelHudPlateMix, reelHudReadGrounds, reelHudTimecode, reelHudToneOver, reelHudToneWeights, type ReelHudCell, type ReelHudDecodeSchedule, type ReelHudGround, type ReelHudLayoutProps, type ReelHudPalette, type ReelHudRead, type ReelHudSection, type ReelHudSlot, type ReelHudTone } from '#lib/picture/reel/models/hud.ts';
 export { LensFringe, channelSplitPrimitives } from '#lib/picture/reel/studio/lens.tsx';
-export { lensFringeAt, lensFringeSubpixelMax, type LensFringeState, type LensFringeTiming } from '#lib/picture/reel/models/lens.ts';
 export { Needle, type NeedleProps } from '#lib/picture/reel/studio/needle.tsx';
-export { needleContactAt, needleCoversAt, needleExposuresAt, needleLensHeight, needlePoseAt, needleRig, needleShotAt, needleShotCamera, type NeedleLensing, type NeedlePose, type NeedleRig, type NeedleRigSettings, type NeedleShot, type NeedleStrike, type NeedleTake } from '#lib/picture/reel/models/needle.ts';
 export { FadeToBlack, GlitchFlash, RecapGrid, Shake, type RecapTile, type RecapTileView } from '#lib/picture/reel/studio/recap.tsx';
-export { recapGridRects, recapPopStarts, recapTileUnder, shakeOffset, type GlitchHit, type GlitchLook, type RecapExit, type RecapLayout, type RecapOrder } from '#lib/picture/reel/models/recap.ts';
 export { TickerBand, TickerBands, type TickerBandProps, type TickerBandsProps } from '#lib/picture/reel/studio/ticker.tsx';
-export { layoutTickerRow, mixGlyphPose, tickerBreathAt, type GlyphPose, type TickerBreath, type TickerPose, type TickerRowStyle, type TickerSlot } from '#lib/picture/reel/models/ticker-layout.ts';
 export { ARCHIVO_BASELINE_EM, ARCHIVO_CAP_EM, archivoAdvance, archivoKern, layoutGlyphLine, type GlyphAxes, type GlyphLine, type GlyphLineSlot, type VariableFontMetrics } from '#lib/picture/type/models/glyph-layout.ts';
-export { TICKER_BOLD, TICKER_HERO_POSES, TICKER_LIGHT, TICKER_LOOKS, tickerLookBeat, type TickerColors, type TickerEnter, type TickerExit, type TickerHeroPoses, type TickerKick, type TickerLook } from '#lib/picture/reel/models/ticker.ts';
 export { IndexLabel, RiseWord, SelectionBox, WeightWord, type WordSelection } from '#lib/picture/reel/studio/type.tsx';
 export { SlantWord } from '#lib/picture/reel/studio/type-slant.tsx';
 export { ScrambleText } from '#lib/picture/reel/studio/type-scramble.tsx';
-export { CODE_GLYPHS, scrambleAt, scrambleFinish, slantMatrix, slantWordPose, type ScrambleTiming, type SlantEntrance, type SlantPose, type Tittle } from '#lib/picture/reel/models/type.ts';
 export { useScene } from '#lib/picture/video/studio/scene.tsx';
 export { useVideoFormat } from '#lib/picture/frame/studio/video-format.ts';
 export { useScreenRect } from '#lib/picture/measurement/studio/screen-rect.ts';
@@ -330,9 +315,8 @@ export { defineRig, constrainJointAngle, type RigCheck, type PoseBreakage } from
 export { colorKnob, tuningColor } from '#lib/platform/tuning/models/color-knob.ts';
 export { withTuningField } from '#lib/platform/tuning/studio/tuning-field.ts';
 export { withTuningComparison } from '#lib/platform/tuning/models/tuning-comparison.ts';
-export { defineTuningKnob, numberKnob, narrowRange, macroKnob, feelKnob, choiceKnob, curveKnob } from '#lib/platform/tuning/models/tuning-knobs.ts';
+export { defineTuningKnob, numberKnob, choiceKnob } from '#lib/platform/tuning/models/tuning-knobs.ts';
 /** Sample the authored ease or the reviewer's cubic at normalized progress. */
-export { tuningCurveAt } from '#lib/platform/tuning/models/tuning-curve.ts';
 export { responseCurveKnob, responseCurveAt, type TuningResponseCurve } from '#lib/platform/tuning/models/response-curve.ts';
 /** Start a take with the complete set of authored defaults. */
 export { initialTuningValues, canonicalTuningValues } from '#lib/platform/tuning/models/tuning-values.ts';
@@ -345,9 +329,9 @@ export { numberDomain, pointDomain, choiceDomain, type PropertyDomain } from '#l
 export { moveProperty, bindMoveProperty, type PropertyTrack, type BoundProperty, type PropertyClock } from '#lib/platform/tuning/models/move-property.ts';
 export { setPropertyKey, type PropertyKeys, type PropertyRun } from '#lib/platform/tuning/models/property-keys.ts';
 export { repeatControl, bindRepeat, repeatSpanFrames, type ActionPlacement } from '#lib/platform/tuning/models/move-repeat.ts';
-export { cueControl, bindCueControl, type TrackEvent, type EventEdits } from '#lib/platform/tuning/models/move-cue.ts';
+export { cueControl, pinnableCue, bindCueControl, type TrackEvent, type EventEdits } from '#lib/platform/tuning/models/move-cue.ts';
 export { tuningGroups } from '#lib/platform/tuning/models/tuning-groups.ts';
 export { rhythmFrames, type RhythmPacing } from '#lib/platform/tuning/models/tuning-rhythm.ts';
-export type { Tuning, TuningBeat, TuningCanvasGrip, TuningCurveValue, TuningEditor, TuningGroup, TuningJson, TuningKnob, TuningMoment, TuningPlacement, TuningPoint, TuningRect, TuningSpan, TuningSubject, TuningTake, TuningTrack, TuningValues, ResolvedTuning } from '#lib/platform/tuning/models/tuning.ts';
+export type { Tuning, TuningBeat, TuningCanvasGrip, TuningEditor, TuningGroup, TuningJson, TuningKnob, TuningMoment, TuningPlacement, TuningPoint, TuningRect, TuningSpan, TuningSubject, TuningTake, TuningTrack, TuningValues, ResolvedTuning } from '#lib/platform/tuning/models/tuning.ts';
 /** Declare the exact design, preset and variant that a native still review resolves. */
 export type { NativeStillSubject, StillTuningSource } from '#lib/picture/composition/studio/still-tuning.ts';

@@ -7,13 +7,14 @@ import { performanceSchema, reviewTuningTopic, type ReviewTuningRecord } from '.
 function carriedValues(tuning: Tuning<unknown>, round: TuningRoundKey, record: ReviewTuningRecord, defaults: TuningValues, take: TuningTake, issues: TuningCarryIssue[]) {
   let saved = take.values;
   let failure = '';
-  try { saved = tuning.migrate?.(saved) ?? saved; }
+  const controls = previousControls(record);
+  try { saved = tuning.migrate?.(saved, new Map(controls.map(k => [k.id, k.unit]))) ?? saved; }
   catch (error) { failure = 'whole-take conversion failed: ' + String(error); }
   const previousProperties = record.performance?.parts.flatMap(p => p.properties);
   const properties = previousProperties && performanceSchema(tuning.resolve(round.subject,defaults))?.parts.flatMap(p => p.properties);
   const next = { ...defaults };
   const knobs = new Map(tuning.knobs.map(k => [k.id, k]));
-  const previous = new Map(previousControls(record).map(k => [k.id, k]));
+  const previous = new Map(controls.map(k => [k.id, k]));
   function omit(id: string, reason: string) {
     issues.push({ takeKey: take.key, take: take.label, id, control: previous.get(id)?.label ?? id, value: saved[id] ?? take.values[id], reason });
   }

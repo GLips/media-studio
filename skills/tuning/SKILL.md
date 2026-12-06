@@ -15,6 +15,6 @@ Use `defineRig` for a painted or 3D character. Name its parts and poses. Give ea
 
 ## Rehearsal
 
-Give each `directionBeat` one to three plain-language controls from a `directablePart`. Bind them to the samplers and projectors that draw the shot. Select a beat, change one control and play through its consequences. Drag a curve to pose a moment or a point sideways to retime it. **Show targets** reveals picture handles. **Follow the motion** releases a timing pin.
+Give each `directionBeat` one to three plain-language controls from a `directablePart`. Bind them to the samplers and projectors that draw the shot. Select a beat, change one control and play through its consequences. Drag a curve to pose a moment or a point sideways to retime it. **Show targets** reveals picture handles. Wrap a percentage or delay control with `pinnableCue` to let the director adjust that value while its cue follows the motion. Drag its timeline marker to pin a frame. **Follow the motion** releases the pin and restores the chosen percentage or delay.
 
 Run `studio review tune <project> --audit`. Audition the extremes with sound. Compare the checked frame at its cue and read `--json` before baking. After a control changes, check the carry receipt for both the draft and kept takes.

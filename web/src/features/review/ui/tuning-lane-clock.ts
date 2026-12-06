@@ -1,7 +1,7 @@
 import { repeatSpanFrames } from '#lib/platform/tuning/models/move-repeat.ts';
 import type { useTuningTransport } from './use-tuning-transport.ts';
 import type { ReactNode } from 'react';
-import type { ResolvedTuning, TuningBeat, TuningKnob, TuningResolvedLane, TuningTake, TuningTrack, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import type { ResolvedTuning, TuningBeat, TuningKnob, TuningResolvedLane, TuningTrack, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 
 export type TuningClock = Omit<ResolvedTuning<never>, 'piece'>;
 export type TuningAudition = { from: number; end: number; park: number; loop: boolean };
@@ -15,7 +15,6 @@ export type TuningLanesProps = {
   indexOpen?: boolean;
   stride?: ReactNode;
   previousEdge?: number;
-  presets?: readonly TuningTake[];
 
   contextLanes?: readonly TuningTrack[];
   knobs: readonly TuningKnob[];

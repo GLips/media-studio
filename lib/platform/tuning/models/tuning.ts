@@ -30,14 +30,14 @@ export type TuningGroup = {
 export type TuningEditor<T extends TuningJson> = {
   validate(value: TuningJson): value is T;
   /** Built-in control the reviewer can present for this domain value. */
-  view: 'number' | 'choice' | 'curve' | 'timing' | 'feel' | 'response' | 'color' | 'custom' | 'property' | 'strip' | 'events';
+  view: 'number' | 'choice' | 'timing' | 'response' | 'color' | 'custom' | 'property' | 'strip' | 'events';
   /** Translate an incompatible setting from a previous round. Return undefined to report a carry omission. */
   carry?(saved: TuningJson, previousUnit: string | undefined, values: TuningValues): T | undefined;
   min?: number; max?: number; step?: number; choices?: readonly T[];
   narrowReason?: string;
   /** Representative extremes of a nonnumeric domain for the models-only tuning gate. */
   extremes?: readonly T[];
-  /** The motion drawn in the feel editor, sampled over the whole gesture at normalized time. */
+  /** The physical motion overlaid on the editable response, sampled over the whole gesture at normalized time. */
   response?(this: void, value: T, progress: number, values: TuningValues): number;
   /** A palette entry can retain a named value used in earlier rounds. */
   swatches?: readonly TuningSwatch[];
@@ -65,7 +65,6 @@ export type TuningPoint = { x: number; y: number };
 export type TuningSwatch = { label: string; color: string; value?: string };
 export type TuningCanvasGrip = { knob: string; target: string; at: TuningPoint; axis: 'x' | 'y' | 'both'; label?: string;
   guide?: readonly TuningPoint[]; audition?: { from: number; end: number; park: number; loop: boolean } };
-export type TuningCurveValue = 'original' | { x1: number; y1: number; x2: number; y2: number };
 export type ResolvedTuning<Piece> = PerformanceBindings & {
   objects?: readonly DirectablePart[]; values?: TuningValues; pictureInputs?(this: void, frame: number): string; pictureHistory?(frame: number): readonly number[];
   piece: Piece; fps: number; frames: number; lanes: readonly TuningResolvedLane[];
@@ -81,7 +80,7 @@ export type ResolvedTuning<Piece> = PerformanceBindings & {
   moveEdge(id: string, desiredFrame: number): TuningValues; // inverse of this clock, checks grid/bounds
 };
 export type Tuning<Piece> = {
-  objects: readonly DirectablePart[]; migrate?(saved: TuningValues): TuningValues;
+  objects: readonly DirectablePart[]; migrate?(saved: TuningValues, previousUnits: ReadonlyMap<string, string | undefined>): TuningValues;
   groups: readonly TuningGroup[]; knobs: readonly TuningKnob[]; presets: readonly TuningTake[];
   resolve(subject: TuningSubject, values: TuningValues): ResolvedTuning<Piece>;
 };

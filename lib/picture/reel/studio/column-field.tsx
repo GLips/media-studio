@@ -48,7 +48,7 @@ const rad = (d: number) => (d * Math.PI) / 180;
 
 /**
  * The field, drawn on ThreeStage with the reference's light and fog unless given others. Tagged `column-field`
- * (crane and whip progress as values) with the ball inside it as `ball` (its squash).
+ * (crane progress) with the ball inside it as `ball` (its squash).
  */
 export function ColumnField<C extends ColumnCell>({ t, samples = 12, shutter = 0.5, bloom, environment = softboxEnvironment, toneMapping = THREE.NeutralToneMapping, exposure, motion, ...spec }: ColumnFieldProps<C>) {
   const format = useVideoFormat(), box = spec.box ?? fullFrameRect(format);
@@ -56,14 +56,13 @@ export function ColumnField<C extends ColumnCell>({ t, samples = 12, shutter = 0
   const cam = columnFieldCameraAt(spec, t, columnFieldFrame(spec, format));
   const ball = columnBallAt(spec, t);
   const mark = ball && shotCameraProject(cam.camera, ball.position);
-  const whip = spec.camera.whip;
   const key = fieldLights(spec).key;
   // Built on a frame's first exposure and shared by the rest; a new render is a new frame.
   const frame: { build?: FieldBuild } = {};
   return (
-    <div {...pieceMotionAttrs(motion, 'column-field', { kind: 'column-field', values: { crane: round(cam.crane), whip: round(cam.whip) } })} style={{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h }}>
+    <div {...pieceMotionAttrs(motion, 'column-field', { kind: 'column-field', values: { crane: round(cam.crane) } })} style={{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h }}>
       <ThreeStage
-        samples={whip && t > whip.at ? Math.max(samples, whip.samples ?? 32) : samples} shutter={shutter} lens={spec.lens && lensAt(spec, t, cam)}
+        samples={samples} shutter={shutter} lens={spec.lens && lensAt(spec, t, cam)}
         shadows softShadows={key ? key.softness ?? 3 : 0} bloom={bloom} environment={environment} toneMapping={toneMapping} exposure={exposure}
         box={{ x: 0, y: 0, w: box.w, h: box.h }} draw={(sample) => drawColumnField(spec, t, sample, frame, fontsReady)}
       />
@@ -94,7 +93,7 @@ function lensAt<C extends ColumnCell>(spec: ColumnFieldSpec<C>, t: number, cam: 
     for (let s = 0; s < 5; s++) sum += columnBallAt(spec, t - s * 0.03)!.position.sub(position).dot(forward);
     distance = clamp(sum / 5, 0.6 * toTarget, 1.5 * toTarget);
   }
-  return { focus: distance * (1 - cam.whip * (spec.camera.whip?.defocus ?? 0.35)), aperture };
+  return { focus: distance, aperture };
 }
 
 // ---------- the scene ----------
@@ -116,7 +115,7 @@ function drawColumnField<C extends ColumnCell>(spec: ColumnFieldSpec<C>, t: numb
   for (let k = 0; k < neighbours.length; k++) neighbourHeights[k] = neighbours[k] < 0 ? 0 : heights[neighbours[k]];
   build.heightAttr.needsUpdate = build.neighbourAttr.needsUpdate = true;
 
-  const cam = columnFieldCameraAt(spec, at, sample.frame, t);
+  const cam = columnFieldCameraAt(spec, at, sample.frame);
   const position = new THREE.Vector3(...cam.camera.position), target = new THREE.Vector3(...cam.target);
   const reach = position.distanceTo(target);
   const fog = spec.fog === undefined ? REFERENCE_FOG : spec.fog;

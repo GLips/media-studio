@@ -1,4 +1,7 @@
-import type { TuningCurveValue, TuningJson } from './tuning.ts';
+import type { TuningJson } from './tuning.ts';
+
+/** Historical cubic values in saved review rounds. Handles can extend beyond the visible response. */
+type TuningCurveValue = 'original' | { x1: number; y1: number; x2: number; y2: number };
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 

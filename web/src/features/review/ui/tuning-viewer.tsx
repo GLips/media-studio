@@ -436,7 +436,6 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
             groups={tuning.groups}
             selected={knob}
             knobs={available}
-            presets={tuning.presets}
             values={active}
             loaded={loaded}
             baked={initial.original.values}
@@ -553,7 +552,6 @@ function TuningReviewSession<P>(props: TuningViewerProps<P>) {
               shortcutsEnabled={!props.suspended && !props.noteComposer && !props.noteToRead}
               beat={beat} beforeEdit={beforeFeedback} onBeat={chooseBeat}
               groupId={tuning.groups.find(g => g.knobs.some(k => k.id === selected))?.id}
-              presets={tuning.presets}
               stride={strideActions}
               previousEdge={previousEdge}
               motionEnabled={motion}

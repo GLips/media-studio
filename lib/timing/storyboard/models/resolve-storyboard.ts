@@ -71,7 +71,7 @@ export function resolveStoryboard<const S extends AnyStoryboard>(storyboard: S, 
   };
   let timeline: TimelineOfStoryboard<S> | null = null;
   try {
-    // SAFETY: `spec` is built from the storyboard scene by scene, so its scenes, lines, cues and moves are the names
+    // SAFETY: `spec` is built from the storyboard scene by scene, so its scenes, lines and cues are the names
     // StoryboardTimelineScenes derives from the storyboard's type.
     timeline = defineTimeline(spec) as TimelineOfStoryboard<S>;
   } catch (error) {
@@ -145,7 +145,7 @@ function sceneSpan(scene: string, row: StoryboardScene, voice: Readonly<Record<s
   for (const cue of Object.keys(nudge)) {
     if (!wordCues.has(cue)) diagnostics.push({ scene, cue, message: `scene ${scene} nudges ${cue}, which isn't a word cue of its lines` });
   }
-  const shared = { cues, moves: row.moves, crossfade: row.timing?.crossfade };
+  const shared = { cues, crossfade: row.timing?.crossfade };
   if (isBeatScene(row)) {
     return { driver: 'beat', beats: row.beats, cutIn: row.timing?.cutIn, lines: Object.fromEntries(linesOf(row).map(([id, line]) => [id, line.at])), ...shared };
   }

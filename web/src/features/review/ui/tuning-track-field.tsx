@@ -117,6 +117,13 @@ function EventField({ track, edit, frame, disabled, seek, fps, begin, preview, l
   const origin = track.relativeTo ?? 0;
   const min = track.from + (bounds?.min ?? 0) - origin, max = track.from + (bounds?.max ?? track.end-track.from-1) - origin;
   const time = selected && track.from+selected.frame-origin, pinned = selected && Object.hasOwn(edits.moves,selected.id);
+  const driver = !pinned && track.driver;
+  const amountText = driver ? [Number(driver.value.toFixed(3)), driver.unit].filter(Boolean).join(' ') : '';
+  function withAmount(amount: number) {
+    // Browser range inputs round fractional steps such as 1/30 s. Store the exact authored grid point.
+    const step = track.driver?.step, low = track.driver?.min ?? 0;
+    return { ...edits, amount: step ? low + Math.round((amount - low) / step) * step : amount };
+  }
   function move(f: number) { return retimeTrackEvent(track, selected.id, origin+f); }
   return <Stack gap="gap">
     {selected && <>
@@ -125,12 +132,15 @@ function EventField({ track, edit, frame, disabled, seek, fps, begin, preview, l
         {events.map(e => <option key={e.id} value={e.id}>{`${e.id} · ${tuningTime(track.from+e.frame, fps)}${track.locked.has(e.id) ? ' · fixed' : ''}`}</option>)}
       </Box>}
       <Box {...stylex.props(s.scalar)}>
+        {driver ? <TuningScalarField label={track.label} display={amountText} value={driver.value} min={driver.min} max={driver.max}
+          step={driver.step} disabled={disabled || locked} begin={begin} cancel={cancel}
+          preview={value => preview(withAmount(value), frame)} land={value => land(withAmount(value))}/> :
         <TuningScalarField label={track.label} display={tuningTime(time, fps)} value={time} min={min} max={max} step={1}
           disabled={disabled || locked} begin={begin} cancel={cancel} preview={next => {
             const moved = move(next);
             preview(moved.value, moved.frame);
-          }} land={next => land(move(next).value)}/>
-        <Text component="output" size="sm">{tuningTime(time, fps)}</Text>
+          }} land={next => land(move(next).value)}/>}
+        <Text component="output" size="sm">{driver ? amountText : tuningTime(time, fps)}</Text>
       </Box>
       <Group gap="tight">
         {track.fixed && !locked && <>

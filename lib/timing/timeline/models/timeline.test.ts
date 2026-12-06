@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { resolveMoveTimes } from '#lib/platform/tuning/models/move.ts';
 import { bindTimeline } from './bind-timeline.ts';
 import { assertTimelineRetimes } from './retime.ts';
 import { sceneSecondsOf } from './scene-seconds.ts';
@@ -59,14 +60,28 @@ test('cues that wait on each other in a circle are refused', () => {
 });
 
 test('the retime runner passes a move anchored at one end and fails one pinned between two scenes', () => {
-  const anchored = { ...scenes, a: beatSpan(4, { moves: { dive: { from: { at: 'end', frames: -4 }, to: { at: 'end', frames: -1 } } } }) };
-  assertTimelineRetimes(defineTimeline({ ...base, scenes: anchored, landmarks }));
-  // Adversarial: the showcase's old dive, from a beat of scene a to scene b's first beat. Each end is legal on its own.
-  const pinned = {
-    a: beatSpan(4, { moves: { dive: { from: 3, to: { cue: 'b.start' } } } }),
-    b: beatSpan(4, { cutIn: 0.5, cues: { start: 0, stop: 'end' } }),
-  };
-  assert.throws(() => assertTimelineRetimes(defineTimeline({ ...base, scenes: pinned, landmarks })), /a a beat longer: move a\.dive runs 32 frames, not 16/);
+  const timeline = defineTimeline({
+    ...base, landmarks, scenes: {
+      a: beatSpan(4, { cues: { lift: 3, stop: 'end' } }),
+      b: beatSpan(4, { cutIn: 0.5, cues: { start: 0, stop: 'end' } }),
+    },
+  });
+  assertTimelineRetimes(timeline, { placements: score => resolveMoveTimes([
+    { id: 'dive', at: { cue: 'stop', offset: -4 }, duration: 3, to: 1 },
+    { id: 'splash', at: { move: 'dive', edge: 'end' }, duration: 1, to: 0 },
+  ], score.scene('a').cues).map(move => ({ scene: 'a', id: move.id, frame: move.at, duration: move.duration })) });
+  // The old showcase dive ran from a beat of scene a to scene b's first beat. Each end is legal on its own.
+  assert.throws(() => assertTimelineRetimes(timeline, { placements: score => {
+    const frame = score.cue('a.lift');
+    return [{ scene: 'a', id: 'dive', frame, duration: score.cue('b.start') - frame }];
+  } }), /a a beat longer: move a\.dive runs 32 frames, not 16/);
+});
+
+test('the retime runner reports a placement dropped by the edited scene', () => {
+  const timeline = defineTimeline({ scenes: { card: fixedSpan(1) } });
+  assert.throws(() => assertTimelineRetimes(timeline, { placements: score =>
+    score.end === score.fps ? [{ scene: 'card', id: 'title', frame: 0, duration: 4 }] : [],
+  }), /card a second longer: card\/title disappears/);
 });
 
 // A voiced intro, the music, a fixed end card: the speech sets the intro's length and the music starts after it, so a
@@ -99,9 +114,11 @@ test('a voiced intro sets its own length and carries the music with it; a scene 
 });
 
 test('speech cues move with their words when a line is re-read; a move from an offset to a word, or a line past its beats, is refused', () => {
-  const pinned = { ...mixed, intro: voiceSpan(['hello', 'name'], { cues: { wave: 0.2 }, moves: { reach: { from: { after: 'wave' }, to: { line: 'name', phrase: 'ada' } } } }) };
-  assert.throws(() => assertTimelineRetimes(defineTimeline({ ...base, voice, scenes: pinned, landmarks: mixedLandmarks })),
-    /intro with hello re-read a second slower: move intro\.reach runs 93 frames, not 63/);
+  const timeline = defineTimeline({ ...base, voice, scenes: mixed, landmarks: mixedLandmarks });
+  assert.throws(() => assertTimelineRetimes(timeline, { placements: score => {
+    const { wave, named } = score.scene('intro').cues;
+    return [{ scene: 'intro', id: 'reach', frame: wave, duration: named - wave }];
+  } }), /intro with hello re-read a second slower: move intro\.reach runs 93 frames, not 63/);
   const late = { ...mixed, b: beatSpan(4, { lines: { tagline: 2.5 }, cues: { stop: 'end' } }) };
   assert.throws(() => defineTimeline({ ...base, voice, scenes: late, landmarks: mixedLandmarks }), /line tagline \(1\.20 s from beat 2\.5\) runs 0\.45 s past scene b's last beat/);
   const misheard = { ...mixed, intro: voiceSpan(['hello', 'name'], { cues: { named: { line: 'name', phrase: 'Eve' } } }) };

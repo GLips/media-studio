@@ -49,9 +49,27 @@ shapes and type are big enough to be the image, and something is always moving.
 - **Doc comments** say what it draws, what each non-obvious prop does, and the reference's values: why rather than
   what, under 60 words each.
 
-Before writing a helper, run `studio api` (every export by file, with its first sentence): curves and eases, the
-shutter and smear, beat grids, geometry, the HUD's ground reading, type metrics and scrambles, the recap's glitches
-all exist, and a second copy drifts from the first.
+Run `studio api` to find drawing components such as `ColumnField` and `ReelHud` in `#studio`.
+To compose your own drawing from a reel model, look up its name. For example, `studio api columnBallAt`
+prints the import and signature for sampling the ball. Use `studio api reelHudReadGrounds` for the HUD's
+ground reading or `studio api scrambleAt` for a text scramble.
+
+For a beat punch and a fast exit from a column field, put the pulse and the turn on the shot's clock.
+`fieldPulse` supplies zoom Moves. Get its import from `studio api fieldPulse`.
+
+```tsx
+const zoom = performance(1, fieldPulse(hit, 0.019, 0.025, 1));
+const pan = [{
+  at: exit,
+  duration: 0.12,
+  to: by(30 * 0.02 * 63 / Math.LN2),
+  ease: (u: number) => (2 ** (6 * u) - 1) / 63,
+}];
+```
+
+Pass `camera={{ from, crane, pan, zoom: zoom(t) }}` to `ColumnField`. The zoom holds across the shutter.
+The pan starts at 30° per second and doubles its speed every 0.02 seconds through the cut. The field
+samples the pan at each shutter exposure.
 
 ## Proving it
 

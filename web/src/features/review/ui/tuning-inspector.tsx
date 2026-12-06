@@ -3,7 +3,7 @@ import { useElementSize, useLocalStorage } from '@mantine/hooks';
 import * as stylex from '@stylexjs/stylex';
 import { MessageSquare, RotateCcw, X, ChevronDown, Ellipsis } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import type { ResolvedTuning, Tuning, TuningBeat, TuningJson, TuningKnob, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import type { ResolvedTuning, Tuning, TuningBeat, TuningJson, TuningKnob, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import { tuningTime } from './tuning-time.ts';
 import { TuningAppearances } from './tuning-appearances.tsx';
 import { TuningTrackField } from './tuning-track-field.tsx';
@@ -15,7 +15,7 @@ import { tuningStyles as s } from './tuning-viewer-styles.ts';
 
 type Props = {
   beat?: TuningBeat; beforeEdit?: ResolvedTuning<unknown>; onBeat: (beat: TuningBeat) => void;
-  groups: Tuning<unknown>['groups']; selected?: TuningKnob; knobs: readonly TuningKnob[]; presets: readonly TuningTake[];
+  groups: Tuning<unknown>['groups']; selected?: TuningKnob; knobs: readonly TuningKnob[];
   values: TuningValues; loaded: TuningValues; baked: TuningValues; resolved: ResolvedTuning<unknown>; disabled: boolean; frame: number;
   onSelect: (id: string) => void; onClose: () => void; onNote: () => void; onSeek?: (frame: number) => void;
   onCompare: (knob: TuningKnob) => void;
@@ -68,7 +68,7 @@ function Field({ knob, director, groupSpans }: { knob: TuningKnob; director: Pro
       actions={{ disabled, frame: director.frame, fps: resolved.fps, seek: onSeek, edit, begin: () => director.begin(knob.id),
         preview: (v, f) => director.preview(knob.id, v, f), land: v => director.land(knob.id, v), cancel: director.cancel }} /> :
       <TuningControlField knob={knob} lane={lane} frame={director.frame} seek={onSeek} values={values} value={values[knob.id]}
-        disabled={disabled} presets={director.presets} edit={edit} begin={() => director.begin(knob.id)}
+        disabled={disabled} edit={edit} begin={() => director.begin(knob.id)}
         preview={(v, f) => director.preview(knob.id, v, f)} land={v => director.land(knob.id, v)} cancel={director.cancel} />}
     {onSeek && groupSpans && JSON.stringify(lane.intervals) !== JSON.stringify(groupSpans) &&
       <TuningAppearances intervals={lane.intervals} fps={resolved.fps} seek={onSeek}/>}

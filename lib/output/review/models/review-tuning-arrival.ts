@@ -4,7 +4,7 @@ import type { TuningCarryIssue, TuningKnob, TuningRoundKey, TuningValues } from 
 import type { ReviewTuningRecord } from './review-tuning.ts';
 
 export type RoundControl = Pick<TuningKnob, 'id' | 'label' | 'unit'> & {
-  domain?: Pick<TuningKnob['editor'], 'min' | 'max' | 'step' | 'choices'> & { view: TuningKnob['editor']['view'] | 'beat' | 'pose' };
+  domain?: Pick<TuningKnob['editor'], 'min' | 'max' | 'step' | 'choices'> & { view: TuningKnob['editor']['view'] | 'beat' | 'pose' | 'feel' | 'curve' };
 };
 export type RoundPlate = { frame: number; image: string };
 export type BakeProof = { cue: string; previous: RoundPlate; source: RoundPlate };

@@ -1,4 +1,4 @@
-import { by, toward } from '#lib/platform/tuning/models/move.ts';
+import { by, performance, toward } from '#lib/platform/tuning/models/move.ts';
 import { perceptualSpring } from '#lib/picture/motion/models/motion.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -160,8 +160,30 @@ test('a choice sets a named value: a patch blends by its row, a move starts on i
   ]), /look has no value up/);
 });
 
+const castWithTurn = { ...cast, character: { ...puppet, sliders: { yaw: { angular: true, path: 'arm.angle', min: -180, max: 180 } } } } as const;
+const overshoot = (u: number) => u + 0.75 * Math.sin(Math.PI * u);
+
+test('a one-way turn stays at its target when the row ease overshoots and comes back', () => {
+  const goal = toward(90, 'increasing');
+  const plain = performance(0, [{ at: 0, duration: 1, to: goal, ease: overshoot }]);
+  const score = compileCueScore(a, castWithTurn, [{ at: 0, duration: a.fps, to: { set: { yaw: goal } }, ease: overshoot }]);
+  for (const t of [.5, .75, 1]) {
+    assert.equal(plain(t), 90);
+    assert.equal(score.sample(t).character.arm.angle, plain(t));
+  }
+});
+
+test('a held displacement lands from the entry of its delayed column', () => {
+  const character = { ...castWithTurn.character, columns: { arm: { writes: ['arm'], on: 1, overlap: 3 } } } as const;
+  const score = compileCueScore(a, { ...cast, character }, [
+    { at: 0, duration: 30, to: { set: { yaw: by(90) } } },
+    { at: 15, duration: 10, to: { set: { yaw: by(90) } }, on: 'hold' },
+  ]);
+  // The first turn is three frames late. It has advanced 36° when the held cel cuts in on frame 15.
+  assert.deepEqual([3, 14, 15, 25].map(f => score.sample(f / a.fps).character.arm.angle), [0, 33, 126, 126]);
+});
+
 test('a retimed angular move carries its attached reaction and the interrupted joint keeps its incoming velocity', () => {
-  const castWithTurn = { ...cast, character: { ...puppet, sliders: { yaw: { angular: true, path: 'arm.angle', min: -180, max: 180 } } } } as const;
   const take = (offset: number) => compileCueScore(a, castWithTurn, [
     { id: 'turn', at: { cue: 'go', offset }, duration: 30, to: { set: { yaw: by(360) } } },
     { at: { move: 'turn', edge: 'start', offset: 15 }, duration: 10, to: { set: { yaw: toward(240, 'increasing') } } },
