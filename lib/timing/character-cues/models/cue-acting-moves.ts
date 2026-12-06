@@ -3,12 +3,12 @@
 // it follows. Numbers and tuples are mixed past the target or short of the entry; a string or boolean switches only
 // as the move reaches its target.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { perceptualSpring } from '#lib/picture/motion/models/motion.ts';
 import type { CueMove } from './cue-character.ts';
 import { cuePatchLeafPaths, mixCuePatch, type CuePatch, type CuePath, type CueState } from './cue-state.ts';
 
 const inOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 
 function travelMove<S extends CueState, const K extends { readonly [name: string]: number } = Record<never, number>>(
   target: CuePatch<S>, seconds: number, progress: (s: number) => number, markers?: K,
@@ -17,9 +17,9 @@ function travelMove<S extends CueState, const K extends { readonly [name: string
   // SAFETY: each path names a leaf the target patch of S sets, so it is one of S's paths.
   const writes = cuePatchLeafPaths(target) as CuePath<S>[];
   // SAFETY: mixCuePatch keeps the target patch's own shape, a patch of S.
-  const sample = (s: number, entry: S) => mixCuePatch(entry, target, progress(s), s >= seconds) as CuePatch<S>;
+  const build = (entry: S) => (s: number) => mixCuePatch(entry, target, progress(s), s >= seconds) as CuePatch<S>;
   // SAFETY: a move built without markers takes K's default, no names, so no score can align on one it lacks.
-  return { writes, seconds, sample, markers: markers ?? ({} as K) };
+  return { writes, seconds, build, markers: markers ?? ({} as K) };
 }
 
 /**
@@ -28,7 +28,8 @@ function travelMove<S extends CueState, const K extends { readonly [name: string
  */
 export function cueAnticipationMove<S extends CueState>(target: CuePatch<S>, { windup, strike, amount = 0.25 }: { readonly windup: number; readonly strike: number; readonly amount?: number }): CueMove<S> & { readonly markers: { readonly hit: number } } {
   if (!(windup > 0 && strike > 0)) throw new Error(`cue anticipation: windup and strike must be positive seconds, not ${windup} and ${strike}`);
-  const progress = (s: number) => s < windup ? -amount * inOut(s / windup) : -amount + (1 + amount) * inOut(clamp01((s - windup) / strike));
+  const progress = performance(0, [{ id: 'pull', at: 0, duration: windup, to: -amount, ease: inOut },
+    { at: { move: 'pull', edge: 'end' }, duration: strike, to: 1, ease: inOut }]);
   return travelMove(target, windup + strike, progress, { hit: windup + strike });
 }
 
@@ -38,7 +39,7 @@ export function cueAnticipationMove<S extends CueState>(target: CuePatch<S>, { w
  */
 export function cueSettleMove<S extends CueState>(target: CuePatch<S>, { seconds, bounce = 0.3 }: { readonly seconds: number; readonly bounce?: number }): CueMove<S> & { readonly markers: { readonly land: number } } {
   const spring = perceptualSpring(seconds, bounce);
-  return travelMove(target, spring.settled, spring, { land: spring.arrival });
+  return travelMove(target, spring.settled, performance(0, [{ at: 0, duration: spring.settled, to: 1, ease: p => spring(p * spring.settled) }]), { land: spring.arrival });
 }
 
 /**
@@ -46,5 +47,5 @@ export function cueSettleMove<S extends CueState>(target: CuePatch<S>, { seconds
  * key, a little further on) over `seconds`, easing in and out, so the hold reads alive rather than frozen.
  */
 export function cueMovingHoldMove<S extends CueState>(drift: CuePatch<S>, { seconds, amount = 1 }: { readonly seconds: number; readonly amount?: number }): CueMove<S> {
-  return travelMove(drift, seconds, (s) => amount * inOut(clamp01(s / seconds)));
+  return travelMove(drift, seconds, performance(0, [{ at: 0, duration: seconds, to: amount, ease: inOut }]));
 }

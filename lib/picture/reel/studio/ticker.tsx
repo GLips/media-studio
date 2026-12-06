@@ -5,6 +5,7 @@
 // the bands whip in from the right, then fly off along their drift while the hero band closes onto its word.
 // Its poses, looks, moves and smear arithmetic are lib/picture/reel/models/ticker.ts.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { useId, type ReactNode } from 'react';
 import { DISPLAY_FONT } from '#lib/picture/type/models/faces.ts';
 import { motionCurves } from '#lib/picture/motion/models/motion.ts';
@@ -18,7 +19,7 @@ import { ARCHIVO_BASELINE_EM, ARCHIVO_CAP_EM, type GlyphAxes } from '#lib/pictur
 import {
   TICKER_BOLD, TICKER_BOX_TAPS, TICKER_BREATH, TICKER_COLORS, TICKER_ENTER, TICKER_EXIT, TICKER_GLYPH_BOX_EM,
   TICKER_HERO_PHASE, TICKER_HERO_POSES, TICKER_KICK, TICKER_LIGHT, TICKER_LOOKS, TICKER_SHUTTER, tickerBlurLevel,
-  tickerBoxReach, tickerBoxSmeared, tickerExposure, tickerHeroLine, tickerLevelSigma, tickerLookBeat,
+  tickerBoxReach, tickerBoxSmeared, tickerExposure, tickerHeroLine, tickerLevelSigma, tickerLookBeat, tickerSettle,
   type TickerColors, type TickerEnter, type TickerExit, type TickerHeroPoses, type TickerKick, type TickerLook,
 } from '../models/ticker.ts';
 
@@ -97,7 +98,7 @@ export function TickerBands({
     let x = 0;
     if (enter) {
       const start = -enter.lead + d * enter.stagger;
-      x += at < start ? width : width * Math.exp(-(at - start) / enter.decay);
+      x += performance(width, [tickerSettle(start, enter.decay, 0)])(at);
     }
     if (kick && beat >= 1 && beat < looks.length) {
       const tau = Math.max(0, at - beat * spb);
@@ -105,7 +106,7 @@ export function TickerBands({
     }
     if (exit && b !== middle) {
       const duration = Math.max(0.05, exit.duration - (d - 1) * exit.step);
-      x += directionOf(b) * width * motionCurves.expo.exit((at - (end - duration)) / duration);
+      x += directionOf(b) * width * performance(0, [{ at: end - duration, duration, to: 1, ease: motionCurves.expo.exit }])(at);
     }
     return x;
   };
@@ -132,7 +133,7 @@ export function TickerBands({
             <HeroBand
               key={b} t={t} {...band} word={hero} count={count} size={size} cap={cap} colors={c} breath={breath}
               poses={heroPoses} heldAt={heldAt} phase={phaseOf(b)} block={blockAt(b)} shutter={shutter}
-              collapse={exit ? motionCurves.expo.exit((t - (end - exit.collapse)) / exit.collapse) : 0} tagged={motion !== false}
+              collapse={exit ? performance(0, [{ at: end - exit.collapse, duration: exit.collapse, to: 1, ease: motionCurves.expo.exit }])(t) : 0} tagged={motion !== false}
             />
           );
         }

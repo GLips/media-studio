@@ -2,9 +2,10 @@
 // under a point; a GlitchFlash hit's look and each frame's slice cuts; a Shake's rattle. Each is a pure function of
 // `t`, seconds on the author's clock.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import type { Point, Rect } from '#lib/picture/frame/models/geometry.ts';
 import type { FrameSize, VideoFormat } from '#lib/picture/frame/models/frame.ts';
-import { backOutEase, clamp, lerp } from '#lib/picture/motion/models/motion.ts';
+import { backOutEase, lerp } from '#lib/picture/motion/models/motion.ts';
 import { seededRandom } from '#lib/picture/motion/models/random.ts';
 
 // A frame's time minus a start on the frame grid can land a hair under it (17/30 − 0.5 < 2/30), which would put every
@@ -105,16 +106,17 @@ export function recapPlan({ at = 0, tiles, cols, rows, margin, gutter, order = '
   const popOut = backOutEase(RECAP_EXIT_SWELL);
   const from = pop?.from ?? look.from, popDuration = pop?.duration ?? look.duration;
 
+  const popProgress = starts.map(start => performance(0, [{ at: start, duration: popDuration, to: 1 }]));
   const tileLook = (i: number, v: number): RecapTileLook | null => {
     if (v < starts[i] - RECAP_EPS) return null;
-    const k = clamp((v - starts[i]) / popDuration);
+    const k = popProgress[i](v);
     const s = lerp(from, 1, popIn(k));
     const style = exits[i] ?? exit?.style ?? 'pop';
     const exitDuration = exit?.duration ?? (style === 'crt' ? RECAP_EXIT_DURATION.crt : RECAP_EXIT_DURATION.pop);
     const sinceExit = exit && style !== 'hold' ? v - (exit.at - at) - starts[i] : -1;
     if (sinceExit < -RECAP_EPS) return { sx: s, sy: s, white: 0, dot: false, pop: k, exit: 0 };
     if (style === 'cut' || sinceExit > exitDuration - RECAP_EPS) return null;
-    const q = clamp(sinceExit / exitDuration);
+    const q = performance(0, [{ at: 0, duration: exitDuration, to: 1 }])(sinceExit);
     // A pop-out is a pop-in's curve run backwards, to nothing: it swells, then shrinks away fast.
     if (style === 'pop') {
       const out = s * popOut(1 - q);

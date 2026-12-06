@@ -1,10 +1,10 @@
 // paint-camera.ts: the multiplane camera, one description that painted planes and three.js sources both read: its
-// pose and focus as plays on clocks, its projection (a vertical field of view) and its lens (a bloom and a shutter), each in the
+// pose and focus sampled at each exposure, its projection (a vertical field of view) and its lens (a bloom and a shutter), each in the
 // units its type names. It places each plane's picture by a similarity and blurs it by its depth; it never edits a
 // group's lay, which stays inside its plane's picture.
 //
 // Planes stay parallel to the image: the camera pans, dollies, zooms and rolls. A plane is painted the size it looks
-// at rest, so at rest every plane's similarity is the identity. Unless a play holds it, the camera is on ones.
+// at rest, so at rest every plane's similarity is the identity.
 
 import {
   LENS_DEFOCUS_LEAST, lensApertureSlide, lensDefocusField, lensDefocusFieldWidest, lensDefocusSigned, lensFocusLean, lensFocusTiltProblem, type LensFocus, type LensFocusTilt,
@@ -16,9 +16,8 @@ import type { StampLensFrame, StampPlaneExtent, StampPlaneLook } from '#lib/pain
 import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
 import { paintMoment, type PaintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 import type { SceneShownSpan } from '#lib/timing/timeline/models/scene-seconds.ts';
-import { paintLaneClipAt, paintPlayClipMomentAt, type CompiledPaintPlay, type PaintLane, type PaintPlayClock } from './paint-clock.ts';
+import { paintSourceAt, type PaintLane } from './paint-clock.ts';
 import { paintPxRounded, paintRatioRounded } from './paint-deform.ts';
-import { paintClipMoment, paintLaneSnapsBetween } from './paint-motion-clips.ts';
 import { paintSimilaritiesEqual, type PaintSimilarity } from './paint-similarity.ts';
 import { presentationValueAt, type PresentationValue } from './paint-value.ts';
 
@@ -37,27 +36,22 @@ export const PAINT_CAMERA_REST: PaintCameraPose = { pan: { x: 0, y: 0 }, dolly: 
 /**
  * The lens's focus: `focus`, the depth held sharp straight ahead; `aperture`, the frame px of sigma a plane at
  * infinity gets there. `tilt` leans the plane of sharp focus as a tilt-shift lens does (LensFocusTilt: `angle`
- * radians, positive receding up the frame; `axis` radians, 0 across). Keyed with the rest, so a shot racks the band.
+ * radians, positive receding up the frame; `axis` radians, 0 across).
  */
 export type PaintCameraFocus = { readonly focus: number; readonly aperture: number; readonly tilt?: LensFocusTilt };
 
-/** What a move sets: the parts of a pose it names, the rest at rest (or, for a move that adds, adding nothing). */
+/** What a move sets: the parts of a pose it names, the rest at rest. */
 export type PaintCameraMovePose = { readonly pan?: StampPoint; readonly dolly?: number; readonly zoom?: number; readonly roll?: number };
 
-/** The camera's pose, a value of the clip's moment (paint-value.ts; paintKeyed keys one). */
+/** The camera's pose, a value of the clip's moment (paint-value.ts). */
 export type PaintCameraMoveClip = { readonly kind: 'move'; readonly value: PresentationValue<PaintCameraMovePose> };
-/** The camera's focus, a value of the clip's moment (a focus pull, keyed). */
+/** The camera's focus, sampled through a focus pull. */
 export type PaintCameraFocusClip = { readonly kind: 'focus'; readonly value: PresentationValue<PaintCameraFocus> };
 export type PaintCameraClip = PaintCameraMoveClip | PaintCameraFocusClip;
 
-/**
- * A clip played on the camera through its own clock (no node's holds reach it); `origin` names it in errors. A move
- * with `blend: 'add'` adds its parts to the pose under it (the move playing then, else rest), a part left out adding
- * 0. Any number of moves may add at once; two that don't, overlapping, are refused.
- */
-export type PaintCameraPlay = { readonly clip: PaintCameraClip; readonly clock: PaintPlayClock; readonly origin: string; readonly blend?: 'add' };
-
-export const paintCameraPlay = (clip: PaintCameraClip, timing: { readonly clock: PaintPlayClock; readonly origin: string; readonly blend?: 'add' }): PaintCameraPlay => ({ clip, ...timing });
+/** Bind one source to the camera's pose or focus. The shared performance carries all timing. */
+export type PaintCameraBinding = { readonly clip: PaintCameraClip; readonly origin: string };
+export const bindPaintCamera = (clip: PaintCameraClip, {origin}: {readonly origin: string}): PaintCameraBinding => ({ clip, origin });
 
 /** How near the camera a plane or its focus may come, depth units: nearer, its scale runs off toward infinity. */
 export const PAINT_CAMERA_NEAREST = 1e-3;
@@ -125,8 +119,8 @@ export type PaintCameraShotSamples = { readonly spans: readonly PaintCameraPoseS
 
 /**
  * A camera checked (paint-camera-build.ts): its `stage`, its projection (`fov`, vertical degrees at rest: how deep a
- * three.js world looks, never where a plane lands), its planes farthest first, its lens, its plays (`move` the lane
- * of moves that set the pose, `moveAdds` those adding to it) and the span of scene seconds its shot shows, sampled.
+ * three.js world looks, never where a plane lands), its planes farthest first, its lens, its bindings (`move` the lane
+ * for its pose, `focus` for the lens) and the span of scene seconds its shot shows, sampled.
  */
 export type PaintCamera = {
   readonly stage: StampStage;
@@ -135,13 +129,12 @@ export type PaintCamera = {
   readonly lens: PaintCameraLens;
   readonly animationFps: number;
   readonly move: PaintLane<PaintCameraMoveClip>;
-  readonly moveAdds: readonly CompiledPaintPlay<PaintCameraMoveClip>[];
   readonly focus: PaintLane<PaintCameraFocusClip>;
   readonly span: SceneShownSpan;
   readonly samples: PaintCameraShotSamples;
 };
 
-/** Why `pose`, a move's (`adds` for one that adds), can't be drawn, or null: a part not finite. */
+/** Why `pose`, a camera move's, can't be drawn, or null: a part not finite. */
 export function paintCameraMovePoseProblem({ pan = { x: 0, y: 0 }, dolly = 0, zoom = 1, roll = 0 }: PaintCameraMovePose): string | null {
   return [pan.x, pan.y, dolly, zoom, roll].every(Number.isFinite) ? null : `its pose ${JSON.stringify({ pan, dolly, zoom, roll })} isn't finite`;
 }
@@ -156,52 +149,26 @@ export function paintCameraFocusProblem({ focus, aperture, tilt }: PaintCameraFo
   return tilt ? lensFocusTiltProblem(tilt) : null;
 }
 
-/** The move a play sets at clip moment `moment`, its parts as written. */
-const moveValueAt = (clip: PaintCameraMoveClip, moment: PaintMoment): PaintCameraMovePose => presentationValueAt(clip.value, paintClipMoment(moment));
+/** The pose supplied by the camera's source at this shutter moment. */
+const moveValueAt = (clip: PaintCameraMoveClip, moment: PaintMoment): PaintCameraMovePose => presentationValueAt(clip.value, moment);
 
-/** The pose under the camera's moves at `t`: the playing move's, rest filling what it leaves out; rest with none. */
+/** The pose at this exposure, filling any missing fields with the resting camera. */
 function basePoseAt(camera: PaintCamera, t: PaintMoment): PaintCameraPose {
-  const playing = paintLaneClipAt(camera.move, t, camera.animationFps);
+  const playing = paintSourceAt(camera.move, t, camera.animationFps);
   return playing ? { ...PAINT_CAMERA_REST, ...moveValueAt(playing.play.clip, playing.moment) } : PAINT_CAMERA_REST;
 }
 
-/**
- * Where the camera is at moment `t` (paintMoment), rounded to the steps evaluation holds: the move playing then (before
- * the first starts, its value at its start; at rest with none), plus every move adding then.
- */
+/** The camera pose at a shutter moment, rounded to the renderer's precision. */
 export function paintCameraPoseAt(camera: PaintCamera, t: PaintMoment): PaintCameraPose {
-  let { pan, dolly, zoom, roll } = basePoseAt(camera, t);
-  for (const add of camera.moveAdds) {
-    const value = moveValueAt(add.clip, paintPlayClipMomentAt(add.clock, t, camera.animationFps));
-    pan = { x: pan.x + (value.pan?.x ?? 0), y: pan.y + (value.pan?.y ?? 0) };
-    dolly += value.dolly ?? 0; zoom += value.zoom ?? 0; roll += value.roll ?? 0;
-  }
+  const { pan, dolly, zoom, roll } = basePoseAt(camera, t);
   return { pan: { x: paintPxRounded(pan.x), y: paintPxRounded(pan.y) }, dolly: paintRatioRounded(dolly), zoom: paintRatioRounded(zoom), roll: paintRatioRounded(roll) };
 }
 
-/**
- * The camera's moves whose pose changes between moments `a` and `b` (the playing move's and each adding one), by
- * origin, and whether one of them means a jump there: a keyed move with a key that snaps.
- */
-export function paintCameraMovesBetween(camera: PaintCamera, a: PaintMoment, b: PaintMoment): { readonly origins: readonly string[]; readonly snapped: boolean } {
-  const origins = new Set<string>(), fps = camera.animationFps;
-  let snapped = false;
-  for (const lane of [camera.move, ...camera.moveAdds.map((add) => [add])]) {
-    const from = paintLaneClipAt(lane, a, fps), to = paintLaneClipAt(lane, b, fps);
-    if (!from || !to) continue;
-    const posed = (playing: typeof from) => ({ ...PAINT_CAMERA_REST, ...moveValueAt(playing.play.clip, playing.moment) });
-    if (from.play === to.play && paintCameraPosesEqual(posed(from), posed(to))) continue;
-    origins.add(from.play.origin).add(to.play.origin);
-    snapped ||= paintLaneSnapsBetween(lane, a, b, fps);
-  }
-  return { origins: [...origins], snapped };
-}
-
-/** The camera's focus at moment `t`, rounded: the focus play then (before the first starts, its start's); null, every plane sharp, with none. */
+/** The focus at this shutter moment. Without a source every plane stays sharp. */
 export function paintCameraFocusAt(camera: PaintCamera, t: PaintMoment): PaintCameraFocus | null {
-  const playing = paintLaneClipAt(camera.focus, t, camera.animationFps);
+  const playing = paintSourceAt(camera.focus, t, camera.animationFps);
   if (!playing) return null;
-  const { focus, aperture, tilt } = presentationValueAt(playing.play.clip.value, paintClipMoment(playing.moment));
+  const { focus, aperture, tilt } = presentationValueAt(playing.play.clip.value, playing.moment);
   return { focus: paintRatioRounded(focus), aperture: paintPxRounded(aperture), ...(tilt && { tilt: { angle: paintRatioRounded(tilt.angle), axis: paintRatioRounded(tilt.axis ?? 0) } }) };
 }
 

@@ -4,9 +4,7 @@ The studio renders with Remotion (the version `package.json` pins). One composit
 timeline places each scene in it. A scene or a new studio primitive can use any Remotion API inside that, keeping
 these conventions; for the API itself, query the Remotion docs (context7 `/remotion-dev/remotion`).
 
-- **Seconds, not frames.** A scene's clock `s.t` is seconds since its cut; animate with `seg`, `on`, `off` and the
-  curve tokens rather than `interpolate(useCurrentFrame(), …)`. `s.t` can be negative or past the scene's length
-  during a crossfade, and everything stays a pure function of it.
+- A scene samples its performance on the scene clock. Use `s.t` for moves stated in seconds. During a crossfade it can fall outside the scene span.
 - **Imports, not `staticFile()`.** There is no `public/`: assets live in the project folder and are imported (an
   import is the file's URL), so each project bundles on its own and a missing file fails to compile.
 - **No `TransitionSeries`.** The storyboard centres crossfades on the cuts (a scene's `timing.crossfade`); a `TransitionSeries`

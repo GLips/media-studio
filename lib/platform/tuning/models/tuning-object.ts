@@ -1,6 +1,6 @@
-import { actionSpanFrames, type BoundAction } from './action-strip.ts';
-import type { BoundEvents } from './event-track.ts';
-import type { BoundProperty } from './property-track.ts';
+import { repeatSpanFrames, type BoundAction } from './move-repeat.ts';
+import type { BoundEvents } from './move-cue.ts';
+import type { BoundProperty } from './move-property.ts';
 import type { TuningBeat, TuningGroup, TuningJson, TuningKnob, TuningResolvedLane, TuningValues } from './tuning.ts';
 
 export type DirectablePart = TuningGroup & { properties: readonly TuningKnob[] };
@@ -40,20 +40,7 @@ export function validatePropertyGraph(knobs: readonly TuningKnob[], bindings: Pe
     bind(s.id,'strip');
     for (const leaf of s.writes) {
       if (declared.get(leaf) !== 'property') throw new Error('Unbound action mask: ' + s.id + ' → ' + leaf);
-      if (s.placement.mode !== 'replace' && !bindings.propertyTracks?.find(p => p.id === leaf)?.additive) {
-        throw new Error('No addition operation on ' + leaf + ' for ' + s.id);
-      }
       deps.set(leaf,[...deps.get(leaf) ?? [],s.id]);
-    }
-  }
-  for (const [i,a] of actions.entries()) {
-    const start = a.from+a.placement.at, end = start+actionSpanFrames(a.placement,a.tailFrames);
-    for (const b of actions.slice(i+1)) {
-      const other = b.from+b.placement.at;
-      if (a.placement.count && b.placement.count && start < Math.min(b.end,other+actionSpanFrames(b.placement,b.tailFrames)) &&
-        other < Math.min(a.end,end) && (a.placement.order ?? 0) === (b.placement.order ?? 0) && a.writes.some(k => b.writes.includes(k))) {
-        throw new Error('Overlapping actions need distinct layer order: ' + a.id + ', ' + b.id);
-      }
     }
   }
   for (const e of bindings.eventTracks ?? []) bind(e.id,'events');
@@ -86,7 +73,7 @@ export function propertyPictureInputs(values: TuningValues, bindings: Performanc
   }
   for (const s of strips) {
     const {at} = s.placement;
-    fields.set(s.id,f => f >= s.from + at && f < Math.min(s.end,s.from + at + actionSpanFrames(s.placement,s.tailFrames)) ? s.placement : null);
+    fields.set(s.id,f => f >= s.from + at && f < Math.min(s.end,s.from + at + repeatSpanFrames(s.placement,s.tailFrames)) ? s.placement : null);
   }
   for (const e of bindings.eventTracks ?? []) fields.set(e.id, f => {
     if (f < e.from || f >= e.end) return null;

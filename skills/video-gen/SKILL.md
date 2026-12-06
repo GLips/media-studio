@@ -7,7 +7,7 @@ description: Generated footage for a scene, made the film previs way: block the 
 
 The studio's projects live under `$(studio home)`: run `studio home` and use absolute paths for Read and Edit.
 
-Generated footage is made the way film **previs** is: block the shot, get it approved, then pay for one render. The
+Block the shot, get it approved, then pay for one render. The
 blockout is the draft. Every decision (subjects, where they stand, the camera move, how long it runs) is made and
 approved there, where changes are free; the render only dresses it. The models aren't drafts of each other: a render
 on one doesn't predict what another makes of the same blockout.
@@ -38,7 +38,7 @@ const orbit = (clock: StoryboardSceneClock<typeof storyboard, 'orbit'>) => scene
       + 'from the left, shallow depth of field, 35mm film look. No people.',
   },
   render: (s) => (
-    <Blockout subjects={COUNTER} lookAt={orbitMove({ target: [0, 1, 0], radius: 3.4, height: 1.6, fromDeg: -50, toDeg: 30 })(seg(s.t, 0, s.dur, motionCurves.cubic.standard))} />
+    <Blockout subjects={COUNTER} lookAt={orbitMove({ target: [0, 1, 0], radius: 3.4, height: 1.6, fromDeg: -50, toDeg: 30 })(performance(0, [{ at: 0, duration: s.dur, to: 1, ease: motionCurves.cubic.standard }])(s.t))} />
   ),
 });
 ```
@@ -51,7 +51,7 @@ rest of this section is the 3D blockout's.
   sized in metres, standing on y = 0. Give each its own muted tint: the prompt names subjects by tint, and a saturated
   block comes back as a saturated object.
 - **The camera really moves.** `orbitMove`, `pushInMove` and `dollyMove` give a `lookAt` for 0..1 progress; drive
-  them with `seg(s.t, a, b)`. Keep `fov` fixed: real perspective is why the moves don't come back as zooms, and a
+  them with a move from zero to one. Keep `fov` fixed: real perspective is why the moves don't come back as zooms, and a
   change of `fov` does come back as one.
 - **Block the set, not just the subjects.** The model follows the camera path, the easing and each subject's place
   closely, but frames bare subjects on the empty grid tighter than blocked. Walls, a window and a counter (big tinted

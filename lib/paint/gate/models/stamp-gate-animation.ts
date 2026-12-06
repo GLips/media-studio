@@ -12,6 +12,7 @@
 // - knockout: what a group takes from behind moves with it;
 // - live (stamp-gate-live.ts): live marks.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { drawingSchedule, type DrawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import { PAINT_MEDIA } from '#lib/paint/materials/models/paint-medium.ts';
 import { paintMixtureAmounts } from '#lib/paint/materials/models/paint-mixture.ts';
@@ -80,7 +81,7 @@ function cloudPainting(cloud: { motion?: StampGroupMotion; boil?: DrawingSchedul
 /** The cloud drifting STAMP_GATE_DRIFT_STEP pixels a frame to the right. */
 export function stampGateDriftPainting(): StampGatePainting {
   const second = STAMP_GATE_DRIFT_STEP * STAMP_GATE_ANIMATION_FPS;
-  return cloudPainting({ motion: { keys: [{ at: 0, x: 0, y: 0 }, { at: 1, x: second, y: 0 }] } });
+  return cloudPainting({ motion: { x: performance(0, [{ at: 0, duration: 1, to: second }]) } });
 }
 
 /** The cloud boiling on twos. */
@@ -179,7 +180,7 @@ function halfwayMixture(a: PaintMaterial, b: PaintMaterial): PaintMaterial {
  */
 export function stampGateRecolourPainting(paint: 'keyed' | 'halfway'): StampGatePainting {
   const [from, to] = STAMP_GATE_RECOLOUR_KEYS;
-  const keyed = (day: PaintMaterial, dusk: PaintMaterial): StampPaintMaterial => ({ kind: 'keys', keys: [{ at: from, material: day }, { at: to, material: dusk }] });
+  const keyed = (day: PaintMaterial, dusk: PaintMaterial): StampPaintMaterial => ({ kind: 'moves', base: day, moves: [{ at: from, duration: to - from, to: dusk }] });
   return paint === 'keyed'
     ? sunsetPainting(keyed(DAY_SKY, DUSK_SKY), keyed(DAY_GROUND, DUSK_GROUND), from)
     : sunsetPainting(halfwayMixture(DAY_SKY, DUSK_SKY), halfwayMixture(DAY_GROUND, DUSK_GROUND), from);
@@ -271,14 +272,14 @@ const gatePainting = (painting: StampGatePainting['painting']): StampGatePaintin
   painting, ...SIZE, t: 0, images: STAMP_GATE_IMAGES,
 });
 /** Moving STAMP_GATE_DRIFT_STEP pixels a frame. */
-const drifting: StampGroupMotion = { keys: [{ at: 0, x: 0, y: 0 }, { at: 1, x: STAMP_GATE_DRIFT_STEP * STAMP_GATE_ANIMATION_FPS, y: 0 }] };
+const drifting: StampGroupMotion = { x: performance(0, [{ at: 0, duration: 1, to: STAMP_GATE_DRIFT_STEP * STAMP_GATE_ANIMATION_FPS }]) };
 
 /**
  * The drift as each frame's warp of the cut-out: a field moving every point as far as `drifting` does, laid through a
  * lattice of many cells rather than a placement's one; or, `still`, a field moving nothing. Held from 1 s, as `drifting` is.
  */
 const driftingWarp = (still: boolean) => (t: number): StampPaintFrameState => {
-  const dx = still ? 0 : STAMP_GATE_DRIFT_STEP * STAMP_GATE_ANIMATION_FPS * Math.min(1, Math.max(0, t));
+  const dx = still ? 0 : drifting.x!(t);
   return new Map([['cut-out', { warp: { map: (p) => ({ x: p.x + dx, y: p.y }), key: `drift ${dx}` } }]]);
 };
 

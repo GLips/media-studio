@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { paintKeyed } from '#lib/paint/animation/models/paint-keyed.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import type { Layer, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import type { PropertySchema, PropertyValues } from '#lib/paint/document/models/painting-properties.ts';
 import type { PaintingSourceModule } from '#lib/paint/document/models/painting-source.ts';
@@ -56,7 +56,10 @@ function sharesAt(props: PaintedShotProps, t: number) {
 }
 
 test('a painting in time keys its first and last moments, where it turns and halfway along a change, within its budget, and a frame dissolves the stretch its values lie on', () => {
-  const sweep = ridgeShot({ ridgePx: paintKeyed([{ at: 0, value: 100 }, { at: 1, value: 50 }, { at: 2, value: 70 }]) }, 4);
+  const sweep = ridgeShot({ ridgePx: performance(100, [
+    { at: 0, duration: 1, to: 50 },
+    { at: 1, duration: 1, to: 70 },
+  ]) }, 4);
   assert.deepEqual(shotPlanesKeyDrawingsText(compiled(sweep).shot!.planes), [
     'ridge: gateRidge in time, 4 drawings (at most 4) solved at 5 keys of the 49 moments it reads',
     'ridge: key at 0 s (ridgePx 100): the first moment',
@@ -79,7 +82,10 @@ test('a change of a boolean is a cut, held either side; a budget its cuts outrun
   assert.deepEqual(messages(ridgeShot({ dusk: ({ at }) => at >= 1 }, 1)), [
     'ridge.source.drawings: is 1, and its first and last moments and either side of each cut draw 2: 0 s (dusk false), 0.958 s (dusk false), 1 s (dusk true), 2 s (dusk true)',
   ]);
-  const pulse = ridgeShot({ ridgePx: paintKeyed([{ at: 0, value: 0 }, { at: 1, value: 100 }, { at: 2, value: 0 }]) }, 1);
+  const pulse = ridgeShot({ ridgePx: performance(0, [
+    { at: 0, duration: 1, to: 100 },
+    { at: 1, duration: 1, to: 0 },
+  ]) }, 1);
   assert.deepEqual(messages(pulse), [
     'ridge.source.drawings: ridgePx strays 100 from the dissolve between its key drawings at 0 s and 2 s at 1 s (its step, 5, allowed): at most 1 drawing, it leaves a turn undrawn; allow more',
   ]);

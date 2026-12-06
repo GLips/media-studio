@@ -4,7 +4,7 @@ import { studioProjectArg } from '../../project-arg.ts';
 
 const tuneArgs = {
   project: studioProjectArg,
-  audit: { type: 'boolean', description: 'Sample every control at its extremes, check beat drags and pose handles, and fail narrow scalar ranges without a written exception' },
+  audit: { type: 'boolean', description: 'Sweep each control, check directed travel, and compare the rendered picture or sound' },
   round: { type: 'string', description: 'Post a round declaration from a JSON file. PNG paths are relative to that file.' },
   json: { type: 'boolean', description: 'Print complete snapshots, kept takes, pair answers, notes and signatures as JSON' },
 } as const satisfies ArgsDef;
@@ -23,7 +23,7 @@ export const reviewTuneCommand = defineCommand({
     if (args.audit) {
       if (args.round) throw new Error('Choose either --audit or --round');
       const { projectTuningAudit, formatTuningAudit } = await import('#lib/output/review/engine/project-tuning-audit.ts');
-      const subjects = await projectTuningAudit(dir);
+      const subjects = await projectTuningAudit(dir, true);
       console.log(args.json ? JSON.stringify(subjects, null, 2) : formatTuningAudit(subjects));
       return;
     }

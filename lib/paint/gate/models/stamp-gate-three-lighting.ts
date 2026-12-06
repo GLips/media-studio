@@ -9,8 +9,9 @@
 
 import { Matrix4, Vector3 } from 'three';
 import { buildPaintCamera, type PaintCameraOptions } from '#lib/paint/animation/models/paint-camera-build.ts';
-import { paintCameraPlay, type PaintCamera } from '#lib/paint/animation/models/paint-camera.ts';
-import { paintKeyed } from '#lib/paint/animation/models/paint-keyed.ts';
+import { bindPaintCamera, type PaintCamera } from '#lib/paint/animation/models/paint-camera.ts';
+import { mixPaintNumbers } from '#lib/paint/animation/models/paint-value.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { paintCameraWorld, paintPlaneWorldPoint, type PaintCameraWorld } from '#lib/paint/animation/models/paint-camera-world.ts';
 import { srgbToLinear } from '#lib/paint/materials/models/paint-spectrum.ts';
 import { paintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
@@ -109,9 +110,9 @@ function stampGateLightingWall(): StampPictureRgba {
 /** The shot's camera, its shutter said, as building it apart from the shot needs: panning right over its second, focused on the stands. */
 const stampGateLightingCamera = (): Omit<PaintCameraOptions, 'planes' | 'span'> => ({
   stage: stage(), fov: STAMP_GATE_LIGHTING_VIEW.fov, lens: { bloom: 0, shutter: STAMP_GATE_LIGHTING_SHUTTER },
-  plays: [
-    paintCameraPlay({ kind: 'move', value: paintKeyed([{ at: 0, value: { pan: { x: 0, y: 0 } } }, { at: 1, value: { pan: { x: STAMP_GATE_LIGHTING_VIEW.pan, y: 0 } } }]) }, { clock: { at: 0 }, origin: 'pan' }),
-    paintCameraPlay({ kind: 'focus', value: STAMP_GATE_LIGHTING_FOCUS }, { clock: { at: 0 }, origin: 'focus' }),
+  bindings: [
+    bindPaintCamera({ kind: 'move', value: performance({ pan: { x: 0, y: 0 } }, [{ at: 0, duration: 1, to: { pan: { x: STAMP_GATE_LIGHTING_VIEW.pan, y: 0 } } }], mixPaintNumbers) }, { origin: 'pan' }),
+    bindPaintCamera({ kind: 'focus', value: STAMP_GATE_LIGHTING_FOCUS }, { origin: 'focus' }),
   ],
 });
 

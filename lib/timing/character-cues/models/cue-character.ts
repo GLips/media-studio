@@ -5,10 +5,10 @@
 import type { CueNumberPath, CuePatch, CuePath, CueState } from './cue-state.ts';
 
 /** A named number control: `path` in the state, and the range a cue may set it within. */
-export type CueSlider<S> = { readonly path: CueNumberPath<S>; readonly min: number; readonly max: number };
+export type CueSlider<S> = { readonly path: CueNumberPath<S>; readonly min: number; readonly max: number; readonly angular?: true };
 
 /**
- * A ready-made performance. `writes` claims the controls it drives; `sample` gives their values `seconds` in, from
+ * A reusable recipe. `writes` claims its controls. `build` compiles the moves once from
  * `entry`, the state as the move began. A cue can align on a `markers` moment (the snap's `hit`). Without `seconds` it
  * plays until a cue ends it.
  */
@@ -19,11 +19,11 @@ export type CueMove<S extends CueState> = {
   readonly markers?: { readonly [name: string]: number };
   readonly seconds?: number;
   /** `fps` is the score's frame rate, for a move that steps by drawings (a glove's breakdown cels). */
-  readonly sample: (seconds: number, entry: S, fps: number) => CuePatch<S>;
+  readonly build: (entry: S, fps: number) => (seconds: number) => CuePatch<S>;
 };
 
 /**
- * One value of a choice: a patch the row's `by` blends to, or a move that starts on the row and holds where it ends,
+ * One value of a choice: a patch the move reaches, or a move that starts on the row and holds where it ends,
  * reading the state it begins from (a glove change choosing its breakdown cels from the hand it leaves).
  */
 export type CueChoiceValue<S extends CueState> = CuePatch<S> | CueMove<S>;
@@ -32,8 +32,8 @@ export type CueChoiceValue<S extends CueState> = CuePatch<S> | CueMove<S>;
 export type CueChoice<S extends CueState> = { readonly [value: string]: CueChoiceValue<S> };
 
 /** Whether a choice's value is a move: a patch is plain data, so only a move holds a function. */
-export const isCueChoiceMove = <V extends object>(value: V): value is Extract<V, { readonly sample: unknown }> =>
-  'sample' in value && typeof value.sample === 'function';
+export const isCueChoiceMove = <V extends object>(value: V): value is Extract<V, { readonly build: unknown }> =>
+  'build' in value && typeof value.build === 'function';
 
 /**
  * How long each drawing of a column is exposed, in video frames: `1` on ones, `2` on twos; `'hold'` takes one
@@ -79,21 +79,21 @@ export function defineCueCharacter<S extends CueState, const D extends CueCharac
 }
 
 /**
- * Any character, whatever its state: what a score's cast is constrained by. A move's `sample` takes `never` here
+ * Any character, whatever its state: what a score's cast is constrained by. A recipe's `build` takes `never` here
  * because a character's own sample takes its own state, which only its own compile hands it.
  */
 export type AnyCueCharacter = {
   readonly initial: CueState;
   readonly poses: { readonly [name: string]: CuePatch<CueState> };
   readonly expressions: { readonly [name: string]: CuePatch<CueState> };
-  readonly sliders: { readonly [name: string]: { readonly path: string; readonly min: number; readonly max: number } };
+  readonly sliders: { readonly [name: string]: { readonly path: string; readonly min: number; readonly max: number; readonly angular?: true } };
   readonly moves: {
     readonly [name: string]: {
       readonly writes: readonly string[];
       readonly returns?: readonly string[];
       readonly markers?: { readonly [name: string]: number };
       readonly seconds?: number;
-      readonly sample: (seconds: number, entry: never, fps: number) => CuePatch<CueState>;
+      readonly build: (entry: never, fps: number) => (seconds: number) => CuePatch<CueState>;
     };
   };
   readonly choices?: { readonly [name: string]: { readonly [value: string]: CuePatch<CueState> | AnyCueCharacter['moves'][string] } };

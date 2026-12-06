@@ -7,8 +7,9 @@
 import { drawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import { scheduledSource } from '#lib/paint/shot/models/shot-props.ts';
 import { paintShotViewAt } from '#lib/paint/animation/models/paint-camera-depths.ts';
-import { paintKeyed } from '#lib/paint/animation/models/paint-keyed.ts';
-import { PAINT_CAMERA_REST, paintCameraPlay, paintPlaneSimilarity, paintStageCentre } from '#lib/paint/animation/models/paint-camera.ts';
+import { mixPaintNumbers } from '#lib/paint/animation/models/paint-value.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
+import { PAINT_CAMERA_REST, bindPaintCamera, paintPlaneSimilarity, paintStageCentre } from '#lib/paint/animation/models/paint-camera.ts';
 import { paintSimilarityApply, paintSimilarityBox, paintSimilarityInverse, type PaintSimilarity } from '#lib/paint/animation/models/paint-similarity.ts';
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
 import type { PaintingDocument, Reveal } from '#lib/paint/document/models/painting-document.ts';
@@ -145,10 +146,10 @@ export function stampGateMaskedShot({ heron, disc, discVisibility, discHold, tin
   if (tint === 'uncut') planes.push(tinted);
   else if (tint !== 'none') planes.push({ ...tinted, masks: [{ kind: 'alphaOf', drawable: read[tint], invert: tint === 'not wing' }] });
   const panned = { pan: { x: pan, y: 0 } };
-  const move = panOver ? paintKeyed([{ at: 0, value: { pan: { x: 0, y: 0 } } }, { at: panOver, value: panned }]) : panned;
-  const plays = pan ? [paintCameraPlay({ kind: 'move', value: move }, { clock: { at: 0 }, origin: 'pan' })] : [];
+  const move = panOver ? performance({ pan: { x: 0, y: 0 } }, [{ at: 0, duration: panOver, to: panned }], mixPaintNumbers) : panned;
+  const bindings = pan ? [bindPaintCamera({ kind: 'move', value: move }, { origin: 'pan' })] : [];
   return {
-    camera: { stage, fov: 35, lens: shutter === 'film' ? { bloom: 0 } : { bloom: 0, shutter: 'shut' }, plays },
+    camera: { stage, fov: 35, lens: shutter === 'film' ? { bloom: 0 } : { bloom: 0, shutter: 'shut' }, bindings },
     planes,
   };
 }

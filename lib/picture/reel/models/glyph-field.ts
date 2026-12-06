@@ -2,6 +2,7 @@
 // Every glyph is two perpendicular rounded bars (length L, width w, corner r, turned θ), so the reference's
 // in-betweens come from lerping four numbers. glyph-field-frame.ts turns these into a frame's draws.
 
+import { by, performance, type AngleMove, type Move } from '#lib/platform/tuning/models/move.ts';
 import type { FrameSize } from '#lib/picture/frame/models/frame.ts';
 import type { Point } from '#lib/picture/frame/models/geometry.ts';
 import type { EaseFn } from '#lib/picture/motion/models/motion.ts';
@@ -81,54 +82,21 @@ export type GlyphFront<D> =
   /** Your own: seconds after the wave's start that it reaches each cell. */
   | { delay: (cell: GlyphCell<D>) => number };
 
-/** What a key's value function knows of the wave that brings it. */
+/** Where the wave arrives, on its own clock. */
 export type GlyphHit = {
-  /** Seconds since the front reached the cell. */
-  since: number;
-  /** Pitches the front travelled to reach it: from the origin, the rim (inward) or the first cell (straight). */
+  /** Pitches the front travelled to reach this cell. */
   distance: number;
-  /** The wave's index in `waves`. */
+  /** The wave's index in the field. */
   wave: number;
 };
 
-/**
- * A keyframe: the channel reaches `value` at `at` seconds after the front reaches the cell, eased by `ease` (default
- * linear) from the key before. Before the first key the channel eases out of whatever the cell showed under this
- * wave, so a clip starts from any state. A value can depend on the cell; returning undefined keeps what was under.
- */
-export type GlyphKey<V, D> = {
-  at: number;
-  value: V | ((cell: GlyphCell<D>, hit: GlyphHit) => V | undefined);
-  /**
-   * The reference's morphs are `backOutEase`s overshooting 0.18 (a dot's birth), 0.095 (dot → plus), 0.11 (plus → X)
-   * and 0.05 (diamond → square).
-   */
-  ease?: EaseFn;
-};
-
-/** A key for L, w and r at once: a `GLYPH_SHAPES` entry (its angle is ignored) or any of the three. */
-export type GlyphShapeKey = { at: number; value: Partial<GlyphShape>; ease?: EaseFn };
+/** Moves on a cell's individual properties, in seconds from the front's arrival. */
+export type GlyphMoves = {
+  [P in 'L' | 'w' | 'r' | 'scale' | 'opacity' | 'brighten']?: readonly Move<number>[];
+} & { theta?: readonly AngleMove[]; fill?: readonly Move<string>[] };
 
 /**
- * A wave's effect on each cell it reaches, as keyframes per channel. `shape` keys L, w and r together (a `GLYPH_SHAPES`
- * entry, minus its angle). `theta` is absolute degrees; `turn` adds degrees to what was under, so it works whatever
- * came before. `scale` multiplies the glyph (a pulse is 1 → 1.3 → 1), `brighten` mixes its fill toward white.
- */
-export type GlyphClip<D> = {
-  shape?: readonly GlyphShapeKey[];
-  L?: readonly GlyphKey<number, D>[];
-  w?: readonly GlyphKey<number, D>[];
-  r?: readonly GlyphKey<number, D>[];
-  theta?: readonly GlyphKey<number, D>[];
-  turn?: readonly GlyphKey<number, D>[];
-  fill?: readonly GlyphKey<string, D>[];
-  scale?: readonly GlyphKey<number, D>[];
-  opacity?: readonly GlyphKey<number, D>[];
-  brighten?: readonly GlyphKey<number, D>[];
-};
-
-/**
- * A front crossing the lattice and the clip it plays on each cell it reaches. Arrivals are continuous (never rounded
+ * A front crossing the lattice and the moves it plays on each cell it reaches. Arrivals are continuous (never rounded
  * to frames), so a ring stays round at 30 fps. The reference's fronts: 26.4 pitches/s for the reveal, 19.1 for the
  * blue ring, 24.2 along the diagonal, 51.7 closing in.
  */
@@ -143,9 +111,10 @@ export type GlyphWave<D> = {
   perCell?: number;
   /** Up to this many seconds more before it reaches each cell, seeded per cell: a ragged front. Default 0. */
   jitter?: number;
-  /** Only these cells play the clip. */
+  /** Only these cells receive the moves. */
   where?: (cell: GlyphCell<D>) => boolean;
-  clip: GlyphClip<D>;
+  /** A recipe can choose different moves for each cell. Use by(degrees) or toward(...) on theta. */
+  moves: GlyphMoves | ((cell: GlyphCell<D>, hit: GlyphHit) => GlyphMoves);
 };
 
 /**
@@ -264,13 +233,20 @@ export type GlyphPunch = {
   tau?: number;
 };
 
+/** The field's beat accent rises on contact and decays at the reference's rate. */
+export function fieldPulse(at: number, amount: number, tau: number, rest: number): Move<number>[] {
+  return [
+    { at, duration: 0, to: by(amount) },
+    { at, duration: 36 * tau, to: rest, ease: u => -Math.expm1(-36 * u) },
+  ];
+}
+
 /** The punch's scale at `t`: 1 + Σ amount·e^(−(t − beat)/tau) over the beats already hit. For layers that punch with the field. */
 export function glyphPunchScale(t: number, punch: GlyphPunch | undefined): number {
   if (!punch) return 1;
   const { amount = 0.031, tau = 0.11 } = punch;
-  let k = 1;
-  for (const b of punch.beats) if (t >= b) k += amount * Math.exp(-(t - b) / tau);
-  return k;
+  const moves = punch.beats.flatMap(at => fieldPulse(at, amount, tau, 1));
+  return performance(1, moves)(t);
 }
 
 /**

@@ -175,7 +175,7 @@ const slidingPostFrame = async (kind: Parameters<typeof stampGateSlidingPostShot
   stampGateRgb((await stampGateShotFrames(stampGateSlidingPostShot(kind), [STAMP_GATE_SLIDING_POST.at])).frames[0]);
 
 /**
- * shot/shutter: a lens leaving out its shutter takes the film's, open half the frame STAMP_GATE_SHOT_FPS plays: the
+ * shot/shutter: a lens leaving out its shutter takes the film's, open half the frame STAMP_GATE_SHOT_FPS bindings: the
  * sliding post blurs along its slide, wider than shut, as tall, and about the frame's time; shut, it draws as if it
  * stood still.
  */

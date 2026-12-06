@@ -9,7 +9,7 @@
 import { captionFreeRect, type CaptionBandRule } from '#lib/picture/captions/models/caption-band.ts';
 import { fullFrameRect, type FrameSize } from '#lib/picture/frame/models/frame.ts';
 import { centerOf, type Point, type Rect } from '#lib/picture/frame/models/geometry.ts';
-import { clamp, lerp, seg } from '#lib/picture/motion/models/motion.ts';
+import { clamp, lerp } from '#lib/picture/motion/models/motion.ts';
 
 export type Cam = { cx: number; cy: number; zoom: number };
 export type Shot = {
@@ -91,16 +91,6 @@ export function assertKeysInOrder(what: string, keys: readonly (readonly [number
   for (let i = 1; i < keys.length; i++) {
     if (!(keys[i][0] > keys[i - 1][0])) throw new Error(`${what} key ${i} at ${keys[i][0].toFixed(2)}s isn't after key ${i - 1} at ${keys[i - 1][0].toFixed(2)}s`);
   }
-}
-
-/** Camera along keyframes [[time, cam], ...], eased between each pair. */
-export function camAt(t: number, keys: readonly (readonly [number, Cam])[]): Cam {
-  assertKeysInOrder('camAt', keys);
-  if (t <= keys[0][0]) return keys[0][1];
-  for (let i = 1; i < keys.length; i++) {
-    if (t <= keys[i][0]) return lerpCam(keys[i - 1][1], keys[i][1], seg(t, keys[i - 1][0], keys[i][0]));
-  }
-  return keys[keys.length - 1][1];
 }
 
 // ---------- views ----------

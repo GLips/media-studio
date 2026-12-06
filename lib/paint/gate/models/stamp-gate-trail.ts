@@ -5,8 +5,9 @@
 
 import { drawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import { scheduledSource } from '#lib/paint/shot/models/shot-props.ts';
-import { paintKeyed } from '#lib/paint/animation/models/paint-keyed.ts';
-import { paintCameraPlay } from '#lib/paint/animation/models/paint-camera.ts';
+import { mixPaintNumbers } from '#lib/paint/animation/models/paint-value.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
+import { bindPaintCamera } from '#lib/paint/animation/models/paint-camera.ts';
 import type { LayerGroup, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import type { PropertySchema, PropertyValues } from '#lib/paint/document/models/painting-properties.ts';
 import { painting, type PaintingSourceModule } from '#lib/paint/document/models/painting-source.ts';
@@ -81,9 +82,9 @@ const hand = () => scheduledSource(shotFigure((m) => painting(STAMP_GATE_TRAIL_H
 export function stampGateTrailShot(trailed = true): StampGateShot {
   // The stage holds what the pan brings in.
   const stage = stampStage(FRAME, PAN + 2), placing = { id: 'hand', depth: 1 } as const;
-  const pan = paintKeyed([{ at: 0, value: { pan: { x: 0, y: 0 } } }, { at: STAMP_GATE_TRAIL_AT, value: { pan: { x: PAN, y: 0 } } }]);
+  const pan = performance({ pan: { x: 0, y: 0 } }, [{ at: 0, duration: STAMP_GATE_TRAIL_AT, to: { pan: { x: PAN, y: 0 } } }], mixPaintNumbers);
   return {
-    camera: { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, animationFps: ANIMATION_FPS, plays: [paintCameraPlay({ kind: 'move', value: pan }, { clock: { at: 0 }, origin: 'the camera pans' })] },
+    camera: { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, animationFps: ANIMATION_FPS, bindings: [bindPaintCamera({ kind: 'move', value: pan }, { origin: 'the camera pans' })] },
     planes: [stampGateFootagePlane(stage), shotPlace(trailed ? trail(hand(), { count: 3, every: { drawings: 1 }, fade: 0.6 }) : hand(), placing)],
   };
 }

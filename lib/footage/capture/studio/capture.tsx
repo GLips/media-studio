@@ -6,9 +6,10 @@
 // Each Capture tags its view's camera for the motion tracks (motion-tag.ts). Captures under one view (a state
 // dissolve) record as one camera; what changes inside a capture's pixels isn't measured.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { Img } from 'remotion';
 import { lerpCam, viewScale, type Cam, type View } from '#lib/picture/camera/models/camera.ts';
-import { clamp, motionCurves, seg } from '#lib/picture/motion/models/motion.ts';
+import { clamp, motionCurves } from '#lib/picture/motion/models/motion.ts';
 import { cameraMotionAttrs, unmeasuredAttrs } from '#lib/picture/measurement/studio/motion-tag.ts';
 
 /**
@@ -70,7 +71,7 @@ export function CaptureStates({ view, t, states, fade = 0.3 }: { view: View; t: 
   return (
     <>
       {states.map(([shot, at], i) => (
-        <Capture key={i} view={{ ...view, shot }} alpha={i === 0 ? 1 : seg(t, at, at + fade)} />
+        <Capture key={i} view={{ ...view, shot }} alpha={i === 0 ? 1 : performance(0, [{ at, duration: fade, to: 1, ease: motionCurves.cubic.standard }])(t)} />
       ))}
     </>
   );

@@ -10,12 +10,12 @@ import type { StampBox, StampPoint } from '#lib/paint/painting/models/stamp-regi
 import { paintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 import type { SceneShownSpan } from '#lib/timing/timeline/models/scene-seconds.ts';
 import {
-  paintCameraLensAt, paintCameraPlay, paintCameraPoseAt, paintPlaneSimilarity, paintStageCentre, type PaintCamera, type PaintCameraMovePose, type PaintCameraPlay, type PaintCameraPose,
+  paintCameraLensAt, bindPaintCamera, paintCameraPoseAt, paintPlaneSimilarity, paintStageCentre, type PaintCamera, type PaintCameraMovePose, type PaintCameraBinding, type PaintCameraPose,
 } from './paint-camera.ts';
 import { buildPaintCamera, buildPaintingCamera, type PaintCameraBuild, type PaintingCameraBuild } from './paint-camera-build.ts';
-import { paintKeyed, paintKeyedAccent } from './paint-keyed.ts';
-import type { PresentationValue } from './paint-value.ts';
-import { paintMotionPlay, type PaintMotion, type PaintMotionNode } from './paint-motion-compile.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
+import { mixPaintNumbers, type PresentationValue } from './paint-value.ts';
+import { bindPaintNode, type PaintMotion, type PaintMotionNode } from './paint-motion-compile.ts';
 import { buildPaintMotion, type PaintMotionBuild } from './paint-motion.ts';
 import { shotCameraProject } from '#lib/picture/shot-camera/models/shot-camera.ts';
 import { lensDefocusFieldAt } from '#lib/picture/lens/models/lens-focus.ts';
@@ -46,10 +46,9 @@ const middle = { x0: 350, y0: 250, x1: 450, y1: 350 };
 const painted = (id: string, depth: number, groups: readonly string[]): StampPlane => ({ id, depth, source: { kind: 'painted', groups } });
 
 const close = (a: StampPoint, b: StampPoint, what: string, within = 1e-6) => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < within, `${what}: (${a.x}, ${a.y}) is not (${b.x}, ${b.y})`);
-const move = (value: PresentationValue<PaintCameraMovePose>, clock: PaintCameraPlay['clock'] = { at: 0 }, origin = 'move', blend?: 'add') =>
-  paintCameraPlay({ kind: 'move', value }, { clock, origin, ...(blend && { blend }) });
+const move = (value: PresentationValue<PaintCameraMovePose>, origin = 'move') => bindPaintCamera({kind:'move', value}, {origin});
 /** A pan from rest to `x` px right over the first second. */
-const panTo = (x: number) => paintKeyed([{ at: 0, value: { pan: { x: 0, y: 0 } } }, { at: 1, value: { pan: { x, y: 0 } } }]);
+const panTo = (x: number) => performance({ pan: { x: 0, y: 0 } }, [{ at: 0, duration: 1, to: { pan: { x, y: 0 } } }], mixPaintNumbers);
 /** A span from 0 to a frame past `last` scene seconds, at 24 fps. */
 const spanTo = (last: number): SceneShownSpan => ({ from: 0, to: last + 1 / 24, fps: 24 });
 const problemsOf = (build: PaintCameraBuild | PaintingCameraBuild) => (build.ok ? [] : build.problems);
@@ -80,7 +79,7 @@ test('the build refuses a pan that shows the back past the stage, holds a nearer
   const whip = (margin: number, frog: StampBox) => buildPaintingCamera(paintingOf([{ id: 'sky', box: across }, { id: 'frog', box: frog }]), {
     stage: stampStage(stage.frame, margin), fov: 35, lens: { bloom: 0, shutter: 'shut' }, span: spanTo(1), motion: null,
     planes: [painted('back', 4, ['sky']), painted('frog', 1, ['frog'])],
-    plays: [move(panTo(900), { at: 0 }, 'whip')],
+    bindings: [move(panTo(900), 'whip')],
   });
   // The back at depth 4 moves a quarter of a pan at depth 1: 900 px brings in 225, past a 100 px margin from the frame
   // the pan passes 400 px (0.458 s at 24 fps). The frog's plane moves 900 px, far past the stage, but its paint stays within it.
@@ -98,7 +97,7 @@ test('a camera builds from plane depths and extents alone, holding each picture 
   const whip = (extent: StampPlaneExtent) => buildPaintCamera({
     stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, span: spanTo(1),
     planes: [{ id: 'near', depth: 1, kind: 'picture', extent }, { id: 'far', depth: 4, kind: 'picture', extent: { kind: 'everywhere' } }, { id: 'model', depth: 2, kind: 'three' }],
-    plays: [move(panTo(300), { at: 0 }, 'whip')],
+    bindings: [move(panTo(300), 'whip')],
   });
   const built = whip({ kind: 'box', box: middle });
   if (!built.ok) assert.fail(built.problems.join('\n'));
@@ -107,7 +106,7 @@ test('a camera builds from plane depths and extents alone, holding each picture 
   assert.deepEqual(marginOf(built.camera), [0]);
   const focused = buildPaintCamera({
     stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, span: spanTo(0), planes: [{ id: 'far', depth: 4, kind: 'picture', extent: { kind: 'unchecked', why: 'not this test' } }, { id: 'model', depth: 2, kind: 'three' }],
-    plays: [paintCameraPlay({ kind: 'focus', value: { focus: 1, aperture: 4 } }, { clock: { at: 0 }, origin: 'focus' })],
+    bindings: [bindPaintCamera({ kind: 'focus', value: { focus: 1, aperture: 4 } }, { origin: 'focus' })],
   });
   if (!focused.ok) assert.fail(focused.problems.join('\n'));
   const [margin] = marginOf(focused.camera);
@@ -125,11 +124,11 @@ test('a nearer plane holds as far as its groups\' motion can lay their paint: a 
   const frog: PaintMotionNode = { id: 'frog' };
   // The camera pans 300 px right; the frog drifts `to` px right over the same second, followed.
   const drift = (to: number) => motionOf(buildPaintMotion(painting, {
-    nodes: [frog], plays: [paintMotionPlay(frog, { kind: 'place', value: paintKeyed([{ at: 0, value: { x: 0, y: 0 } }, { at: 1, value: { x: to, y: 0 } }]) }, { clock: { at: 0 }, origin: 'drift' })],
+    nodes: [frog], bindings: [bindPaintNode(frog, { kind: 'place', value: performance({ x: 0, y: 0 }, [{ at: 0, duration: 1, to: { x: to, y: 0 } }], mixPaintNumbers) }, { origin: 'drift' })],
   }));
   const follow = (motion: PaintMotion | null) => buildPaintingCamera(painting, {
     stage: stampStage(stage.frame, 300), fov: 35, lens: { bloom: 0, shutter: 'shut' }, span: spanTo(1), motion,
-    planes: [painted('back', 4, ['sky']), painted('frog', 1, ['frog'])], plays: [move(panTo(300))],
+    planes: [painted('back', 4, ['sky']), painted('frog', 1, ['frog'])], bindings: [move(panTo(300))],
   });
   assert.deepEqual(problemsOf(follow(null)), []);
   assert.deepEqual(problemsOf(follow(drift(300))), []);
@@ -139,22 +138,26 @@ test('a nearer plane holds as far as its groups\' motion can lay their paint: a 
 });
 
 test('a plane\'s magnification is the most it\'s scaled anywhere in the shot, growing with dolly and zoom, the near plane more', () => {
-  const magnified = (plays: readonly PaintCameraPlay[]) => {
-    const build = buildPaintingCamera(threePlanes, { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, span: spanTo(3), planes: threePlaneScene, plays, motion: null });
+  const magnified = (bindings: readonly PaintCameraBinding[]) => {
+    const build = buildPaintingCamera(threePlanes, { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, span: spanTo(3), planes: threePlaneScene, bindings, motion: null });
     if (!build.ok) assert.fail(build.problems.join('\n'));
     return Object.fromEntries(build.magnification);
   };
   assert.deepEqual(magnified([]), { back: 1, frog: 1, leaf: 1 });
   // Pushed in 0.25 and zoomed 1.2: zoom·d/(d − 0.25).
-  const push = paintKeyed([{ at: 0, value: { dolly: 0, zoom: 1 } }, { at: 1, value: { dolly: 0.25, zoom: 1 } }, { at: 2, value: { dolly: 0, zoom: 1.2 } }, { at: 3, value: { dolly: 0.25, zoom: 1.2 } }]);
-  const pushed = magnified([move(push, { at: 0 }, 'push')]);
+  const push = performance({ dolly: 0, zoom: 1 }, [
+    { at: 0, duration: 1, to: { dolly: 0.25, zoom: 1 } },
+    { at: 1, duration: 1, to: { dolly: 0, zoom: 1.2 } },
+    { at: 2, duration: 1, to: { dolly: 0.25, zoom: 1.2 } },
+  ], mixPaintNumbers);
+  const pushed = magnified([move(push, 'push')]);
   for (const [id, depth] of [['back', 2], ['frog', 1], ['leaf', 0.5]] as const) assert.ok(Math.abs(pushed[id] - (1.2 * depth) / (depth - 0.25)) < 1e-9, `${id} magnified ${pushed[id]}`);
 });
 
 test('the lens at a time views each plane by its depth (a pan parallaxes), defocuses it by its distance from the focus, and blooms', () => {
   const build = buildPaintingCamera(threePlanes, {
     stage, fov: 35, lens: { bloom: 3, shutter: 'shut' }, span: spanTo(1), planes: threePlaneScene, motion: null,
-    plays: [move(panTo(100)), paintCameraPlay({ kind: 'focus', value: { focus: 1, aperture: 4 } }, { clock: { at: 0 }, origin: 'focus' })],
+    bindings: [move(panTo(100)), bindPaintCamera({ kind: 'focus', value: { focus: 1, aperture: 4 } }, { origin: 'focus' })],
   });
   if (!build.ok) assert.fail(build.problems.join('\n'));
   const lens = paintCameraLensAt(build.camera.camera, 1), point = { x: 300, y: 200 };
@@ -166,8 +169,8 @@ test('the lens at a time views each plane by its depth (a pan parallaxes), defoc
 });
 
 test('a tilted focus leans the band: each plane is sharp along the row where the focal plane meets it, and an exposure shears it', () => {
-  const tilt = { angle: 1.2 }, focusPlay = paintCameraPlay({ kind: 'focus', value: { focus: 1, aperture: 4, tilt } }, { clock: { at: 0 }, origin: 'focus' });
-  const build = buildPaintingCamera(threePlanes, { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, span: spanTo(1), planes: threePlaneScene, motion: null, plays: [focusPlay] });
+  const tilt = { angle: 1.2 }, focusPlay = bindPaintCamera({ kind: 'focus', value: { focus: 1, aperture: 4, tilt } }, { origin: 'focus' });
+  const build = buildPaintingCamera(threePlanes, { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, span: spanTo(1), planes: threePlaneScene, motion: null, bindings: [focusPlay] });
   if (!build.ok) assert.fail(build.problems.join('\n'));
   const { camera } = build.camera, lens = paintCameraLensAt(camera, 1), rise = Math.tan(tilt.angle) / (300 / Math.tan((17.5 * Math.PI) / 180));
   // The focal plane meets depth d where its lean is 1/d: the back (2) up the frame, the leaf (0.5) down it.
@@ -184,13 +187,13 @@ test('a tilted focus leans the band: each plane is sharp along the row where the
 
 test('a plane whose depth moves is seen at its depth each frame, blurred along it over the shutter, and checked over all it reaches', () => {
   // A kite flies in from depth 3 to 1 as the camera pans 100 px and pushes in 0.5, focused at depth 2.
-  const kite = paintKeyed([{ at: 0, value: 3 }, { at: 1, value: 1 }]);
+  const kite = performance(3, [{ at: 0, duration: 1, to: 1 }]);
   const built = (depth: PresentationValue<number>) => buildPaintCamera({
     stage, fov: 35, lens: { bloom: 0, shutter: 1 / 48 }, span: spanTo(1),
     planes: [{ id: 'back', depth: 4, kind: 'picture', extent: { kind: 'everywhere' } }, { id: 'kite', depth, kind: 'picture', extent: { kind: 'box', box: middle } }],
-    plays: [
-      move(paintKeyed([{ at: 0, value: { pan: { x: 0, y: 0 }, dolly: 0 } }, { at: 1, value: { pan: { x: 100, y: 0 }, dolly: 0.5 } }])),
-      paintCameraPlay({ kind: 'focus', value: { focus: 2, aperture: 4 } }, { clock: { at: 0 }, origin: 'focus' }),
+    bindings: [
+      move(performance({ pan: { x: 0, y: 0 }, dolly: 0 }, [{ at: 0, duration: 1, to: { pan: { x: 100, y: 0 }, dolly: 0.5 } }], mixPaintNumbers)),
+      bindPaintCamera({ kind: 'focus', value: { focus: 2, aperture: 4 } }, { origin: 'focus' }),
     ],
   });
   const build = built(kite);
@@ -206,7 +209,7 @@ test('a plane whose depth moves is seen at its depth each frame, blurred along i
   assert.equal(lookAt(0.5).defocus, 0);
   assert.equal(lookAt(1).defocus, 8);
   assert.equal(magnification.get('kite'), 2);
-  assert.match(problemsOf(built(paintKeyed([{ at: 0, value: 3 }, { at: 1, value: 0.5 }]))).join('\n'), /^at 1 s the camera dollies 0\.5, at or past plane kite at depth 0\.5/);
+  assert.match(problemsOf(built(performance(3, [{ at: 0, duration: 1, to: 0.5 }]))).join('\n'), /^at 1 s the camera dollies 0\.5, at or past plane kite at depth 0\.5/);
 });
 
 test("a point on a plane, seen through the pose's shot camera, lands where its plane's view puts it", () => {
@@ -227,20 +230,15 @@ test("a point on a plane, seen through the pose's shot camera, lands where its p
   }
 });
 
-test('a move that adds lays its parts over the move under it, a kick on a pan; two moves that don\'t add can\'t overlap', () => {
-  const kick = paintKeyedAccent({ at: 0.5, peak: { zoom: 0.1, roll: 0.05 }, attack: 0.1, settle: 0.3 });
-  const build = (blend?: 'add') => buildPaintCamera({
-    stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, span: spanTo(1), planes: [{ id: 'far', depth: 4, kind: 'picture', extent: { kind: 'unchecked', why: 'not this test' } }],
-    plays: [move(panTo(100)), move(kick, { at: 0 }, 'kick', blend)],
-  });
-  const added = build('add');
-  if (!added.ok) assert.fail(added.problems.join('\n'));
-  // Rounded to the binary steps evaluation holds, so within a millionth.
-  const at = (t: number) => {
-    const { pan, dolly, zoom, roll } = paintCameraPoseAt(added.camera, paintMoment(t));
-    return [pan.x, pan.y, dolly, zoom, roll].map((n) => Math.round(n * 1e6) / 1e6);
-  };
-  assert.deepEqual(at(0.5), [50, 0, 0, 1.1, 0.05]);
-  assert.deepEqual(at(0.9), [90, 0, 0, 1, 0]);
-  assert.match(problemsOf(build()).join('\n'), /^kick writes camera on .* while move still does/);
+test('the camera takes one pose, with pan and kick composed in that pose', () => {
+  const pan = panTo(100);
+  const kick = performance(0, [{at: .4, duration: .1, to: .1}, {at: .5, duration: .3, to: 0}]);
+  const options = {stage, fov: 35, lens: {bloom:0, shutter:'shut' as const}, span:spanTo(1), planes:[]};
+  const pose = move(m => ({...pan(m), zoom: 1 + kick(m)}));
+  const built = buildPaintCamera({...options, bindings:[pose]});
+  if (!built.ok) assert.fail(built.problems.join('\n'));
+  const hit = paintCameraPoseAt(built.camera, paintMoment(.5));
+  assert.deepEqual(hit.pan, {x:50, y:0});
+  assert.ok(Math.abs(hit.zoom - 1.1) < 1e-6);
+  assert.match(problemsOf(buildPaintCamera({...options, bindings:[pose, move(pan, 'second')]})).join('\n'), /already bound by move/);
 });

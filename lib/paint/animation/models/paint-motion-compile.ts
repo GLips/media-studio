@@ -1,6 +1,6 @@
-// paint-motion-compile.ts: a scene's motion as written (a node per group that moves, plays of clips on them) checked
+// paint-motion-compile.ts: a scene's motion as written (a node per group that moves, bindings of clips on them) checked
 // and compiled over the painting it moves. What the painting already says is read from it, never restated: each
-// group's painted box (where folds are checked: paintGroupPaintedBox). Each node's plays are filed in lanes typed by
+// group's painted box (where folds are checked: paintGroupPaintedBox). Each node's bindings are filed in lanes typed by
 // what they write: a lane per pin, its sway, its flutter, its strain, its fold, its placement.
 //
 // Boiling is per group: strokes that should boil apart go in groups of their own.
@@ -13,11 +13,11 @@ import { stampDepositMeasuredSupport } from '#lib/paint/painting/models/stamp-ti
 import { PAINT_BOIL_WOBBLE, paintBoilWobbleProblem, type PaintBoilWobble } from './paint-boil-displacement.ts';
 import { paintChannelConflicts, type PaintChannelWriter } from './paint-channels.ts';
 import {
-  compilePaintPlayClock, paintLaneByStart, paintNodeClockProblem, paintNodeClockSteps, paintPlayClockProblem, paintPlayInterval,
-  type CompiledPaintPlay, type PaintLane, type PaintNodeClock, type PaintPlayClock, type PaintSceneStep,
+  paintNodeClockProblem, paintNodeClockSteps,
+  type BoundPaintSource, type PaintLane, type PaintNodeClock, type PaintSceneStep,
 } from './paint-clock.ts';
 import {
-  paintIdPhase, paintMotionClipLength, paintMotionClipPins, paintMotionClipProblem,
+  paintIdPhase, paintMotionClipPins, paintMotionClipProblem,
   type PaintFlutterClip, type PaintFoldClip, type PaintMotionClip, type PaintPinClip, type PaintPlaceClip, type PaintStrainClip, type PaintSwayClip,
 } from './paint-motion-clips.ts';
 import { compilePaintPin, paintPinProblem, type CompiledPaintPin, type PaintPinRig } from './paint-pins.ts';
@@ -63,10 +63,10 @@ export type PaintMotionNode<P extends string = string> = {
 };
 
 /** A clip played on a node through its clock; `origin` names it in errors. */
-export type PaintMotionPlay = { readonly target: string; readonly clip: PaintMotionClip<string>; readonly clock: PaintPlayClock; readonly origin: string };
+export type PaintMotionBinding = { readonly target: string; readonly clip: PaintMotionClip<string>; readonly origin: string };
 
 /** A play on `target` (a painting's node or a shot's), its clip's pins checked against the target's as it's written. */
-export function paintMotionPlay<P extends string>(target: Pick<PaintMotionNode<P>, 'id' | 'pins'>, clip: PaintMotionClip<NoInfer<P>>, timing: { readonly clock: PaintPlayClock; readonly origin: string }): PaintMotionPlay {
+export function bindPaintNode<P extends string>(target: Pick<PaintMotionNode<P>, 'id' | 'pins'>, clip: PaintMotionClip<NoInfer<P>>, timing: { readonly origin: string }): PaintMotionBinding {
   return { target: target.id, clip, ...timing };
 }
 
@@ -180,16 +180,16 @@ function nodeLevels(node: PaintMotionNode, byId: ReadonlyMap<string, PaintMotion
   return levels;
 }
 
-/** A level's lanes as its plays are filed into them, unsorted: a lane per pin, its sway, its flutter, strain, fold and placement. */
+/** A level's lanes as its bindings are filed into them, unsorted: a lane per pin, its sway, its flutter, strain, fold and placement. */
 export type PaintLevelLanes = {
-  pins: Map<string, { pin: CompiledPaintPin; lane: CompiledPaintPlay<PaintPinClip<string>>[] }>;
-  sway: CompiledPaintPlay<PaintSwayClip>[]; flutter: CompiledPaintPlay<PaintFlutterClip>[];
-  strain: CompiledPaintPlay<PaintStrainClip>[]; fold: CompiledPaintPlay<PaintFoldClip>[]; place: CompiledPaintPlay<PaintPlaceClip>[];
+  pins: Map<string, { pin: CompiledPaintPin; lane: BoundPaintSource<PaintPinClip<string>>[] }>;
+  sway: BoundPaintSource<PaintSwayClip>[]; flutter: BoundPaintSource<PaintFlutterClip>[];
+  strain: BoundPaintSource<PaintStrainClip>[]; fold: BoundPaintSource<PaintFoldClip>[]; place: BoundPaintSource<PaintPlaceClip>[];
 };
 
 /** Empty lanes for node `id`'s `pins`, each pin checked into `problems`. */
 export function paintLevelLanes(id: string, pins: PaintPinRig<string> | undefined, problems: string[]): PaintLevelLanes {
-  const compiled = new Map<string, { pin: CompiledPaintPin; lane: CompiledPaintPlay<PaintPinClip<string>>[] }>();
+  const compiled = new Map<string, { pin: CompiledPaintPin; lane: BoundPaintSource<PaintPinClip<string>>[] }>();
   for (const [name, pin] of Object.entries(pins ?? {})) {
     const problem = paintPinProblem(pin);
     if (problem) problems.push(`${id}'s pin '${name}': ${problem}`);
@@ -197,13 +197,6 @@ export function paintLevelLanes(id: string, pins: PaintPinRig<string> | undefine
   }
   return { pins: compiled, sway: [], flutter: [], strain: [], fold: [], place: [] };
 }
-
-/** `lanes` sorted by start, as a compiled level keeps them. */
-export const paintLevelLanesSorted = (lanes: PaintLevelLanes): Pick<CompiledPaintLevel, PaintLaneName> => ({
-  pins: new Map([...lanes.pins].map(([name, { pin, lane }]) => [name, { pin, lane: paintLaneByStart(lane) }])),
-  sway: paintLaneByStart(lanes.sway), flutter: paintLaneByStart(lanes.flutter), strain: paintLaneByStart(lanes.strain), fold: paintLaneByStart(lanes.fold),
-  place: paintLaneByStart(lanes.place),
-});
 
 type MutableNode = Omit<CompiledPaintNode, PaintLaneName> & PaintLevelLanes;
 
@@ -239,11 +232,9 @@ function compileNodes(painting: CompiledStampPaint, nodes: readonly PaintMotionN
  * Files `play` in node `id`'s `lanes`, by what its clip writes, through the node's clock steps `nodeClock`, and names
  * each lane it writes as a channel writer.
  */
-export function filePaintLevelPlay(id: string, lanes: PaintLevelLanes, nodeClock: readonly PaintSceneStep[], play: PaintMotionPlay, writers: PaintChannelWriter[], problems: string[]) {
-  const clock = compilePaintPlayClock(play.clock, nodeClock);
-  const interval = paintPlayInterval(clock, paintMotionClipLength(play.clip));
-  const written = <C>(clip: C): CompiledPaintPlay<C> => ({ clip, clock, interval, origin: play.origin });
-  const writer = (channel: PaintChannelWriter['channel'], target: string) => writers.push({ channel, target, ...interval, origin: play.origin });
+export function filePaintLevelPlay(id: string, lanes: PaintLevelLanes, nodeClock: readonly PaintSceneStep[], play: PaintMotionBinding, writers: PaintChannelWriter[], problems: string[]) {
+  const written = <C>(clip: C): BoundPaintSource<C> => ({ clip, clock: nodeClock, origin: play.origin });
+  const writer = (channel: PaintChannelWriter['channel'], target: string) => writers.push({ channel, target, origin: play.origin });
   const { clip } = play;
   switch (clip.kind) {
     case 'poses':
@@ -266,28 +257,26 @@ export function filePaintLevelPlay(id: string, lanes: PaintLevelLanes, nodeClock
 }
 
 /** Files `play` in its node's lanes (filePaintLevelPlay), refusing to place a group its recipe already moves. */
-function filePlay(node: MutableNode, play: PaintMotionPlay, writers: PaintChannelWriter[], problems: string[]) {
+function filePlay(node: MutableNode, play: PaintMotionBinding, writers: PaintChannelWriter[], problems: string[]) {
   if (play.clip.kind === 'place' && node.group.motion) { problems.push(`${play.origin} places ${node.id}, whose group already moves by its recipe's motion`); return; }
   filePaintLevelPlay(node.id, node, node.clock, play, writers, problems);
 }
 
 /**
- * `nodes` and `plays` checked and compiled over `painting`. Problems: a node that isn't one of its groups, nodes that
- * don't make a tree, pins that can't weigh paint, a boil that can fold or can't re-seed, plays on missing nodes or
+ * `nodes` and `bindings` checked and compiled over `painting`. Problems: a node that isn't one of its groups, nodes that
+ * don't make a tree, pins that can't weigh paint, a boil that can fold or can't re-seed, bindings on missing nodes or
  * pins, clips and clocks that can't be evaluated, and two writers on one lane at once.
  */
-export function compilePaintMotion(painting: CompiledStampPaint, o: { nodes: readonly PaintMotionNode[]; plays?: readonly PaintMotionPlay[]; animationFps: number }, problems: string[]): PaintMotion {
+export function compilePaintMotion(painting: CompiledStampPaint, o: { nodes: readonly PaintMotionNode[]; bindings?: readonly PaintMotionBinding[]; animationFps: number }, problems: string[]): PaintMotion {
   const nodes = compileNodes(painting, o.nodes, problems);
   const writers: PaintChannelWriter[] = [];
-  for (const play of o.plays ?? []) {
+  for (const play of o.bindings ?? []) {
     const node = nodes.get(play.target);
-    const clipProblem = paintMotionClipProblem(play.clip), clockProblem = paintPlayClockProblem(play.clock);
-    if (!node) problems.push(`${play.origin} plays on ${play.target}, which isn't a node`);
+    const clipProblem = paintMotionClipProblem(play.clip);
+    if (!node) problems.push(`${play.origin} bindings on ${play.target}, which isn't a node`);
     if (clipProblem) problems.push(`${play.origin}: ${clipProblem}`);
-    if (clockProblem) problems.push(`${play.origin}: ${clockProblem}`);
-    if (node && !clipProblem && !clockProblem) filePlay(node, play, writers, problems);
+    if (node && !clipProblem) filePlay(node, play, writers, problems);
   }
   problems.push(...paintChannelConflicts(writers));
-  const sorted = new Map([...nodes].map(([id, node]): [string, CompiledPaintNode] => [id, { ...node, ...paintLevelLanesSorted(node) }]));
-  return { nodes: sorted, animationFps: o.animationFps, remembered: {} };
+  return { nodes, animationFps: o.animationFps, remembered: {} };
 }

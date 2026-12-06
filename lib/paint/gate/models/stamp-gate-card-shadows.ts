@@ -4,7 +4,8 @@
 // edge facing the light); one fading out; one `flat`; one moving right. Each is measured against the shot painted with
 // every card flat, so what differs is the light alone.
 
-import { paintKeyed } from '#lib/paint/animation/models/paint-keyed.ts';
+import { mixPaintNumbers } from '#lib/paint/animation/models/paint-value.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import type { LayerNode, Mix, PaintingDocument, Sheet, SheetCard } from '#lib/paint/document/models/painting-document.ts';
 import type { PropertySchema, PropertyValues } from '#lib/paint/document/models/painting-properties.ts';
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
@@ -106,16 +107,16 @@ const fadeAt = ({ at }: PaintMoment) => STAMP_GATE_CARD_SHADOWS_FADE.findLast(({
 export function stampGateCardShadowsShot(painted: { lit?: boolean; nestRim?: boolean } = {}): StampGateShot {
   const evaluation = painting(STAMP_GATE_CARD_SHADOWS_PAINTING, painted), { end } = STAMP_GATE_CARD_SHADOWS_AT;
   return {
-    camera: { stage: stampStage(CARD_SHADOWS, 8), fov: 35, lens: { bloom: 0, shutter: 'shut' }, plays: [] },
+    camera: { stage: stampStage(CARD_SHADOWS, 8), fov: 35, lens: { bloom: 0, shutter: 'shut' }, bindings: [] },
     planes: [{
       id: 'cards', depth: 1, source: layersOf(evaluation, ['sky', 'still', 'nest', 'turner', 'fader', 'flat', 'mover']),
       occurrences: {
         turner: {
           pivot: TURNER_PIVOT,
-          plays: [{ clip: { kind: 'place', value: paintKeyed([{ at: 0, value: { rotation: 0 } }, { at: end, value: { rotation: Math.PI } }]) }, clock: { at: 0 }, origin: 'the turner turns half round' }],
+          bindings: [{ clip: { kind: 'place', value: performance({ rotation: 0 }, [{ at: 0, duration: end, to: { rotation: Math.PI } }], mixPaintNumbers) }, origin: 'the turner turns half round' }],
         },
         fader: { visibility: fadeAt },
-        mover: { plays: [{ clip: { kind: 'place', value: paintKeyed([{ at: 0, value: { x: 0 } }, { at: end, value: { x: MOVER_TRAVEL } }]) }, clock: { at: 0 }, origin: 'the mover moves right' }] },
+        mover: { bindings: [{ clip: { kind: 'place', value: performance({ x: 0 }, [{ at: 0, duration: end, to: { x: MOVER_TRAVEL } }], mixPaintNumbers) }, origin: 'the mover moves right' }] },
       },
     }],
   };

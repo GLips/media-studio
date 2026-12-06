@@ -5,16 +5,17 @@ import { stampStage } from '#lib/paint/painting/models/stamp-stage.ts';
 import type { SceneShownSpan } from '#lib/timing/timeline/models/scene-seconds.ts';
 import { buildPaintCamera, paintShotCameraOptions, type PaintShotCamera } from './paint-camera-build.ts';
 import { paintPointAcrossDepths } from './paint-camera-depths.ts';
-import { paintKeyed } from './paint-keyed.ts';
-import { paintCameraPlay, paintPlaneViewAt } from './paint-camera.ts';
+import { mixPaintNumbers } from './paint-value.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
+import { bindPaintCamera, paintPlaneViewAt } from './paint-camera.ts';
 import { paintSimilarityApply } from './paint-similarity.ts';
 
 /** A camera at rest at 0 s that pans, dollies, zooms and rolls by 2 s, as a shot writes it. */
 const CAMERA: PaintShotCamera = {
   stage: stampStage({ width: 320, height: 240 }, 40), fov: 35, lens: { bloom: 0, shutter: 'shut' },
-  plays: [paintCameraPlay({
-    kind: 'move', value: paintKeyed([{ at: 0, value: { pan: { x: 0, y: 0 }, dolly: 0, zoom: 1, roll: 0 } }, { at: 2, value: { pan: { x: 60, y: -20 }, dolly: 0.3, zoom: 1.1, roll: 0.05 } }]),
-  }, { clock: { at: 0 }, origin: 'drift' })],
+  bindings: [bindPaintCamera({
+    kind: 'move', value: performance({ pan: { x: 0, y: 0 }, dolly: 0, zoom: 1, roll: 0 }, [{ at: 0, duration: 2, to: { pan: { x: 60, y: -20 }, dolly: 0.3, zoom: 1.1, roll: 0.05 } }], mixPaintNumbers),
+  }, { origin: 'drift' })],
 };
 /** The span the shot shows. */
 const SPAN: SceneShownSpan = { from: 0, to: 2, fps: 30 };

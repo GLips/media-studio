@@ -97,7 +97,7 @@ const rowAt = ({ at }: PaintMoment) => STAMP_GATE_PIECES_TABLE.findLast(({ from 
 
 /** The sprig on one still plane, painted as `painted` says, rigged as `rig` says (laid in place for null); `entries`, what else its occurrences do. */
 const piecesShot = (painted: Partial<PropertyValues<typeof piecesProperties>>, rig: OccurrenceRig | null, entries: Readonly<Record<string, OccurrenceProps>> = {}): StampGateShot => ({
-  camera: { stage: stampStage(PIECES, 2), fov: 35, lens: { bloom: 0, shutter: 'shut' }, plays: [] },
+  camera: { stage: stampStage(PIECES, 2), fov: 35, lens: { bloom: 0, shutter: 'shut' }, bindings: [] },
   planes: [{ id: 'pieces', depth: 1, source: layersOf(painting(STAMP_GATE_PIECES, painted), ['sky', 'sprig']), occurrences: { ...(rig && { sprig: { rig } }), ...entries } }],
 });
 

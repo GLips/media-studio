@@ -1,8 +1,9 @@
 // pill-captions.tsx: the house caption, a page of text in a navy pill at the foot of the frame, fading in and out
 // around its words and swapping in place where one page runs into the next.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { FONT } from '#lib/picture/type/models/faces.ts';
-import { motionCurves, seg } from '#lib/picture/motion/models/motion.ts';
+import { motionCurves } from '#lib/picture/motion/models/motion.ts';
 import { pillCaptionBand, type CaptionBandRule } from '../models/caption-band.ts';
 import { READABLE_CAPTION_RULE, type CaptionPagingRule } from '../models/caption-pages.ts';
 import type { CaptionWord } from '../models/caption-track.ts';
@@ -18,8 +19,11 @@ export function pillCaptions({ band = pillCaptionBand, rule }: { band?: CaptionB
   return { name: 'pill', rule: { ...READABLE_CAPTION_RULE, ...rule }, band, Caption: PillCaption };
 }
 
+const arrive = performance(0, [{ at: 0, duration: FADE_IN, to: 1, ease: motionCurves.cubic.entrance }]);
+const leave = performance(1, [{ at: -FADE_OUT, duration: FADE_OUT, to: 0, ease: motionCurves.dissolve }]);
+
 function PillCaption({ state: { page, held }, band: { bottom, maxWidth, scale }, t }: CaptionRenderProps) {
-  const k = Math.min(held.before ? 1 : seg(t, page.start, page.start + FADE_IN, motionCurves.cubic.entrance), held.after ? 1 : 1 - seg(t, page.end - FADE_OUT, page.end, motionCurves.dissolve));
+  const k = Math.min(held.before ? 1 : arrive(t - page.start), held.after ? 1 : leave(t - page.end));
   return (
     <div
       data-framing="caption"

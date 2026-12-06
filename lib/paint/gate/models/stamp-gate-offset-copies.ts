@@ -22,7 +22,7 @@ const FIGURE = { x0: 20, x1: 90, reach: 16 } as const;
 export function stampGateOffsetCopiesShot(): StampGateShot {
   const stage = stampStage(STAMP_GATE_FIGURE_FRAME, 2), figure = shotFigure(painting(STAMP_GATE_FIGURE_IMAGE, { revealed: true }), 'figure', { at: 0 });
   return {
-    camera: { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, plays: [] },
+    camera: { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, bindings: [] },
     planes: [stampGateFootagePlane(stage), shotPlace(offsetCopies(figure, { count: 2, dx: STEP, dy: 0, fade: FADE }), { id: 'echo', depth: 1 })],
   };
 }

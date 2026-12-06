@@ -4,17 +4,17 @@
 // sway, flutter and boil included.
 // The lanes, clocks and channel law are the animation feature's (paint-motion-compile.ts), read per level.
 //
-// A writer beside the plays: a plane whose lay varies in time places its plane node ('place') for all time, so a place
+// A writer beside the bindings: a plane whose lay varies in time places its plane node ('place') for all time, so a place
 // play on that node clashes. A rigged group's node takes no pins, sway, flutter, strain or fold: its rig deforms all it holds.
 
 import type { PaintBoilWobble } from '#lib/paint/animation/models/paint-boil-displacement.ts';
 import { paintChannelConflicts, type PaintChannelWriter } from '#lib/paint/animation/models/paint-channels.ts';
 import {
-  paintNodeClockProblem, paintNodeClockSteps, paintNodeTimeAt, paintPlayClockProblem, sceneSeconds, type PaintSceneStep,
+  paintNodeClockProblem, paintNodeClockSteps, paintNodeTimeAt, type PaintSceneStep,
 } from '#lib/paint/animation/models/paint-clock.ts';
 import { paintIdPhase, paintMotionClipProblem } from '#lib/paint/animation/models/paint-motion-clips.ts';
 import {
-  compilePaintWobble, filePaintLevelPlay, paintGlowProblem, paintLevelLanes, paintLevelLanesSorted, type CompiledPaintLevel, type PaintLevelLanes, type PaintMotionPlay,
+  compilePaintWobble, filePaintLevelPlay, paintGlowProblem, paintLevelLanes, type CompiledPaintLevel, type PaintLevelLanes, type PaintMotionBinding,
 } from '#lib/paint/animation/models/paint-motion-compile.ts';
 import { paintLevelValueProblems } from '#lib/paint/animation/models/paint-motion-reach.ts';
 import { presentationValueAt, type PresentationValue } from '#lib/paint/animation/models/paint-value.ts';
@@ -33,8 +33,8 @@ export type ShotMotionPlane = {
   readonly occurrences: readonly ShotOccurrence[];
 };
 
-/** A shot's motion as its entries write it (shotPlaneEntries): its nodes, each a plane's or occurrence's, and the plays on them. */
-export type ShotMotionEntries = { readonly nodes: readonly OccurrenceMotionNode[]; readonly plays: readonly PaintMotionPlay[] };
+/** A shot's motion as its entries write it (shotPlaneEntries): its nodes, each a plane's or occurrence's, and the bindings on them. */
+export type ShotMotionEntries = { readonly nodes: readonly OccurrenceMotionNode[]; readonly bindings: readonly PaintMotionBinding[] };
 
 /** A node carries its finished film through the presentation clock. */
 export type CompiledShotMarks =
@@ -74,7 +74,7 @@ export type CompiledShotMotion = {
 };
 
 const nodeError = (node: string, field: string, message: string) => shotEntryProblem('error', node, field, message);
-const playError = (play: PaintMotionPlay, message: string) => paintingProblem('error', play.origin, 'motion', message);
+const playError = (play: PaintMotionBinding, message: string) => paintingProblem('error', play.origin, 'motion', message);
 
 /**
  * Why `node`'s glow can't be drawn, or null: a constant's as it loads, a value's at each of `moments` read through its
@@ -131,7 +131,7 @@ function shotNodeSiteProblem(node: OccurrenceMotionNode, site: ShotNodeSite, rig
 
 /**
  * `motion` checked and compiled over `planes`' occurrences: no node under a rigged group, none bending a picture plane
- * or a rigged group; plays, their clips and clocks sound, and their values at the shot's `moments`; no two writers
+ * or a rigged group; bindings, their clips and clocks sound, and their values at the shot's `moments`; no two writers
  * clashing, a moving lay among them. `rigged`: the shot's rigged group occurrences.
  */
 export function compileShotMotion(
@@ -167,11 +167,11 @@ export function compileShotMotion(
   }
   const writers: PaintChannelWriter[] = [];
   for (const plane of planes) {
-    if (plane.movingLay) writers.push({ channel: 'place', target: plane.id, start: sceneSeconds(0), end: sceneSeconds(Infinity), origin: `${plane.id}'s moving lay` });
+    if (plane.movingLay) writers.push({ channel: 'place', target: plane.id, origin: `${plane.id}'s moving lay` });
   }
-  for (const play of motion.plays) {
+  for (const play of motion.bindings) {
     // Every play's entry wrote its node, so one missing was refused where it lies, a problem already said.
-    const node = compiled.get(play.target), problem = paintMotionClipProblem(play.clip) ?? paintPlayClockProblem(play.clock);
+    const node = compiled.get(play.target), problem = paintMotionClipProblem(play.clip);
     if (problem) problems.push(playError(play, problem));
     if (problem || !node) continue;
     if (sites.get(node.id)!.plane.kind === 'picture' && play.clip.kind !== 'place') problems.push(playError(play, `bends picture plane ${node.id}, whose node only places it`));
@@ -183,8 +183,8 @@ export function compileShotMotion(
     }
   }
   problems.push(...paintChannelConflicts(writers).map((message) => paintingProblem('error', 'motion', '', message)));
-  const nodes = new Map([...compiled].map(([id, node]): [string, CompiledShotNode] => [id, { ...node, ...paintLevelLanesSorted(lanes.get(id)!) }]));
-  for (const node of nodes.values()) problems.push(...paintLevelValueProblems(node, moments, animationFps).map((message) => nodeError(node.id, 'plays', message)));
+  const nodes = new Map([...compiled].map(([id, node]): [string, CompiledShotNode] => [id, { ...node, ...lanes.get(id)! }]));
+  for (const node of nodes.values()) problems.push(...paintLevelValueProblems(node, moments, animationFps).map((message) => nodeError(node.id, 'bindings', message)));
   const nearest = new Map(planes.flatMap((plane) => plane.occurrences.flatMap(({ key, groups }) => {
     const found = [key, ...groups.toReversed(), plane.id].find((name) => nodes.has(name));
     return found ? [[key, found] as const] : [];

@@ -4,8 +4,9 @@
 // tubes do); moving the tubes' own lay moves it with them; the bar hides it; and the lens's bloom adds the same light
 // whether the wall is lit or not.
 
-import { paintCameraPlay, type PaintCameraMovePose } from '#lib/paint/animation/models/paint-camera.ts';
-import { paintKeyed } from '#lib/paint/animation/models/paint-keyed.ts';
+import { bindPaintCamera, type PaintCameraMovePose } from '#lib/paint/animation/models/paint-camera.ts';
+import { mixPaintNumbers } from '#lib/paint/animation/models/paint-value.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import type { Layer, Mix, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
 import { painting, type PaintingSourceModule } from '#lib/paint/document/models/painting-source.ts';
@@ -94,7 +95,7 @@ export const STAMP_GATE_LIGHT_SPILL_BASELINE: StampGateLightSpillDrawn = { lit: 
 export function stampGateLightSpillShot({ lit, bloom, bar, pan, moved }: StampGateLightSpillDrawn, screen?: ThreeSource): StampGateShot {
   // The stage reaches past the frame as far as the nearest plane travels: the bar, PAN ÷ BAR_DEPTH.
   const stage = stampStage(FRAME, 2 * Math.ceil(PAN / BAR_DEPTH / 2) + 2);
-  const move = paintKeyed<PaintCameraMovePose>([{ at: STAMP_GATE_LIGHT_SPILL_AT.rest, value: { pan: { x: 0, y: 0 } } }, { at: STAMP_GATE_LIGHT_SPILL_AT.panned, value: { pan: { x: PAN, y: 0 } } }]);
+  const move = performance<PaintCameraMovePose>({ pan: { x: 0, y: 0 } }, [{ at: STAMP_GATE_LIGHT_SPILL_AT.rest, duration: STAMP_GATE_LIGHT_SPILL_AT.panned - STAMP_GATE_LIGHT_SPILL_AT.rest, to: { pan: { x: PAN, y: 0 } } }], mixPaintNumbers);
   const wall: PlaneProps = {
     id: 'wall', depth: WALL_DEPTH, source: layersOf(painting(STAMP_GATE_LIGHT_SPILL_WALL), ['wall']),
     lay: { placement: { x: -WALL_PAST, y: -WALL_PAST, rotation: 0, scale: 1 }, pivot: { x: 0, y: 0 } },
@@ -103,7 +104,7 @@ export function stampGateLightSpillShot({ lit, bloom, bar, pan, moved }: StampGa
     id: 'sign', depth: SIGN_DEPTH, ...(moved && { lay: { placement: { x: STAMP_GATE_LIGHT_SPILL_SIGN_MOVE, y: 0, rotation: 0, scale: 1 }, pivot: { x: 0, y: 0 } } }),
   });
   return {
-    camera: { stage, fov: 35, lens: { bloom, shutter: 'shut' }, plays: pan ? [paintCameraPlay({ kind: 'move', value: move }, { clock: { at: 0 }, origin: 'pan' })] : [] },
+    camera: { stage, fov: 35, lens: { bloom, shutter: 'shut' }, bindings: pan ? [bindPaintCamera({ kind: 'move', value: move }, { origin: 'pan' })] : [] },
     planes: screen
       ? [wall, (lit ? STAMP_GATE_NEON.light : (plane: PlaneProps) => plane)({ id: 'screen', depth: STAMP_GATE_LIGHT_SPILL_SCREEN.depth, source: screen }, 'sign'), sign]
       : [lit ? STAMP_GATE_NEON.light(wall, 'sign') : wall, sign, ...(bar ? [barPlane(stage.margin)] : [])],

@@ -3,7 +3,7 @@
 // its first and last moments, where the sweep turns and between, at most four drawings, and draws every frame from
 // those. What its checks draw and read is here; stamp-gate-in-time-page.ts measures it.
 
-import { paintKeyed } from '#lib/paint/animation/models/paint-keyed.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import type { PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import type { PropertySchema, PropertyValues } from '#lib/paint/document/models/painting-properties.ts';
 import type { PaintingSourceModule } from '#lib/paint/document/models/painting-source.ts';
@@ -40,7 +40,10 @@ export const STAMP_GATE_RIDGE: PaintingSourceModule<typeof ridgeProperties> = {
 };
 
 /** The ridge's sweep, px: down from 100 to 50 by 1 s, back to 70 by 2 s. */
-const RIDGE_SWEEP = paintKeyed([{ at: 0, value: 100 }, { at: 1, value: 50 }, { at: 2, value: 70 }]);
+const RIDGE_SWEEP = performance(100, [
+  { at: 0, duration: 1, to: 50 },
+  { at: 1, duration: 1, to: 70 },
+]);
 
 /** The drawings the sweep may solve. */
 export const STAMP_GATE_RIDGE_DRAWINGS = 4;
@@ -60,7 +63,7 @@ export const STAMP_GATE_IN_TIME_KEYS: readonly { readonly at: number; readonly r
 /** The ridge swept on one plane under a still camera; `warm`, a span solved before any frame. */
 export function stampGateInTimeShot({ warm }: { readonly warm?: StampGateShot['warm'] } = {}): StampGateShot {
   return {
-    camera: { stage: stampStage(RIDGE_FRAME, 2), fov: 35, lens: { bloom: 0, shutter: 'shut' }, plays: [] },
+    camera: { stage: stampStage(RIDGE_FRAME, 2), fov: 35, lens: { bloom: 0, shutter: 'shut' }, bindings: [] },
     planes: [{
       id: 'ridge', depth: 1,
       source: paintingInTime(STAMP_GATE_RIDGE, { values: { ridgeTopPx: RIDGE_SWEEP }, layers: ['sky', 'ridge'], drawings: STAMP_GATE_RIDGE_DRAWINGS }),

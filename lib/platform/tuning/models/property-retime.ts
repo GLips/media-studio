@@ -1,5 +1,5 @@
-import type { BoundEvents } from './event-track.ts';
-import type { BoundProperty } from './property-track.ts';
+import type { BoundEvents } from './move-cue.ts';
+import type { BoundProperty } from './move-property.ts';
 import type { TuningJson } from './tuning.ts';
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));

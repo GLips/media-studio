@@ -1,5 +1,5 @@
 // shot-props.ts: what a scene composes painting evaluations with: a shot of planes under the paint camera, each
-// plane's entry saying everything about it (its visibility, its node and plays, and its occurrences' own, rigs among
+// plane's entry saying everything about it (its visibility, its node and bindings, and its occurrences' own, rigs among
 // them), masks, instances and painted textures. Camera, clocks, motion, placements, rig declarations, picture and
 // three sources are the engine's, imported; everything declared here is the painting path's own.
 // The paint skill's shots reference is the author's page for it.
@@ -7,7 +7,7 @@
 import type { DrawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import type { PaintShotCamera } from '#lib/paint/animation/models/paint-camera-build.ts';
 import type { PaintNodeClock } from '#lib/paint/animation/models/paint-clock.ts';
-import type { PaintWobbleMarks, PaintMotionNode, PaintMotionPlay } from '#lib/paint/animation/models/paint-motion-compile.ts';
+import type { PaintWobbleMarks, PaintMotionNode, PaintMotionBinding } from '#lib/paint/animation/models/paint-motion-compile.ts';
 import type { PresentationValue } from '#lib/paint/animation/models/paint-value.ts';
 import type { NodeKey } from '#lib/paint/document/models/painting-document.ts';
 import type { PaintMoment, StampGroupGlow, StampGroupLay } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
@@ -125,7 +125,7 @@ export type PlaneProps = PlaneCommon & ShotNodeFields & {
   readonly masks?: readonly PlaneMask[];
   readonly source: PresentationValue<PaintedSource> | ScheduledRead | PaintingInTime | ShotFigure | ShotEffectImage | PictureSource | ThreeSource;
   /** Plays on the plane's own node, which its node fields (`pivot`, `pins`, `marks`, `glow`) write: it moves the whole plane. */
-  readonly plays?: readonly ShotNodePlay[];
+  readonly bindings?: readonly ShotNodeBinding[];
   /** What each layer or group the plane shows does, by its key. */
   readonly occurrences?: Readonly<Record<NodeKey, OccurrenceProps>>;
   /** Light other planes throw onto it (shot-light-spill.ts): give them with `illuminate`. */
@@ -193,17 +193,17 @@ export type OccurrenceMotionNode = Omit<PaintMotionNode, 'parent' | 'marks' | 'g
 export type ShotNodeFields = Omit<OccurrenceMotionNode, 'id' | 'clock'>;
 
 /** A play on the node of the entry it's written in: a plane's, or an occurrence's. `origin` names it in errors. */
-export type ShotNodePlay = Omit<PaintMotionPlay, 'target'>;
+export type ShotNodeBinding = Omit<PaintMotionBinding, 'target'>;
 
 /**
  * What one layer or group a painted plane shows does, as the plane's `occurrences` says it by the node's key: its
- * visibility, 0..1; a group's rig; and its node's fields and plays. A node field or a play gives it a node; with
+ * visibility, 0..1; a group's rig; and its node's fields and bindings. A node field or a play gives it a node; with
  * none, it moves as its nearest enclosing node does.
  */
 export type OccurrenceProps = Omit<OccurrenceMotionNode, 'id'> & {
   readonly visibility?: PresentationValue<number>;
   readonly rig?: OccurrenceRig;
-  readonly plays?: readonly ShotNodePlay[];
+  readonly bindings?: readonly ShotNodeBinding[];
 };
 
 // ---- the shot ------------------------------------------------------------------------------------------------------

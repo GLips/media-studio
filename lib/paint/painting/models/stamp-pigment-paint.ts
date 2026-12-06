@@ -13,9 +13,10 @@ import type { PaintMixturePigment, PaintPigment } from '#lib/paint/materials/mod
 import type { PaintBands } from '#lib/paint/materials/models/paint-spectrum.ts';
 import { stampPaintFieldEnds } from './stamp-paint-field.ts';
 import { isStampDryBrush, stampBrushPaperContact } from './stamp-paper-contact.ts';
-import { mapStampKeyList, stampKeySpanAt, type StampKeyList } from './stamp-scene-keys.ts';
+import { mapStampMaterial, stampMaterialPalette, type StampMaterialMoves } from './stamp-material-moves.ts';
+import { performance, type Performance } from '#lib/platform/tuning/models/move.ts';
 import { stampGroupKnocksOut, type CompiledStampDeposit, type CompiledStampGroup, type StampMixedPainting } from './stamp-paint-recipe-compile.ts';
-import type { CompiledStampKeyedMaterial } from './stamp-paint-recipe-types.ts';
+import type { StampMovingMaterial } from './stamp-paint-recipe-types.ts';
 import type { PaintMaterial, StampPaintColor } from '#lib/paint/materials/models/paint-material.ts';
 
 /**
@@ -45,25 +46,16 @@ export const STAMP_BRISTLE_LIGHT = 'brush:bristle-light';
 export class StampPigmentSlotsExceeded extends Error {}
 
 /**
- * A pigment's amount at one end of a material over scene time: a full stroke's (unit films) at each key, eased
- * between them and held beyond (stamp-material-keys.ts); a single key for paint that doesn't change.
- */
-export type StampPigmentAmountKeys = StampKeyList<{ at: number; amount: number }>;
-
-/**
  * One pigment of a deposit's paint: its slot in its group's palette, its amounts at its material's first end and at
  * its second (the same for an ungraded one; 0 at an end or a key without it), its habits.
  */
 export type StampPigmentComponent = {
-  slot: number; ends: readonly [first: StampPigmentAmountKeys, second: StampPigmentAmountKeys]; granulation: number; flocculation: number; seed: number;
+  slot: number; ends: readonly [first: number | Performance<number>, second: number | Performance<number>]; granulation: number; flocculation: number; seed: number;
 };
 
 /** `component`'s amounts at its material's two ends `t` seconds into the scene. */
 export function stampPigmentAmountsAt({ ends }: StampPigmentComponent, t: number): [first: number, second: number] {
-  const at = (keys: StampPigmentAmountKeys) => {
-    const { from, to, share } = stampKeySpanAt(keys, t);
-    return keys[from].amount + (keys[to].amount - keys[from].amount) * share;
-  };
+  const at = (value: number | Performance<number>) => typeof value === 'number' ? value : value(t);
   return [at(ends[0]), at(ends[1])];
 }
 
@@ -128,6 +120,9 @@ export type StampPigmentDeposit = { group: number; components: readonly StampPig
 const UNGRADED: StampPigmentGrade = { kind: 0, geometry: [0, 0, 0, 0] };
 
 /** How much of pigment `id` an end of a material lays: none if it lacks it. */
+type Laid = readonly { pigment: PaintPigment; amount: number }[];
+const paletteAt = (end: Laid | StampMaterialMoves<Laid>) => 'kind' in end ? stampMaterialPalette(end) : [end];
+
 const amountAtEnd = (laid: readonly { pigment: PaintPigment; amount: number }[], id: string) => laid.find(({ pigment }) => pigment.id === id)?.amount ?? 0;
 
 /** Layers of four channels a group of `slots` pigments needs for its paint: coverage, a channel each, and an open share if it `washes`. */
@@ -193,10 +188,9 @@ export function compileStampPigmentPaint(painting: StampMixedPainting, mixing: S
           return { pigment: kept, amount };
         });
       };
-      /** Each key of a material's end with what it lays: a material that doesn't change is one key. */
-      const keysOf = (end: CompiledStampKeyedMaterial) => mapStampKeyList(end.kind === 'keys' ? end.keys : [{ at: 0, material: end }], ({ at, material }) => ({ at, laid: laidOf(material) }));
-      const atFirst = keysOf(first), atSecond = kind === 0 ? atFirst : keysOf(second);
-      const pigments = [...atFirst, ...atSecond].flatMap(({ laid }) => laid.map(({ pigment }) => pigment)).filter((pigment, i, all) => all.findIndex(({ id }) => id === pigment.id) === i);
+      const laidScore = (end: StampMovingMaterial) => end.kind === 'moves' ? mapStampMaterial(end, laidOf) : laidOf(end);
+      const atFirst = laidScore(first), atSecond = kind === 0 ? atFirst : laidScore(second);
+      const pigments = [...paletteAt(atFirst), ...paletteAt(atSecond)].flatMap(laid => laid.map(({ pigment }) => pigment)).filter((pigment, i, all) => all.findIndex(({ id }) => id === pigment.id) === i);
       deposits.set(deposit, {
         group: g,
         knockout: false,
@@ -205,7 +199,11 @@ export function compileStampPigmentPaint(painting: StampMixedPainting, mixing: S
         components: pigments.map((pigment) => {
           let slot = palette.findIndex(({ id }) => id === pigment.id);
           if (slot < 0) slot = palette.push(pigment) - 1;
-          const amounts = (keys: typeof atFirst) => mapStampKeyList(keys, ({ at, laid }) => ({ at, amount: amountAtEnd(laid, pigment.id) }));
+          const amounts = (end: typeof atFirst) => {
+            if (!('kind' in end)) return amountAtEnd(end, pigment.id);
+            const { base, moves } = mapStampMaterial(end, laid => amountAtEnd(laid, pigment.id));
+            return performance(base, moves);
+          };
           return {
             slot, ends: [amounts(atFirst), amounts(atSecond)],
             granulation: pigment.granulation * medium.granulation, flocculation: pigment.flocculation, seed: paintPigmentSeed(pigment.id),

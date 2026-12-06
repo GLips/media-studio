@@ -17,7 +17,7 @@ for when a word is spoken, `.at(0.4)` for a fraction of the way through.
   Camera and cursor keys must rise in time: word-anchored keys can swap after a re-voice, and the scene throws rather
   than snapping.
 - **The picture leads the word.** A ring must be fully drawn as its word starts, or its `expect` fails:
-  `k={seg(s.t, w.start - 0.7, w.start - 0.1, motionCurves.linear)}`. A camera move lands as the word starts, not after.
+  `k={performance(0, [{at: w.start - .7, duration: .6, to: 1}])(s.t)}`. A camera move lands as the word starts, not after.
 - **Say it and show it**: give the highlight a `name` and the scene an
   `expect: (s) => [{ see: 'tiers', during: s.line('ladder').word('no volume discount') }]`. The check fails if the
   named highlight isn't drawn, clear of tags and the caption, for the whole span.
@@ -28,7 +28,7 @@ The user and you should mean the same thing by each word; the storyboard's `moti
 
 | Term | Means | Build it with |
 |---|---|---|
-| **Push in** | The camera moves closer until one part fills the frame | `camAt(s.t, [[a, camTop(shot, frame)], [b, camFit(shot, shot.rects.price, frame)]])` into `view(shot, cam, frame)`, `frame` being `useVideoFormat()`. Zoom interpolates in log space, so the speed reads as constant |
+| **Push in** | The camera moves closer until one part fills the frame | `performance(camTop(shot, frame), [{at: a, duration: b-a, to: camFit(shot, shot.rects.price, frame)}], lerpCam)(s.t)` into `view(shot, cam, frame)`, `frame` being `useVideoFormat()`. Zoom interpolates in log space, so the speed reads as constant |
 | **Pull back** | The reverse: out from a detail to the whole | Swap the two cameras |
 | **Pan** | The camera slides sideways or up and down, zoom unchanged | Keep one `zoom` and move the centre: `const a = camFit(shot, rect, frame)`, `b = { ...a, cx: centerOf(next).x }`. Two `camFit`s can land at different zooms, since `maxZoom` is only a ceiling |
 | **Hard cut** | One shot ends and the next starts on the very next frame | No `crossfade` in the later scene's `timing` in `storyboard.ts` (`crossfade: 0.5` dissolves over half a second, centred on the cut) |
@@ -36,7 +36,7 @@ The user and you should mean the same thing by each word; the storyboard's `moti
 | **Split / side by side** | Today and the new version in two panels | `SplitCompare` with `splitLeftRect(frame)` / `splitRightRect(frame)` boxes; each side's camera is `camFit(shot, rect, frame, opts, splitLeftRect(frame))`. Put a side's rings, cursor and state changes in its `over`, which clips them to the panel so the check catches a ring cut off at the seam. Only what floats over the whole window (a native menu, a browser dialog) goes in `children` |
 | **State change** | The page changes under a still camera (a click's result) | `CaptureStates` with `[shot, at]` pairs; it dissolves between captures of the same page |
 | **Motion blur** | The smear a real camera records when something moves fast | `CaptureMotion` on fast moves only. Slow moves stay sharp |
-| **Highlight / ring** | A glowing outline drawn on around the subject | `Highlight rect={screenRect(v, rect)} k={seg(s.t, a, b, motionCurves.linear)} name="…"` |
+| **Highlight / ring** | A glowing outline drawn on around the subject | `Highlight rect={screenRect(v, rect)} k={performance(0, [{at: a, duration: b-a, to: 1}])(s.t)} name="…"` |
 
 These are the words for moving over captures, not the edge of what a scene can do.
 
@@ -58,8 +58,7 @@ opening), film a take (the `video-capture` skill) and put it in the scene:
 
 When the video is about a product repo's code, its real React components can be the shot instead of a capture of
 them. With the project's host synced (`studio hosts sync`), import from `@host/<path from the host root>` in
-`video.tsx`, lay them out yourself and animate with plain Remotion (`spring`, `interpolate`, or `seg` on
-`s.t`). Cameras and capture rects don't apply.
+`video.tsx`, lay them out yourself and sample their moves at `s.t`. Cameras and capture rects don't apply.
 
 - Import the host's packages through it too (`@host/apps/web/node_modules/@mantine/core`), so the scene shares the
   copy the host's files use, and with it their React contexts.
@@ -86,7 +85,7 @@ Notes come through the `studio-review` skill. Change only what the note names:
 - **"Push in on the click"**: push in over ~0.5 s ending at the click key in `CursorPath`, hold through the ripple,
   then pull back. If the click changes the screen, follow the change.
 - **"Cursor comes in from off screen"**: make the first waypoint `offscreen(view, target)` instead of fading `alpha`.
-- **"The highlight comes too late"**: move its `on()` earlier relative to its word, and add an `expect` so it stays
+- **"The highlight comes too late"**: start its move earlier relative to its word, and add an `expect` so it stays
   fixed.
 
 ## Tells of generated motion

@@ -1,16 +1,17 @@
 // glyph-field.tsx: the reference reel's generative grid (sections 03 and 07's closing implosion): a lattice of
 // glyphs morphing between dot, plus, X, diamond and square as waves cross it. Every glyph is one drawing,
 // two perpendicular rounded bars (length L, width w, corner r, turned θ, one fill), so the reference's in-betweens
-// (squircle, quatrefoil, notched octagon) come from lerping four numbers. Waves carry keyframe clips out from a point,
+// (squircle, quatrefoil, notched octagon) come from lerping four numbers. Waves carry moves out from a point,
 // along a straight front or on delays of your own; a filter shrinks cells away and packs the survivors; the field
 // punches on beats and can implode into a point. One canvas draws it, so hundreds of cells cost one DOM node. The
 // numbers come from models/glyph-field-frame.ts; this file paints them.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { useId, useLayoutEffect, useRef } from 'react';
 import type { FrameSize } from '#lib/picture/frame/models/frame.ts';
 import type { Point } from '#lib/picture/frame/models/geometry.ts';
 import { clamp } from '#lib/picture/motion/models/motion.ts';
-import { GLYPH_FIELD_COLORS } from '../models/glyph-field.ts';
+import { fieldPulse, GLYPH_FIELD_COLORS } from '../models/glyph-field.ts';
 import { glyphFieldFrame, parseGlyphColor, type GlyphDraw, type GlyphFieldFrame, type GlyphFieldProps, type GlyphSample } from '../models/glyph-field-frame.ts';
 import { useVideoFormat } from '#lib/picture/frame/studio/video-format.ts';
 import { pieceMotionAttrs, unmeasuredAttrs } from '#lib/picture/measurement/studio/motion-tag.ts';
@@ -89,7 +90,7 @@ export function FieldFlash({ t, at = 0, peak = 0.57, tau = 2.3 * REF_F, falloff 
   color?: string;
   motion?: string | false;
 }) {
-  const k = t < at ? 0 : peak * Math.exp(-(t - at) / tau);
+  const k = performance(0, fieldPulse(at, peak, tau, 0))(t);
   if (k < 0.003) return null;
   const [r, g, b] = parseGlyphColor(color);
   return (
@@ -118,7 +119,7 @@ export function ShockRing({ t, at = 0, origin: givenOrigin, speed = 2575, stroke
   const id = `shock-ring-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const { fps, width, height } = useVideoFormat(), origin = givenOrigin ?? { x: width / 2, y: height / 2 };
   const u = t - at;
-  const alpha = u < 0 ? 0 : opacity * Math.exp(-u / tau);
+  const alpha = performance(0, fieldPulse(at, opacity, tau, 0))(t);
   if (alpha < 0.004) return null;
   const head = speed * u, outer = head + stroke / 2, band = Math.max(0, head - stroke / 2);
   const inner = Math.max(0, band - Math.min(head, (speed * shutter) / fps));

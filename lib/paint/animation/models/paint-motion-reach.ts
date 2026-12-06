@@ -9,15 +9,15 @@
 
 import { foldMatrix } from '#lib/picture/motion/models/fold.ts';
 import { strainMatrix } from '#lib/picture/motion/models/strain.ts';
-import type { StampGroupPlacement } from '#lib/paint/painting/models/stamp-group-motion.ts';
+import { stampGroupPlacementAt, type StampGroupPlacement } from '#lib/paint/painting/models/stamp-group-motion.ts';
 import type { PaintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 import type { CompiledStampGroup } from '#lib/paint/painting/models/stamp-paint-recipe-compile.ts';
 import { stampBoxGrown, type StampBox, type StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
-import { paintLaneClipAt, type PaintLane } from './paint-clock.ts';
+import { paintSourceAt, type PaintLane } from './paint-clock.ts';
 import { paintPlacementRounded } from './paint-deform.ts';
 import { paintGroupPaintedBox, type CompiledPaintLevel, type PaintMotion } from './paint-motion-compile.ts';
 import {
-  paintClipMoment, paintFoldClipAt, paintMotionClipValueProblem, paintPinClipMoveAt, paintPlaceClipAt, paintStrainClipAt, type PaintMotionClip,
+  paintFoldClipAt, paintMotionClipValueProblem, paintPinClipMoveAt, paintPlaceClipAt, paintStrainClipAt, type PaintMotionClip,
 } from './paint-motion-clips.ts';
 import { paintSecondsText } from './paint-span-moments.ts';
 
@@ -63,9 +63,9 @@ function matrixNorm(a: number, b: number, c: number, d: number): number {
   return Math.sqrt((sum + Math.sqrt(Math.max(0, sum * sum - 4 * det * det))) / 2);
 }
 
-/** ‖F·S − I‖ for `level`'s strain and fold at `moment`: 0 where neither plays. */
+/** ‖F·S − I‖ for `level`'s strain and fold at `moment`: 0 where neither bindings. */
 function foldStrainStretchAt(level: CompiledPaintLevel, moment: PaintMoment, fps: number): number {
-  const strain = paintLaneClipAt(level.strain, moment, fps), fold = paintLaneClipAt(level.fold, moment, fps);
+  const strain = paintSourceAt(level.strain, moment, fps), fold = paintSourceAt(level.fold, moment, fps);
   if (!strain && !fold) return 0;
   const [[s00, s01], [s10, s11]] = strainMatrix(strain ? paintStrainClipAt(strain.play.clip, strain.moment) : { x: 0, y: 0 });
   const [[f00, f01], [f10, f11]] = foldMatrix(fold ? paintFoldClipAt(fold.play.clip, fold.moment) : 0, fold?.play.clip.crease ?? 0);
@@ -84,7 +84,7 @@ function levelSamples(level: CompiledPaintLevel, moments: readonly PaintMoment[]
   if (level.place.length) {
     let range = NO_RANGE, x = NO_EXTREMES, y = NO_EXTREMES, scale = NO_EXTREMES, turn = 0;
     for (const moment of moments) {
-      const playing = paintLaneClipAt(level.place, moment, fps)!, placement = paintPlacementRounded(paintPlaceClipAt(playing.play.clip, playing.moment));
+      const playing = paintSourceAt(level.place, moment, fps)!, placement = paintPlacementRounded(paintPlaceClipAt(playing.play.clip, playing.moment));
       range = rangeWith(range, placement);
       x = extremesWith(x, placement.x); y = extremesWith(y, placement.y); scale = extremesWith(scale, placement.scale);
       turn = Math.max(turn, Math.abs(placement.rotation));
@@ -98,7 +98,7 @@ function levelSamples(level: CompiledPaintLevel, moments: readonly PaintMoment[]
     let range = lane.reduce((r, { clip }) => (clip.kind === 'breathe' ? rangeWith(r, { scale: 1 + clip.amount }) : r), NO_RANGE);
     if (lane.some(({ clip }) => clip.kind === 'poses')) {
       for (const moment of moments) {
-        const playing = paintLaneClipAt(lane, moment, fps)!;
+        const playing = paintSourceAt(lane, moment, fps)!;
         if (playing.play.clip.kind === 'poses') range = rangeWith(range, paintPlacementRounded(paintPinClipMoveAt(playing.play.clip, name, playing.moment)));
       }
     }
@@ -141,7 +141,7 @@ export function paintLevelBendShift(level: CompiledPaintLevel, box: StampBox, wi
 }
 
 /**
- * What every placement `level`'s place plays show at `moments` lays `box` over: each side as far in as any sample's
+ * What every placement `level`'s place bindings show at `moments` lays `box` over: each side as far in as any sample's
  * offset and scale bring it, then in by the most a turn moves a point. Null where that leaves nothing, or a sample
  * scales it to 0. A scale growing the box brings no side in.
  */
@@ -182,7 +182,11 @@ export function paintGroupLaidReach(group: CompiledStampGroup, motion: PaintMoti
       box = stampBoxGrown(box, paintLevelShift(level, box, depth > 0 || node.marks.kind !== 'live', moments, motion.animationFps));
     }
   }
-  if (group.motion) box = stampBoxGrown(box, placementShift(group.motion.keys.reduce(rangeWith, NO_RANGE), group.motion.pivot ?? { x: 0, y: 0 }, box));
+  const recipeMotion = group.motion;
+  if (recipeMotion) {
+    const range = moments.reduce((extent, moment) => rangeWith(extent, stampGroupPlacementAt(recipeMotion, moment.at)), NO_RANGE);
+    box = stampBoxGrown(box, placementShift(range, recipeMotion.pivot ?? { x: 0, y: 0 }, box));
+  }
   return { kind: 'bounded', box: stampBoxGrown(box, REACH_SLACK) };
 }
 
@@ -190,16 +194,16 @@ const hasFunctionValue = (clip: PaintMotionClip<string>) =>
   clip.kind === 'fold' ? typeof clip.angle === 'function' : (clip.kind === 'poses' || clip.kind === 'place' || clip.kind === 'strain') && typeof clip.value === 'function';
 
 /**
- * The first problem each of `lane`'s plays' values has at any of `moments` where it plays, named by its origin and
+ * The first problem each of `lane`'s bindings' values has at any of `moments` where it moves, named by its origin and
  * the second: a function's, which no build can check as written.
  */
 function laneValueProblems(lane: PaintLane<PaintMotionClip<string>>, moments: readonly PaintMoment[], fps: number, problems: string[]) {
   if (!lane.some(({ clip }) => hasFunctionValue(clip))) return;
   const said = new Set<string>();
   for (const moment of moments) {
-    const playing = paintLaneClipAt(lane, moment, fps)!, { clip, origin } = playing.play;
+    const playing = paintSourceAt(lane, moment, fps)!, { clip, origin } = playing.play;
     if (said.has(origin) || !hasFunctionValue(clip)) continue;
-    const problem = paintMotionClipValueProblem(clip, paintClipMoment(playing.moment));
+    const problem = paintMotionClipValueProblem(clip, playing.moment);
     if (!problem) continue;
     said.add(origin);
     problems.push(`${origin}: at ${paintSecondsText(moment.at)} ${problem}`);

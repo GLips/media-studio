@@ -4,8 +4,7 @@ import type { TuningJson, TuningPoint } from './tuning.ts';
 /** A property's native values, travel and interpolation. Projects may supply their own domain. */
 export type PropertyDomain<T extends TuningJson> = {
   validate(value: TuningJson): value is T;
-  mix(a: T, b: T, share: number): T;
-  add?(value: T, delta: T): T;
+  mix(this: void, a: T, b: T, share: number): T;
   extremes: readonly T[];
   /** Optional scalar graph channels for a compound or discrete value, in the property's native units. */
   channels?: readonly {label:string; min:number; max:number; read(value:T):number}[];
@@ -20,7 +19,7 @@ export function numberDomain(options: {min: number; max: number; step?: number; 
     throw new Error('A property needs finite ordered bounds and a positive editing step');
   }
   return { ...options, extremes: [min, max], validate: (n): n is number => typeof n === 'number' && n >= min && n <= max,
-    add: (a,b) => a+b, mix: (a, b, u) => a + (b - a) * u };
+    mix: (a, b, u) => a + (b - a) * u };
 }
 
 /** Inherit the entire sketch range of a rig joint. */
@@ -35,7 +34,6 @@ export function pointDomain({width, height}: {width: number; height: number}): P
     validate: (p): p is TuningPoint => !!p && typeof p === 'object' && 'x' in p && 'y' in p && x.validate(p.x) && y.validate(p.y),
     channels: [{label:'X',min:0,max:width,read:p => p.x}, {label:'Y',min:0,max:height,read:p => p.y}],
     extremes: [{x: 0, y: 0}, {x: width, y: height}, {x: 0, y: height}, {x: width, y: 0}],
-    add: (a,b) => ({x:a.x+b.x, y:a.y+b.y}),
     mix: (a, b, u) => ({x: x.mix(a.x, b.x, u), y: y.mix(a.y, b.y, u)}), unit: 'px',
   };
 }

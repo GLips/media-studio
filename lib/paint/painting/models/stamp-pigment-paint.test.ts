@@ -5,6 +5,7 @@ import { PAINT_BANDS } from '#lib/paint/materials/models/paint-spectrum.ts';
 import { WATERCOLOUR_PIGMENTS as W } from '#lib/paint/materials/models/paint-watercolour-pigments.ts';
 import { STAMP_BRUSH_UNMEASURED, stampLinearDynamics, type StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
 import { compileStampPaintRecipe, stampMixedPainting, type CompiledStampPaint } from './stamp-paint-recipe-compile.ts';
+import { stampPaintFrameStateAt } from './stamp-paint-frame-state.ts';
 import { stampPaintRecipe } from './stamp-paint-recipe.ts';
 import type { StampPaintMaterial } from './stamp-paint-recipe-types.ts';
 import type { PaintMaterial } from '#lib/paint/materials/models/paint-material.ts';
@@ -89,7 +90,7 @@ const mixture = (ultramarine: number, sienna: number): PaintMaterial => ({
 });
 
 test('a keyed material lays, between its keys, what a mixture of the eased amounts would, and its group says when it recolours', () => {
-  const painting = washOf([{ kind: 'keys', keys: [{ at: 1, material: mixture(1, 0) }, { at: 3, material: mixture(0, 1) }] }]);
+  const painting = washOf([{ kind: 'moves', base: mixture(1, 0), moves: [{ at: 1, duration: 2, to: mixture(0, 1) }] }]);
   assert.deepEqual(painting.groups[0].recolours, { from: 1, to: 3 });
   const paint = pigmentPaint(painting, watercolour);
   const [deposit] = paint.deposits.values();
@@ -104,6 +105,17 @@ test('a keyed material lays, between its keys, what a mixture of the eased amoun
   for (const id of ['ultramarine', 'burntSienna']) assert.ok(Math.abs(between[id] - half[id]) < 1e-12, `${id} halfway is the even mixture's`);
   assert.deepEqual(laidAt(9), { ...still(mixture(0, 1)), ultramarine: 0 }, 'held after its last');
   assert.equal(washOf([mixture(1, 0)]).groups[0].recolours, undefined);
+});
+
+test('an instant material change holds its original pigment until the exposure reaches the move', () => {
+  const painting = washOf([{ kind: 'moves', base: mixture(1, 0), moves: [{ at: 1, duration: 0, to: mixture(0, 1) }] }]);
+  const pigment = pigmentPaint(painting, watercolour);
+  const [deposit] = pigment.deposits.values();
+  const blue = deposit.components.find(c => pigment.groups[0].palette[c.slot].id === 'ultramarine')!;
+  const exposed = (t: number) => stampPaintFrameStateAt(painting, t).get(painting.groups[0].id)!.paintAt!;
+  assert.equal(exposed(-1), exposed(0.75));
+  assert.ok(stampPigmentAmountsAt(blue, exposed(0.75))[0] > 0);
+  assert.equal(stampPigmentAmountsAt(blue, exposed(1))[0], 0);
 });
 
 test("a deposit on the paper's peaks, a dry medium's or a dry brush's in a wet one, sets aside its brush's grain depth by pressure, and only that", () => {

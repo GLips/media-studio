@@ -7,7 +7,7 @@ Paint landing over time, reveals and rigs are in `${CLAUDE_PLUGIN_ROOT}/skills/p
 ## Paint or present?
 
 Each distinct set of property values is an evaluation, its sheets solved again on the GPU. **Presentation** is what a
-shot does with finished paint (lays and the camera, motion nodes and plays, rigs and cels, visibility, glow, reveals,
+shot does with finished paint (lays and the camera, motion nodes and bindings, rigs and cels, visibility, glow, reveals,
 instances): it runs every frame and solves nothing. So whatever changes continuously (a position, a size, an angle,
 an outline sliding) goes in presentation: a figure walks by its node's `place`, a gate swings on a rig, a sun climbs
 on its own plane's `lay`. Properties carry what only a new painting can show: the light, a colour, how heavily a wash
@@ -25,9 +25,8 @@ PaintedShotProps {camera, span, light?, planes, paintedTextures?, warm?}
   `PAPER_KEY_LIGHT`, upper left, when left out). Own sheets' cards cast their shadows and show their rims by it, and it lights three sources (`paintWorldLightDirection` aims a
   `DirectionalLight` by it); a painting's shading shares it only by importing the same constant from a model file.
 - A plane's entry says everything about it: what and where (`source`, `lay`, `depth`), `visibility`, its own motion
-  node (`pivot`, `pins`, `marks`, `glow`, `plays`, held by `clock`), and under `occurrences`, by layer or group key,
-  what each layer or group it shows does. A play is written under the node it moves; only the camera's plays sit on
-  the camera. So one helper returns one whole thing (a flock, a card) as one `PlaneProps`, and a problem is named where
+  node (`pivot`, `pins`, `marks`, `glow`, `bindings`, held by `clock`), and under `occurrences`, by layer or group key,
+  what each layer or group it shows does. Attach each binding to the node or camera it controls. So one helper returns one whole thing (a flock, a card) as one `PlaneProps`, and a problem is named where
   it's written (`birds.occurrences.flock.marks`).
 - Planes draw farther first by each frame's depths. The farthest plane at one numeric depth is the **back**: opaque,
   painted on paper wherever the frame reads it (its reach: The camera). Nearer
@@ -108,10 +107,8 @@ compose `sign.tubes(lines)` and `sign.flicker` individually. Schedule the ink so
   (`sceneSecondsOf(clock).span.fps`, the storyboard's, 30 by default), or a hold of 3 lasts 4, 4, 4, 3 frames, a stutter.
 - `lens: {bloom, shutter?}`: bloom is frame px of sigma; the shutter left out is the film's, half a frame open (1/60 s
   at 30 fps); `'shut'` draws every frame sharp, on purpose.
-- `plays: [paintCameraPlay({kind: 'move', value}, {clock, origin, blend?})]`, `origin` the name errors give it,
-  `value` a `PaintCameraMovePose` `{pan?, dolly?, zoom?, roll?}` in time; `{kind: 'focus', value: {focus, aperture}}` for depth of field, `focus` the
-  depth held sharp, `aperture` the blur sigma at infinity, `tilt?` leaning the sharp plane (tilt-shift). One move plays at a time: a second over the same seconds
-  is refused unless it says `blend: 'add'`, adding its fields to the move under it.
+- Bind one performance to the camera pose. Its fields are `pan`, `dolly`, `zoom` and `roll`. Bind a focus performance
+  to change the depth held sharp, aperture or tilt. Each binding has an `origin` that identifies it in diagnostics.
 - A plane at depth d shows scaled zoom · d ÷ (d − dolly) about the frame centre, shifted by −pan · zoom ÷ (d − dolly).
   A pan of 100 moves a plane at depth 2 by 50 and one at 0.5 by 200; a dolly grows near planes more than far ones.
   A pan moves a far plane less, so give it a document wider by what it travels.
@@ -122,14 +119,13 @@ compose `sign.tubes(lines)` and `sign.flicker` individually. Schedule the ink so
   document px right and down, so the lay moves up and left with it.
 - Past about 1.3 magnification a plane's paint looks soft.
 
-`paintCameraPlay` and `PaintCameraMovePose` come from `#lib/paint/animation/models/paint-camera.ts`, `stampStage` from
-`#lib/paint/painting/models/stamp-stage.ts`. A 4 s push-in:
+A push-in from a storyboard cue can bind the same performance the camera samples at each shutter edge.
 
 ```ts
-plays: [paintCameraPlay(
-  { kind: 'move', value: paintKeyed<PaintCameraMovePose>([{ at: 0, value: { zoom: 1 } }, { at: 4, value: { zoom: 1.08 }, curve: 'inOut' }]) },
-  { clock: { at: 0 }, origin: 'push-in' },
-)],
+const push = performance({ zoom: 1 }, [
+  { at: pushCue, duration: 4, to: { zoom: 1.08 }, ease: sineInOutEase },
+], mixPaintNumbers);
+const bindings = [bindPaintCamera({ kind: 'move', value: push }, { origin: 'push-in' })];
 ```
 
 ## Lays
@@ -143,7 +139,7 @@ A plane's `lay` takes its document px to plane px; the camera then shows plane p
 | cover | `{kind: 'cover', box, at?}` | through the shot's camera at `at`, scaled until the box holds the frame's corners: a frame-sized middle of a larger painting, no placement to work out |
 | pin | `{kind: 'pin', points: [{sourcePx, element}], at?}`, one point or two | puts `sourcePx` on the centre of the element inside the shot with `data-pin="<element>"`; two points also scale and turn. Measured each frame, never blurred by its element's move |
 
-A plane moves by its lay or by a `place` play on its own node, never both. **One move for paint and HTML**: a move
+A plane moves by its lay or by a `place` binding on its own node, never both. **One move for paint and HTML**: a move
 that should blur is said in paint and the HTML follows it. One function of the scene second lays every plane that
 moves together and places the HTML riding them: at rest `x: slide(m.at)` in the lay and `left: slide(t)` in the scene;
 under a moving camera, `paintSimilarityApply(paintShotViewAt(camera, span, depth, paintMoment(t)), point)`.
@@ -162,52 +158,29 @@ to a horizon is a three plane wearing its painting (`${CLAUDE_PLUGIN_ROOT}/skill
 
 ## Values in time
 
-Whatever may change takes `PresentationValue<T>`: a constant, or `(m) => T` read at each exposure (`m.at` the second
-seen, `m.frame` the frame shown). `paintKeyed(keys, {between?})` (`#studio`; in a model,
-`#lib/paint/animation/models/paint-keyed.ts`) builds one from keys over any value made of numbers, every key naming the
-same numbers. A key is `{at, value, curve?, curves?, through?, snap?}` or `{at, hold: true}`:
+Use `performance(base, moves)` for a number. For a point, a pose or a set of pin offsets, supply `mixPaintNumbers`
+as the third argument and use the same numeric fields in the base and goals. Bind the performance directly where
+the shot takes a value. The renderer samples the displayed frame and its shutter edges separately. A node hold
+steps the sampling clock for that node and its children. A physical response can supply the base.
 
-- `curve` is how the value moves *into* this key; key 0 takes none. `curves` gives a channel (`x`, `pan`) its own.
-- `hold: true` keeps the previous value until `at`. `through: [p, …]` passes points at speed.
-- `snap: true` says the speed changes at once here, and means to (a strike, a bounce): the motion warnings accept it.
-- Name the type when keys are written `as const`: `paintKeyed<PaintCameraMovePose>(…)`.
-
-| Curve | Moves into its key | Past it? |
-|---|---|---|
-| `'linear'` | at an even pace | no |
-| `'in'`, `'out'`, `'inOut'`; `{in: p}` … | quadratically (or at power p): from rest, onto it at rest, or both | no |
-| `{accelerate: a, brake: b}` | speeding up for `a` s, cruising, braking for the last `b` s | no |
-| `{back: o}` | `o` of the way past, settling back by its time | yes |
-| `{spring: {duration, bounce?}}` | a perceptual spring arriving on the key at its time | when bouncing |
-| `{latch: {size?}}` | a paper flap rising over the last quarter second, latching on the key into a quiver | yes, 8–15% |
-| `(u) => share` | any ease of the share covered | as written |
-
-`between: 'smooth'` runs uncurved channels on a monotone cubic through the keys, never past one. `paintKeyedAccent`
-(rise to `peak`, settle) and `paintKeyedHit` (wind back first) rest at 0, so they add, and their peak snaps. Key with
-these, never a hand-written ease; `#studio`'s motion functions (`sineInOutEase`, `powerOutEase(3)`, `stagger`) are for
-where a function of the share is wanted. Moment times come from the storyboard's cues, never typed in
-(`${CLAUDE_PLUGIN_ROOT}/skills/paint/references/painting-over-time.md`, Cues).
-
-- **Moves on moves.** Node moves compose by level: an occurrence's play rides its group's node, and that its plane's.
-  Slide a tram on its plane and bump it over each rail joint on its occurrence. Only two writers of one thing on one
-  node clash. Paint that moves apart from its surroundings needs a layer or group of its own to carry a node, and an
-  own sheet to move as finished paint rather than be repainted at each pose.
+Each move starts from the pose already there. Its `at` can use a storyboard cue or another move's start or end.
+Use `by` for a literal turn and `toward` for a directional limit. Compose several moves into the performance
+that owns that property. An occurrence's movement rides its group and plane, so a tram can travel along its plane
+while its carriage bumps over the rail joints.
 - **Scale 0** on a `place` or lay draws nothing, so a figure can shrink away and grow back. The back can't.
 - **Depth in time.** A plane's `depth` may be a value: it's drawn behind a plane before crossing its depth and in
   front after. It stays nearer than the back at every moment. Depth places a plane but doesn't size it at rest: for
   growth seen at rest, scale its lay by painted depth ÷ depth now. A three plane's depth holds still.
 
-## Motion nodes, plays, glow
+## Motion nodes, bindings and glow
 
 - **Node fields** include `pivot` (document px), `marks` ('stuck' or `{wobble: {amount?, scale?}}`), `clock` and `glow`.
   A wobble moves finished paint at exposure time. Use a node hold for stepped motion.
 - To redraw a group, pass its resolved token with the selection, e.g.
   `layersOf(painting, ['actor'], { redraw: new Map([['contour', score.drawings.at(t).token]]) })`.
-- **Plays**, each `{clip, clock, origin}`: clock `{at, rate?, loop?: {period, mode?: 'repeat' | 'pingpong', times?},
-  hold?, until?}`, `at` in scene seconds, a cue's. Clips: `place` (rigid, about the pivot), `poses` (per pin),
-  `breathe`, `sway {root, direction, length, amount, period}` (reeds, a hanging leaf), `flutter`, `strain {value}`
-  (squash and stretch about the pivot, keeping area: `#studio`'s `Strain`), `fold {angle, crease?}` (cut-paper.md). Two plays
-  writing one thing (a place, one pin) over the same seconds are refused; a place and a sway on one node compose.
+- **Bindings** attach a source to its painted target. `place` takes a rigid pose about the pivot, `poses` takes pin
+  offsets, `strain` takes squash and stretch, and `fold` takes a crease and angle. Use `breathe`, `sway` or
+  `flutter` for a procedural base. Two sources claiming the same property give a build error.
 - **Glow** (`{amount, threshold}`, a value in time) is light a node's paint adds past a luminance threshold, bloomed
   by the lens at `lens.bloom`. Glow the emitter (the lamp's glass, the lit window), never a painted halo: a halo glows
   only by its own thin film. Light comes only from paint that adds it, so an emitter is opaque paint (gouache, white

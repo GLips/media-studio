@@ -3,7 +3,8 @@
 // it never covers while the shutter's open, must stay as sharp as with no card at all, while the card itself blurs
 // along its slide. Measured against the shot painted without the card.
 
-import { paintKeyed } from '#lib/paint/animation/models/paint-keyed.ts';
+import { mixPaintNumbers } from '#lib/paint/animation/models/paint-value.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { paintFilmShutter } from '#lib/paint/animation/models/paint-camera.ts';
 import type { PaintingDocument, Region } from '#lib/paint/document/models/painting-document.ts';
 import type { PropertySchema, PropertyValues } from '#lib/paint/document/models/painting-properties.ts';
@@ -71,12 +72,12 @@ export const STAMP_GATE_CARD_SHUTTER_PAINTING: PaintingSourceModule<typeof cardS
 /** The striped plane, the card sliding right through `at` at `speed`, under the film's shutter or `shut`; painted without the card unless `card`. */
 export function stampGateCardShutterShot({ card = true, shut = false }: { card?: boolean; shut?: boolean } = {}): StampGateShot {
   const evaluation = painting(STAMP_GATE_CARD_SHUTTER_PAINTING, { card }), { at, speed } = STAMP_GATE_CARD_SHUTTER, reach = 0.05;
-  const slide = paintKeyed([{ at: at - reach, value: { x: -speed * reach } }, { at: at + reach, value: { x: speed * reach } }]);
+  const slide = performance({ x: -speed * reach }, [{ at: at - reach, duration: 2 * reach, to: { x: speed * reach } }], mixPaintNumbers);
   return {
-    camera: { stage: stampStage(FRAME, 8), fov: 35, lens: shut ? { bloom: 0, shutter: 'shut' } : { bloom: 0 }, plays: [] },
+    camera: { stage: stampStage(FRAME, 8), fov: 35, lens: shut ? { bloom: 0, shutter: 'shut' } : { bloom: 0 }, bindings: [] },
     planes: [{
       id: 'striped', depth: 1, source: layersOf(evaluation, card ? ['sky', 'stripes', 'card'] : ['sky', 'stripes']),
-      ...(card && { occurrences: { card: { plays: [{ clip: { kind: 'place', value: slide }, clock: { at: 0 }, origin: 'the card slides right' }] } } }),
+      ...(card && { occurrences: { card: { bindings: [{ clip: { kind: 'place', value: slide }, origin: 'the card slides right' }] } } }),
     }],
   };
 }

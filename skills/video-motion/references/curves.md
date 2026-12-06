@@ -1,6 +1,6 @@
 # Curves, springs and staggers
 
-Each function's parameters are in its doc: `studio api motionCurves` (and `perceptualSpring`, `stagger`, `seg`,
+Each function's parameters are in its doc: `studio api motionCurves` (and `perceptualSpring`, `stagger`,
 `backOutEase`). This file is which to reach for, and the traps.
 
 ## Pick one system per video
@@ -15,8 +15,7 @@ Each function's parameters are in its doc: `studio api motionCurves` (and `perce
 ## Raw or eased `k`
 
 Each library piece's doc says whether its `k` is raw (the piece eases it: Highlight, Tag, Text, GlassCard, DrawPath)
-or eased. Hand a raw `k` `seg(t, a, b, motionCurves.linear)`; an eased one from `on()` or a curve eases twice and
-lands harder. A ring must be fully drawn as its word starts: end its `seg` just before the word.
+or eased. For a raw input, sample a move from zero to one with linear progress. End a ring's move just before the word it marks.
 
 ## Springs
 
@@ -24,9 +23,9 @@ lands harder. A ring must be fully drawn as its word starts: end its `seg` just 
 lift, about 0.5 s for UI); `bounce` only sets the overshoot (0.15 felt, 0.3 seen).
 
 - **On a beat or a word, the beat goes on its `arrival`**, and so does the move's hit sound: start the spring
-  `arrival` early, `pop(t - (beat - pop.arrival))`. A bouncy spring then reaches home on the beat and overshoots after
+  `arrival` early. Set the move duration to `pop.settled` and its easing to `u => pop(u * pop.settled)`. A bouncy spring then reaches home on the beat and overshoots after
   it; started on the beat, it reads a beat late.
-- Springs are for moves. Fades and colour are `seg`. Type, the camera and numbers don't overshoot: they're read, and
+- Springs are for moves. Ease fades and colour changes to their goals. Type, the camera and numbers don't overshoot: they're read, and
   a number's bounce is a wrong value.
 
 ## Staggers

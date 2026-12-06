@@ -19,7 +19,7 @@ import type { StampRecipePaint, StampRecipeWashAction } from './stamp-paint-acti
 import type { StampRegion } from './stamp-region.ts';
 import type { StampArea, StampStandsBefore, StampWithin } from './stamp-area.ts';
 import type { StampGroupMotion, StampGroupPaper } from './stamp-group-motion.ts';
-import type { CompiledStampMaterialKeys, StampMaterialKeys } from './stamp-material-keys.ts';
+import type { StampMaterialMoves } from './stamp-material-moves.ts';
 import type { StampMaterialSet } from './stamp-material-set.ts';
 import type { StampMark } from './stamp-marks.ts';
 import type { StampDepositName } from './stamp-deposit-identity.ts';
@@ -46,16 +46,15 @@ export type StampPaintPaper = {
  */
 export type StampPaintEnvironment = { paper: StampPaintPaper; mixing: StampPaintMixing; sheet?: StampSheet; moves?: { readonly [move: string]: StampPassageDefaults } };
 
-/** A material that may change over the scene: one throughout, or keyed over scene time (stamp-material-keys.ts); compiled, its keys checked. */
-export type StampKeyedMaterial = PaintMaterial | StampMaterialKeys<PaintMaterial>;
-export type CompiledStampKeyedMaterial = PaintMaterial | CompiledStampMaterialKeys<PaintMaterial>;
+/** A base material and, when it changes during the scene, its performance goals. */
+export type StampMovingMaterial = PaintMaterial | StampMaterialMoves<PaintMaterial>;
 
 /**
  * A material across the painting: one throughout, or graded between two (stamp-paint-field.ts), as a graded wash
  * runs from a sky's ultramarine to its horizon's rose. Only a kit that paints in pigment grades one, by amounts of
  * pigment, never by rendered colour. Each may be keyed over scene time; a graded one's ends are keyed apart.
  */
-export type StampPaintMaterial = StampKeyedMaterial | StampPaintField<StampKeyedMaterial>;
+export type StampPaintMaterial = StampMovingMaterial | StampPaintField<StampMovingMaterial>;
 
 /**
  * What a brush is loaded from: a material, or a set picked from per mark (a raw op picks once, by its own ID), and in

@@ -52,7 +52,7 @@ export const laneStyles = stylex.create({
   row: { display: 'grid', gridTemplateColumns: 'clamp(116px, 16%, 188px) minmax(0, 1fr)', marginInline: spacing.inset, alignItems: 'center', flex: '1 0 auto', minHeight: spacing.bar,
     borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: colors.line },
   nameText: { overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' },
-  propertyGraph: { height: `calc(2 * ${spacing.row})` },
+  propertyGraph: { height: `calc(2 * ${spacing.row})`, touchAction: 'none', cursor: 'ns-resize' },
   trackKey: {position: 'absolute', top: '50%', transform: 'translate(-50%, -50%)', color: colors.cream,
     touchAction: 'none', cursor: 'move', paddingInline: spacing.tight, minHeight: spacing.row},
   stripMark: {position: 'absolute', top: '15%', bottom: '15%', backgroundColor: colors.raised, color: colors.cream,

@@ -3,6 +3,7 @@
 // (useVideoFormat), and text-bearing shots keep above the caption band's top (useCaptionSafeArea), where the video's
 // style burns captions in. Each tags what moves in it for the motion tracks (motion-tag.ts).
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { evolvePath } from '@remotion/paths';
 import { Fragment, useId, type ReactNode } from 'react';
 import { camFit, camTop, camWhole, lerpCam, view, type Shot, type View } from '#lib/picture/camera/models/camera.ts';
@@ -11,10 +12,10 @@ import { Capture, CaptureMotion } from '#lib/footage/capture/studio/capture.tsx'
 import { DISPLAY_FONT, FONT } from '#lib/picture/type/models/faces.ts';
 import { fullFrameRect, type FrameSize } from '#lib/picture/frame/models/frame.ts';
 import { useCaptionBandRule, useCaptionSafeArea } from '#lib/picture/captions/studio/caption-style.tsx';
-import { clamp, lerp, motionCurves, motionDurations, seg, stagger, staggerFinish } from '#lib/picture/motion/models/motion.ts';
+import { clamp, motionCurves, motionDurations, stagger, staggerFinish } from '#lib/picture/motion/models/motion.ts';
 import { motionAttrs, pieceMotionAttrs } from '#lib/picture/measurement/studio/motion-tag.ts';
 import { odometerSinceLanding, odometerWheels, type OdometerMode, type OdometerWheel } from './odometer-wheels.ts';
-import { ClipToBox, CursorPath, Glass, Tag, Text, Wash } from './overlays.tsx';
+import { ClipToBox, CursorPath, mixCursorPoint, Glass, Tag, Text, Wash } from './overlays.tsx';
 import type { SceneClock } from '#lib/timing/timeline/models/video-layout.ts';
 import { useVideoFormat } from '#lib/picture/frame/studio/video-format.ts';
 
@@ -100,6 +101,8 @@ export function Phone({ view: v, alpha = 1 }: { view: View; alpha?: number }) {
 
 // ---------- whole shots ----------
 
+const titleEntrance = performance(0, [{ at: 0, duration: 0.7, to: 1, ease: motionCurves.cubic.entrance }]);
+
 /**
  * An opening title over a capture scrolling top to bottom, with a directional motion smear masked into the
  * bottom-left behind the type: the product stays visible, and the title sits on motion instead of a flat card.
@@ -117,16 +120,17 @@ export function MotionTitle({ s, shot, eyebrow, title, subtitle, accent, wash = 
   const size = useVideoFormat();
   const top = camTop(shot, size);
   const bottom = { ...top, cy: shot.h - top.cy };
-  const k = s.t / (s.dur + 0.5);
-  const cam = lerpCam(top, bottom, k);
+  const panDuration = s.dur + 0.5, smear = 0.05 * panDuration;
+  const camera = performance(lerpCam(top, bottom, -0.05), [{ at: -smear, duration: panDuration + smear, to: bottom }], lerpCam);
+  const cam = camera(s.t);
   // The block hangs from the accent bar, which sits a clear gap above the caption band.
   const barY = useCaptionSafeArea().top - 120;
-  const inK = (at: number) => seg(s.t, at, at + 0.7, motionCurves.cubic.entrance);
+  const inK = (at: number) => titleEntrance(s.t - at);
   return (
     <>
       <Capture view={view(shot, cam, size)} />
       <div style={{ position: 'absolute', inset: 0, maskImage: motionTitleSmearMask(size) }}>
-        <CaptureMotion view={view(shot, cam, size)} from={lerpCam(top, bottom, k - 0.05)} to={cam} k={1} shutter={1} samples={48} />
+        <CaptureMotion view={view(shot, cam, size)} from={camera(s.t - smear)} to={cam} k={1} shutter={1} samples={48} />
       </div>
       <Wash color={wash} from={0.9} to={0.3} x0={0} y0={size.height} x1={size.width * 0.95} y1={0} />
       {eyebrow && <Text text={eyebrow} x={120} y={barY - 230} size={26} weight={600} color="rgba(255,255,255,0.75)" k={inK(0.3)} spacing={0.12} />}
@@ -167,14 +171,15 @@ export function ClickToBlur({ t, shot, frame, target, clickAt = 1.3, from = { dx
 }) {
   const size = useVideoFormat();
   const start = camFit(shot, frame, size, { pad: 80, maxZoom: 1.25, captionBand: useCaptionBandRule() });
-  const cam = lerpCam(start, { ...start, zoom: start.zoom * push }, seg(t, 0, 18));
+  const cam = performance(start, [{ at: 0, duration: 18, to: { ...start, zoom: start.zoom * push }, ease: motionCurves.cubic.standard }], lerpCam)(t);
   const v = view(shot, cam, size);
-  const k = seg(t, clickAt + 0.3, clickAt + 1.4);
+  const k = performance(0, [{ at: clickAt + 0.3, duration: 1.1, to: 1, ease: motionCurves.cubic.standard }])(t);
   const p = centerOf(target);
+  const cursorVisible = performance(1, [{ at: clickAt + 0.6, duration: 0, to: 0 }])(t) > 0;
   return (
     <>
       <Capture view={v} blur={blur * k} />
-      {t < clickAt + 0.6 && <CursorPath view={v} t={t} keys={[[0, { x: p.x + from.dx, y: p.y + from.dy }], [clickAt - 0.1, p], [clickAt, p, { click: true }]]} />}
+      {cursorVisible && <CursorPath view={v} t={t} path={performance({ x: p.x + from.dx, y: p.y + from.dy }, [{ at: 0, duration: Math.max(0, clickAt - 0.1), to: p, ease: motionCurves.cubic.standard }], mixCursorPoint)} clicks={[clickAt]} />}
       {/* Without the wash, a white glass card over a white page reads as a smudge rather than a pane. */}
       <Wash color={wash} from={0.62 * k} to={0.38 * k} />
     </>
@@ -184,7 +189,7 @@ export function ClickToBlur({ t, shot, frame, target, clickAt = 1.3, from = { dx
 /**
  * A frosted card with an eyebrow and a few big lines that stagger in. `k` 0..1 drives the entrance, raw: the card eases
  * its own rise. A point can be `{ text, k }` to come in on its own cue instead, e.g.
- * `seg(s.t, s.line('why-b').start - 0.3, s.line('why-b').start + 0.3, motionCurves.linear)` as the voice reaches it.
+ * `performance(0, [{ at: s.line('why-b').start - 0.3, duration: 0.6, to: 1 }])(s.t)` as the voice reaches it.
  */
 export function GlassCard({ k, eyebrow, points, accent, ink, rect: given, motion }: {
   k: number;
@@ -217,6 +222,8 @@ export function GlassCard({ k, eyebrow, points, accent, ink, rect: given, motion
   );
 }
 
+const dividerEntrance = performance(0, [{ at: 0, duration: 0.5, to: 1, ease: motionCurves.cubic.entrance }]);
+
 /**
  * A full-frame card naming the section that follows, e.g. "3 / 6 · Finding a color". It holds for `hold` seconds of
  * scene time, then slides up to uncover the scene drawn beneath it. Start the scene's first line during the hold, so
@@ -224,15 +231,16 @@ export function GlassCard({ k, eyebrow, points, accent, ink, rect: given, motion
  */
 export function SectionCard({ t, number, of, title, bg, accent, hold = 1.3 }: { t: number; number: number; of: number; title: string; bg: string; accent: string; hold?: number }) {
   const { height } = useVideoFormat();
-  const out = seg(t, hold, hold + 0.55, motionCurves.cubic.standard);
+  const enter = (at: number) => dividerEntrance(t - at);
+  const out = performance(0, [{ at: hold, duration: 0.55, to: 1, ease: motionCurves.cubic.standard }])(t);
   if (out >= 1) return null;
   return (
     <div {...motionAttrs({ name: 'section-card', kind: 'section-card', implicit: true, values: { out } })} style={{ position: 'absolute', inset: 0, transform: `translateY(${-out * height}px)` }}>
       <div style={{ position: 'absolute', inset: 0, background: bg }} />
-      <Text text={`${number} / ${of}`} x={160} y={height / 2 - 70} size={34} weight={700} color={accent} k={seg(t, 0, 0.5, motionCurves.cubic.entrance)} spacing={0.08} />
-      <Text text={title} x={154} y={height / 2 + 50} size={112} weight={800} k={seg(t, 0.1, 0.6, motionCurves.cubic.entrance)} spacing={-0.025} />
-      <div {...motionAttrs({ name: 'accent-bar', kind: 'bar', implicit: true, values: { k: seg(t, 0.3, 0.8, motionCurves.cubic.entrance) } })}
-        style={{ position: 'absolute', left: 160, top: height / 2 + 100, width: 150 * seg(t, 0.3, 0.8, motionCurves.cubic.entrance), height: 8, background: accent }} />
+      <Text text={`${number} / ${of}`} x={160} y={height / 2 - 70} size={34} weight={700} color={accent} k={enter(0)} spacing={0.08} />
+      <Text text={title} x={154} y={height / 2 + 50} size={112} weight={800} k={enter(0.1)} spacing={-0.025} />
+      <div {...motionAttrs({ name: 'accent-bar', kind: 'bar', implicit: true, values: { k: enter(0.3) } })}
+        style={{ position: 'absolute', left: 160, top: height / 2 + 100, width: 150 * enter(0.3), height: 8, background: accent }} />
     </div>
   );
 }
@@ -388,7 +396,7 @@ export function WordReveal({ t, text, x, y, width, size = 64, weight = 700, colo
   const firsts = words.map((_, w) => words.slice(0, w).flat().length);
   return (
     <div
-      {...pieceMotionAttrs(motion, text, { kind: 'word-reveal', values: { k: clamp(t / wordRevealFinish(text, { fps, letters, timing })) } })}
+      {...pieceMotionAttrs(motion, text, { kind: 'word-reveal', values: { k: performance(0, [{ at: 0, duration: wordRevealFinish(text, { fps, letters, timing }), to: 1 }])(t) } })}
       style={{ position: 'absolute', left: x, top: y, width, textAlign: align, color, font: `${weight} ${size}px/${lineHeight} ${FONT}`, letterSpacing: `${spacing * size}px` }}
     >
       {words.map((units, w) => (
@@ -397,7 +405,8 @@ export function WordReveal({ t, text, x, y, width, size = 64, weight = 700, colo
           <span style={{ whiteSpace: 'nowrap' }}>
             {units.map((unit, u) => {
               const index = firsts[w] + u;
-              const p = clamp((t - stagger(index, n, { each, max, fps })) / duration);
+              const at = stagger(index, n, { each, max, fps });
+              const p = performance(0, [{ at, duration, to: 1 }])(t);
               const e = motionCurves.cubic.entrance(p);
               const tag = motion === false ? {} : pieceMotionAttrs(undefined, `${index} ${unit}`, { kind: letters ? 'letter' : 'word', values: { k: p }, stagger: { group: 'words', index, count: n } });
               return <span key={u} {...tag} style={{ display: 'inline-block', opacity: e, transform: `translateY(${(1 - e) * rise}px)` }}>{unit}</span>;
@@ -433,8 +442,7 @@ export type OdometerProps = {
   /** Seconds on the piece's clock: the time `value` is read at. */
   t: number;
   /**
-   * The number shown at any time on `t`'s clock, on any curve: `(t) => lerp(2, 1.6, seg(t, 1, 1.7,
-   * motionCurves.expo.entrance))`. It's also read frames either side, for the smear and cells, and across a roll.
+   * The number on the piece's clock, for example `performance(2, [{ at: 1, duration: 0.7, to: 1.6, ease: motionCurves.expo.entrance }])`. It's also read frames either side, for the smear and cells, and across a roll.
    * Non-negative; land it on whole units of its last place.
    */
   value: (t: number) => number;
@@ -543,7 +551,10 @@ export function Odometer({
 }
 
 /** 0 → 1 → 0 across a punch: up in its first quarter, easing out, then settling back over the rest. */
-const punchEnvelope = (p: number) => (p < 0.25 ? 1 - (1 - p / 0.25) ** 2 : 1 - motionCurves.dissolve((p - 0.25) / 0.75));
+const punchEnvelope = performance(0, [
+  { at: 0, duration: 0.25, to: 1, ease: u => 1 - (1 - u) ** 2 },
+  { at: 0.25, duration: 0.75, to: 0, ease: motionCurves.dissolve },
+]);
 
 /**
  * One wheel: a strip of digit rows one em apart behind a window, in a cell a fixed digit width. It sits at the middle

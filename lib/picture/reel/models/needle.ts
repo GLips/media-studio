@@ -2,6 +2,7 @@
 // strikes and the rig, the tip's path in and out of frame (`needlePoseAt`), when each strike lands (`needleContactAt`),
 // where a point is seen, and each frame's shutter, focus and exposures. Pure: reel/needle.tsx draws it.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import type { FrameSize, VideoFormat } from '#lib/picture/frame/models/frame.ts';
 import { Vector3 } from 'three';
 import type { Vector3Tuple } from 'three';
@@ -154,7 +155,8 @@ function tipPath(order: readonly NeedleStrike[], t: number, r: NeedleRig, axis: 
   const next = order.find((s) => s.at > t + CONTACT_SLACK);
   if (next && next.at - t < r.enter) {
     const p = surfacePoint(next, r.format);
-    return { tip: tupleOf(needleOffFrame(p, axis, r).lerp(p, 1 - (next.at - t) / r.enter)), ink: next.ink, load: 1, fast: true };
+    const entry = performance(0, [{ at: next.at - r.enter, duration: r.enter, to: 1 }]);
+    return { tip: tupleOf(needleOffFrame(p, axis, r).lerp(p, entry(t))), ink: next.ink, load: 1, fast: true };
   }
   const strike = order.findLast((s) => s.at <= t + CONTACT_SLACK);
   if (!strike) return null;
@@ -163,9 +165,9 @@ function tipPath(order: readonly NeedleStrike[], t: number, r: NeedleRig, axis: 
   const spent = { ink: strike.ink, load: SPENT };
   // Within the slack a frame on the dwell's last beat is still in the surface.
   if (tau < r.dwell + CONTACT_SLACK) return { tip: tupleOf(driven), ...spent, fast: false };
-  const v = (tau - r.dwell) / r.exit;
-  if (v >= 1) return null;
-  return { tip: tupleOf(driven.lerp(needleOffFrame(p, axis, r), v ** EXIT_POWER)), ...spent, fast: true };
+  if (tau >= r.dwell + r.exit) return null;
+  const pull = performance(0, [{ at: r.dwell, duration: r.exit, to: 1, ease: u => u ** EXIT_POWER }]);
+  return { tip: tupleOf(driven.lerp(needleOffFrame(p, axis, r), pull(tau))), ...spent, fast: true };
 }
 
 /** Depth past the surface `tau` seconds after contact: driven to `overdrive` a frame in, then easing back as it dwells. */

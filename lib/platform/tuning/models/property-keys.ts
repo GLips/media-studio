@@ -1,3 +1,4 @@
+import { performance, type Move } from './move.ts';
 import type { PropertyDomain } from './property-domain.ts';
 import { sameTuningValue } from './tuning-values.ts';
 import type { TuningJson } from './tuning.ts';
@@ -35,44 +36,47 @@ export function validPropertyKeys<T extends TuningJson>(value: TuningJson, domai
   });
 }
 
-function betweenKeys<T extends TuningJson>(run: PropertyRun<T>, at: number, domain: PropertyDomain<T>) {
-  const next = run.keys.findIndex(key => key.at >= at);
-  const b = run.keys[next];
-  if (b.at === at) return b.value;
-  const a = run.keys[next - 1], u = (at - a.at) / (b.at - a.at);
-  if (a.curve === 'hold' || domain.discrete) return a.value;
-  return domain.mix(a.value, b.value, a.curve === 'smooth' ? smooth(u) : u);
-}
-
-/** Give a moving source as a sampler. Fade from its position at entry and meet its position at release.
- * Chasing each intermediate source value can overshoot a mark and reverse on the way into it. */
-export function samplePropertyKeys<T extends TuningJson>(layer: PropertyKeys<T>, at: number, base: T | ((frame: number) => T), domain: PropertyDomain<T>): T {
+/** Translate the director's dragged marks into moves. The time outside an edit belongs to the source. */
+export function samplePropertyKeys<T extends TuningJson>(layer: PropertyKeys<T>, at: number,
+  base: T | ((frame: number) => T), domain: PropertyDomain<T>): T {
   const source = typeof base === 'function' ? base : () => base;
-  let prior: PropertyRun<T> | undefined;
-  const next = layer.runs.find(run => {
-    if (at <= run.keys[run.keys.length - 1].at) return true;
-    prior = run;
-    return false;
-  });
-  if (next && next.keys[0].at <= at) return betweenKeys(next, at, domain);
-  const last = prior?.keys.at(-1);
-  function leaving(frame: number) {
-    if (!last || !prior) return source(frame);
-    if (prior.hold) return last.value;
-    const end = last.at + prior.after;
-    if (frame >= end) return source(frame);
-    if (domain.discrete) return last.value;
-    if (sameTuningValue(source(last.at), last.value)) return source(frame);
-    return domain.mix(last.value, source(end), smooth((frame - last.at) / prior.after));
-  }
-  if (next && !domain.discrete) {
-    const first = next.keys[0];
-    const start = Math.max(0, first.at - next.before, last?.at ?? 0);
-    if (at > start && !sameTuningValue(leaving(first.at), first.value)) {
-      return domain.mix(leaving(start), first.value, smooth((at - start) / (first.at - start)));
+  let lower = source;
+  let previousEnd = 0;
+  for (const run of layer.runs) {
+    const first = run.keys[0], last = run.keys[run.keys.length - 1];
+    const entry = domain.discrete ? first.at : Math.max(previousEnd, first.at - run.before);
+    if (at < entry) break;
+    previousEnd = last.at;
+    const release = last.at + run.after;
+    const underneath = lower;
+    const moves: Move<T>[] = [];
+    // Landing on the source is a transparent edit. A moving source must keep its velocity.
+    if (!sameTuningValue(underneath(first.at), first.value)) {
+      moves.push({ at: entry, duration: first.at - entry, to: first.value, ease: smooth });
+    }
+    for (let i = 1; i < run.keys.length; i++) {
+      const before = run.keys[i - 1], next = run.keys[i];
+      const start = before.curve === 'hold' || domain.discrete ? next.at : before.at;
+      moves.push({ at: start, duration: next.at - start, to: next.value,
+        ease: before.curve === 'smooth' ? smooth : undefined });
+    }
+    const pose = performance(underneath, moves, domain.mix);
+    if (run.hold) {
+      const endPose = pose(last.at);
+      lower = f => f >= last.at ? endPose : pose(f);
+    } else {
+      const unchanged = sameTuningValue(source(last.at), pose(last.at));
+      const leave = domain.discrete ? release : last.at;
+      const exit = unchanged ? source : performance(pose, [
+        { at: leave, duration: release - leave, to: source(release), ease: smooth },
+      ], domain.mix);
+      lower = f => {
+        if (f <= last.at) return pose(f);
+        return f >= release ? source(f) : exit(f);
+      };
     }
   }
-  return leaving(at);
+  return lower(at);
 }
 
 /** Insert or update a key, extending an existing run unless a new passage was requested. */

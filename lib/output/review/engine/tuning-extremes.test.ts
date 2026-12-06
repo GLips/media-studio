@@ -4,6 +4,11 @@ import { definePoseChecks } from '#lib/platform/tuning/models/pose-joint.ts';
 import { musicReelTuning, musicReelTuningRound } from '#lib/platform/tuning/models/tuning-music-reel-fixture.ts';
 import { tuningBakeIntent } from './tuning-bake-intent.ts';
 import { checkTuningPresentation } from './review-beat-audit.ts';
+import { moveProperty, bindMoveProperty } from '#lib/platform/tuning/models/move-property.ts';
+import { numberDomain } from '#lib/platform/tuning/models/property-domain.ts';
+import { sweepControl, sweepGestures, checkMoveTravel } from './tuning-sweep.ts';
+import { bindRepeat, repeatControl } from '#lib/platform/tuning/models/move-repeat.ts';
+import { visibleControl } from './tuning-visibility.ts';
 import { sampleTuningExtreme } from './tuning-extremes.ts';
 
 const {current} = musicReelTuningRound;
@@ -40,4 +45,56 @@ test('a beat can keep a timing control in details and must describe it there in 
   for (const text of [{label: 'Lean into greeting 34 fr'}, {description: 'Hold the pose for 3 frames.'}])
     assert.throws(() => checkTuningPresentation([{...controls[0], ...text}, ...controls.slice(1)], [], candidate), /in seconds/);
   assert.throws(() => checkTuningPresentation([controls[0], { ...controls[1], description: '' }, ...controls.slice(2)], [], candidate), /plain language/);
+});
+
+test('quarter-exposure sweep detects a reverse or an instantaneous jump on a later, directed move', () => {
+  const check = (sample: (f: number) => number) => {
+    const control = moveProperty('turn', {label: 'Shoulders', domain: numberDomain({min: -180, max: 180})});
+    const turn = bindMoveProperty(control, {turn: control.initial}, {from: 0, end: 20,
+      travel: {from: 2, end: 16, direction: 'decreasing'}, base: sample});
+    return checkMoveTravel({...base, propertyTracks: [turn]});
+  };
+  assert.doesNotThrow(() => check(f => 106 - 3 * f));
+  assert.throws(() => check(f => f > 6 && f < 7 ? 106 : 106 - 3 * f), /Shoulders reverses/);
+  assert.throws(() => check(f => f < 8 ? 106 : 21), /Shoulders jumps/);
+});
+
+const pixels = (level: number, frames: number[]) => new Map(frames.map(f => [f, Buffer.alloc(300, level)]));
+
+test('a moving model with an unchanged or barely different picture fails the visible range sweep', async () => {
+  const {values, round: {subject}} = current;
+  const reader = {pictures: async () => new Map<number, Buffer>(), sound: async () => Buffer.alloc(0)};
+  const origin = () => ({values, piece: base, pixels: new Map<number, Buffer>()});
+  const effect = (delta: number) => visibleControl({...reader, pictures: async (candidate, frames) =>
+    pixels(candidate === values ? 0 : delta, frames)}, musicReelTuning, subject, knob, origin());
+  assert.equal(await effect(0), undefined);
+  assert.equal(await effect(1), undefined);
+  assert.equal((await effect(40))?.kind, 'picture');
+});
+
+test('swept numeric settings include ordinary on-grid values between the extremes', () => {
+  const probes = sweepControl(base, musicReelTuning.knobs.find(k => k.id === 'turn.panelSize')!).probes;
+  assert.deepEqual(probes.map(p => p.value), [.5, 1.5, 1, .75, 1.25]);
+});
+
+test('strip count cannot hide a speed or start handle that does nothing to the picture', async () => {
+  const initial = {at: 3, period: 4, count: 2, size: .8};
+  const wave = repeatControl('wave', {label: 'Wave', writes: ['wrist'], initial});
+  const values = {...current.values, wave: initial};
+  const piece = {...base, actionStrips: [bindRepeat(wave, values, {from: 10, end: 30})]};
+  const [count, start, speed] = sweepGestures(piece, wave);
+  assert.deepEqual([count.gesture, start.gesture, speed.gesture], ['count', 'start', 'speed']);
+  const starts = [0, 19, 10, 5, 14], periods = [1, 8.5, 4.5, 2.5, 6.5];
+  assert.equal(start.probes.length, starts.length);
+  assert.equal(speed.probes.length, periods.length);
+  start.probes.forEach((p, i) => assert.deepEqual(p.value, {...initial, at: starts[i]}));
+  speed.probes.forEach((p, i) => assert.deepEqual(p.value, {...initial, period: periods[i]}));
+  const reader = {pictures: async (v: typeof current.values, frames: number[]) =>
+    pixels(typeof v.wave === 'object' && v.wave && 'count' in v.wave && v.wave.count !== 2 ? 100 : 0, frames),
+    sound: async () => Buffer.alloc(0)};
+  const proof = (gesture: typeof count) => visibleControl(reader, {...musicReelTuning, resolve: () => piece}, current.round.subject,
+    wave, {values, piece, pixels: new Map()}, gesture);
+  assert.equal((await proof(count))?.kind, 'picture');
+  assert.equal(await proof(start), undefined);
+  assert.equal(await proof(speed), undefined);
 });

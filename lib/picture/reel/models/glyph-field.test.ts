@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { by } from '#lib/platform/tuning/models/move.ts';
 import { glyphFieldLayout, glyphRegroupPlan, glyphWaveArrivals } from './glyph-field.ts';
 import { glyphFieldFrame } from './glyph-field-frame.ts';
 
@@ -13,27 +14,27 @@ test('fronts reach each cell at a continuous time set by its distance along the 
   const cells = lattice();
   const at = (i: number, j: number, times: number[]) => times[cells.findIndex((c) => c.i === i && c.j === j)];
 
-  const ring = glyphWaveArrivals({ start: 1, speed: 20, clip: {} }, cells, { center: CENTER }).at;
+  const ring = glyphWaveArrivals({ start: 1, speed: 20, moves: {} }, cells, { center: CENTER }).at;
   assert.ok(near(at(3, 4, ring), 1 + 5 / 20));
   assert.ok(near(at(1, 1, ring), 1 + Math.SQRT2 / 20), 'a diagonal neighbour is √2 pitches out, not rounded to a frame');
 
-  const diagonal = glyphWaveArrivals({ start: 2, speed: 10, front: { angle: 45 }, clip: {} }, cells, { center: CENTER }).at;
+  const diagonal = glyphWaveArrivals({ start: 2, speed: 10, front: { angle: 45 }, moves: {} }, cells, { center: CENTER }).at;
   assert.ok(near(at(-9, -5, diagonal), 2), 'a straight front starts on the first cell it meets');
   assert.ok(near(at(4, -2, diagonal), at(-2, 4, diagonal)), 'cells on one diagonal turn together');
   assert.ok(near(at(1, 0, diagonal) - at(0, 0, diagonal), Math.SQRT1_2 / 10));
 
-  const closing = glyphWaveArrivals({ start: 0, speed: 50, front: { inward: true }, clip: {} }, cells, { center: CENTER }).at;
+  const closing = glyphWaveArrivals({ start: 0, speed: 50, front: { inward: true }, moves: {} }, cells, { center: CENTER }).at;
   assert.ok(near(at(9, 5, closing), 0) && near(at(-9, -5, closing), 0), 'closing in starts at the corners');
   assert.equal(Math.max(...closing), at(0, 0, closing));
 });
 
 test('a later wave repaints every cell it has passed, even where an earlier front arrives after it', () => {
-  const red = { fill: [{ at: 0, value: '#ff0000' }] }, blue = { fill: [{ at: 0, value: '#0000ff' }] };
+  const red = { fill: [{ at: 0, duration: 0, to: '#ff0000' }] }, blue = { fill: [{ at: 0, duration: 0, to: '#0000ff' }] };
   const frameAt = (t: number) => glyphFieldFrame({
     t,
     waves: [
-      { start: 0, speed: 10, front: { from: { x: 60, y: 540 } }, clip: red },
-      { start: 0.5, speed: 10, front: { from: { x: 1860, y: 540 } }, clip: blue },
+      { start: 0, speed: 10, front: { from: { x: 60, y: 540 } }, moves: red },
+      { start: 0.5, speed: 10, front: { from: { x: 1860, y: 540 } }, moves: blue },
     ],
   }, FORMAT);
   const fillAt = (t: number, i: number) => frameAt(t).cells.find((c) => c.index === glyphFieldLayout(209, FORMAT).findIndex((s) => s.i === i && s.j === 0))!.fill;
@@ -43,6 +44,24 @@ test('a later wave repaints every cell it has passed, even where an earlier fron
   // The red front reaches the right edge at 1.8 s, long after the blue one repainted it: blue holds.
   assert.equal(fillAt(2.5, 9), BLUE);
   assert.ok(frameAt(3).cells.every((c) => c.fill === BLUE), 'once both have crossed, the later wave shows everywhere');
+});
+
+test('a cell can spin a full turn then grow on its arrival, and a crossing front inherits the spin', () => {
+  const look = (t: number) => glyphFieldFrame({
+    t, layout: { columns: 1, rows: 1 }, shutter: 0,
+    waves: [
+      { start: 0, moves: {
+        theta: [{ id: 'spin', at: { cue: 'arrival' }, duration: 2, to: by(360) }],
+        scale: [{ at: { move: 'spin', edge: 'end' }, duration: 0, to: 1.2 }],
+      } },
+      { start: 1, moves: () => ({ theta: [{ at: 0, duration: 1, to: by(90) }] }) },
+    ],
+  }, FORMAT).cells[0].samples[0];
+  assert.equal(look(1).theta, 180);
+  const dt = 1e-5;
+  assert.ok(Math.abs((look(1 + dt).theta - look(1 - dt).theta) / (2 * dt) - 180) < 0.1);
+  assert.equal(look(2).theta, 270);
+  assert.equal(look(2).unit, 120);
 });
 
 test('a regroup gives each kept cell its own slot, on paths that never cross, shortest leaving first', () => {

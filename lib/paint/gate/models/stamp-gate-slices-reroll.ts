@@ -32,7 +32,7 @@ export function stampGateSlicesRerollShot(): StampGateShot {
   const stage = stampStage(STAMP_GATE_FIGURE_FRAME, 2);
   const [wash, gouache] = stampGateTwoLooksEvaluations().map((evaluation) => shotFigure(evaluation, 'figure', { at: 0 }));
   return {
-    camera: { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, animationFps: ANIMATION_FPS, plays: [] },
+    camera: { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, animationFps: ANIMATION_FPS, bindings: [] },
     planes: [stampGateFootagePlane(stage), shotPlace(slices({ source: scheduledSource(wash, schedule), second: gouache }, stampGateTiles('rects', 'drawing')), { id: 'tiles', depth: 1 })],
   };
 }

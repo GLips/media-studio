@@ -1,8 +1,4 @@
-// motion.ts: easing and progress helpers. Everything a scene draws is a function of its clock, so these are the
-// whole vocabulary of change: `seg` turns a stretch of time into eased 0..1 progress, shaped by a curve token.
-//
-// The tokens are defaults for one register, calm and legible walkthrough UI. A teaser or showreel designs its own
-// motion, and nothing here constrains that.
+// Easing functions, geometry and physical response curves used by moves.
 
 import { Easing } from 'remotion';
 
@@ -24,6 +20,12 @@ const bezier = (x1: number, y1: number, x2: number, y2: number): EaseFn => {
  * Systems stay whole, so a video never mixes two families' curves without saying so.
  */
 export const motionCurves = {
+  /** Quadratic in-out, out and in. */
+  quadratic: {
+    standard: (k) => k < 0.5 ? 2 * k * k : 1 - 2 * (1 - k) ** 2,
+    entrance: (k) => 1 - (1 - k) ** 2,
+    exit: (k) => k * k,
+  },
   /** IBM Carbon's productive set (@carbon/motion): brisk and unfussy, for walkthrough UI. */
   productive: {
     standard: bezier(0.2, 0, 0.38, 0.9),
@@ -113,13 +115,6 @@ export const motionDurations = {
   camera: { reframe: 0.5, push: 1.2 },
 } as const;
 
-/** Progress 0..1 through [a, b], eased. Camera moves use the default. */
-export const seg = (t: number, a: number, b: number, fn: EaseFn = motionCurves.cubic.standard) => fn(clamp((t - a) / (b - a)));
-/** Eased 0→1 starting at `a`: things arriving. */
-export const on = (t: number, a: number, len = 0.8) => seg(t, a, a + len);
-/** Eased 1→0 starting at `a`: things leaving. */
-export const off = (t: number, a: number, len = 0.4) => 1 - seg(t, a, a + len);
-
 // ---------- springs ----------
 
 // "Settled": within 0.05% of home, and staying there.
@@ -154,7 +149,8 @@ const SPRING_ARRIVED = 0.02;
  * animations". `duration` is its swing's period, so every bounce moves at the same pace, only overshooting more.
  * To land on a beat, start `arrival` seconds before:
  *
- *   const pop = perceptualSpring(0.4, 0.3); … scale={lerp(0.8, 1, pop(t - (beat - pop.arrival)))}
+ *   const spring = perceptualSpring(0.4, 0.3);
+ *   const scale = performance(0.8, [{ at: beat - spring.arrival, duration: spring.settled, to: 1, ease: u => spring(u * spring.settled) }]);
  *
  * Apple's negative (overdamped) bounce is left out: bounce 0 is the calmest a move needs.
  */
@@ -247,7 +243,8 @@ export type StaggerTiming = ({ each: number } | { lagRatio: number; duration: nu
  * Seconds after the group starts that item `i` of `n` starts, on a whole frame (with `max`, items can share one). A
  * component consuming a stagger passes `stagger: { group, index: i, count: n }` to its motion tag, so tracks see it.
  *
- *   rows.map((row, i) => <Text … k={seg(s.t, at + stagger(i, rows.length, { each: 0.08, max: 0.4, fps }), …)} />)
+ *   const start = at + stagger(i, rows.length, { each: 0.08, max: 0.4, fps });
+ *   const arrival = performance(0, [{ at: start, duration: 0.4, to: 1 }]);
  */
 export function stagger(i: number, n: number, timing: StaggerTiming): number {
   if (!Number.isInteger(n) || n < 1) throw new RangeError(`stagger: n must be a whole number of items, got ${n}`);

@@ -7,7 +7,7 @@
 
 import { AbsoluteFill } from 'remotion';
 import { DISPLAY_FONT, MONO_FONT } from '#lib/picture/type/models/faces.ts';
-import { flatPoseAt, type FlatKey, type FlatPose, type FlatView } from '#lib/footage/previs/models/flat-blockout-pose.ts';
+import { flatPoseAt, type FlatMoves, type FlatPose, type FlatView } from '#lib/footage/previs/models/flat-blockout-pose.ts';
 import { motionAttrs } from '#lib/picture/measurement/studio/motion-tag.ts';
 import { useVideoFormat } from '#lib/picture/frame/studio/video-format.ts';
 
@@ -17,15 +17,15 @@ export type FlatPiece = {
   kind: FlatPieceKind;
   /** Its label, its motion track's name, and how a previs prompt names it. Unique in the scene. */
   name: string;
-  /** Where it rests before its first key; opacity and scale default to 1, the turn to 0. */
+  /** Where it rests before its first move; opacity and scale default to 1, the turn to 0. */
   pose: Pick<FlatPose, 'x' | 'y' | 'w' | 'h'> & Partial<FlatPose>;
-  keys?: readonly FlatKey<FlatPose>[];
+  moves?: FlatMoves<FlatPose>;
   /** A muted tint, as a 3D blockout's: a previs prompt names a piece by it, and a saturated one comes back saturated. */
   color?: string;
   /** A `type` piece's words. Default its name. */
   text?: string;
 };
-export type FlatViewMoves = { rest?: FlatView; keys?: readonly FlatKey<FlatView>[] };
+export type FlatViewMoves = { rest?: FlatView; moves?: FlatMoves<FlatView> };
 
 const GROUND = '#eceef1';
 const GRID = '#d9dce1';
@@ -33,13 +33,13 @@ const GREY = '#b9bcc2';
 const INK = '#3b3f46';
 
 /**
- * The scene's pieces on `frame` of the clock their keys are on, drawn in order (the last on top), through `view`. A
+ * The scene's pieces on `frame` of the clock their moves are on, drawn in order (the last on top), through `view`. A
  * timed scene's is its own clock's (`blockingScene`); a scene timed in seconds passes `s.t * fps`. With no view, it holds
  * the frame's centre at zoom 1.
  */
 export function FlatBlockout({ pieces, view, frame }: { pieces: readonly FlatPiece[]; view?: FlatViewMoves; frame: number }) {
   const { width, height, transparent } = useVideoFormat();
-  const { cx, cy, zoom } = flatPoseAt(view?.rest ?? { cx: width / 2, cy: height / 2, zoom: 1 }, view?.keys ?? [], frame);
+  const { cx, cy, zoom } = flatPoseAt(view?.rest ?? { cx: width / 2, cy: height / 2, zoom: 1 }, view?.moves ?? {}, frame);
   return (
     <AbsoluteFill style={{ background: transparent ? undefined : GROUND, overflow: 'hidden' }}>
       <div style={{ position: 'absolute', left: 0, top: 0, transformOrigin: '0 0', transform: `translate(${width / 2}px, ${height / 2}px) scale(${zoom}) translate(${-cx}px, ${-cy}px)` }}>
@@ -56,7 +56,7 @@ export function FlatBlockout({ pieces, view, frame }: { pieces: readonly FlatPie
 }
 
 function FlatPieceAt({ piece, frame }: { piece: FlatPiece; frame: number }) {
-  const { x, y, w, h, opacity, scale, rotateDeg } = flatPoseAt({ opacity: 1, scale: 1, rotateDeg: 0, ...piece.pose }, piece.keys ?? [], frame);
+  const { x, y, w, h, opacity, scale, rotateDeg } = flatPoseAt({ opacity: 1, scale: 1, rotateDeg: 0, ...piece.pose }, piece.moves ?? {}, frame);
   const color = piece.color ?? (piece.kind === 'type' ? INK : GREY);
   const box = { position: 'absolute', left: x, top: y, width: w, height: h, opacity, transform: `rotate(${rotateDeg}deg) scale(${scale})` } as const;
   if (piece.kind === 'type') {

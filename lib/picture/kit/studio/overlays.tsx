@@ -2,19 +2,20 @@
 // text, frosted glass and washes. Each takes its progress (`k`, 0..1) as a prop and holds no state.
 //
 // Each piece's doc says whether `k` is raw or eased. A piece that eases `k` itself wants raw progress,
-// `seg(…, motionCurves.linear)`: an eased `k`, from `on()` or a curve token, eases twice and lands harder.
+// sampled from a linear move, so its own easing shapes the arrival.
 //
 // Highlights and tags carry data-framing, which the framing check (probe.tsx) measures: a highlight marks what the
 // voice describes, so one under a tag or the caption, or off frame, is a shot nobody can follow. Each piece also
 // tags itself for the motion tracks (motion-tag.ts).
 
+import { performance, type Performance } from '#lib/platform/tuning/models/move.ts';
 import { useId, type CSSProperties, type ReactNode } from 'react';
 import type { StaggerMembership } from '#lib/picture/measurement/models/motion-tracks.ts';
-import { assertKeysInOrder, pagePoint, screenPoint, viewOfScreenRect, type View } from '#lib/picture/camera/models/camera.ts';
+import { pagePoint, screenPoint, viewOfScreenRect, type View } from '#lib/picture/camera/models/camera.ts';
 import { inflate, type Point, type Rect } from '#lib/picture/frame/models/geometry.ts';
 import { fullFrameRect, type FrameSize } from '#lib/picture/frame/models/frame.ts';
 import { FONT } from '#lib/picture/type/models/faces.ts';
-import { clamp, lerp, motionCurves, seg } from '#lib/picture/motion/models/motion.ts';
+import { clamp, lerp, motionCurves } from '#lib/picture/motion/models/motion.ts';
 import { pieceMotionAttrs } from '#lib/picture/measurement/studio/motion-tag.ts';
 import { SFX, Sfx } from '#lib/timing/sound/studio/sfx.tsx';
 import { sceneTimeOf, takeMouseAt, type TakeFit } from '#lib/footage/capture/studio/take.ts';
@@ -77,39 +78,30 @@ export function ClickRipple({ at, k, color = INK, through, n, motion }: { at: Po
   );
 }
 
-/** A waypoint: at `time`, the cursor is at page point `at` of the view's capture; `click` presses there. */
-export type CursorKey = readonly [time: number, at: Point, opts?: { click?: boolean }];
-
+const NO_CLICKS: readonly number[] = [];
 const CLICK_PRESS = 0.12;
-const RIPPLE_LIFE = 0.6;
+const pressAt = performance(0, [
+  { at: -CLICK_PRESS, duration: CLICK_PRESS, to: 1 }, { at: 0, duration: CLICK_PRESS, to: 0 },
+]);
+const rippleAt = performance(0, [{ at: 0, duration: 0.6, to: 1 }]);
 
 // A slight arc reads as a hand moving a mouse rather than a robot sliding one.
-const lerpPoint = (a: Point, b: Point, k: number): Point => {
+export const mixCursorPoint = (a: Point, b: Point, k: number): Point => {
   const arc = Math.sin(Math.PI * k) * Math.min(60, Math.hypot(b.x - a.x, b.y - a.y) * 0.12);
   return { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) - arc };
 };
 
-/** Where the cursor is at `t` along its waypoints, in page space. Exported for motion checks. */
-export function cursorAt(t: number, keys: readonly CursorKey[]): Point {
-  assertKeysInOrder('cursor', keys);
-  let p = keys[0][1];
-  for (let i = 1; i < keys.length; i++) {
-    if (t >= keys[i][0]) p = keys[i][1];
-    else return lerpPoint(keys[i - 1][1], keys[i][1], seg(t, keys[i - 1][0], keys[i][0]));
-  }
-  return p;
-}
-
-/** A cursor moving through page-space waypoints over a view, pressing, rippling and sounding where it clicks. */
-export function CursorPath({ view, t, keys, alpha = 1 }: { view: View; t: number; keys: readonly CursorKey[]; alpha?: number }) {
+/** Draw the cursor's performance and sound each click where the pointer actually lands. */
+export function CursorPath({ view, t, path, clicks = NO_CLICKS, alpha = 1 }: {
+  view: View; t: number; path: Performance<Point>; clicks?: readonly number[]; alpha?: number;
+}) {
   if (alpha <= 0) return null;
-  const clicks = keys.filter(([, , opts]) => opts?.click);
-  const press = Math.max(0, ...clicks.map(([kt]) => 1 - Math.abs(t - kt) / CLICK_PRESS));
+  const press = Math.max(0, ...clicks.map(at => pressAt(t - at)));
   return (
     <>
-      {clicks.map(([kt], i) => <Sfx key={i} sound={SFX.click} id={i} at={kt} t={t} event="click" />)}
-      {clicks.map(([kt, p], i) => <ClickRipple key={i} at={screenPoint(view, p)} k={(t - kt) / RIPPLE_LIFE} n={i + 1} through={view} />)}
-      <Cursor at={screenPoint(view, cursorAt(t, keys))} press={clamp(press)} alpha={alpha} through={view} />
+      {clicks.map((kt, i) => <Sfx key={i} sound={SFX.click} id={i} at={kt} t={t} event="click" />)}
+      {clicks.map((kt, i) => <ClickRipple key={i} at={screenPoint(view, path(kt))} k={rippleAt(t - kt)} n={i + 1} through={view} />)}
+      <Cursor at={screenPoint(view, path(t))} press={clamp(press)} alpha={alpha} through={view} />
     </>
   );
 }
@@ -132,10 +124,13 @@ export function TakeCursor({ view, t, fit, alpha = 1 }: { view: View; t: number;
     if (last && at <= last[0] + 1e-3) keys[keys.length - 1] = [last[0], p, { click: last[2].click || click }];
     else keys.push([at, p, { click }]);
   }
+  const path = keys.length ? performance(keys[0][1], keys.slice(1).map(([time, to], i) => ({
+    at: keys[i][0], duration: time - keys[i][0], to, ease: motionCurves.cubic.standard,
+  })), mixCursorPoint) : null;
   return (
     <>
       {inputLogKeyStrikes(fit.take.input).map((time, i) => <Sfx key={i} sound={SFX.key} id={i} at={sceneTimeOf(fit, time)} t={t} volume={0.7} event="key" />)}
-      <CursorPath view={view} t={t} keys={keys} alpha={alpha} />
+      {path && <CursorPath view={view} t={t} path={path} clicks={keys.filter(([, , event]) => event.click).map(([time]) => time)} alpha={alpha} />}
     </>
   );
 }

@@ -1,9 +1,10 @@
 // column-field.ts: the cube field's spec and its columns' heights: the reference's churn as value noise, the rise
 // from tiles, a disc of cells, and the point on a column's top that the ball lands on and HUD marks aim at.
 
+import { performance, type AngleMove, type Move } from '#lib/platform/tuning/models/move.ts';
 import type { Material, Matrix4, Texture, Vector3 } from 'three';
 import type { ShotCamera, ShotPoint } from '#lib/picture/shot-camera/models/shot-camera.ts';
-import { clamp, lerp, motionCurves, type EaseFn } from '#lib/picture/motion/models/motion.ts';
+import { clamp, lerp, motionCurves } from '#lib/picture/motion/models/motion.ts';
 import { hashRandom } from '#lib/picture/motion/models/random.ts';
 
 /** A column: its place on the grid (i across, j down the overhead frame, a pitch apart) and its colour. */
@@ -16,19 +17,18 @@ export type ColumnCell = { i: number; j: number; color: string };
 export type ColumnCameraPose = { target: ShotPoint; distance: number; elevation: number; azimuth: number; fov: number };
 
 /**
- * One continuous move: a crane between two poses over `crane` (seconds, on `ease`, an in-out sine), then `drift` per
- * second. On top: `punches` (the image grows by `amount`, 0.019 = 1.9 %, relaxing over `punchDecay` s), `pans`
+ * One continuous move: a crane between two poses over `crane.duration` seconds (default in-out sine), then `drift` per
+ * second. On top: `punches` (the image grows by `amount`, 0.019 = 1.9 %, relaxing over `punchDecay` s), `pan`
  * (degrees, + right), a `follow` panning `amount` of the way toward where the ball was `lag` s ago, and a `whip` right.
  */
 export type ColumnCameraMove = {
   from: ColumnCameraPose;
-  to: ColumnCameraPose;
-  crane: readonly [number, number];
-  ease?: EaseFn;
+  /** Crane to this pose. Camera angles in the pose are literal, unwrapped degrees. */
+  crane: Move<ColumnCameraPose>;
   drift?: { azimuth?: number; distance?: number };
   punches?: readonly { at: number; amount: number }[];
   punchDecay?: number;
-  pans?: readonly { at: number; deg: number; dur: number }[];
+  pan?: readonly AngleMove[];
   follow?: { amount: number; lag: number };
   /**
    * From `at`, a turn at `rate` °/s (30; negative whips left) doubling every `double` s (0.02, the reference's 0.5, 1.2,
@@ -150,6 +150,8 @@ function defaultHeight(seed = 1) {
   return height;
 }
 
+const rises = new Map<number, (time: number) => number>();
+
 /** A column's height at t, rise included: the tile it starts as, until the wave reaches it. */
 export function columnFieldHeight<C extends ColumnCell>(spec: Pick<ColumnFieldSpec<C>, 'height' | 'rise' | 'seed'>, cell: C, t: number) {
   const full = (spec.height ?? defaultHeight(spec.seed))(cell, t);
@@ -157,7 +159,13 @@ export function columnFieldHeight<C extends ColumnCell>(spec: Pick<ColumnFieldSp
   if (!rise) return full;
   const [fi, fj] = rise.from ?? [0, 0];
   const start = rise.at + Math.hypot(cell.i - fi, cell.j - fj) / (rise.speed ?? 42);
-  return lerp(rise.tile ?? 0.12, full, motionCurves.cubic.entrance((t - start) / (rise.duration ?? 0.12)));
+  const duration = rise.duration ?? 0.12;
+  let progress = rises.get(duration);
+  if (!progress) {
+    progress = performance(0, [{ at: 0, duration, to: 1, ease: motionCurves.cubic.entrance }]);
+    rises.set(duration, progress);
+  }
+  return lerp(rise.tile ?? 0.12, full, progress(t - start));
 }
 
 /** Cells filling a disc `radius` pitches about `centre`, each coloured by `color(i, j)`: a floor that reaches the fog. */

@@ -3,6 +3,7 @@
 // ground line and the callouts, so the path shown is the path flown. `FieldSwell` draws bounce-swell.ts's circle
 // growing until its colour is the next shot's ground.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { MONO_FONT } from '#lib/picture/type/models/faces.ts';
 import { clamp, motionCurves } from '#lib/picture/motion/models/motion.ts';
 import { strainEllipse } from '#lib/picture/motion/models/strain.ts';
@@ -14,6 +15,16 @@ import {
 } from '../models/bounce.ts';
 import { useVideoFormat } from '#lib/picture/frame/studio/video-format.ts';
 import { pieceMotionAttrs } from '#lib/picture/measurement/studio/motion-tag.ts';
+
+const guideLine = performance(0, [{ at: 0, duration: 0.43, to: 1, ease: motionCurves.expo.entrance }]);
+const guideFade = performance(0, [{ at: 0, duration: 4 * REF_F, to: 1 }]);
+const launchChrome = performance(1, [{ at: 2 * REF_F, duration: 6 * REF_F, to: 0 }]);
+const ringProgress = performance(0, [{ at: 2 * REF_F, duration: 11 * REF_F, to: 1 }]);
+const sparkProgress = performance(0, [{ at: REF_F, duration: 4 * REF_F, to: 1 }]);
+const calloutStroke = performance(0, [
+  { at: 0, duration: 3 * REF_F, to: 56 },
+  { at: 3 * REF_F, duration: 5 * REF_F, to: 87, ease: motionCurves.cubic.entrance },
+]);
 
 // ---------- the swell ----------
 
@@ -126,7 +137,7 @@ export function BounceBall(props: BounceParams & {
   if (pose.phase === 'field') return <SwellDisc pose={fieldSwellAt(1, launchSwell(m).options)} color={color} tag={ballTag(1, 1)} />;
 
   // Everything but the ground line fades as the ball launches.
-  const chrome = L ? 1 - clamp((t - L.at - 2 * REF_F) / (6 * REF_F)) : 1;
+  const chrome = L ? launchChrome(t - L.at) : 1;
   const inAt = props.inAt ?? m.ts[0] - m.spb;
   const guideAt = m.drop ? m.drop.start : inAt + 0.1;
   // The marks' and callouts' clock, a hair ahead: a beat and a frame are the same instant reached by different float
@@ -137,7 +148,7 @@ export function BounceBall(props: BounceParams & {
   // The ground line and its ruler, on a 40 px lattice centred on the frame.
   const reach = Math.max(600, Math.ceil((Math.max(...m.ts.map((_, i) => Math.abs(contactX(m, i) - width / 2))) + 280) / 40) * 40);
   const span = props.line ?? { from: width / 2 - reach, to: width / 2 + reach };
-  const mid = (span.from + span.to) / 2, drawn = ((span.to - span.from) / 2) * motionCurves.expo.entrance((t - inAt) / 0.43);
+  const mid = (span.from + span.to) / 2, drawn = ((span.to - span.from) / 2) * guideLine(t - inAt);
   const dents = groundDents(m, t), sigma2 = 2 * (0.89 * D) ** 2;
   const lineY = (x: number) => m.groundY + dents.reduce((y, d) => y + d.depth * Math.exp(-((x - d.x) ** 2) / sigma2), 0);
   const lineXs: number[] = [];
@@ -163,7 +174,10 @@ export function BounceBall(props: BounceParams & {
   const calloutState = (c: BounceCallout) => {
     const since = tm - contactTime(m, c.contact), end = calloutEnd(c.contact);
     // In from half a reference frame before the landing, out over the five before it ends.
-    const alpha = clamp((since + 0.5 * REF_F) / (1.5 * REF_F)) * (1 - clamp((t - (end - 5 * REF_F)) / (5 * REF_F)));
+    const alpha = performance(0, [
+      { at: contactTime(m, c.contact) - 0.5 * REF_F, duration: 1.5 * REF_F, to: 1 },
+      { at: end - 5 * REF_F, duration: 5 * REF_F, to: 0 },
+    ])(tm);
     const s = sideOf(c), dot = { x: contactX(m, c.contact) + s * 16, y: m.groundY + 18 };
     const elbow = { x: dot.x + s * 39.6, y: dot.y + 39.6 }, tip = { x: elbow.x + s * 31, y: elbow.y };
     return { since, alpha, s, dot, elbow, tip };
@@ -184,20 +198,20 @@ export function BounceBall(props: BounceParams & {
           <path d={lineXs.map((x, j) => `${j ? 'L' : 'M'}${x.toFixed(1)} ${lineY(x).toFixed(2)}`).join('')} fill="none" stroke={ink} strokeWidth={2} strokeLinecap="round" opacity={0.86} />
         )}
         {guide && t >= guideAt && (
-          <path d={guidePath(m)} fill="none" stroke={ink} strokeWidth={2} strokeLinecap="round" strokeDasharray="0 8" opacity={0.34 * clamp((t - guideAt) / (4 * REF_F)) * chrome} />
+          <path d={guidePath(m)} fill="none" stroke={ink} strokeWidth={2} strokeLinecap="round" strokeDasharray="0 8" opacity={0.34 * guideFade(t - guideAt) * chrome} />
         )}
         {marks && m.ts.map((ti, i) => {
           if (!shown(i)) return null;
           const since = tm - ti, x = contactX(m, i), rest = m.groundY - m.r, hub = m.groundY - 0.1 * D;
           // The ring spreads over 11 reference frames from +2; the sparks fly out over 4 from +1, their backs catching up.
-          const ring = (since - 2 * REF_F) / (11 * REF_F), spark = (since - REF_F) / (4 * REF_F);
+          const ring = ringProgress(since), spark = sparkProgress(since);
           const a = D * (0.446 + 0.893 * markEase(ring));
           const rIn = D * (0.705 + 0.268 * markEase(spark)), rOut = D * (0.866 + 0.143 * markEase(spark));
           return (
             <g key={i}>
-              {ring >= 0 && ring < 1 && <ellipse cx={x} cy={m.groundY} rx={a} ry={0.3 * a} fill="none" stroke={ink} strokeWidth={2} opacity={0.66 * (1 - ring)} />}
+              {since >= 2 * REF_F && ring < 1 && <ellipse cx={x} cy={m.groundY} rx={a} ry={0.3 * a} fill="none" stroke={ink} strokeWidth={2} opacity={0.66 * (1 - ring)} />}
               <path d={`M${x} ${rest - 8}L${x + 8} ${rest}L${x} ${rest + 8}L${x - 8} ${rest}Z`} fill={ink} opacity={0.93 * chrome} />
-              {spark >= 0 && spark < 1 && [-72, -36, 0, 36, 72].map((deg) => {
+              {since >= REF_F && spark < 1 && [-72, -36, 0, 36, 72].map((deg) => {
                 const dx = Math.sin(deg / DEG), dy = -Math.cos(deg / DEG);
                 return <line key={deg} x1={x + dx * rIn} y1={hub + dy * rIn} x2={x + dx * rOut} y2={hub + dy * rOut} stroke={ink} strokeWidth={2} strokeLinecap="round" opacity={0.85 * (1 - 0.8 * spark)} />;
               })}
@@ -210,10 +224,10 @@ export function BounceBall(props: BounceParams & {
         {liveCallouts.map((c) => {
           const { since, alpha, dot, elbow, tip } = calloutState(c);
           // The diagonal draws in 3 reference frames, then the run across in 5.
-          const drawn = 56 * clamp(since / (3 * REF_F)) + 31 * motionCurves.cubic.entrance((since - 3 * REF_F) / (5 * REF_F));
+          const lineLength = calloutStroke(since);
           return (
             <g key={c.contact} opacity={alpha}>
-              <polyline points={`${dot.x},${dot.y} ${elbow.x},${elbow.y} ${tip.x},${tip.y}`} fill="none" stroke={ink} strokeWidth={1.2} opacity={0.66} strokeDasharray={`${drawn} 100`} />
+              <polyline points={`${dot.x},${dot.y} ${elbow.x},${elbow.y} ${tip.x},${tip.y}`} fill="none" stroke={ink} strokeWidth={1.2} opacity={0.66} strokeDasharray={`${lineLength} 100`} />
               {since >= REF_F && <circle cx={dot.x} cy={dot.y} r={2.6} fill={ink} />}
             </g>
           );

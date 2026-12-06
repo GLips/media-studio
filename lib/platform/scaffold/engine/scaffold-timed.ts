@@ -22,18 +22,18 @@ const BARS: readonly StarterScene[] = [
   {
     id: 'hook', folder: 'bars', driver: 'beats',
     row: ["onScreen: 'The hook: one image.'", "motion: 'It hits on the downbeat.'", 'beats: 4,', 'cues: { hit: 0 },'],
-    pieces: `{ kind: 'image', name: 'hook image', pose: { x: 360, y: 150, w: 1200, h: 675, opacity: 0, scale: 1.2 }, keys: [{ at: clock.cues.hit, to: { opacity: 1, scale: 1 }, over: 5 }] },`,
+    pieces: `{ kind: 'image', name: 'hook image', pose: { x: 360, y: 150, w: 1200, h: 675, opacity: 0, scale: 1.2 }, moves: { opacity: [{ at: clock.cues.hit, duration: 5, to: 1 }], scale: [{ at: clock.cues.hit, duration: 5, to: 1 }] } },`,
   },
   {
     id: 'turn', folder: 'bars', driver: 'beats',
     row: ["onScreen: 'The turn: what changes.'", "motion: 'The after slides over the before on beat 2.'", 'beats: 4,', 'cues: { reveal: 2 },'],
-    pieces: `{ kind: 'box', name: 'before', pose: { x: 360, y: 240, w: 1200, h: 600 }, keys: [{ at: clock.cues.reveal, to: { x: -1300 }, over: 8 }] },
-    { kind: 'box', name: 'after', color: '#9fb0c9', pose: { x: 1960, y: 240, w: 1200, h: 600 }, keys: [{ at: clock.cues.reveal, to: { x: 360 }, over: 8 }] },`,
+    pieces: `{ kind: 'box', name: 'before', pose: { x: 360, y: 240, w: 1200, h: 600 }, moves: { x: [{ at: clock.cues.reveal, duration: 8, to: -1300 }] } },
+    { kind: 'box', name: 'after', color: '#9fb0c9', pose: { x: 1960, y: 240, w: 1200, h: 600 }, moves: { x: [{ at: clock.cues.reveal, duration: 8, to: 360 }] } },`,
   },
   {
     id: 'payoff', folder: 'bars', driver: 'beats',
     row: ["onScreen: 'The payoff: the name.'", 'motion: "The name comes up and holds to the music\'s final hit."', 'beats: 4,', "cues: { stop: 'end' },"],
-    pieces: `{ kind: 'type', name: 'name', text: 'The name', pose: { x: 560, y: 470, w: 800, h: 140, opacity: 0, scale: 0.8 }, keys: [{ at: clock.beat(0), to: { opacity: 1, scale: 1 }, over: 6 }] },`,
+    pieces: `{ kind: 'type', name: 'name', text: 'The name', pose: { x: 560, y: 470, w: 800, h: 140, opacity: 0, scale: 0.8 }, moves: { opacity: [{ at: clock.beat(0), duration: 6, to: 1 }], scale: [{ at: clock.beat(0), duration: 6, to: 1 }] } },`,
   },
 ];
 const voicedOpen = (title: string): StarterScene => ({
@@ -43,8 +43,8 @@ const voicedOpen = (title: string): StarterScene => ({
     `lines: { intro: { text: ${JSON.stringify(`Here's a quick look at ${title}.`)}, cues: { look: 'quick look' } } },`,
     'timing: { lead: 1.4, tail: 1.0 },',
   ],
-  pieces: `{ kind: 'image', name: 'the product', pose: { x: 960, y: 160, w: 840, h: 640, opacity: 0 }, keys: [{ at: 0, to: { opacity: 1 }, over: 15 }] },
-    { kind: 'type', name: 'title', text: 'The title', pose: { x: 140, y: 420, w: 700, h: 120, opacity: 0 }, keys: [{ at: clock.cues.look, to: { opacity: 1, y: 400 }, over: 10 }] },`,
+  pieces: `{ kind: 'image', name: 'the product', pose: { x: 960, y: 160, w: 840, h: 640, opacity: 0 }, moves: { opacity: [{ at: 0, duration: 15, to: 1 }] } },
+    { kind: 'type', name: 'title', text: 'The title', pose: { x: 140, y: 420, w: 700, h: 120, opacity: 0 }, moves: { opacity: [{ at: clock.cues.look, duration: 10, to: 1 }], y: [{ at: clock.cues.look, duration: 10, to: 400 }] } },`,
 });
 const VOICED_CLOSE: StarterScene = {
   id: 'outro', folder: 'scenes', driver: 'lines',
@@ -54,26 +54,26 @@ const VOICED_CLOSE: StarterScene = {
     'timing: { lead: 0.6, tail: 3.4, crossfade: 0.5 },',
   ],
   pieces: `{ kind: 'box', name: 'takeaways', pose: { x: 360, y: 200, w: 1200, h: 560 } },
-    { kind: 'box', name: 'end card', color: '#9fb0c9', pose: { x: 0, y: 0, w: 1920, h: 1080, opacity: 0 }, keys: [{ at: clock.cues.thanks, to: { opacity: 1 }, over: 12 }] },`,
+    { kind: 'box', name: 'end card', color: '#9fb0c9', pose: { x: 0, y: 0, w: 1920, h: 1080, opacity: 0 }, moves: { opacity: [{ at: clock.cues.thanks, duration: 12, to: 1 }] } },`,
 };
 
 const FIXED: readonly StarterScene[] = [
   {
     id: 'open', folder: 'scenes', driver: 'seconds',
     row: ["onScreen: 'The open: the name, then what it promises.'", "motion: 'The name rises in, then the promise under it.'", 'seconds: 3,', 'cues: { name: 0.4, promise: 1.4 },'],
-    pieces: `{ kind: 'type', name: 'name', text: 'The name', pose: { x: 160, y: 380, w: 900, h: 130, opacity: 0 }, keys: [{ at: clock.cues.name, to: { opacity: 1, y: 360 }, over: 10 }] },
-    { kind: 'type', name: 'promise', text: 'What it does for you', color: '#6d737d', pose: { x: 166, y: 540, w: 900, h: 56, opacity: 0 }, keys: [{ at: clock.cues.promise, to: { opacity: 1 }, over: 10 }] },`,
+    pieces: `{ kind: 'type', name: 'name', text: 'The name', pose: { x: 160, y: 380, w: 900, h: 130, opacity: 0 }, moves: { opacity: [{ at: clock.cues.name, duration: 10, to: 1 }], y: [{ at: clock.cues.name, duration: 10, to: 360 }] } },
+    { kind: 'type', name: 'promise', text: 'What it does for you', color: '#6d737d', pose: { x: 166, y: 540, w: 900, h: 56, opacity: 0 }, moves: { opacity: [{ at: clock.cues.promise, duration: 10, to: 1 }] } },`,
   },
   {
     id: 'show', folder: 'scenes', driver: 'seconds',
     row: ["onScreen: 'The show: the product, before and after.'", "motion: 'The after slides over the before.'", 'seconds: 4,', 'cues: { reveal: 1.5 },', 'timing: { crossfade: 0.5 },'],
-    pieces: `{ kind: 'image', name: 'before', pose: { x: 360, y: 240, w: 1200, h: 600 }, keys: [{ at: clock.cues.reveal, to: { x: -1300 }, over: 8 }] },
-    { kind: 'image', name: 'after', color: '#9fb0c9', pose: { x: 1960, y: 240, w: 1200, h: 600 }, keys: [{ at: clock.cues.reveal, to: { x: 360 }, over: 8 }] },`,
+    pieces: `{ kind: 'image', name: 'before', pose: { x: 360, y: 240, w: 1200, h: 600 }, moves: { x: [{ at: clock.cues.reveal, duration: 8, to: -1300 }] } },
+    { kind: 'image', name: 'after', color: '#9fb0c9', pose: { x: 1960, y: 240, w: 1200, h: 600 }, moves: { x: [{ at: clock.cues.reveal, duration: 8, to: 360 }] } },`,
   },
   {
     id: 'close', folder: 'scenes', driver: 'seconds',
     row: ["onScreen: 'The close: the end card.'", "motion: 'It fades in.'", 'seconds: 3,', 'cues: { card: 0.8 },', 'timing: { crossfade: 0.5 },'],
-    pieces: `{ kind: 'box', name: 'end card', color: '#9fb0c9', pose: { x: 0, y: 0, w: 1920, h: 1080, opacity: 0 }, keys: [{ at: clock.cues.card, to: { opacity: 1 }, over: 12 }] },`,
+    pieces: `{ kind: 'box', name: 'end card', color: '#9fb0c9', pose: { x: 0, y: 0, w: 1920, h: 1080, opacity: 0 }, moves: { opacity: [{ at: clock.cues.card, duration: 12, to: 1 }] } },`,
   },
 ];
 

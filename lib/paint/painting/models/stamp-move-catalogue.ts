@@ -15,7 +15,7 @@ import { pickStampMaterial } from './stamp-material-set.ts';
 import { stampScatteredStrokePath, stampScatterMarks, type StampMark, type StampMarkAnchor } from './stamp-marks.ts';
 import type { StampPaintField } from './stamp-paint-field.ts';
 import { defineStampMove, type StampMoveContext } from './stamp-paint-passage.ts';
-import type { StampKeyedMaterial, StampLoadOptions, StampToolOptions, StampWell } from './stamp-paint-recipe-types.ts';
+import type { StampMovingMaterial, StampLoadOptions, StampToolOptions, StampWell } from './stamp-paint-recipe-types.ts';
 import type { StampSize, StampSizeRange } from './stamp-paint-sizes.ts';
 import { stampRegionPolygon, type StampPoint, type StampRegion } from './stamp-region.ts';
 import type { StampCondition } from './stamp-wash-effects.ts';
@@ -35,7 +35,7 @@ function softenStampMerges({ p, merges }: StampMoveContext, brush: StampBrush | 
 }
 
 /** `well`'s paint as one material, for a continuous grade; refused for a set or a field, which a grade can't take as an end. */
-function singleMaterial({ paint }: StampWell, what: string): StampKeyedMaterial {
+function singleMaterial({ paint }: StampWell, what: string): StampMovingMaterial {
   if (paint.kind === 'set' || paint.kind === 'constant' || paint.kind === 'linear' || paint.kind === 'radial' || paint.kind === 'noise') {
     throw new Error(`stamp paint: ${what} grades from a ${paint.kind}, and a continuous grade runs between single materials; marks pick from a set`);
   }

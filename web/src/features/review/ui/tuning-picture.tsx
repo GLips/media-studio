@@ -109,7 +109,7 @@ export function TuningPictureOverlay(props: PictureOverlay) {
   if (suspended) return null;
   const label = shown ? tuningLabelAnchor(shown, root, !!props.onPan) : null;
   const ghost = target && props.baseline?.region(target, frame);
-  const projected = props.editable === false ? [] : (props.editResolution ?? resolved).grips(frame);
+  const projected = props.editable === false || !knobs.length ? [] : (props.editResolution ?? resolved).grips(frame);
   const grips = projected.filter(g => knobs.some(k => k.id === g.knob)).toSorted(
     (a,b) => Number(a.knob === props.selectedProperty) - Number(b.knob === props.selectedProperty));
   const requested = target && props.requested && props.editResolution?.region(target, frame);

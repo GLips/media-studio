@@ -1,6 +1,7 @@
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lerp, motionCurves, seg } from '#lib/picture/motion/models/motion.ts';
+import { lerp, motionCurves } from '#lib/picture/motion/models/motion.ts';
 import { mechanicalWheels, odometerWheels, type OdometerMode, type OdometerWheel } from './odometer-wheels.ts';
 
 const FPS = 30;
@@ -23,7 +24,7 @@ test('the wheels rest on exactly the digits either side of a roll, and hold stil
     { from: 0, to: 174, decimals: 0, mode: 'slot', before: '0', after: '174' },
   ];
   for (const { from, to, decimals, mode, before, after } of cases) {
-    const value = (t: number) => lerp(from, to, seg(t, 1, 1.7, motionCurves.expo.entrance));
+    const value = (t: number) => lerp(from, to, performance(0, [{ at: 1, duration: 0.7, to: 1, ease: motionCurves.expo.entrance }])(t));
     const turning = { decimals, mode, spin: 2, lockStagger: 2 / FPS, fps: FPS };
     // Three frames out, a place about to come or go is within reach of the smoothing that moves its cell.
     assert.equal(restingReading(odometerWheels(value, 1 - 3 / FPS, turning)), before, `${mode} ${from} → ${to}, before`);

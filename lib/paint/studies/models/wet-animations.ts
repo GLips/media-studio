@@ -6,6 +6,7 @@
 
 import { drawingSchedule, type DrawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import { PAINT_ANIMATION_FPS } from '#lib/paint/painting/models/stamp-group-motion.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { stampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe.ts';
 import type { StampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe-types.ts';
 import type { StampRegion } from '#lib/paint/painting/models/stamp-region.ts';
@@ -63,7 +64,7 @@ function driftingCloud(kit: WetPassageKit, boil?: DrawingSchedule): StampPaintRe
     paint.group('sky', { composite: 'glaze', opacity: 1 }, (group) => group.passage('sky', {}, (wash) => {
       wash.fill('sky', { brush: fill, size: 90, ...flood, region: polygon(12, 12, W - 12, 12, W - 12, H - 12, 12, H - 12), well: { paint: wetPassageMixture(kit, { cerulean: 0.2 }) } });
     }));
-    const motion = { keys: [{ at: 0, x: 0, y: 0 }, { at: 1, x: DRIFT * WET_ANIMATION_FPS, y: 0 }] };
+    const motion = { x: performance(0, [{ at: 0, duration: 1, to: DRIFT * WET_ANIMATION_FPS }]) };
     paint.group('cloud', { composite: 'glaze', opacity: 1, motion, ...(boil && { boil }) }, (group) => group.passage('cloud', { preparation: { region: { ...puff, radiusX: 80, radiusY: 42 } } }, (wash) => {
       wash.fill('cloud', { brush: fill, size: 40, region: puff, well: { paint: wetPassageMixture(kit, { ultramarine: 0.15, burntSienna: 0.08, quinacridoneRose: 0.03 }) } });
       wash.stamps('shadow', { brush: drop, size: 36, well: { paint: wetPassageMixture(kit, { ultramarine: 0.25, burntSienna: 0.12 }) }, at: [{ x: 85, y: 112 }, { x: 135, y: 116 }] });

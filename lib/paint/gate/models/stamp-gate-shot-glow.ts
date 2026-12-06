@@ -4,8 +4,8 @@
 // glass glows, the faint disc only by its thickness (never by the white a clear plane is measured on, nor by the
 // glass under it), and the streak in its own warm colour, none of the blue under it; a keyed glow pulses.
 
-import { paintKeyed } from '#lib/paint/animation/models/paint-keyed.ts';
-import type { PresentationValue } from '#lib/paint/animation/models/paint-value.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
+import { mixPaintNumbers, type PresentationValue } from '#lib/paint/animation/models/paint-value.ts';
 import type { Application, Layer, Mix, PaintingDocument, Region } from '#lib/paint/document/models/painting-document.ts';
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
 import { painting, type PaintingSourceModule } from '#lib/paint/document/models/painting-source.ts';
@@ -85,15 +85,13 @@ export const STAMP_GATE_STREAK_GLOW: StampGroupGlow = { amount: 1, threshold: 0.
 /** The scene seconds the glass's pulse is read at: dark, halfway up, and at the lamp's full glow. */
 export const STAMP_GATE_GLOW_PULSE_AT = { dark: 0, half: 0.5, full: 1 } as const;
 /** The glass's pulse: from no glow up to the lamp's over a second. */
-export const STAMP_GATE_LAMP_PULSE = paintKeyed<StampGroupGlow>([
-  { at: STAMP_GATE_GLOW_PULSE_AT.dark, value: { ...STAMP_GATE_LAMP_GLOW, amount: 0 } }, { at: STAMP_GATE_GLOW_PULSE_AT.full, value: STAMP_GATE_LAMP_GLOW },
-]);
+export const STAMP_GATE_LAMP_PULSE = performance<StampGroupGlow>({ ...STAMP_GATE_LAMP_GLOW, amount: 0 }, [{ at: STAMP_GATE_GLOW_PULSE_AT.dark, duration: STAMP_GATE_GLOW_PULSE_AT.full - STAMP_GATE_GLOW_PULSE_AT.dark, to: STAMP_GATE_LAMP_GLOW }], mixPaintNumbers);
 
 /** The glowing shot, `glowing` as given, the disc shown unless `disc` is false, bloomed by 4 frame px. */
 export function stampGateGlowShot(glowing: StampGateGlowing, { disc = true }: { disc?: boolean } = {}): StampGateShot {
   const glows = (night: boolean) => Object.fromEntries(Object.entries(glowing).filter(([layer]) => (layer === 'streak') === night).map(([layer, glow]) => [layer, { glow }]));
   return {
-    camera: { stage: stampStage(GLOW_FRAME, 2), fov: 35, lens: { bloom: 4, shutter: 'shut' }, plays: [] },
+    camera: { stage: stampStage(GLOW_FRAME, 2), fov: 35, lens: { bloom: 4, shutter: 'shut' }, bindings: [] },
     planes: [
       { id: 'night', depth: 1, source: layersOf(painting(STAMP_GATE_GLOW_NIGHT), ['sky', 'streak']), occurrences: glows(true) },
       { id: 'lamp', depth: 1, source: layersOf(painting(STAMP_GATE_GLOW_LAMP), disc ? ['glass', 'disc'] : ['glass']), occurrences: glows(false) },

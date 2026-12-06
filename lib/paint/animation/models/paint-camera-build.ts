@@ -1,4 +1,4 @@
-// paint-camera-build.ts: a camera's planes, projection, lens and plays checked, from plane depths and extents alone;
+// paint-camera-build.ts: a camera's planes, projection, lens and bindings checked, from plane depths and extents alone;
 // a painting is one source (buildPaintingCamera, its nearer planes' extents from paint-motion-reach.ts).
 //
 // The build samples the camera, and any depth in time, at every moment its span draws (paint-span-moments.ts): each
@@ -20,22 +20,21 @@ import {
   PAINT_CAMERA_NEAREST, PAINT_CAMERA_REST, paintCameraFocusAt, paintCameraFocusProblem, paintCameraMovePoseProblem, paintCameraPoseAt,
   paintCameraPoseProblem, paintFilmShutter, paintPlaneDefocusWidest, paintStageCentre,
   type PaintCamera, type PaintCameraClip, type PaintCameraFocusClip, type PaintCameraFrameSample, type PaintCameraInstancedPlane, type PaintCameraLens, type PaintCameraLensOptions,
-  type PaintCameraMoveClip, type PaintCameraPicturePlane, type PaintCameraPlane, type PaintCameraPlaneOptions, type PaintCameraPlay, type PaintCameraPose, type PaintCameraPoseSpan,
+  type PaintCameraMoveClip, type PaintCameraPicturePlane, type PaintCameraPlane, type PaintCameraPlaneOptions, type PaintCameraBinding, type PaintCameraPose, type PaintCameraPoseSpan,
   type PaintCameraShotSamples, type PaintCameraShutter,
 } from './paint-camera.ts';
 import { paintChannelConflicts, type PaintChannelWriter } from './paint-channels.ts';
-import { clipSeconds, compilePaintPlayClock, paintLaneByStart, paintLaneClipAt, paintPlayClipMomentAt, paintPlayClockProblem, paintPlayInterval, type CompiledPaintPlay } from './paint-clock.ts';
-import { paintClipMoment } from './paint-motion-clips.ts';
+import { paintSourceAt, type BoundPaintSource } from './paint-clock.ts';
 import type { PaintMotion } from './paint-motion-compile.ts';
 import { paintGroupLaidReach, paintMotionValueProblems } from './paint-motion-reach.ts';
 import type { PaintMotionWarning } from './paint-motion-warnings.ts';
 import { paintingCameraMotionWarnings } from './paint-painting-motion-warnings.ts';
 import { paintSecondsText, paintSpanFrames, paintSpanMoments, paintSpanProblem, type PaintSpanFrame } from './paint-span-moments.ts';
-import { presentationValueAt, presentationValueLength, type PresentationValue } from './paint-value.ts';
+import { presentationValueAt, type PresentationValue } from './paint-value.ts';
 
 /**
  * A camera as written: the `stage` its pictures are painted on, its projection (`fov`, vertical degrees over the
- * frame at rest), its `planes` (in any order), its `lens`, its plays (none: it stands at rest, every plane sharp) and
+ * frame at rest), its `planes` (in any order), its `lens`, its bindings (none: it stands at rest, every plane sharp) and
  * the `span` of scene seconds its shot shows, where it's sampled.
  */
 export type PaintCameraOptions = {
@@ -43,7 +42,7 @@ export type PaintCameraOptions = {
   readonly fov: number;
   readonly planes: readonly PaintCameraPlaneOptions[];
   readonly lens: PaintCameraLensOptions;
-  readonly plays?: readonly PaintCameraPlay[];
+  readonly bindings?: readonly PaintCameraBinding[];
   readonly animationFps?: number;
   readonly span: SceneShownSpan;
 };
@@ -300,18 +299,15 @@ function sampleCamera(camera: PaintCamera, frames: readonly PaintSpanFrame[], pr
   for (const { t, moments } of frames) {
     const poses: PaintCameraPose[] = [], aligned: PaintCameraPose[] = [];
     for (const moment of moments) {
-      const playing = paintLaneClipAt(camera.move, moment, fps);
-      if (playing && typeof playing.play.clip.value === 'function') report(playing.play.origin, moment.at, paintCameraMovePoseProblem(presentationValueAt(playing.play.clip.value, paintClipMoment(playing.moment))));
-      for (const add of camera.moveAdds) {
-        if (typeof add.clip.value === 'function') report(add.origin, moment.at, paintCameraMovePoseProblem(presentationValueAt(add.clip.value, paintClipMoment(paintPlayClipMomentAt(add.clock, moment, fps)))));
-      }
+      const playing = paintSourceAt(camera.move, moment, fps);
+      if (playing && typeof playing.play.clip.value === 'function') report(playing.play.origin, moment.at, paintCameraMovePoseProblem(presentationValueAt(playing.play.clip.value, playing.moment)));
       const pose = paintCameraPoseAt(camera, moment);
       report('the camera\'s move', moment.at, paintCameraPoseProblem(pose));
       aligned.push(pose);
       if (!poses.some((each) => posesEqual(each, pose))) poses.push(pose);
     }
-    const focusing = paintLaneClipAt(camera.focus, moments[0], fps);
-    if (focusing && typeof focusing.play.clip.value === 'function') report(focusing.play.origin, t, paintCameraFocusProblem(presentationValueAt(focusing.play.clip.value, paintClipMoment(focusing.moment))));
+    const focusing = paintSourceAt(camera.focus, moments[0], fps);
+    if (focusing && typeof focusing.play.clip.value === 'function') report(focusing.play.origin, t, paintCameraFocusProblem(presentationValueAt(focusing.play.clip.value, focusing.moment)));
     sampled.push({ t, moments, poses: aligned, focus: paintCameraFocusAt(camera, moments[0]) });
     if (run && run.poses.length === poses.length && run.poses.every((pose, i) => posesEqual(pose, poses[i]))) run.to = t;
     else {
@@ -381,16 +377,15 @@ export function buildPaintCamera(o: PaintCameraOptions): PaintCameraBuild {
   if (shutter) problems.push(shutter);
   const spanProblem = paintSpanProblem(o.span);
   if (spanProblem) problems.push(`the camera: ${spanProblem}`);
-  const move: CompiledPaintPlay<PaintCameraMoveClip>[] = [], moveAdds: CompiledPaintPlay<PaintCameraMoveClip>[] = [], focus: CompiledPaintPlay<PaintCameraFocusClip>[] = [];
+  const move: BoundPaintSource<PaintCameraMoveClip>[] = [], focus: BoundPaintSource<PaintCameraFocusClip>[] = [];
   const writers: PaintChannelWriter[] = [];
-  for (const play of o.plays ?? []) {
+  for (const play of o.bindings ?? []) {
     const { clip } = play;
-    const problem = (clip.kind === 'focus' && play.blend === 'add' ? 'a focus can\'t add; only a move adds to the one under it' : null) ?? constantClipProblem(clip) ?? paintPlayClockProblem(play.clock);
+    const problem = constantClipProblem(clip);
     if (problem) { problems.push(`${play.origin}: ${problem}`); continue; }
-    const clock = compilePaintPlayClock(play.clock, []), interval = paintPlayInterval(clock, clipSeconds(presentationValueLength(clip.value)));
-    if (clip.kind === 'focus') focus.push({ clip, clock, interval, origin: play.origin });
-    else (play.blend === 'add' ? moveAdds : move).push({ clip, clock, interval, origin: play.origin });
-    if (play.blend !== 'add') writers.push({ channel: 'camera', target: clip.kind === 'move' ? MOVE_LANE : FOCUS_LANE, ...interval, origin: play.origin });
+    if (clip.kind === 'focus') focus.push({ clip, clock: [], origin: play.origin });
+    else move.push({ clip, clock: [], origin: play.origin });
+    writers.push({ channel: 'camera', target: clip.kind === 'move' ? MOVE_LANE : FOCUS_LANE, origin: play.origin });
   }
   problems.push(...paintChannelConflicts(writers));
   if (problems.length) return { ok: false, problems };
@@ -404,7 +399,7 @@ export function buildPaintCamera(o: PaintCameraOptions): PaintCameraBuild {
   const far = new Map(o.planes.map((plane) => [plane.id, planeDepthRange(plane, frames).far]));
   const written = o.planes.toSorted((a, b) => far.get(b.id)! - far.get(a.id)!);
   const unsampled: PaintCamera = {
-    stage: o.stage, fov: o.fov, planes: [], lens, animationFps: fps, move: paintLaneByStart(move), moveAdds, focus: paintLaneByStart(focus), span: o.span,
+    stage: o.stage, fov: o.fov, planes: [], lens, animationFps: fps, move, focus, span: o.span,
     samples: { spans: [], frames: [] },
   };
   const samples = sampleCamera(unsampled, frames, problems);

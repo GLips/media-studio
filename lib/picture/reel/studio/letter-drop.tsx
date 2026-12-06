@@ -3,7 +3,7 @@
 
 import { useStudioFontsReady } from '#lib/picture/type/studio/fonts.ts';
 import { DISPLAY_FONT } from '#lib/picture/type/models/faces.ts';
-import { clamp } from '#lib/picture/motion/models/motion.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { strainCssMatrix } from '#lib/picture/motion/models/strain.ts';
 import { useVideoFormat } from '#lib/picture/frame/studio/video-format.ts';
 import { pieceMotionAttrs } from '#lib/picture/measurement/studio/motion-tag.ts';
@@ -55,23 +55,25 @@ export function DropWord({
   const base = y ?? height / 2 + cap / 2, left = leftOf(x, set.width, align);
   const options: LetterDropOptions = { height: drop * cap, fall, contact, landingStretch, squash, rebound };
   const one = letterDropDuration(options), count = set.chars.filter((c) => c.char.trim()).length;
+  const dropProgress = performance(0, [{ at: 0, duration: one, to: 1 }]);
   let turns = 0;
   const letters = set.chars.flatMap((c, i) => {
     if (!c.char.trim()) return [];
     const turn = turns++, since = t - turn * each;
     if (since < 0) return [];
-    const pose = letterDropAt(since, options), foot = { x: left + c.x + c.w / 2, y: base - pose.lift };
-    return [{ i, turn, since, char: c.char, x: left + c.x, foot, strain: pose.strain }];
+    const progress = dropProgress(since);
+    const pose = letterDropAt(progress * one, options), foot = { x: left + c.x + c.w / 2, y: base - pose.lift };
+    return [{ i, turn, progress, char: c.char, x: left + c.x, foot, strain: pose.strain }];
   });
-  const settled = Math.max(0, count - 1) * each + one;
+  const wordProgress = count ? letters.reduce((sum, c) => sum + c.progress, 0) / count : 1;
   return (
     <svg width={width} height={height} style={layer}>
-      <g {...pieceMotionAttrs(motion, text, { kind: 'drop-word', values: { k: clamp(t / settled) } })} fill={color}>
+      <g {...pieceMotionAttrs(motion, text, { kind: 'drop-word', values: { k: wordProgress } })} fill={color}>
         {letters.map((c) => (
           <text
             key={c.i}
             {...(motion === false ? {} : pieceMotionAttrs(undefined, `${c.turn} ${c.char}`, {
-              kind: 'letter', values: { k: clamp(c.since / one) }, stagger: { group: 'letters', index: c.turn, count },
+              kind: 'letter', values: { k: c.progress }, stagger: { group: 'letters', index: c.turn, count },
             }))}
             x={c.x}
             y={c.foot.y}

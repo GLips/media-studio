@@ -1,5 +1,5 @@
 // stamp-paint-frame-state.ts: each group's state for one frame, as data: where it's laid, the warp bending its layer,
-// which marks it draws, the time its paint reads, its visibility. The compiled painting holds no functions of time.
+// which marks it draws, the time its paint reads, its visibility.
 // Whoever animates a painting (paint/animation) writes it; a recipe's own `motion`, `boil` and keyed paint are
 // evaluated into the same shape (stampPaintFrameStateAt), so the frame plan reads one, whoever wrote it.
 //
@@ -67,13 +67,13 @@ export const paintMoment = (at: number, frame = at): PaintMoment => ({ at, frame
 export type StampPaintFrameAt = (moment: PaintMoment) => StampPaintFrameState;
 
 /**
- * What `group`'s own recipe gives it `t` seconds into its scene: its motion's lay, its scheduled redraw token and, while it recolours, the time its paint reads, held to its keys' span.
+ * What `group`'s own recipe gives it `t` seconds into its scene: its motion's lay, its scheduled redraw token and, while it recolours, the time its material reads. Before the first move, all exposures share the base film.
  */
 function stampRecipeGroupState({ motion, boil, recolours }: CompiledStampGroup, t: number, marks?: StampGroupMarks): StampGroupFrameState {
   return {
     ...(motion && { lay: { placement: stampGroupPlacementAt(motion, t), pivot: motion.pivot ?? { x: 0, y: 0 } } }),
     ...(!marks && boil && { marks: { kind: 'written', token: boil.drawings.at(t).token } }),
-    ...(recolours && { paintAt: Math.min(recolours.to, Math.max(recolours.from, t)) }),
+    ...(recolours && { paintAt: t < recolours.from ? -Number.MAX_VALUE : Math.min(recolours.to, t) }),
   };
 }
 

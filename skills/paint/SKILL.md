@@ -45,7 +45,7 @@ Moving, fading, revealing and posing finished paint costs a frame; a new propert
    it looks wrong: [troubleshooting.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/troubleshooting.md).
    A painted still for delivery: `paint still --out assets/<name>.png` in the project, imported into `stills.tsx` as
    an image `{ src, w, h }` (the `stills` skill).
-5. **Put it in a scene and move it.** Planes, camera, lays, keyed values, motion and costs:
+5. **Put it in a scene and move it.** Planes, camera, lays, performances and rendering costs:
    [shots.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/shots.md). Washes painted on screen, reveals,
    properties moving through a shot, rigs:
    [painting-over-time.md](${CLAUDE_PLUGIN_ROOT}/skills/paint/references/painting-over-time.md). Artwork a model

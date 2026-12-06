@@ -4,7 +4,9 @@
 // hinged flap folds back. Accepted by eye: the flipped card shows one clean back, its cut mirrored, nothing of its
 // nested card; the flap narrows over its crease.
 
-import { paintKeyed } from '#lib/paint/animation/models/paint-keyed.ts';
+import { latchCurve, motionCurves, perceptualSpring } from '#lib/picture/motion/models/motion.ts';
+import { mixPaintNumbers } from '#lib/paint/animation/models/paint-value.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import type { LayerGroup, LayerNode, Mix, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
 import { painting, type PaintingSourceModule } from '#lib/paint/document/models/painting-source.ts';
@@ -13,6 +15,9 @@ import { stampStage } from '#lib/paint/painting/models/stamp-stage.ts';
 import type { RigPart } from '#lib/paint/shot/models/shot-props.ts';
 import { stampGateHeronLayer, stampGateHeronPaper, stampGateHeronPolygon } from './stamp-gate-paper-heron.ts';
 import type { StampGateShot } from './stamp-gate-shot-span.ts';
+
+const latch = latchCurve();
+const spring = perceptualSpring(0.3, 0.3);
 
 const FOLDS = { width: 200, height: 140 } as const;
 const { cerulean, yellowOchre, quinacridoneRose, phthaloGreen, burntSienna, ultramarine } = WATERCOLOUR_PIGMENTS;
@@ -70,23 +75,23 @@ export const STAMP_GATE_FOLDS_KEYS = {
 
 /** The cards on one plane, moved by STAMP_GATE_FOLDS_KEYS. */
 export function stampGateFoldsShot(): StampGateShot {
-  const k = STAMP_GATE_FOLDS_KEYS, clock = { at: 0 };
+  const k = STAMP_GATE_FOLDS_KEYS;
   // Lying flat behind its foot is a fold of −π/2: its top away from the viewer.
-  const rise = paintKeyed([{ at: 0, value: -Math.PI / 2 }, { at: k.latched, value: 0, curve: { latch: {} } }]);
-  const squash = paintKeyed([
-    { at: 0, value: { x: 0, y: 0 } }, { at: k.landed, hold: true },
-    { at: k.landed + 0.08, value: { x: k.squash, y: 0 }, curve: 'out' }, { at: k.landed + 0.5, value: { x: 0, y: 0 }, curve: { spring: { duration: 0.3, bounce: 0.3 } } },
-  ]);
-  const flip = paintKeyed([{ at: 0, value: 0 }, { at: k.flipFrom, hold: true }, { at: k.flipTo, value: Math.PI, curve: 'inOut' }]);
-  const flap = paintKeyed([{ at: 0, value: { fold: 0 } }, { at: k.at, value: { fold: k.flap }, curve: 'inOut' }]);
+  const rise = performance(-Math.PI / 2, [{ at: k.latched - latch.arrival, duration: latch.settled, to: 0, ease: share => latch(share * latch.settled) }]);
+  const squash = performance({ x: 0, y: 0 }, [
+    { at: k.landed, duration: 0.08, to: { x: k.squash, y: 0 }, ease: motionCurves.quadratic.entrance },
+    { at: k.landed + 0.5 - spring.arrival, duration: spring.settled, to: { x: 0, y: 0 }, ease: share => spring(share * spring.settled) },
+  ], mixPaintNumbers);
+  const flip = performance(0, [{ at: k.flipFrom, duration: k.flipTo - k.flipFrom, to: Math.PI, ease: motionCurves.quadratic.standard }]);
+  const flap = performance({ fold: 0 }, [{ at: 0, duration: k.at, to: { fold: k.flap }, ease: motionCurves.quadratic.standard }], mixPaintNumbers);
   return {
-    camera: { stage: stampStage(FOLDS, 2), fov: 35, lens: { bloom: 0, shutter: 'shut' }, plays: [] },
+    camera: { stage: stampStage(FOLDS, 2), fov: 35, lens: { bloom: 0, shutter: 'shut' }, bindings: [] },
     planes: [{
       id: 'folds', depth: 1, source: layersOf(painting(STAMP_GATE_FOLDS), ['sky', 'popup', 'landing', 'flip', 'hinged']),
       occurrences: {
-        popup: { pivot: POPUP.pivot, plays: [{ clip: { kind: 'fold', angle: rise }, clock, origin: 'pop up' }] },
-        landing: { pivot: LANDING.pivot, plays: [{ clip: { kind: 'strain', value: squash }, clock, origin: 'land' }] },
-        flip: { pivot: FLIP.pivot, plays: [{ clip: { kind: 'fold', angle: flip, crease: Math.PI / 2 }, clock, origin: 'flip' }] },
+        popup: { pivot: POPUP.pivot, bindings: [{ clip: { kind: 'fold', angle: rise }, origin: 'pop up' }] },
+        landing: { pivot: LANDING.pivot, bindings: [{ clip: { kind: 'strain', value: squash }, origin: 'land' }] },
+        flip: { pivot: FLIP.pivot, bindings: [{ clip: { kind: 'fold', angle: flip, crease: Math.PI / 2 }, origin: 'flip' }] },
         hinged: { rig: { parts: STAMP_GATE_FOLDS_PARTS, pose: { flap } } },
       },
     }],

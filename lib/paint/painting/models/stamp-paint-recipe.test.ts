@@ -10,7 +10,7 @@ import { stampRoundTipStatedProfile } from './stamp-tip-support.ts';
 import { PAINT_MEDIA } from '#lib/paint/materials/models/paint-medium.ts';
 import { WATERCOLOUR_PIGMENTS } from '#lib/paint/materials/models/paint-watercolour-pigments.ts';
 import { stampBloom, stampSoften } from './stamp-wet-moves.ts';
-import type { StampPaintEnvironment } from './stamp-paint-recipe-types.ts';
+import type { StampMovingMaterial, StampPaintEnvironment } from './stamp-paint-recipe-types.ts';
 import { stampMarksList } from '#lib/paint/brush/models/stamp-mark-rows.ts';
 
 /** The masking fluid's ops under a deposit, oldest first, by ID. */
@@ -254,13 +254,13 @@ test('a colour change reshapes nothing: every mark lands where and as it did, on
 test('a colour keyed to itself paints as the colour does: each key jittered alike, its own colour still the secondary', () => {
   const jittery: StampBrush = { ...brush, color: { stamp: { hue: 0, saturation: 0, lightness: 0, darkness: 0 }, stroke: { hue: 0.2, saturation: 0.2, lightness: 0.2, darkness: 0 }, pressure: { hue: 0, saturation: 0, lightness: 0, secondary: 0.5 } } };
   const red: PaintMaterial = { kind: 'color', color: '#c03020' };
-  const glow = (material: PaintMaterial | { kind: 'keys'; keys: { at: number; material: PaintMaterial }[] }) => stampPassDeposits(compileStampPaintRecipe(stampPaintRecipe(FLAT, (paint) => {
+  const glow = (material: StampMovingMaterial) => stampPassDeposits(compileStampPaintRecipe(stampPaintRecipe(FLAT, (paint) => {
     paint.group('sky', { composite: 'glaze', opacity: 1 }, (group) => group.passage('p', {}, (pass) => pass.stroke('glow', { brush: jittery, well: { paint: material }, size: 30, path })));
   })).groups[0].passes[0])[0].action;
-  const still = glow(red), keyed = glow({ kind: 'keys', keys: [{ at: 0, material: red }, { at: 2, material: red }] });
+  const still = glow(red), keyed = glow({ kind: 'moves', base: red, moves: [{ at: 0, duration: 2, to: red }] });
   assert.ok(still.kind === 'paint' && keyed.kind === 'paint' && still.material.kind === 'constant' && keyed.material.kind === 'constant');
   assert.notEqual(still.material.value, red, 'the stroke jitter moved the colour');
-  assert.deepEqual(keyed.material.value, { kind: 'keys', keys: [{ at: 0, material: still.material.value }, { at: 2, material: still.material.value }] });
+  assert.deepEqual(keyed.material.value, { kind: 'moves', base: still.material.value, moves: [{ at: 0, duration: 2, to: still.material.value }] });
   assert.equal(still.secondaryColor, red.color);
-  assert.deepEqual(keyed.secondaryColor, { kind: 'keys', keys: [{ at: 0, material: red.color }, { at: 2, material: red.color }] });
+  assert.deepEqual(keyed.secondaryColor, { kind: 'moves', base: red.color, moves: [{ at: 0, duration: 2, to: red.color }] });
 });

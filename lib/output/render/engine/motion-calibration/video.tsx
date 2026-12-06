@@ -5,10 +5,11 @@
 //
 // Each scene says what its tracks must show. Change a scene and that test with it.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { useRef, type CSSProperties } from 'react';
 import {
-  Capture, CursorPath, DrawPath, Highlight, Odometer, Text, WordReveal, camAt, camTop, clamp, defineVideo, lerp,
-  motionCurves, motionAttrs, on, sceneForTimelineClock, screenRect, seg, useMotionTag, useVideoFormat, view, type Rect, type Shot,
+  Capture, CursorPath, DrawPath, Highlight, Odometer, Text, WordReveal, lerpCam, mixCursorPoint, camTop, clamp, defineVideo, lerp,
+  motionCurves, motionAttrs, sceneForTimelineClock, screenRect, useMotionTag, useVideoFormat, view, type Rect, type Shot,
 } from '#studio';
 import { defineStoryboard } from '#lib/timing/storyboard/models/storyboard.ts';
 import type { ResolvedSceneClock } from '#lib/timing/timeline/models/timeline.ts';
@@ -38,7 +39,7 @@ const glide = (clock: ResolvedSceneClock) => sceneForTimelineClock(clock, {
     { hold: 'linear', for: 1, during: { start: 1, end: 3 } },
   ],
   render: (s) => {
-    const eased = seg(s.t, 0.5, 1.5, motionCurves.cubic.standard), flat = seg(s.t, 0.5, 1.5, motionCurves.linear);
+    const eased = performance(0, [{ at: 0.5, duration: 1.0, to: 1, ease: motionCurves.cubic.standard }])(s.t), flat = performance(0, [{ at: 0.5, duration: 1.0, to: 1 }])(s.t);
     const jitter = s.t > 1.5 ? 3 * Math.sin(s.t * 97) : 0;
     return (
       <>
@@ -59,12 +60,12 @@ const push = (clock: ResolvedSceneClock) => sceneForTimelineClock(clock, {
   render: (s) => {
     const frame = useVideoFormat();
     const wide = { cx: GRID.w / 2, cy: GRID.h / 2, zoom: 1 };
-    const v = view(GRID, camAt(s.t, [[0.5, wide], [2, { ...wide, zoom: 2.4 }]]), frame);
+    const v = view(GRID, performance(wide, [{at: 0.5, duration: 1.5, to: { ...wide, zoom: 2.4 }, ease: motionCurves.cubic.standard}], lerpCam)(s.t), frame);
     return (
       <>
         <Capture view={v} />
-        <Highlight rect={screenRect(v, CENTRE_SQUARE)} k={on(s.t, 0.2, 0.5)} name="centre" />
-        <CursorPath view={v} t={s.t} keys={[[0.5, { x: 560, y: 420 }], [2, { x: 760, y: 560 }]]} />
+        <Highlight rect={screenRect(v, CENTRE_SQUARE)} k={performance(0, [{ at: 0.2, duration: 0.5, to: 1, ease: motionCurves.cubic.standard }])(s.t)} name="centre" />
+        <CursorPath view={v} t={s.t} path={performance({x:560, y:420}, [{at:.5,duration:1.5,to:{x:760,y:560},ease:motionCurves.cubic.standard}], mixCursorPoint)} />
       </>
     );
   },
@@ -79,7 +80,7 @@ const rise = (clock: ResolvedSceneClock) => sceneForTimelineClock(clock, {
     const frame = useVideoFormat();
     const v = view(GRID, camTop(GRID, frame), frame);
     return (
-      <div style={{ position: 'absolute', inset: 0, transform: `translateY(${120 * (1 - seg(s.t, 0.3, 1.3, motionCurves.cubic.entrance))}px)` }}>
+      <div style={{ position: 'absolute', inset: 0, transform: `translateY(${120 * (1 - performance(0, [{ at: 0.3, duration: 1.0, to: 1, ease: motionCurves.cubic.entrance }])(s.t))}px)` }}>
         <Capture view={v} />
         <Highlight rect={screenRect(v, CENTRE_SQUARE)} k={1} name="centre" />
       </div>
@@ -93,7 +94,7 @@ const rise = (clock: ResolvedSceneClock) => sceneForTimelineClock(clock, {
  */
 const counter = (clock: ResolvedSceneClock) => sceneForTimelineClock(clock, {
   render: (s) => {
-    const value = Math.round(120 * seg(s.t, 0.3, 1.8));
+    const value = Math.round(120 * performance(0, [{ at: 0.3, duration: 1.5, to: 1, ease: motionCurves.cubic.standard }])(s.t));
     return (
       <>
         <div style={{ position: 'absolute', inset: 0, background: '#eef1f6' }} />
@@ -101,7 +102,7 @@ const counter = (clock: ResolvedSceneClock) => sceneForTimelineClock(clock, {
           style={{ position: 'absolute', left: 760, top: 380, width: 400, textAlign: 'center', font: `800 160px Helvetica`, color: INK, fontVariantNumeric: 'tabular-nums' }}>
           {value}
         </div>
-        <Highlight rect={{ x: 740, y: 370, w: 440, h: 220 }} k={seg(s.t, 0.3, 1.8)} name="ring" through="screen" />
+        <Highlight rect={{ x: 740, y: 370, w: 440, h: 220 }} k={performance(0, [{ at: 0.3, duration: 1.5, to: 1, ease: motionCurves.cubic.standard }])(s.t)} name="ring" through="screen" />
       </>
     );
   },
@@ -119,7 +120,7 @@ const nested = (clock: ResolvedSceneClock) => sceneForTimelineClock(clock, {
 function Nested({ t }: { t: number }) {
   const host = useRef<HTMLDivElement>(null);
   useMotionTag(host, 'chip', '.chip');
-  const k = seg(t, 0.3, 1.3), { width, height } = useVideoFormat();
+  const k = performance(0, [{ at: 0.3, duration: 1.0, to: 1, ease: motionCurves.cubic.standard }])(t), { width, height } = useVideoFormat();
   return (
     <>
       <div style={{ position: 'absolute', inset: 0, background: '#eef1f6' }} />
@@ -160,14 +161,14 @@ const blink = (clock: ResolvedSceneClock) => sceneForTimelineClock(clock, {
 const after = (clock: ResolvedSceneClock) => sceneForTimelineClock(clock, {
   render: (s) => {
     const { width, height } = useVideoFormat();
-    return <Text text="Same words" x={width / 2} y={height / 2 - 100 * seg(s.t, 0, 1.5)} align="center" color={INK} k={on(s.t, -0.3, 0.6)} />;
+    return <Text text="Same words" x={width / 2} y={height / 2 - 100 * performance(0, [{ at: 0, duration: 1.5, to: 1, ease: motionCurves.cubic.standard }])(s.t)} align="center" color={INK} k={performance(0, [{ at: -0.3, duration: 0.6, to: 1, ease: motionCurves.cubic.standard }])(s.t)} />;
   },
 });
 
 const end = (clock: ResolvedSceneClock) => sceneForTimelineClock(clock, {
   render: (s) => {
     const { width, height } = useVideoFormat();
-    return <Text text="Same words" x={width / 2} y={lerp(height / 2, height / 2 + 120, seg(s.t, 0.2, 1.2))} align="center" color={INK} />;
+    return <Text text="Same words" x={width / 2} y={lerp(height / 2, height / 2 + 120, performance(0, [{ at: 0.2, duration: 1.0, to: 1, ease: motionCurves.cubic.standard }])(s.t))} align="center" color={INK} />;
   },
 });
 
@@ -182,8 +183,8 @@ const kit = (clock: ResolvedSceneClock) => sceneForTimelineClock(clock, {
     <>
       <div style={{ position: 'absolute', inset: 0, background: INK }} />
       <WordReveal t={s.t - 0.2} text="Every price, one tap away" x={260} y={220} width={1400} size={96} weight={800} align="center" motion="headline" />
-      <DrawPath d="M4 12.5l5 5L20 6.5" viewBox="0 0 24 24" box={{ x: 560, y: 480, w: 180, h: 180 }} k={seg(s.t, 1.1, 1.6, motionCurves.linear)} color="#7fd99a" width={16} motion="check" />
-      <Odometer t={s.t} value={(t) => lerp(0, 1299, motionCurves.cubic.entrance(seg(t, 1.5, 2.7, motionCurves.linear)))} mode="direct" prefix="$" x={780} y={618} size={140} alpha={seg(s.t, 1.1, 1.5, motionCurves.dissolve)} motion="total" />
+      <DrawPath d="M4 12.5l5 5L20 6.5" viewBox="0 0 24 24" box={{ x: 560, y: 480, w: 180, h: 180 }} k={performance(0, [{ at: 1.1, duration: 0.5, to: 1 }])(s.t)} color="#7fd99a" width={16} motion="check" />
+      <Odometer t={s.t} value={(t) => lerp(0, 1299, motionCurves.cubic.entrance(performance(0, [{ at: 1.5, duration: 1.2, to: 1 }])(t)))} mode="direct" prefix="$" x={780} y={618} size={140} alpha={performance(0, [{ at: 1.1, duration: 0.4, to: 1, ease: motionCurves.dissolve }])(s.t)} motion="total" />
     </>
   ),
 });

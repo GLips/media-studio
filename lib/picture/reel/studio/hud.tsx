@@ -6,12 +6,13 @@
 // Where no tone reads across the ground (busy type, mixed grounds), the scene puts a plate behind the part.
 // `reelHudReadGrounds` does the reading for a scene that can name its grounds.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { MONO_FONT } from '#lib/picture/type/models/faces.ts';
-import { clamp, motionCurves, powerOutEase } from '#lib/picture/motion/models/motion.ts';
+import { motionCurves, powerOutEase } from '#lib/picture/motion/models/motion.ts';
 import { useVideoFormat } from '#lib/picture/frame/studio/video-format.ts';
 import { pieceMotionAttrs } from '#lib/picture/measurement/studio/motion-tag.ts';
 import {
-  bracketPath, defaultReadout, hudInks, hudInkSet, hudPlates, LIGHT_READ, REEL_HUD_BOOT_DECODE, REEL_HUD_PALETTE, REEL_HUD_SWAP_DECODE,
+  bracketPath, defaultReadout, hudInks, hudInkSet, hudPlates, hudSectionAt, LIGHT_READ, REEL_HUD_BOOT_DECODE, REEL_HUD_PALETTE, REEL_HUD_SWAP_DECODE,
   reelHudDecode, reelHudLayout, reelHudLitSquare, reelHudPlateMix, reelHudTimecode, reelHudToneWeights, REFERENCE_SECTIONS, REFERENCE_SPB,
   sectionLabel, type ReelHudCell, type ReelHudLayoutProps, type ReelHudPalette, type ReelHudRead, type ReelHudSlot,
 } from '../models/hud.ts';
@@ -54,7 +55,7 @@ export function ReelHud({
   const format = useVideoFormat(), { fps, width, height } = format;
   if (t < 0) return null;
   const text = { readout: readout ?? defaultReadout(beatOf, format), title, subtitle };
-  const sectionIndex = sections.findLastIndex((s) => s.at <= t + 1e-6);
+  const sectionIndex = hudSectionAt(sections, t);
   const section = sectionIndex < 0 ? null : sections[sectionIndex];
   const label = section && sectionLabel(sectionIndex, section.title);
   const g = reelHudLayout({ size, ...text, label, beatsPerBar, frame: format });
@@ -76,10 +77,10 @@ export function ReelHud({
     ? boot(label, `section${sectionIndex}`)
     : reelHudDecode(label, t - section.at, { duration: swapDecode, schedule: REEL_HUD_SWAP_DECODE, seed: `${seed}:section${sectionIndex}`, fps }));
 
-  const arm = g.stroke + (g.arm - g.stroke) * motionCurves.cubic.entrance(t / bracketDraw);
+  const arm = performance(g.stroke, [{ at: 0, duration: bracketDraw, to: g.arm, ease: motionCurves.cubic.entrance }])(t);
   const lit = reelHudLitSquare(beatOf(t), beatsPerBar);
-  const progress = clamp(t / duration);
-  const trackIn = powerOutEase(2)(t / trackFade);
+  const progress = performance(0, [{ at: 0, duration, to: 1 }])(t);
+  const trackIn = performance(0, [{ at: 0, duration: trackFade, to: 1, ease: powerOutEase(2) }])(t);
 
   return (
     <svg

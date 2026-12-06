@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { paintKeyed } from '#lib/paint/animation/models/paint-keyed.ts';
-import type { PresentationValue } from '#lib/paint/animation/models/paint-value.ts';
+import { motionCurves } from '#lib/picture/motion/models/motion.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
+import { mixPaintNumbers, type PresentationValue } from '#lib/paint/animation/models/paint-value.ts';
 import { STAMP_BRUSH_UNMEASURED, stampLinearDynamics, type StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
 import { compilePaintingSelection, paintingStepNode } from '#lib/paint/document/models/painting-document-compile.ts';
 import type { Layer, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
@@ -156,7 +157,7 @@ test('a layer inside a rig drawn as pieces fades in its picture, its film and it
 });
 
 /** A glow brightening from nothing to amount `to` over a second. */
-const brightening = (to: number) => paintKeyed([{ at: 0, value: { amount: 0, threshold: 0.3 } }, { at: 1, value: { amount: to, threshold: 0.3 } }]);
+const brightening = (to: number) => performance({ amount: 0, threshold: 0.3 }, [{ at: 0, duration: 1, to: { amount: to, threshold: 0.3 } }], mixPaintNumbers);
 
 test("a glow in time is read at the held moment of the node stating it, shared by what it holds; at amount 0 nothing emits", () => {
   const props = (to: number): PaintedShotProps => ({
@@ -242,13 +243,16 @@ test("a reveal moves its picture's key, never what it solves, until it's over; a
   assert.deepEqual([sky, body, neck].map((links) => links.map(({ reveal }) => reveal.kind)), [[], ['field'], ['field', 'strokes']]);
 });
 test('a node placed at scale 0 lays nothing there, and its marks solve where they rest, mapped onto no point', () => {
-  const shrinking = paintKeyed([{ at: 0, value: { scale: 1 } }, { at: 1, value: { scale: 0 } }, { at: 2, value: { scale: 1 } }], { between: 'smooth' });
+  const shrinking = performance({ scale: 1 }, [
+    { at: 0, duration: 1, to: { scale: 0 }, ease: motionCurves.dissolve },
+    { at: 1, duration: 1, to: { scale: 1 }, ease: motionCurves.dissolve },
+  ], mixPaintNumbers);
   // The shutter open, as a move this fast needs.
   const props: PaintedShotProps = {
     camera: { ...camera, lens: { bloom: 0, shutter: 1 / 48 } }, span: SPAN,
     planes: [{
       id: 'front', depth: 1, source: layersOf(pond(false), ['sky', 'heron']),
-      occurrences: { heron: { pivot: { x: 120, y: 110 }, plays: [{ clip: { kind: 'place', value: shrinking }, clock: { at: 0 }, origin: 'shrink' }] } },
+      occurrences: { heron: { pivot: { x: 120, y: 110 }, bindings: [{ clip: { kind: 'place', value: shrinking }, origin: 'shrink' }] } },
     }],
   };
   const opacities = (at: number) => planAt(props, paintMoment(at)).plan.steps.map((step) => step && step.lay.kind === 'film' && `${step.lay.layer} at ${step.opacity}`);
@@ -259,10 +263,15 @@ test('a node placed at scale 0 lays nothing there, and its marks solve where the
 
 test('a leaf folding over lays its card shaded by the light, then turned away its card alone, and edge-on nothing', () => {
   // Through edge-on within a frame, so no sliver lingers: exactly π/2 at 0.5 s.
-  const turn = paintKeyed([{ at: 0, value: 0 }, { at: 11 / 24, value: 1.3 }, { at: 0.5, value: Math.PI / 2 }, { at: 13 / 24, value: 1.85 }, { at: 1, value: Math.PI }]);
+  const turn = performance(0, [
+    { at: 0, duration: 11 / 24, to: 1.3 },
+    { at: 11 / 24, duration: 0.5 - 11 / 24, to: Math.PI / 2 },
+    { at: 0.5, duration: 13 / 24 - 0.5, to: 1.85 },
+    { at: 13 / 24, duration: 1 - 13 / 24, to: Math.PI },
+  ]);
   const props: PaintedShotProps = {
     camera, span: SPAN,
-    planes: [{ id: 'front', depth: 1, source: layersOf(collage, ['sky', 'leaf']), occurrences: { leaf: { plays: [{ clip: { kind: 'fold', angle: turn }, clock: { at: 0 }, origin: 'turn' }] } } }],
+    planes: [{ id: 'front', depth: 1, source: layersOf(collage, ['sky', 'leaf']), occurrences: { leaf: { bindings: [{ clip: { kind: 'fold', angle: turn }, origin: 'turn' }] } } }],
   };
   const laidAt = (t: number) => planAt(props, paintMoment(t)).plan.steps.map((step) => step && (step.lay.kind === 'pieces' || step.lay.kind === 'rim' ? step.lay.kind : `${step.lay.kind} ${step.lay.shade.toFixed(3)}`));
   assert.deepEqual(laidAt(0), ['film 1.000', 'card 1.000', 'film 1.000', 'rim']);
@@ -290,7 +299,7 @@ test('a card turned over lays the cards standing on it first, each whole and las
     camera, span: SPAN,
     planes: [{
       id: 'front', depth: 1, source: layersOf(book, ['sky', 'book']),
-      occurrences: { book: { plays: [{ clip: { kind: 'fold', angle }, clock: { at: 0 }, origin: 'turn' }] }, flag: { visibility: 0.5 } },
+      occurrences: { book: { bindings: [{ clip: { kind: 'fold', angle }, origin: 'turn' }] }, flag: { visibility: 0.5 } },
     }],
   });
   const laidAt = (angle: number) => {

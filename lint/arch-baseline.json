@@ -69,8 +69,7 @@
       "const shape = (d: { size?: PhotoshopDynamic; minimumDiameter?: number; angle?: PhotoshopDynamic; roundness?: PhotoshopDynamic; minimumRoundness?: number }): ProbeParts => ({": 1
     },
     "lib/picture/reel/models/glyph-field.ts": {
-      "export type GlyphShape = { L: number; w: number; r: number; theta: number };": 1,
-      "export type GlyphShapeKey = { at: number; value: Partial<GlyphShape>; ease?: EaseFn };": 1
+      "export type GlyphShape = { L: number; w: number; r: number; theta: number };": 1
     },
     "lib/platform/host/engine/hosts.ts": {
       "const PACKAGE_MANAGER_BY_LOCKFILE: readonly [string, readonly string[]][] = [": 1
@@ -236,7 +235,6 @@
       "for (const key of Object.keys(DRIFT) as (keyof PlanePose)[]) {": 1
     },
     "lib/picture/reel/models/glyph-field-frame.ts": {
-      "const raw = typeof key.value === 'function' ? (key.value as ValueFn<V, D>)(cell, hit) : key.value;": 1,
       "const cells = glyphFieldLayout(count, size, layout).map((slot) => ({ ...slot, item: (items ? items[slot.index] : null) as D }));": 1
     },
     "lib/picture/reel/models/hud.ts": {
@@ -791,9 +789,6 @@
     "lib/picture/reel/models/capture-plane.ts": {
       "export function capturePlaneProjection(view: View, pose: PlanePose, { lens = 1100, vanish = centerOf(fullFrameRect(view.frameSize)) }: { lens?: number; vanish?: Point } = {}): CapturePlaneProjection {": 1
     },
-    "lib/picture/reel/studio/bounce.tsx": {
-      "const drawn = 56 * clamp(since / (3 * REF_F)) + 31 * motionCurves.cubic.entrance((since - 3 * REF_F) / (5 * REF_F));": 1
-    },
     "lib/timing/timeline/models/retime.ts": {
       "const shiftOf = (i: number, anchoredAtEnd = false) => (i > k || (i === k && anchoredAtEnd) ? added : 0);": 1,
       "const musicAt = (timeline: Timeline) => timeline.audio.find((placed) => placed.kind === 'music')?.atSeconds ?? 0;": 1
@@ -818,9 +813,6 @@
   "eslint(no-unused-vars)": {
     "lib/output/picture-checks/models/framing-check.ts": {
       "return spans.map(({ last: _, ...s }) => s);": 1
-    },
-    "lib/picture/kit/studio/kit.tsx": {
-      "import { clamp, lerp, motionCurves, motionDurations, seg, stagger, staggerFinish } from '#lib/picture/motion/models/motion.ts';": 1
     }
   },
   "file-size": {
@@ -1146,8 +1138,7 @@
       "return { frame, marks, takeFitStrains: drainTakeFitStrains().map((strain) => ({ ...strain, scenes })) };": 1
     },
     "lib/picture/reel/models/glyph-field-frame.ts": {
-      "const cells = glyphFieldLayout(count, size, layout).map((slot) => ({ ...slot, item: (items ? items[slot.index] : null) as D }));": 1,
-      "const planned = order.map((k) => ({ clip: planClip(waves[k].clip), ...glyphWaveArrivals(waves[k], cells, { pitch, center, seed, index: k }), index: k }));": 1
+      "const cells = glyphFieldLayout(count, size, layout).map((slot) => ({ ...slot, item: (items ? items[slot.index] : null) as D }));": 1
     },
     "lib/picture/reel/models/glyph-field.test.ts": {
       "const lattice = () => glyphFieldLayout(19 * 11, FORMAT).map((slot) => ({ ...slot, item: null }));": 1

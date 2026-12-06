@@ -1,6 +1,7 @@
 // type.ts: the kinetic type pieces' pure math: how a word is set and placed, a SlantWord's pose and transform, and a
 // ScrambleText's decode and glitch schedule. Runs without a browser; the drawing measures and draws in reel/type*.tsx.
 
+import { by, performance } from '#lib/platform/tuning/models/move.ts';
 import { inflate, multiplyAffine, type AffineMatrix, type Point, type Rect } from '#lib/picture/frame/models/geometry.ts';
 import { fullFrameRect, type FrameSize } from '#lib/picture/frame/models/frame.ts';
 import { clamp, lerp, motionCurves, sineInOutEase } from '#lib/picture/motion/models/motion.ts';
@@ -58,9 +59,9 @@ export type SlantEntrance = {
  * draw in step with the word, e.g. inside one of its letters.
  */
 export const slantWordPose = (t: number, { scale, duration, turn, turnDuration, slant, slantFrom, slantDuration }: SlantEntrance): SlantPose => ({
-  scale: lerp(scale, 1, outExpo(t / duration)),
-  turn: turn * (1 - sineInOutEase(t / turnDuration)),
-  slant: lerp(slantFrom, slant, sineInOutEase((2 * t) / slantDuration - 1)),
+  scale: performance(scale, [{ at: 0, duration, to: 1, ease: outExpo }])(t),
+  turn: performance(turn, [{ at: 0, duration: turnDuration, to: by(-turn), ease: sineInOutEase }])(t),
+  slant: performance(slantFrom, [{ at: slantDuration / 2, duration: slantDuration / 2, to: by(slant - slantFrom), ease: sineInOutEase }])(t),
 });
 
 /**
@@ -104,7 +105,9 @@ export function scrambleAt(text: string, t: number, { seed, charset = CODE_GLYPH
   const tick = Math.floor(t * rate + 1e-6);
   let turn = 0;
   return [...text].map((char, slot) => {
-    if (!char.trim() || t + 1e-6 >= delay + turn++ * each) return { char, locked: true };
+    if (!char.trim()) return { char, locked: true };
+    const lock = performance(0, [{ at: delay + turn++ * each, duration: 0, to: 1 }]);
+    if (lock(t + 1e-6)) return { char, locked: true };
     return { char: charset[Math.floor(hashRandom(seed, slot, tick) * charset.length)], locked: false };
   });
 }
@@ -125,9 +128,18 @@ type Glitch = { split: number; slices: { y: number; h: number; dx: number }[]; g
  */
 export function wordGlitchAt(t: number, hits: readonly number[], peak: number, seed: string | number, cap: number): Glitch | null {
   const sorted = hits.toSorted((p, q) => p - q);
-  const i = sorted.findLastIndex((h) => h <= t);
-  if (i < 0 || (i === sorted.length - 1 && t - sorted[i] >= GLITCH.tail)) return null;
-  const split = peak * Math.max(GLITCH.floor, GLITCH.decay ** ((t - sorted[i]) * 60));
+  if (!sorted.length) return null;
+  const visible = performance(0, [
+    { at: sorted[0], duration: 0, to: 1 },
+    { at: sorted[sorted.length - 1] + GLITCH.tail, duration: 0, to: 0 },
+  ]);
+  if (!visible(t)) return null;
+  const fade = Math.log(GLITCH.floor) / (60 * Math.log(GLITCH.decay));
+  const fall = (u: number) => (1 - GLITCH.floor ** u) / (1 - GLITCH.floor);
+  const split = performance(0, sorted.flatMap(at => [
+    { at, duration: 0, to: peak },
+    { at, duration: fade, to: peak * GLITCH.floor, ease: fall },
+  ]))(t);
   const roll = seededRandom(`${seed}|glitch|${Math.floor(t * 60 + 1e-6)}`);
   const unit = cap / 306;
   const slices: Glitch['slices'] = [];

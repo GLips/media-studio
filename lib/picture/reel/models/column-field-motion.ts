@@ -1,11 +1,13 @@
 // column-field-motion.ts: the cube field's camera move and ball, pure functions of t. The camera is a shot camera
 // (shot-camera.ts), so a point of the field lands in the frame through shotCameraProject.
 
+import { performance, resolveMoveTimes } from '#lib/platform/tuning/models/move.ts';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { fullFrameRect, type FrameSize } from '#lib/picture/frame/models/frame.ts';
 import { clamp, lerp, sineInOutEase } from '#lib/picture/motion/models/motion.ts';
 import { strainMatrix3 } from '#lib/picture/motion/models/strain.ts';
 import { shotCameraFocalPx, shotCameraFromAxes } from '#lib/picture/shot-camera/models/shot-camera.ts';
+import { glyphPunchScale } from './glyph-field.ts';
 import { columnFieldPoint, type ColumnBall, type ColumnBallState, type ColumnCameraMove, type ColumnCameraPose, type ColumnCameraState, type ColumnCell, type ColumnFieldSpec } from './column-field.ts';
 
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -31,9 +33,11 @@ export function topDownPose({ pitch, fov = 27, centre = [0, 0], height = 0, fram
  * share the frame's, since a one-frame punch smeared across the shutter would be lost. `ballAt` feeds the follow.
  */
 export function columnCameraAt(move: ColumnCameraMove, t: number, o: { frame: FrameSize; punchAt?: number; ballAt?: (t: number) => Vector3 | null }): ColumnCameraState {
-  const { from, to } = move;
-  const [c0, c1] = move.crane;
-  const k = (move.ease ?? sineInOutEase)(clamp((t - c0) / Math.max(1e-6, c1 - c0)));
+  const { from, crane, pan: pans = [] } = move;
+  const to = typeof crane.to === 'function' ? crane.to(from) : crane.to;
+  const times = resolveMoveTimes([crane, ...pans]);
+  const start = times[0].at, c1 = start + crane.duration;
+  const k = performance(0, [{ at: start, duration: crane.duration, to: 1, ease: crane.ease ?? sineInOutEase }])(t);
   // The drift eases in over its first 0.3 s, so the move carries on from the crane without a kink.
   const after = Math.max(0, t - c1), ramp = after < 0.3 ? (after * after) / 0.6 : after - 0.15;
   const azimuth = lerp(from.azimuth, to.azimuth, k) + (move.drift?.azimuth ?? 0) * ramp;
@@ -49,8 +53,7 @@ export function columnCameraAt(move: ColumnCameraMove, t: number, o: { frame: Fr
   // Screen-up from the azimuth, which stays defined looking straight down, where lookAt's world-up doesn't.
   const up = right.clone().cross(forward);
 
-  let pan = 0;
-  for (const p of move.pans ?? []) pan += p.deg * sineInOutEase((t - p.at) / p.dur);
+  let pan = performance(0, pans.map(({ duration, to: goal, ease }, i) => ({ at: times[i + 1].at, duration, to: goal, ease: ease ?? sineInOutEase })))(t);
   if (move.follow && o.ballAt) pan += move.follow.amount * k * followPan(position, forward, o.ballAt, t - move.follow.lag);
   let whip = 0;
   if (move.whip && t > move.whip.at) {
@@ -64,7 +67,8 @@ export function columnCameraAt(move: ColumnCameraMove, t: number, o: { frame: Fr
 
   let zoom = 1;
   const tp = o.punchAt ?? t;
-  for (const p of move.punches ?? []) if (tp >= p.at) zoom *= 1 + p.amount * Math.exp(-(tp - p.at) / (move.punchDecay ?? 0.025));
+  // The columns match-cut from the glyph grid and use its same beat punch.
+  for (const p of move.punches ?? []) zoom *= glyphPunchScale(tp, { beats: [p.at], amount: p.amount, tau: move.punchDecay ?? 0.025 });
   const fov = deg(2 * Math.atan(Math.tan(rad(lerp(from.fov, to.fov, k)) / 2) / zoom));
   const camera = shotCameraFromAxes({ frame: o.frame, fov, ...COLUMN_CAMERA_DEPTH }, { position: position.toArray(), right: right.toArray(), up: up.toArray(), forward: forward.toArray() });
   return { camera, target: target.toArray(), crane: k, whip };

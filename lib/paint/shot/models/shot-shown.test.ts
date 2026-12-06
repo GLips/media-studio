@@ -36,7 +36,7 @@ const pond = painting({
  * cel from 2.75 s, their group gone from 3 s; and a card whose one layer is hidden, laid on its paper.
  */
 const { shot } = compilePaintedShot({
-  camera: { stage: stampStage({ width: 320, height: 240 }, 2), fov: 35, lens: { bloom: 0, shutter: SHUTTER }, plays: [], animationFps: FPS },
+  camera: { stage: stampStage({ width: 320, height: 240 }, 2), fov: 35, lens: { bloom: 0, shutter: SHUTTER }, bindings: [], animationFps: FPS },
   span: { from: 0, to: 4, fps: FPS },
   planes: [
     { id: 'back', depth: 4, source: layersOf(pond, ['sky']) }, { id: 'mist', depth: 3, source: layersOf(pond, ['mist']), visibility: ({ at }) => (at < 1 ? 0 : 1) },

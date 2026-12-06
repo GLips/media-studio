@@ -1,10 +1,5 @@
-// flat-blockout-pose.ts: where a 2D blockout's pieces and view are on a frame of the scene's clock (flat-blockout.tsx),
-// as pure math. A piece rests at its `pose` and each key moves it, starting on the key's frame (a cue, a beat, a line)
-// and taking `over` frames, so a blocked scene reads as a list of what happens on which moment of its timeline:
-//
-//   keys: [{ at: clock.cues.land, to: { y: 380 } }, { at: clock.beat(4), to: { opacity: 0 }, over: 6 }]
-
-import { lerp, motionCurves, seg, type EaseFn } from '#lib/picture/motion/models/motion.ts';
+import { motionCurves } from '#lib/picture/motion/models/motion.ts';
+import { performance, type AngleMove, type Move } from '#lib/platform/tuning/models/move.ts';
 
 /** A piece's box on the frame, top-left and size in the video's px, with its opacity, scale and turn about its centre. */
 export type FlatPose = { x: number; y: number; w: number; h: number; opacity: number; scale: number; rotateDeg: number };
@@ -15,24 +10,19 @@ export type FlatPose = { x: number; y: number; w: number; h: number; opacity: nu
  */
 export type FlatView = { cx: number; cy: number; zoom: number };
 
-/** A move to `to`, starting on frame `at` of the scene's clock and taking `over` frames (default 12). Channels it doesn't name hold. */
-export type FlatKey<P> = { at: number; to: Partial<P>; over?: number; ease?: EaseFn };
+export type FlatMoves<P> = { readonly [K in keyof P]?: readonly (K extends 'rotateDeg' ? AngleMove : Move<number>)[] };
 
-const DEFAULT_OVER = 12;
-
-/**
- * The pose on `frame`: `rest` with every key applied in order of `at`. A key starting before the one before it ends
- * picks up from wherever that one had got to, so overlapping moves blend rather than jump.
- */
-export function flatPoseAt<P extends Record<string, number>>(rest: P, keys: readonly FlatKey<P>[], frame: number): P {
-  let pose = rest;
-  for (const key of keys.toSorted((a, b) => a.at - b.at)) {
-    if (frame < key.at) break;
-    const k = seg(frame, key.at, key.at + (key.over ?? DEFAULT_OVER), key.ease ?? motionCurves.expressive.standard);
-    const next = { ...pose };
-    // SAFETY: `to` is a Partial<P>, so its keys are P's and its values numbers, and every channel of P is a number.
-    for (const [channel, to] of Object.entries(key.to) as [keyof P, number][]) next[channel] = lerp(pose[channel], to, k) as P[keyof P];
-    pose = next;
+/** Sample every moving coordinate independently, so a change to x lets an earlier tilt finish. */
+export function flatPoseAt<P extends Record<string, number>>(rest: P, moves: FlatMoves<P>, frame: number): P {
+  const pose = { ...rest };
+  for (const channel in rest) {
+    const score = moves[channel];
+    if (score) {
+      const eased: Move<number>[] = [];
+      for (const move of score) eased.push({ ...move, ease: move.ease ?? motionCurves.expressive.standard });
+      // SAFETY: every coordinate of this pose is numeric.
+      pose[channel] = performance(rest[channel], eased)(frame) as P[typeof channel];
+    }
   }
   return pose;
 }

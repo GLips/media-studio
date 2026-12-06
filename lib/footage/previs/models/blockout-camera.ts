@@ -1,7 +1,7 @@
 // blockout-camera.ts: camera moves for a 3D blockout (blockout.tsx). A move is a function of 0..1 progress returning
-// a look-at, where the camera stands and what it looks at, so a scene drives it with `seg` like any other motion:
+// a look-at, where the camera stands and what it looks at, so a scene's performance supplies the progress:
 //
-//   const lookAt = orbitMove({ target: [0, 0.6, 0], radius: 5, fromDeg: -40, toDeg: 40 })(seg(s.t, 0.5, 5.5))
+//   const lookAt = orbitMove({ target: [0, 0.6, 0], radius: 5, fromDeg: -40, toDeg: 40 })(orbitProgress(s.t))
 //
 // The blockout sees through the studio's one camera (shot-camera.ts), made from the look-at by blockoutShotCamera.
 // World units are metres, y is up, and subjects stand on the ground at y = 0.

@@ -65,7 +65,8 @@ function Field({ knob, director, groupSpans }: { knob: TuningKnob; director: Pro
     </Box>
     {knob.description && <Text size="sm" c="dimmed">{knob.description}</Text>}
     {performance ? (active || beat) && <TuningTrackField knob={knob} resolved={resolved}
-      actions={{ disabled, frame: director.frame, fps: resolved.fps, seek: onSeek, edit }} /> :
+      actions={{ disabled, frame: director.frame, fps: resolved.fps, seek: onSeek, edit, begin: () => director.begin(knob.id),
+        preview: (v, f) => director.preview(knob.id, v, f), land: v => director.land(knob.id, v), cancel: director.cancel }} /> :
       <TuningControlField knob={knob} lane={lane} frame={director.frame} seek={onSeek} values={values} value={values[knob.id]}
         disabled={disabled} presets={director.presets} edit={edit} begin={() => director.begin(knob.id)}
         preview={(v, f) => director.preview(knob.id, v, f)} land={v => director.land(knob.id, v)} cancel={director.cancel} />}

@@ -96,9 +96,16 @@ export function TuningControlField(props: FieldProps) {
     <TuningFeelField {...props} value={value} />
     <NumericEntry {...props} value={value} />
   </>;
-  if (typeof value === 'number') return <Box {...stylex.props(s.scalar)}>
-    <TuningScalarField {...props} bounds={props.lane.grip?.bounds} value={value} />
-    <NumericEntry {...props} value={value} />
-  </Box>;
+  if (typeof value === 'number') {
+    const bounds = props.lane.grip?.bounds;
+    const { min, max } = bounds ?? knob.editor;
+    if (min === undefined || max === undefined) return <NumericEntry {...props} value={value}/>;
+    const display = [Number(value.toFixed(3)), knob.unit].filter(v => v !== undefined).join(' ');
+    return <Box {...stylex.props(s.scalar)}>
+      <TuningScalarField {...props} value={value} label={knob.label} display={display} min={min} max={max}
+        step={knob.editor.step} accepts={next => knob.editor.validate(next)}/>
+      {bounds?.extend ? <NumericEntry {...props} value={value}/> : <Text component="output" size="sm">{display}</Text>}
+    </Box>;
+  }
   return null;
 }

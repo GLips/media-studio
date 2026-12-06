@@ -1,6 +1,7 @@
 // lens.ts: the frame post's chromatic aberration as numbers: how far the colour channels sit apart at `t`, at rest,
 // on a cut's kick and on a glitch's split. LensFringe (studio/reel/lens.tsx) draws it.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import type { FrameSize } from '#lib/picture/frame/models/frame.ts';
 import { motionCurves } from '#lib/picture/motion/models/motion.ts';
 import { hashRandom } from '#lib/picture/motion/models/random.ts';
@@ -32,7 +33,7 @@ export function lensFringeAt(t: number, fps: number, timing: LensFringeTiming = 
   for (const at of kicks) {
     const since = t - at;
     // The kick holds a couple of frames and then falls away; the reference's decay fits 1 − smoothstep within 0.2 px.
-    if (since > -1e-6 && since < kickDecay) px = Math.max(px, radial + (kick - radial) * (1 - motionCurves.dissolve(since / kickDecay)));
+    if (since > -1e-6 && since < kickDecay) px = Math.max(px, performance(kick, [{ at, duration: kickDecay, to: radial, ease: motionCurves.dissolve }])(t));
   }
   const glitch = splits.find((at) => t - at > -1e-6 && t - at < splitFor);
   if (glitch === undefined || split === 0) return { radial: px, red: 0, blue: 0 };

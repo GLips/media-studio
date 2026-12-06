@@ -62,8 +62,9 @@ A refusal prints after the check's summary and names the first five applications
 
 **Motion warnings** come from `paint check` and every render; they're never refusals.
 
-- **A speed jump**: a key met at another speed than it's left at reads as a knock. Ease into the key (`'out'`,
-  `'inOut'`) or `between: 'smooth'`; a knock that's meant says `snap: true` on its key.
+- **A speed jump** means the samples on either side of a landing show a sudden change in speed or direction.
+  Look at the named frame. For a soft landing, ease the arriving move to rest. For a deliberate impact,
+  judge how it reads at playback speed.
 - **Fast with the shutter shut**: moving more than the frame's width in 7 s (11.4 px a frame at 1920 px, 24 fps)
   strobes. Slow it, or open the shutter.
 - **A hold's steps past that pace**: a held drawing holds through its shutter, so its step strobes under any shutter.

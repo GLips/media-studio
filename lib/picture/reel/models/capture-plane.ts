@@ -5,6 +5,7 @@
 // The card is CSS 3D, so it's posed in CSS's lens space (x right, y down, z toward the viewer) and seen through a CSS
 // perspective; `capturePlaneCamera` is that perspective as the studio's shot camera, which does the projecting.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { Vector3 } from 'three';
 import type { Vector3Tuple } from 'three';
 import { scaleFor, screenPoint, view, type Shot, type View } from '#lib/picture/camera/models/camera.ts';
@@ -334,6 +335,7 @@ export const planeLiftStart = (lift: Pick<PlaneLift, 'at' | 'dur' | 'bounce'>) =
 export function liftHeight(lift: PlaneLift, t: number) {
   const { at, drop, dur = 0.3, dropDur = dur } = lift;
   const rise = riseOf(lift), fall = springFor(dropDur, 0);
-  const up = rise(t - (at - rise.arrival));
-  return drop === undefined ? up : up * (1 - fall(t - (drop - fall.arrival)));
+  const moves = [{ at: at - rise.arrival, duration: rise.settled, to: 1, ease: (u: number) => rise(u * rise.settled) }];
+  if (drop !== undefined) moves.push({ at: drop - fall.arrival, duration: fall.settled, to: 0, ease: u => fall(u * fall.settled) });
+  return performance(0, moves)(t);
 }

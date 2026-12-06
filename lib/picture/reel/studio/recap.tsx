@@ -4,10 +4,10 @@
 // down over the music's last sixteenth. Each is a pure function of `t`, seconds on the author's clock, with the times
 // things happen given on that same clock. Their poses, layout and timing are models/reel/recap.ts; this draws them.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { useId, type CSSProperties, type ReactNode } from 'react';
 import type { Rect } from '#lib/picture/frame/models/geometry.ts';
 import type { FrameSize } from '#lib/picture/frame/models/frame.ts';
-import { clamp } from '#lib/picture/motion/models/motion.ts';
 import { useVideoFormat } from '#lib/picture/frame/studio/video-format.ts';
 import { motionEchoAttrs, pieceMotionAttrs } from '#lib/picture/measurement/studio/motion-tag.ts';
 import { hashRandom } from '#lib/picture/motion/models/random.ts';
@@ -165,9 +165,13 @@ export function GlitchFlash({ t, hits, seed = 'glitch', flashColor = '#a4a4a4', 
   const id = useId();
   const format = useVideoFormat(), fill = frameFill(format);
   const all = hits.map((h, index) => ({ ...GLITCH_LOOK, ...look, ...(typeof h === 'number' ? { at: h } : h), index }));
-  const live = all.findLast((h) => t > h.at - RECAP_EPS && t < h.at + h.duration - RECAP_EPS);
-  const lit = all.findLast((h) => h.flash > 0 && t > h.at - RECAP_EPS && t < h.at + flashDuration - RECAP_EPS);
-  const flash = lit ? lit.flash * (1 - clamp((t - lit.at) / flashDuration)) ** 2 : 0;
+  const visible = (at: number, seconds: number) => performance(0, [
+    { at, duration: 0, to: 1 },
+    { at: at + seconds, duration: 0, to: 0 },
+  ])(t + RECAP_EPS);
+  const live = all.findLast(h => visible(h.at, h.duration));
+  const lit = all.findLast(h => h.flash > 0 && visible(h.at, flashDuration));
+  const flash = lit ? performance(lit.flash, [{ at: lit.at, duration: flashDuration, to: 0, ease: u => 1 - (1 - u) ** 2 }])(t) : 0;
   const frame = live ? Math.round((t - live.at) * format.fps) : 0;
   const cuts = live ? glitchCuts(seed, live.index, frame, live, format) : [];
   const split = live ? Math.round(live.split * (0.85 + 0.3 * hashRandom(seed, live.index, frame, 'split'))) : 0;
@@ -239,7 +243,7 @@ export function FadeToBlack({ t, end, duration = 0.133, motion }: {
   motion?: string | false;
 }) {
   const fill = frameFill(useVideoFormat());
-  const k = clamp(1 - (end - t) / duration);
+  const k = performance(0, [{ at: end - duration, duration, to: 1 }])(t);
   if (k <= 0) return null;
   return <div {...pieceMotionAttrs(motion, 'fade', { kind: 'fade-to-black', values: { k } })} style={{ ...fill, background: '#000', opacity: k * k, pointerEvents: 'none' }} />;
 }

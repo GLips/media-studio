@@ -9,6 +9,7 @@
 //   shots.still('pdp', { setup: (page) => page.goto(url), rects: { callout: '.note' } });
 //   shots.take('open-menu', { setup: (page) => page.goto(url), perform: (rec) => rec.click('.menu', { mark: 'open' }) });
 //   export default shots;   // `studio capture <p> [--only=pdp,menu]` runs them, writing captures/index.ts
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from 'playwright';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -408,8 +409,9 @@ async function filmTake(page: Page, dir: string, name: string, device: Device, {
     const seconds = Math.min(1.1, 0.35 + Math.hypot(to.x - at.x, to.y - at.y) / 1400);
     const steps = Math.max(8, Math.round(seconds * 60));
     const from = at, begin = now();
+    const progress = performance(0, [{ at: 0, duration: steps, to: 1, ease: easeInOut }]);
     for (let i = 1; i <= steps; i++) {
-      const e = easeInOut(i / steps);
+      const e = progress(i);
       await page.mouse.move(from.x + (to.x - from.x) * e, from.y + (to.y - from.y) * e);
       await page.waitForTimeout((seconds * 1000) / steps);
     }
@@ -442,16 +444,18 @@ async function filmTake(page: Page, dir: string, name: string, device: Device, {
     async scrollTo(to, { mark: label, rects, seconds = 0.9, margin = 40 } = {}) {
       const y = typeof to === 'number' ? to : await locatorOf(to).evaluate((el, m) => el.getBoundingClientRect().top + window.scrollY - m, margin);
       await mark(label, rects);
-      await page.evaluate(([target, ms]) => new Promise<void>((done) => {
-        const from = window.scrollY, begin = performance.now();
-        const step = (time: number) => {
-          const k = Math.min(1, (time - begin) / ms), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-          window.scrollTo(0, from + (target - from) * e);
-          if (k < 1) requestAnimationFrame(step);
-          else done();
-        };
-        requestAnimationFrame(step);
-      }), [y, seconds * 1000] as const);
+      const { from, begin } = await page.evaluate(() => ({ from: window.scrollY, begin: window.performance.now() }));
+      const duration = seconds * 1000, scroll = performance(from, [{ at: 0, duration, to: y, ease: easeInOut }]);
+      let elapsed = 0;
+      while (elapsed < duration) {
+        // oxlint-disable-next-line no-await-in-loop -- the next position uses the actual timestamp of this browser frame.
+        const next = await page.evaluate(position => {
+          window.scrollTo(0, position);
+          return new Promise<number>(resolve => requestAnimationFrame(resolve));
+        }, scroll(elapsed));
+        elapsed = next - begin;
+      }
+      await page.evaluate(position => window.scrollTo(0, position), scroll(duration));
     },
     wait: (seconds) => page.waitForTimeout(seconds * 1000),
   };

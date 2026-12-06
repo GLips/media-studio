@@ -5,12 +5,13 @@ import { test } from 'node:test';
 import type { Layer, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
 import { painting } from '#lib/paint/document/models/painting-source.ts';
-import { paintCameraPlay, paintPlaneViewAt, type PaintCameraShutter } from '#lib/paint/animation/models/paint-camera.ts';
+import { bindPaintCamera, paintPlaneViewAt, type PaintCameraShutter } from '#lib/paint/animation/models/paint-camera.ts';
 import { paintCameraReachAt, type PaintCameraReach } from '#lib/paint/animation/models/paint-camera-depths.ts';
-import { paintKeyed } from '#lib/paint/animation/models/paint-keyed.ts';
+import { motionCurves } from '#lib/picture/motion/models/motion.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import type { PaintPlacementMove } from '#lib/paint/animation/models/paint-pins.ts';
 import { paintSimilarityApply, paintSimilarityAfter, paintSimilarityInverse, paintSimilarityOf } from '#lib/paint/animation/models/paint-similarity.ts';
-import type { PresentationValue } from '#lib/paint/animation/models/paint-value.ts';
+import { mixPaintNumbers, type PresentationValue } from '#lib/paint/animation/models/paint-value.ts';
 import { paintMoment, type PaintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 import { stampStage } from '#lib/paint/painting/models/stamp-stage.ts';
 import type { SceneShownSpan } from '#lib/timing/timeline/models/scene-seconds.ts';
@@ -200,11 +201,11 @@ test('a shot refuses motion its rig or lay already writes, and a painted texture
     camera, span: SPAN,
     planes: [{
       id: 'front', depth: 1, lay: () => ({ placement: { x: 0, y: 0, rotation: 0, scale: 1 }, pivot: { x: 0, y: 0 } }), source: layersOf(pond, ['sky', 'heron']),
-      plays: [{ clip: { kind: 'place', value: paintKeyed([{ at: 0, value: { x: 0, y: 0 } }, { at: 1, value: { x: 20, y: 0 } }]) }, clock: { at: 1 }, origin: 'push' }],
+      bindings: [{ clip: { kind: 'place', value: performance({ x: 0, y: 0 }, [{ at: 1, duration: 1, to: { x: 20, y: 0 } }], mixPaintNumbers) }, origin: 'push' }],
       occurrences: {
         heron: {
           rig: { parts: heronParts, pose: {} },
-          plays: [{ clip: { kind: 'sway', root: { x: 60, y: 100 }, direction: -Math.PI / 2, length: 40, amount: 4, period: 2 }, clock: { at: 0 }, origin: 'heron sways' }],
+          bindings: [{ clip: { kind: 'sway', root: { x: 60, y: 100 }, direction: -Math.PI / 2, length: 40, amount: 4, period: 2 }, origin: 'heron sways' }],
         },
         neck: { pivot: { x: 60, y: 100 } },
       },
@@ -213,7 +214,7 @@ test('a shot refuses motion its rig or lay already writes, and a painted texture
   }), [
     'front.occurrences.neck: lies in front/heron, which is rigged: its rig\'s parts pose all it holds, so nothing in it takes a node',
     'heron sways.motion: front/heron is rigged: it takes no pins, sway, flutter, strain or fold; its parts take strain and fold',
-    'motion: push writes place on front from 1s while front\'s moving lay still does (without end)',
+    'motion: push writes place on front, already bound by front\'s moving lay',
     "mug.source: selects on a transparent ground: a painted texture is opaque, shown on its paintings' paper",
   ]);
 });
@@ -253,7 +254,7 @@ const skyGrown = (grow: number) => painting({
 
 /** A focus on the heron at depth 1, blurring the back at depth 2 12 px past the frame. */
 const focused: PaintedShotProps['camera'] = {
-  ...camera, stage: stampStage({ width: 320, height: 240 }, 24), plays: [paintCameraPlay({ kind: 'focus', value: { focus: 1, aperture: 6 } }, { clock: { at: 0 }, origin: 'focus' })],
+  ...camera, stage: stampStage({ width: 320, height: 240 }, 24), bindings: [bindPaintCamera({ kind: 'focus', value: { focus: 1, aperture: 6 } }, { origin: 'focus' })],
 };
 const BACK = { id: 'back', depth: 2 } as const;
 const backedBy = (back: PlaneProps): PaintedShotProps => ({ camera: focused, span: SPAN, planes: [back, { id: 'heron', depth: 1, source: layersOf(pond, ['heron']) }] });
@@ -281,9 +282,9 @@ test("the back is refused where the frame's blur reads past its painting, and me
 /** A drift right and up with a push in, easing in and out, under the film's shutter, focused on depth 1, over a stage wide enough for all of it. */
 const drifting: PaintedShotProps['camera'] = {
   ...camera, stage: stampStage({ width: 320, height: 240 }, 80), lens: { bloom: 0 },
-  plays: [
-    paintCameraPlay({ kind: 'move', value: paintKeyed([{ at: 0, value: { pan: { x: 0, y: 0 }, dolly: 0 } }, { at: 1, value: { pan: { x: 60, y: -40 }, dolly: 0.2 }, curve: 'inOut' }]) }, { clock: { at: 0 }, origin: 'drift' }),
-    paintCameraPlay({ kind: 'focus', value: { focus: 1, aperture: 4 } }, { clock: { at: 0 }, origin: 'focus' }),
+  bindings: [
+    bindPaintCamera({ kind: 'move', value: performance({ pan: { x: 0, y: 0 }, dolly: 0 }, [{ at: 0, duration: 1, to: { pan: { x: 60, y: -40 }, dolly: 0.2 }, ease: motionCurves.quadratic.standard }], mixPaintNumbers) }, { origin: 'drift' }),
+    bindPaintCamera({ kind: 'focus', value: { focus: 1, aperture: 4 } }, { origin: 'focus' }),
   ],
 };
 
@@ -310,7 +311,7 @@ test("the back's node takes its paint in only as far as it brings an edge in: a 
     camera, span: SPAN,
     planes: [{
       id: 'back', depth: 1, source: layersOf(pond, ['sky']), pivot: { x: 160, y: 120 },
-      plays: [{ clip: { kind: 'place', value: paintKeyed([{ at: 0, value: { x: 0, y: 0, scale: 1 } }, { at: 1, value: { scale: 1, ...to } }]) }, clock: { at: 0 }, origin: 'move' }],
+      bindings: [{ clip: { kind: 'place', value: performance({ x: 0, y: 0, scale: 1 }, [{ at: 0, duration: 1, to: { scale: 1, ...to } }], mixPaintNumbers) }, origin: 'move' }],
     }],
   });
   assert.deepEqual(problemsOf(moving({ x: 0, y: 0, scale: 1.2 })), []);
@@ -319,7 +320,7 @@ test("the back's node takes its paint in only as far as it brings an edge in: a 
 
 /** A camera panning 60 px at depth 1 over a stage 40 px wider each side: a plane laid far enough right is seen past it. */
 const panning: PaintedShotProps['camera'] = {
-  ...camera, stage: stampStage({ width: 320, height: 240 }, 40), plays: [paintCameraPlay({ kind: 'move', value: paintKeyed([{ at: 0, value: { pan: { x: 0, y: 0 } } }, { at: 1, value: { pan: { x: 60, y: 0 } } }]) }, { clock: { at: 0 }, origin: 'pan' })],
+  ...camera, stage: stampStage({ width: 320, height: 240 }, 40), bindings: [bindPaintCamera({ kind: 'move', value: performance({ pan: { x: 0, y: 0 } }, [{ at: 0, duration: 1, to: { pan: { x: 60, y: 0 } } }], mixPaintNumbers) }, { origin: 'pan' })],
 };
 /** The back laid a quarter larger about its centre, so the pan never shows past its painting. */
 const backLay = { placement: { x: 0, y: 0, rotation: 0, scale: 1.25 }, pivot: { x: 160, y: 120 } };
@@ -383,27 +384,27 @@ test('an alphaOf mask reads a rig drawn as pieces whole, never a part inside it,
 
 test('a plane moving in depth passes another where it crosses its depth, refused behind the back, out of its canvas, or on a three plane', () => {
   // The heron flies in from depth 3 to 1, past the reeds at 2, as the camera pushes in.
-  const push = paintCameraPlay({ kind: 'move', value: paintKeyed([{ at: 0, value: { dolly: 0 } }, { at: 1, value: { dolly: 0.5 } }]) }, { clock: { at: 0 }, origin: 'push' });
+  const push = bindPaintCamera({ kind: 'move', value: performance({ dolly: 0 }, [{ at: 0, duration: 1, to: { dolly: 0.5 } }], mixPaintNumbers) }, { origin: 'push' });
   const shotOf = (depth: PresentationValue<number>, canvas?: { readonly back: string; readonly heron: string }): PaintedShotProps => ({
-    camera: { ...camera, plays: [push] }, span: SPAN,
+    camera: { ...camera, bindings: [push] }, span: SPAN,
     planes: [
       { id: 'back', depth: 4, source: layersOf(pond, ['sky']), canvas: canvas?.back },
       { id: 'reeds', depth: 2, source: layersOf(pond, ['body']), canvas: canvas?.back },
       { id: 'heron', depth, source: layersOf(pond, ['heron']), canvas: canvas?.heron },
     ],
   });
-  const { shot, problems } = compilePaintedShot(shotOf(paintKeyed([{ at: 0, value: 3 }, { at: 1, value: 1 }])), []);
+  const { shot, problems } = compilePaintedShot(shotOf(performance(3, [{ at: 0, duration: 1, to: 1 }])), []);
   assert.deepEqual(problems.filter(({ severity }) => severity === 'error'), []);
   const order = (at: number) => shotDrawablesAt(shot!, new Map(), paintMoment(at)).map(({ plane }) => plane);
   assert.deepEqual([order(0), order(0.5), order(1)], [['back', 'heron', 'reeds'], ['back', 'reeds', 'heron'], ['back', 'reeds', 'heron']]);
-  assert.deepEqual(problemsOf(shotOf(paintKeyed([{ at: 0, value: 3 }, { at: 1, value: 5 }]))), [
+  assert.deepEqual(problemsOf(shotOf(performance(3, [{ at: 0, duration: 1, to: 5 }]))), [
     'heron.depth: at 0.5 s lies at depth 4, not nearer than the back, back at depth 4: a plane whose depth moves stays nearer than the back, which keeps one depth',
   ]);
-  const crossing = compilePaintedShot(shotOf(paintKeyed([{ at: 0, value: 1.5 }, { at: 1, value: 2.5 }]), { back: 'far', heron: 'near' }), ['far', 'near']);
+  const crossing = compilePaintedShot(shotOf(performance(1.5, [{ at: 0, duration: 1, to: 2.5 }]), { back: 'far', heron: 'near' }), ['far', 'near']);
   assert.deepEqual(crossing.problems.map(({ path, message }) => `${path}: ${message}`), [
     "heron.canvas: draws in near and at 0.5 s lies at depth 2, not nearer than reeds at depth 2 in far: a later canvas's planes are all nearer, at every moment",
   ]);
-  const three: PlaneProps = { id: 'model', depth: paintKeyed([{ at: 0, value: 3 }, { at: 1, value: 1 }]), source: { kind: 'three', build: () => assert.fail('a refused plane is never built') } };
+  const three: PlaneProps = { id: 'model', depth: performance(3, [{ at: 0, duration: 1, to: 1 }]), source: { kind: 'three', build: () => assert.fail('a refused plane is never built') } };
   assert.deepEqual(problemsOf({ ...shotOf(1), planes: [...shotOf(1).planes, three] }), [
     'model.depth: is a three plane, whose scene stands at its depth in the world it shares: move what it shows in its scene (poseAt)',
   ]);

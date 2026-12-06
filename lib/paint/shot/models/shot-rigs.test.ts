@@ -7,7 +7,8 @@ import type { PaintRigPicture } from '#lib/paint/rig/models/paint-rig-pieces.ts'
 import { paintRigPosedPoint } from '#lib/paint/rig/models/paint-rig-pose.ts';
 import type { RigPart } from './shot-props.ts';
 import { compileShotRig, shotRigCelPoses, shotRigFound, shotRigPoseAt, shotRigPosed, shotRigPoseProblem, shotRigShownCels, shotRigSkin } from './shot-rigs.ts';
-import { paintKeyed } from '#lib/paint/animation/models/paint-keyed.ts';
+import { mixPaintNumbers } from '#lib/paint/animation/models/paint-value.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { paintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 
 const layer = (key: string): Layer => ({
@@ -81,7 +82,7 @@ test('a hinged part folded past π/2 shows its back cel, each part keyed on its 
     { id: 'body', z: 0, parent: null, cels: ['body'] },
     { id: 'neck', z: 1, parent: 'body', joint: 'hinge', pivot: { x: 60, y: 100 }, crease: 0.2, cels: ['neck', 'neck-back'], back: 'neck-back' },
   ];
-  const pose = { body: { x: 0 }, neck: paintKeyed([{ at: 0, value: { fold: 0 } }, { at: 1, value: { fold: Math.PI } }]) };
+  const pose = { body: { x: 0 }, neck: performance({ fold: 0 }, [{ at: 0, duration: 1, to: { fold: Math.PI } }], mixPaintNumbers) };
   const { rig, problems } = compileShotRig('front/heron', 'front', flapped, { parts, pose });
   assert.deepEqual(problems, []);
   const shownAt = (t: number) => shotRigShownCels(rig!, shotRigPoseAt(pose, paintMoment(t))).get('neck');

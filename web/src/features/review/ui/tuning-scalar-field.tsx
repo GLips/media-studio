@@ -1,7 +1,6 @@
 import { Box } from '@mantine/core';
 import * as stylex from '@stylexjs/stylex';
 import { useEffect, useRef, type KeyboardEvent } from 'react';
-import type { TuningKnob } from '#lib/platform/tuning/models/tuning.ts';
 import { colors, spacing } from '#web/shared/ui/theme.stylex.ts';
 
 const styles = stylex.create({
@@ -10,8 +9,12 @@ const styles = stylex.create({
 
 });
 type FieldProps = {
-  knob: TuningKnob;
-  bounds?: { min: number; max: number };
+  label: string;
+  min: number;
+  max: number;
+  step?: number;
+  display?: string;
+  accepts?: (value: number) => boolean;
   value: number;
   disabled: boolean;
   begin: () => void;
@@ -22,8 +25,7 @@ type FieldProps = {
 const sliderKeys = new Set(['ArrowLeft', 'ArrowRight', 'ArrowDown', 'ArrowUp', 'Home', 'End', 'PageUp', 'PageDown']);
 
 /** The bounded scalar is also available when its projected object is off screen. One press or key run lands once. */
-export function TuningScalarField({ knob, bounds, value, disabled, begin, preview, land, cancel }: FieldProps) {
-  const { min, max } = bounds ?? knob.editor, { step } = knob.editor;
+export function TuningScalarField({ label, min, max, step, display, accepts, value, disabled, begin, preview, land, cancel }: FieldProps) {
   const active = useRef<{ start: number; last: number; raf?: number } | null>(null);
   useEffect(
     () => () => {
@@ -31,7 +33,7 @@ export function TuningScalarField({ knob, bounds, value, disabled, begin, previe
     },
     [],
   );
-  if (min === undefined || max === undefined || max <= min) return null;
+
   function start() {
     if (active.current) return;
     active.current = { start: value, last: value };
@@ -39,7 +41,7 @@ export function TuningScalarField({ knob, bounds, value, disabled, begin, previe
   }
   function update(next: number) {
     const g = active.current;
-    if (!g || !knob.editor.validate(next)) return;
+    if (!g || (accepts && !accepts(next))) return;
     g.last = next;
     g.raf ??= requestAnimationFrame(() => {
       g.raf = undefined;
@@ -51,7 +53,7 @@ export function TuningScalarField({ knob, bounds, value, disabled, begin, previe
     if (!g) return;
     active.current = null;
     if (g.raf !== undefined) cancelAnimationFrame(g.raf);
-    if (save && g.last !== g.start) land(g.last);
+    if (save && g.last !== g.start) { preview(g.last); land(g.last); }
     else cancel();
   }
   function key(e: KeyboardEvent<HTMLInputElement>) {
@@ -61,7 +63,7 @@ export function TuningScalarField({ knob, bounds, value, disabled, begin, previe
       e.preventDefault();
       return;
     }
-    if (!sliderKeys.has(e.key) || min === undefined || max === undefined) return;
+    if (!sliderKeys.has(e.key)) return;
     e.preventDefault();
     e.stopPropagation();
     start();
@@ -77,14 +79,14 @@ export function TuningScalarField({ knob, bounds, value, disabled, begin, previe
     <Box {...stylex.props(styles.track)}>
       <Box
         component="input"
-        aria-label={knob.label}
-        aria-valuetext={`${Number(value.toFixed(4))} ${knob.unit ?? ''}`.trim()}
+        aria-label={label}
+        aria-valuetext={display ?? String(value)}
         type="range"
         min={min}
         max={max}
         step={step ?? 'any'}
         value={value}
-        disabled={disabled}
+        disabled={disabled || max <= min}
         {...stylex.props(styles.range)}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);

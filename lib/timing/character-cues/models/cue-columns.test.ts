@@ -31,14 +31,13 @@ const puppet = defineCueCharacter(
   },
 );
 const cast = { character: puppet, looks: defineLookCatalog({ toon: { palettes: ['brand'], sampling: 'live' } }), camera: { turn: 0 } };
-const linear = (frames: number) => ({ ease: { frames }, curve: 'linear' as const });
 
 test('each column draws at its own rate from its cell\'s own frame, overlapping late unless a key kills it', () => {
   const score = compileCueScore(a, cast, [
-    { at: { from: 'go', offset: { frames: 1 } }, pose: 'up', position: [6, 0, 0], camera: { turn: 30 }, by: linear(6) },
-    { at: 'hit', expression: 'notice' },
-    { at: 'hit', expression: 'grin', by: linear(6) },
-    { at: { from: 'hit', offset: { frames: 10 } }, set: { look: -1 }, overlap: false },
+    { at: { cue: 'go', offset: 1 }, duration: 6, to: { pose: 'up', position: [6, 0, 0], camera: { turn: 30 } } },
+    { at: { cue: 'hit' }, duration: 0, to: { expression: 'notice' } },
+    { at: { cue: 'hit' }, duration: 6, to: { expression: 'grin' } },
+    { at: { cue: 'hit', offset: 10 }, duration: 0, to: { set: { look: -1 } }, overlap: false },
   ]);
   // The key lands on frame 31 and the body steps on twos from there: 31, 33, 35.
   const at34 = score.sample(frame(34));
@@ -53,43 +52,24 @@ test('each column draws at its own rate from its cell\'s own frame, overlapping 
   close(score.sample(frame(63)).character.face.smile, 0.5, 'an unclaimed control is drawn live');
   assert.deepEqual([score.sample(frame(69)).character.face.look, score.sample(frame(70)).character.face.look], [1, -1]);
   // A killed key a frame after a lagging one takes the control for good: the late landing it overtook never shows.
-  const killed = compileCueScore(a, cast, [{ at: 'hit', expression: 'notice' }, { at: { from: 'hit', offset: { frames: 1 } }, set: { look: -1 }, overlap: false }]);
+  const killed = compileCueScore(a, cast, [{ at: { cue: 'hit' }, duration: 0, to: { expression: 'notice' } }, { at: { cue: 'hit', offset: 1 }, duration: 0, to: { set: { look: -1 } }, overlap: false }]);
   assert.deepEqual([60, 61, 62, 90].map((n) => killed.sample(frame(n)).character.face.look), [0, -1, -1, -1]);
 });
 
-test('a breakdown keeps its proportional place between its keys as they move, and its drag parts hold the earlier key', () => {
-  const sheet = (second: { from: 'hit'; offset: { seconds: number } } | 'hit') => compileCueScore(a, cast, [
-    { at: 'go', pose: 'slump' },
-    { breakdown: 'pass', bias: 0.3, drag: ['arm.angle'] },
-    { at: second, pose: 'up' },
-  ]);
-  // From frame 30 to 60, 0.3 of the way is frame 39.
-  const near = sheet('hit');
-  assert.deepEqual([near.sample(frame(38)).character.body.lean, near.sample(frame(39)).character.body.lean], [-10, 0]);
-  assert.deepEqual([near.sample(frame(39)).character.arm.hand, near.sample(frame(39)).character.arm.angle], ['fist', -30]);
-  // The second key a second later: 0.3 of frames 30 to 90 is frame 48.
-  const far = sheet({ from: 'hit', offset: { seconds: 1 } });
-  assert.deepEqual([far.sample(frame(47)).character.body.lean, far.sample(frame(48)).character.body.lean], [-10, 0]);
-  assert.throws(() => compileCueScore(a, cast, [
-    { at: 'go', pose: 'slump' }, { breakdown: 'pass' }, { at: 'hit', pose: 'up' }, { at: { from: 'go', offset: { frames: 5 } }, pose: 'up' },
-  ]), /row 2: breakdown pass sits between rows 1 and 3, but row 4's pose lands between them/);
-  assert.throws(() => compileCueScore(a, cast, [{ at: 'go', pose: 'slump' }, { breakdown: 'pass', drag: ['face'] }, { at: 'hit', pose: 'up' }]), /sets nothing of face/);
-});
-
 test('an anticipation pulls back from where it is going, then lands on the cue it aligns on', () => {
-  const score = compileCueScore(a, cast, [{ at: 'hit', move: { name: 'rise', align: 'hit' } }]);
+  const score = compileCueScore(a, cast, [{ at: { cue: 'hit' }, duration: 0, to: { move: { name: 'rise', align: 'hit' } } }]);
   // It begins at frame 51; on twos its drawing of frame 57 is the windup's end, a quarter of the way back.
   close(score.sample(frame(57)).character.body.lean, -2.5, 'the windup');
   close(score.sample(frame(61)).character.body.lean, 10, 'the landing');
   // On a held column the move is one cell, drawn as it lands.
-  const held = compileCueScore(a, { ...cast, character: { ...puppet, columns: { body: { writes: ['body'], on: 'hold' } } } }, [{ at: 'hit', move: { name: 'rise', align: 'hit' } }]);
+  const held = compileCueScore(a, { ...cast, character: { ...puppet, columns: { body: { writes: ['body'], on: 'hold' } } } }, [{ at: { cue: 'hit' }, duration: 0, to: { move: { name: 'rise', align: 'hit' } } }]);
   assert.deepEqual([50, 51, 90].map((n) => held.sample(frame(n)).character.body.lean), [0, 10, 10]);
 });
 
 test('a frame names the row behind each column\'s drawing, and when that drawing was taken', () => {
   const score = compileCueScore(a, cast, [
-    { at: 'go', pose: 'up' },
-    { at: 'hit', expression: 'notice' },
+    { at: { cue: 'go' }, duration: 0, to: { pose: 'up' } },
+    { at: { cue: 'hit' }, duration: 0, to: { expression: 'notice' } },
   ]);
   // Gaze overlaps two of its drawings, so row 2's cell at frame 60 lands on frame 62.
   const cells = (n: number) => Object.fromEntries(Object.entries(score.sample(frame(n)).columns).map(([column, { rowNumber, drawingTime }]) =>
@@ -100,8 +80,8 @@ test('a frame names the row behind each column\'s drawing, and when that drawing
 
 test('a column\'s drawing is an in-between while its key is blending in or a move plays it, and a key once it lands', () => {
   const score = compileCueScore(a, cast, [
-    { at: 'go', pose: 'up', by: linear(6) },
-    { at: 'hit', move: { name: 'rise', align: 'hit' } },
+    { at: { cue: 'go' }, duration: 6, to: { pose: 'up' } },
+    { at: { cue: 'hit' }, duration: 0, to: { move: { name: 'rise', align: 'hit' } } },
   ]);
   const inBetween = (n: number) => score.sample(frame(n)).columns.body.inBetween;
   // On twos, the ease from frame 30 is drawn at 30, 32 and 34 and lands at 36; the rise plays from 51 to 63.
@@ -110,7 +90,7 @@ test('a column\'s drawing is an in-between while its key is blending in or a mov
 
 test('a shutter straddling a drawing change exposes the frame\'s own drawing whole, while the camera blurs', () => {
   const score = compileCueScore(a, cast, [
-    { at: { from: 'go', offset: { frames: 1 } }, pose: 'up', position: [6, 0, 0], camera: { turn: 30 }, by: linear(6) },
+    { at: { cue: 'go', offset: 1 }, duration: 6, to: { pose: 'up', position: [6, 0, 0], camera: { turn: 30 } } },
   ]);
   // Frame 33 starts a body drawing; a 180° shutter centred on it opens a quarter frame before, during the drawing of 31.
   const frame33 = score.sample(frame(33)), opening = score.sample(frame(33), frame(33) - 1 / 120);

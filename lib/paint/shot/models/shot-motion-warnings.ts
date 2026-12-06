@@ -9,13 +9,13 @@
 
 import { paintPlaneSimilarity, paintStageCentre } from '#lib/paint/animation/models/paint-camera.ts';
 import { PAINT_CARD_SLIVER, PAINT_EDGE_ON } from '#lib/paint/animation/models/paint-card-face.ts';
-import { paintLaneClipAt } from '#lib/paint/animation/models/paint-clock.ts';
-import { paintFoldClipAt, paintLaneSnapsBetween } from '#lib/paint/animation/models/paint-motion-clips.ts';
+import { paintSourceAt } from '#lib/paint/animation/models/paint-clock.ts';
+import { paintFoldClipAt } from '#lib/paint/animation/models/paint-motion-clips.ts';
 import { paintLevelPlacementAt } from '#lib/paint/animation/models/paint-motion-frame.ts';
 import { paintMotionWarnings, type PaintMotionFollowed, type PaintMotionSamples } from '#lib/paint/animation/models/paint-motion-warnings.ts';
 import { PAINT_SIMILARITY_IDENTITY, paintSimilarityAfter, paintSimilarityOf, type PaintSimilarity } from '#lib/paint/animation/models/paint-similarity.ts';
 import type { PaintSpanFrame } from '#lib/paint/animation/models/paint-span-moments.ts';
-import { presentationValueAt, presentationValueSnapsBetween, type PresentationValue } from '#lib/paint/animation/models/paint-value.ts';
+import { presentationValueAt, type PresentationValue } from '#lib/paint/animation/models/paint-value.ts';
 import { paintingBoxUnion, paintingNodeBox } from '#lib/paint/document/models/painting-footprint.ts';
 import { paintingProblem, type PaintingProblem } from '#lib/paint/document/models/painting-problem.ts';
 import type { PaintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
@@ -57,10 +57,6 @@ function followedDrawables(shot: CompiledPaintedShot, { moments, cameraAt }: Pai
     }
     return placeAt;
   };
-  const nodeSnapsBetween = (id: string, from: number, to: number) => {
-    const node = motion.nodes.get(id);
-    return !!node && paintLaneSnapsBetween(node.place, moments[from], moments[to], fps);
-  };
   const visibilityOf = (plane: string, key: string) => {
     const value: PresentationValue<number> | undefined = shot.visibility.get(key);
     return (moment: PaintMoment) => (value === undefined ? 1 : presentationValueAt(value, shotPlaneMomentAt(motion, plane, moment)));
@@ -78,12 +74,7 @@ function followedDrawables(shot: CompiledPaintedShot, { moments, cameraAt }: Pai
     });
     const depthAt = (sample: number) => presentationValueAt(plane.depth, moments[sample]);
     const planeAt = (sample: number, held: number) => paintSimilarityAfter(paintPlaneSimilarity(cameraAt(held), depthAt(sample), centre), added(sample));
-    const planeSnapsBetween = (from: number, to: number) => {
-      const [a, b] = [moments[from], moments[to]];
-      if (presentationValueSnapsBetween(plane.depth, a, b) || nodeSnapsBetween(plane.id, from, to)) return true;
-      return plane.kind === 'painted' && plane.lay.kind === 'moving' && presentationValueSnapsBetween(plane.lay.lay, shotPlaneMomentAt(motion, plane.id, a), shotPlaneMomentAt(motion, plane.id, b));
-    };
-    followed.push({ name: plane.id, depthAt, box, placeAt: planeAt, visibilityAt: visibilityOf(plane.id, plane.id), snapsBetween: planeSnapsBetween });
+    followed.push({ name: plane.id, depthAt, box, placeAt: planeAt, visibilityAt: visibilityOf(plane.id, plane.id) });
     if (plane.kind !== 'painted') continue;
     const planeSeen = bySample((sample) => planeAt(sample, sample));
     for (const occurrence of plane.occurrences) {
@@ -98,7 +89,6 @@ function followedDrawables(shot: CompiledPaintedShot, { moments, cameraAt }: Pai
       followed.push({
         name: occurrence.key, depthAt, box: occurrenceBoxFound, visibilityAt: visibilityOf(plane.id, occurrence.key),
         placeAt: (sample, held) => (own ? paintSimilarityAfter(carrierAt(held), nodePlaceAt(own)(sample)) : carrierAt(held)),
-        snapsBetween: (from, to) => !!own && nodeSnapsBetween(own, from, to),
       });
     }
   }
@@ -124,7 +114,7 @@ function planeBox(shot: CompiledPaintedShot, plane: CompiledShotPlane): StampBox
 function shotNodeFacingAt(motion: CompiledShotMotion, id: string, t: PaintMoment): number {
   let facing = 1;
   for (let at: string | null = id; at !== null; at = motion.nodes.get(at)!.parent) {
-    const playing = paintLaneClipAt(motion.nodes.get(at)!.fold, t, motion.animationFps);
+    const playing = paintSourceAt(motion.nodes.get(at)!.fold, t, motion.animationFps);
     if (playing) facing *= Math.cos(paintFoldClipAt(playing.play.clip, playing.moment));
   }
   return facing;

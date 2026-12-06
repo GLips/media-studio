@@ -2,7 +2,8 @@
 // word being said lit, for a teaser or a vertical cut. Its pages are too short to read as subtitles, so its sidecar
 // pages by the readable rule.
 
-import { backOutEase, motionCurves, seg } from '#lib/picture/motion/models/motion.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
+import { backOutEase, motionCurves } from '#lib/picture/motion/models/motion.ts';
 import { layoutGlyphLine, type GlyphLineSlot } from '#lib/picture/type/models/glyph-layout.ts';
 import { DISPLAY_FONT, MONO_ADVANCE_EM, MONO_FONT } from '#lib/picture/type/models/faces.ts';
 import { useStudioFontsReady } from '#lib/picture/type/studio/fonts.ts';
@@ -14,6 +15,8 @@ import type { CaptionRenderProps, CaptionStyle } from './caption-style.tsx';
 const WEIGHT = 800, SIZE = 64, LINE = 1.1, KEY_EM = 0.8, KEY_PAD_EM = 0.25;
 const POP = 0.14, OUT = 0.2;
 const popEase = backOutEase(0.12);
+const pop = performance(0, [{ at: 0, duration: POP, to: 1, ease: k => popEase(motionCurves.cubic.standard(k)) }]);
+const leave = performance(1, [{ at: -OUT, duration: OUT, to: 0, ease: motionCurves.dissolve }]);
 
 /** Two short lines, lifted higher than the pill's band and narrower; on a vertical frame, clear of a feed's bottom fifth. */
 export const wordPopCaptionBand: CaptionBandRule = ({ width, height }) => {
@@ -54,7 +57,7 @@ function archivoCaptionMeasure({ scale, maxWidth }: CaptionBand): CaptionMeasure
 
 function WordPopCaption({ state: { page, held }, band: { bottom, maxWidth, scale }, t, plateColor }: CaptionRenderProps & { plateColor?: string }) {
   useStudioFontsReady();
-  const out = held.after ? 1 : 1 - seg(t, page.end - OUT, page.end, motionCurves.dissolve);
+  const out = held.after ? 1 : leave(t - page.end);
   const size = SIZE * scale;
   return (
     <div
@@ -74,7 +77,7 @@ function WordPopCaption({ state: { page, held }, band: { bottom, maxWidth, scale
         <div key={j} style={{ whiteSpace: 'nowrap' }}>
           {line.map((word, i) => {
             const from = word.start - CAPTION_WORD_LEAD_SECONDS;
-            const k = popEase(seg(t, from, from + POP));
+            const k = pop(t - from);
             const lit = word.emphasis || (t >= from && t < word.end + 0.05 - CAPTION_WORD_LEAD_SECONDS);
             return (
               <span key={i}>

@@ -5,7 +5,7 @@
 // what carries it held as it stands that frame, so a camera knock warns on the camera alone, not on every plane.
 // The paint skill's troubleshooting says what each warning means.
 
-import { paintCameraMovesBetween, paintCameraPoseAt, paintCameraShutterShut, paintPlaneSimilarity, paintStageCentre, type PaintCamera, type PaintCameraPose } from './paint-camera.ts';
+import { paintCameraPoseAt, paintCameraShutterShut, paintPlaneSimilarity, paintStageCentre, type PaintCamera, type PaintCameraPose } from './paint-camera.ts';
 import { paintSimilarityApply, paintSimilarityInverse, type PaintSimilarity } from './paint-similarity.ts';
 import { paintSecondsText, type PaintSpanFrame } from './paint-span-moments.ts';
 import { presentationValueAt } from './paint-value.ts';
@@ -51,7 +51,7 @@ export type PaintMotionSamples = { readonly moments: readonly PaintMoment[]; rea
 /**
  * A drawable followed, its box in document px (`everywhere`: whatever the frame shows). `placeAt(sample, held)` lays
  * it, document px to frame px, at `sample` with what carries it (the camera, its plane, the nodes above its own) as at
- * `held`: `placeAt(s, s)` is where the frame shows it. `snapsBetween`: whether its own motion means a jump there.
+ * `held`: `placeAt(s, s)` is where the frame shows it.
  */
 export type PaintMotionFollowed = {
   readonly name: string;
@@ -59,7 +59,6 @@ export type PaintMotionFollowed = {
   readonly box: StampBox | 'everywhere';
   readonly placeAt: (sample: number, held: number) => PaintSimilarity;
   readonly visibilityAt: (moment: PaintMoment) => number;
-  readonly snapsBetween: (from: number, to: number) => boolean;
 };
 
 /** A warning about drawable `name`'s motion, or the camera's (`camera`). */
@@ -173,8 +172,7 @@ function nearestDepth(camera: PaintCamera, moments: readonly PaintMoment[]): num
 }
 
 /**
- * The camera's own move and the drawables `follow` gives, judged over `frames` of `camera`'s span: a speed jump at a
- * key unless a key snaps there, a move faster than nothing blurs (a shut shutter, or a hold's steps), a visibility
+ * The camera's own move and the drawables `follow` gives, judged over `frames` of `camera`'s span: a sudden change in speed, a move faster than nothing blurs (a shut shutter, or a hold's steps), a visibility
  * popping within a frame; each kind once an owner, one line it can act on.
  */
 export function paintMotionWarnings(camera: PaintCamera, frames: readonly PaintSpanFrame[], follow: (samples: PaintMotionSamples) => readonly PaintMotionFollowed[]): PaintMotionWarning[] {
@@ -186,11 +184,9 @@ export function paintMotionWarnings(camera: PaintCamera, frames: readonly PaintS
   const poses: PaintCameraPose[] = [];
   const cameraAt = (sample: number) => (poses[sample] ??= paintCameraPoseAt(camera, moments[sample]));
   const nearest = nearestDepth(camera, moments), centre = paintStageCentre(camera.stage);
-  const cameraMoves = (from: number, to: number) => paintCameraMovesBetween(camera, moments[from], moments[to]);
   const cameraFollowed: PaintMotionFollowed = {
     name: 'camera', depthAt: () => nearest, box: 'everywhere', visibilityAt: () => 1,
     placeAt: (sample) => paintPlaneSimilarity(cameraAt(sample), nearest, centre),
-    snapsBetween: (from, to) => cameraMoves(from, to).snapped,
   };
   const warnings: PaintMotionWarning[] = [], warn = (name: string, message: string) => warnings.push({ name, message });
   const shut = paintCameraShutterShut(camera.lens), limit = (width * SHUT_WIDTHS_A_SECOND) / span.fps;
@@ -246,7 +242,7 @@ export function paintMotionWarnings(camera: PaintCamera, frames: readonly PaintS
         carried = Math.max(carried, Math.hypot(screenStep.x - ownStep.x, screenStep.y - ownStep.y));
         within = Math.max(within, withinAt(own, k, p));
       }
-      if (worstPoint && !drawable.snapsBetween(3 * k, 3 * k + 5)) {
+      if (worstPoint) {
         jumps.push(k);
         jumpPoints[k] = worstPoint;
       }
@@ -266,9 +262,9 @@ export function paintMotionWarnings(camera: PaintCamera, frames: readonly PaintS
       const [{ first, last }, ...others] = jumpRuns, p = jumpPoints[first];
       const from = jumpAt(ownAbout(first), first, p)!.from, to = jumpAt(ownAbout(last), last, p)!.to;
       const when = last === first + 1 ? `at ${paintSecondsText(frames[last].t)}` : `between ${paintSecondsText(frames[first].t)} and ${paintSecondsText(frames[last + 1].t)}`;
-      const plays = isCamera ? cameraMoves(3 * first, 3 * last + 5).origins : [], by = plays.length ? ` (${plays.join(', ')})` : '';
+      const by = isCamera && camera.move[0] ? ` (${camera.move[0].origin})` : '';
       const also = othersText(others.map((run) => frames[Math.round((run.first + run.last + 1) / 2)].t));
-      warn(drawable.name, `its speed jumps ${when}${by}, from ${px(from)} to ${px(to)} px a frame${atDepth}${also}: meet the key at the speed it leaves at (a curve easing into it, or between: 'smooth'), or mark the key snap: true if the jump is meant`);
+      warn(drawable.name, `its speed jumps ${when}${by}, from ${px(from)} to ${px(to)} px a frame${atDepth}${also}: ease the move into its landing`);
     }
     /** Of the runs `flagged` makes, the fastest, how far it steps, and when the others start. */
     const fastestRun = (flagged: readonly number[], runs: readonly { first: number; last: number }[]) => {

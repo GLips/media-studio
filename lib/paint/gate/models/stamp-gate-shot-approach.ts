@@ -4,8 +4,9 @@
 // it crosses the post's depth; an open shutter blurs it along its approach, growing over it. What the checks measure
 // is here.
 
-import { paintCameraPlay } from '#lib/paint/animation/models/paint-camera.ts';
-import { paintKeyed } from '#lib/paint/animation/models/paint-keyed.ts';
+import { bindPaintCamera } from '#lib/paint/animation/models/paint-camera.ts';
+import { mixPaintNumbers } from '#lib/paint/animation/models/paint-value.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import type { Application, Layer, Mix, PaintingDocument, Region } from '#lib/paint/document/models/painting-document.ts';
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
 import { painting, type PaintingSourceModule } from '#lib/paint/document/models/painting-source.ts';
@@ -64,8 +65,8 @@ export const STAMP_GATE_APPROACH_PAINTING: PaintingSourceModule = {
 };
 
 /** The kite's depth over the shot: from behind the post to past it, toward the camera. */
-const kiteDepth = paintKeyed([{ at: 0, value: STAMP_GATE_APPROACH.depths.kite.from }, { at: 1, value: STAMP_GATE_APPROACH.depths.kite.to }]);
-const pushing = paintKeyed([{ at: 0, value: { dolly: 0 } }, { at: 1, value: { dolly: STAMP_GATE_APPROACH.push } }]);
+const kiteDepth = performance(STAMP_GATE_APPROACH.depths.kite.from, [{ at: 0, duration: 1, to: STAMP_GATE_APPROACH.depths.kite.to }]);
+const pushing = performance({ dolly: 0 }, [{ at: 0, duration: 1, to: { dolly: STAMP_GATE_APPROACH.push } }], mixPaintNumbers);
 
 /**
  * The approach as `kite` says: flying; held at the depth it flies at at that scene second; or left out. `post` false
@@ -77,7 +78,7 @@ export function stampGateApproachShot({ kite = 'flying', post = true, shut = fal
   return {
     camera: {
       stage: stampStage(APPROACH_FRAME, 4), fov: 35, lens: { bloom: 0, shutter: shut ? 'shut' : STAMP_GATE_APPROACH.shutter },
-      plays: [paintCameraPlay({ kind: 'move', value: pushing }, { clock: { at: 0 }, origin: 'the camera pushes in' })],
+      bindings: [bindPaintCamera({ kind: 'move', value: pushing }, { origin: 'the camera pushes in' })],
     },
     planes: [
       { id: 'sky', depth: depths.back, source: layersOf(evaluation, ['sky']) },

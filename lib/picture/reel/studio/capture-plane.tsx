@@ -71,11 +71,9 @@ export type CapturePlaneProps = {
 };
 
 /**
- * A capture on a card in space: the view's crop on a rounded plane at `pose`, with its shadow, rim, sheen and shade
- * from one key light, a lifted control if `lift` is given, and a shutter smear when it moves fast.
- *
- *   <CapturePlane t={s.t} view={hero} pose={(t) => lerpPlanePose(FROM, {}, seg(t, 0, 1, motionCurves.expo.entrance))}
- *     lift={{ rect: union(...shot.rects.swatches), at: grid.at(3) }} />
+ * A capture on a rounded card with a key light, optional lift and shutter smear.
+ * Supply a pose performance to move it. For example,
+ * `performance(FROM, [{ at: 0, duration: 1, to: PLANE_REST_POSE }], lerpPlanePose)`.
  */
 export function CapturePlane(props: CapturePlaneProps) {
   const { t, view: v, pose = {}, lens = 1100, vanish = centerOf(fullFrameRect(v.frameSize)), drift = 1, seed, shutter = 1, shadow = 'rgba(0, 0, 0, 0.6)', elevation = 44, blur = 0, alpha = 1 } = props;

@@ -1,12 +1,13 @@
-// glyph-field-frame.ts: everything GlyphField draws at a time, as data: colours read and mixed, wave clips played on
+// glyph-field-frame.ts: everything GlyphField draws at a time, as data: colours read and mixed, moves played on
 // each cell, the filter's drops and moves, the punch, the collapse and the motion smear. A pure function of its props.
 
+import { performance, resolveMoveTimes, type Move } from '#lib/platform/tuning/models/move.ts';
 import type { FrameSize, VideoFormat } from '#lib/picture/frame/models/frame.ts';
 import type { Point } from '#lib/picture/frame/models/geometry.ts';
 import { backOutEase, clamp, lerp, motionCurves, type EaseFn } from '#lib/picture/motion/models/motion.ts';
 import { hashRandom } from '#lib/picture/motion/models/random.ts';
 import { shutterOpensAt } from '#lib/picture/lens/models/lens-shutter.ts';
-import { GLYPH_FIELD_COLORS, GLYPH_SHAPES, glyphFieldLayout, glyphPunchScale, glyphRegroupPlan, glyphWaveArrivals, type GlyphCell, type GlyphClip, type GlyphFilterStep, type GlyphFilterTiming, type GlyphHit, type GlyphImplode, type GlyphKey, type GlyphLayout, type GlyphPunch, type GlyphShape, type GlyphWave } from './glyph-field.ts';
+import { GLYPH_FIELD_COLORS, GLYPH_SHAPES, glyphFieldLayout, glyphPunchScale, glyphRegroupPlan, glyphWaveArrivals, type GlyphCell, type GlyphMoves, type GlyphFieldSlot, type GlyphFilterStep, type GlyphFilterTiming, type GlyphImplode, type GlyphLayout, type GlyphPunch, type GlyphShape, type GlyphWave } from './glyph-field.ts';
 
 /** One frame of the reference reel (60 fps): the unit its timings were measured in. */
 const REF_F = 1 / 60;
@@ -101,11 +102,11 @@ export type GlyphRest = Partial<GlyphShape & { fill: string; scale: number; opac
 export type GlyphFieldProps<D = null> = {
   /** Seconds since the piece starts. */
   t: number;
-  /** One per cell, laid out row by row; key values read them as `cell.item`. Default: `columns × rows` cells, no items. */
+  /** One per cell, laid out row by row; move recipes read them as `cell.item`. Default: `columns × rows` cells, no items. */
   items?: readonly D[];
   layout?: GlyphLayout;
   rest?: GlyphRest | ((cell: GlyphCell<D>) => GlyphRest);
-  /** Folded in order of `start`: a later wave's keys ease out of what the earlier ones left, and its last keys win. */
+  /** A later wave takes over each property it directs when its first move reaches the cell. */
   waves?: readonly GlyphWave<D>[];
   filter?: readonly GlyphFilterStep<D>[];
   filterTiming?: GlyphFilterTiming;
@@ -122,52 +123,50 @@ export type GlyphFieldProps<D = null> = {
 };
 
 type CellState = { L: number; w: number; r: number; theta: number; fill: Rgba; scale: number; opacity: number; brighten: number };
-type NumberChannel = 'L' | 'w' | 'r' | 'theta' | 'scale' | 'opacity' | 'brighten' | 'turn';
-// `turn` goes last: it adds to the angle after any absolute `theta` keys have set it.
-const NUMBER_CHANNELS: readonly NumberChannel[] = ['L', 'w', 'r', 'theta', 'scale', 'opacity', 'brighten', 'turn'];
+const NUMBER_CHANNELS = ['L', 'w', 'r', 'theta', 'scale', 'opacity', 'brighten'] as const;
+type NumberChannel = typeof NUMBER_CHANNELS[number];
+type Arrivals<D> = { recipe: GlyphWave<D>['moves']; at: number[]; distance: number[]; index: number };
+type GlyphChannel = keyof GlyphMoves;
+type Placed<T> = Omit<Move<T>, 'at'> & { at: number };
 
-type ValueFn<V, D> = (cell: GlyphCell<D>, hit: GlyphHit) => V | undefined;
-type ClipPlan<D> = { numbers: [NumberChannel, GlyphKey<number, D>[]][]; fill: GlyphKey<string, D>[] | null };
+function placeWave<D>(wave: Arrivals<D>, cell: GlyphCell<D>) {
+  const offset = wave.at[cell.index];
+  if (!Number.isFinite(offset)) return [];
+  const recipe = typeof wave.recipe === 'function' ? wave.recipe(cell, { distance: wave.distance[cell.index], wave: wave.index }) : wave.recipe;
+  const score: ({channel: NumberChannel; move: Move<number>} | {channel: 'fill'; move: Move<string>})[] = [];
+  for (const channel of NUMBER_CHANNELS) for (const move of recipe[channel] ?? []) score.push({ channel, move });
+  for (const move of recipe.fill ?? []) score.push({ channel: 'fill', move });
+  const times = resolveMoveTimes(score.map(part => part.move), { arrival: 0 });
+  return score.map((part, i) => ({ part, at: times[i].at + offset }));
+}
 
-function planClip<D>(clip: GlyphClip<D>): ClipPlan<D> {
-  const channels = new Map<NumberChannel, GlyphKey<number, D>[]>();
-  for (const ch of NUMBER_CHANNELS) if (clip[ch]) channels.set(ch, [...clip[ch]]);
-  for (const key of clip.shape ?? []) {
-    for (const ch of ['L', 'w', 'r'] as const) {
-      const value = key.value[ch];
-      if (value === undefined) continue;
-      if (!channels.has(ch)) channels.set(ch, []);
-      channels.get(ch)!.push({ at: key.at, value, ease: key.ease });
+/** A later front holds a property once it reaches it, even if an older front arrives behind it. */
+function wavePerformance<D>(rest: CellState, cell: GlyphCell<D>, waves: Arrivals<D>[]) {
+  const channels: Partial<Record<NumberChannel, Placed<number>[]>> = {};
+  let fills: Placed<string>[] = [];
+  for (const wave of waves) {
+    const moves = placeWave(wave, cell);
+    const first = new Map<GlyphChannel, number>();
+    for (const { part, at } of moves) first.set(part.channel, Math.min(first.get(part.channel) ?? Infinity, at));
+    for (const [channel, at] of first) {
+      if (channel === 'fill') fills = fills.filter(move => move.at < at);
+      else channels[channel] = (channels[channel] ?? []).filter(move => move.at < at);
+    }
+    for (const { part, at } of moves) {
+      if (part.channel === 'fill') fills.push({ ...part.move, id: undefined, at });
+      else channels[part.channel]!.push({ ...part.move, id: undefined, at });
     }
   }
-  const numbers = NUMBER_CHANNELS.filter((ch) => channels.has(ch)).map((ch): [NumberChannel, GlyphKey<number, D>[]] => [ch, channels.get(ch)!.toSorted((a, b) => a.at - b.at)]);
-  return { numbers, fill: clip.fill ? clip.fill.toSorted((a, b) => a.at - b.at) : null };
-}
-
-const linear: EaseFn = (k) => k;
-
-function keyframeAt<V, R, D>(keys: readonly GlyphKey<V, D>[], c: number, under: R, read: (v: V) => R, mix: (a: R, b: R, k: number) => R, cell: GlyphCell<D>, hit: GlyphHit): R {
-  let prevAt = 0, prev = under;
-  for (const key of keys) {
-    const raw = typeof key.value === 'function' ? (key.value as ValueFn<V, D>)(cell, hit) : key.value;
-    const value = raw === undefined ? under : read(raw);
-    if (c < key.at) return mix(prev, value, (key.ease ?? linear)((c - prevAt) / (key.at - prevAt)));
-    prevAt = key.at;
-    prev = value;
-  }
-  return prev;
-}
-
-const same = <V,>(v: V) => v;
-
-function playClip<D>(under: CellState, clip: ClipPlan<D>, cell: GlyphCell<D>, hit: GlyphHit): CellState {
-  const next = { ...under };
-  for (const [ch, keys] of clip.numbers) {
-    if (ch === 'turn') next.theta += keyframeAt(keys, hit.since, 0, same, lerp, cell, hit);
-    else next[ch] = keyframeAt(keys, hit.since, under[ch], same, lerp, cell, hit);
-  }
-  if (clip.fill) next.fill = keyframeAt(clip.fill, hit.since, under.fill, parseGlyphColor, mixRgba, cell, hit);
-  return next;
+  const samplers = NUMBER_CHANNELS.flatMap(channel => channels[channel] ? [{ channel, sample: performance(rest[channel], channels[channel]) }] : []);
+  const color = fills.length ? performance(rest.fill, fills.map(({ at, duration, ease, to }) => ({
+    at, duration, ease, to: typeof to === 'string' ? parseGlyphColor(to) : (entry: Rgba) => parseGlyphColor(to(cssOf(entry))),
+  })), mixRgba) : null;
+  return (t: number): CellState => {
+    const state = { ...rest };
+    for (const { channel, sample } of samplers) state[channel] = sample(t);
+    if (color) state.fill = color(t);
+    return state;
+  };
 }
 
 type StepPlan = { at: number; keep: boolean[]; tx: number[]; ty: number[]; moveDelay: number[]; showDelay: number[]; moves: boolean };
@@ -176,12 +175,12 @@ type FieldModel<D> = {
   cells: GlyphCell<D>[];
   pitch: number;
   center: Point;
-  rest: CellState[];
-  waves: { clip: ClipPlan<D>; at: number[]; distance: number[]; index: number }[];
+  look: ((time: number) => CellState)[];
+  waves: Arrivals<D>[];
   steps: StepPlan[];
-  timing: Required<GlyphFilterTiming>;
+  place: ReturnType<typeof filterMotion>[];
   punch: GlyphPunch | undefined;
-  implode: (Required<Omit<GlyphImplode, 'marker'>> & { marker: { color: string; size: number } | false; reach: number }) | null;
+  implode: (Required<Omit<GlyphImplode, 'marker'>> & { marker: { color: string; size: number } | false; reach: number; progress: (t: number) => number }) | null;
   shutter: number;
 };
 
@@ -199,7 +198,10 @@ function buildModel<D>(props: GlyphFieldProps<D>, size: FrameSize): FieldModel<D
   const timing: Required<GlyphFilterTiming> = { exit: 0.26, enter: 0.3, spread: 0.2, move: 0.5, moveSpread: 0.12, moveEase: motionCurves.expo.entrance, ...filterTiming };
 
   const order = waves.map((_, k) => k).toSorted((a, b) => waves[a].start - waves[b].start || a - b);
-  const planned = order.map((k) => ({ clip: planClip(waves[k].clip), ...glyphWaveArrivals(waves[k], cells, { pitch, center, seed, index: k }), index: k }));
+  const planned = order.map(index => {
+    const wave = waves[index], { at, distance } = glyphWaveArrivals(wave, cells, { pitch, center, seed, index });
+    return { recipe: wave.moves, at, distance, index };
+  });
 
   const steps: StepPlan[] = [];
   let prevX = cells.map((c) => c.x), prevY = cells.map((c) => c.y);
@@ -230,27 +232,18 @@ function buildModel<D>(props: GlyphFieldProps<D>, size: FrameSize): FieldModel<D
     const to = implode.to ?? center;
     const reach = Math.max(1, ...cells.map((c) => Math.hypot(c.x - to.x, c.y - to.y)));
     const marker = implode.marker === false ? false : { color: GLYPH_FIELD_COLORS.red, size: 22, ...implode.marker };
-    implodeModel = { start: implode.start, duration: implode.duration ?? 4 * REF_F, to, turn: implode.turn ?? -30, twist: implode.twist ?? -8, marker, reach };
+    const duration = implode.duration ?? 4 * REF_F;
+    const progress = performance(0, [{ at: implode.start, duration, to: 1 }]);
+    implodeModel = { start: implode.start, duration, progress, to, turn: implode.turn ?? -30, twist: implode.twist ?? -8, marker, reach };
   }
 
-  return { cells, pitch, center, rest: cells.map((c) => restState(restOf(c))), waves: planned, steps, timing, punch, implode: implodeModel, shutter };
+  return { cells, pitch, center, look: cells.map(c => wavePerformance(restState(restOf(c)), c, planned)), waves: planned, steps, place: cells.map(c => filterMotion(c, steps, timing)), punch, implode: implodeModel, shutter };
 }
 
 // A front timed to reach a cell on a frame reaches it on that frame, however the sum of its start, distance and speed
 // rounds: the same field drawn later in a video has other rounding.
 const ARRIVAL_SLACK = 1e-9;
 const hasArrived = (t: number, at: number) => t >= at - ARRIVAL_SLACK;
-
-function waveStateAt<D>(model: FieldModel<D>, n: number, t: number): CellState {
-  const cell = model.cells[n];
-  let state = model.rest[n];
-  for (const wave of model.waves) {
-    const at = wave.at[n];
-    if (!hasArrived(t, at)) continue;
-    state = playClip(state, wave.clip, cell, { since: Math.max(0, t - at), distance: wave.distance[n], wave: wave.index });
-  }
-  return state;
-}
 
 /**
  * How much brighter than an even share of its ink a long smear is drawn, at most: a streak up to 3 glyphs long keeps
@@ -264,28 +257,26 @@ const dropEase: EaseFn = (k) => { k = clamp(k); return k * k * (2.7 * k - 1.7); 
 const popEase = backOutEase(0.12);
 
 /** Where cell `n` is at `τ` after the filter's steps, and how much of it shows (0 dropped … 1). */
-function filterPlaceAt<D>(model: FieldModel<D>, n: number, τ: number) {
-  const cell = model.cells[n], { timing } = model;
-  let x = cell.x, y = cell.y, show = 1, move = 0;
-  for (const step of model.steps) {
-    const u = τ - step.at;
-    if (u < 0) break;
+function filterMotion(cell: GlyphFieldSlot, steps: readonly StepPlan[], timing: Required<GlyphFilterTiming>) {
+  const n = cell.index;
+  const show = performance(1, steps.map(step => {
     const keep = step.keep[n];
-    const p = clamp((u - step.showDelay[n]) / (keep ? timing.enter : timing.exit));
-    show = keep ? lerp(show, 1, popEase(p)) : lerp(show, 0, dropEase(p));
-    if (keep && step.moves) {
-      move = clamp((u - step.moveDelay[n]) / timing.move);
-      const e = timing.moveEase(move);
-      x = lerp(x, step.tx[n], e);
-      y = lerp(y, step.ty[n], e);
-    }
-  }
-  return { x, y, show, move };
+    return { at: step.at + step.showDelay[n], duration: keep ? timing.enter : timing.exit, to: keep ? 1 : 0, ease: keep ? popEase : dropEase };
+  }));
+  const shifts = steps.filter(step => step.keep[n] && step.moves);
+  const moves = shifts.map(step => ({ at: step.at + step.moveDelay[n], duration: timing.move, ease: timing.moveEase }));
+  const x = performance(cell.x, moves.map((move, i) => ({ ...move, to: shifts[i].tx[n] })));
+  const y = performance(cell.y, moves.map((move, i) => ({ ...move, to: shifts[i].ty[n] })));
+  const progress = performance(0, moves.flatMap((move, i) => [
+    { at: shifts[i].at, duration: 0, to: 0 },
+    { at: move.at, duration: move.duration, to: 1 },
+  ]));
+  return (t: number) => ({ x: x(t), y: y(t), show: show(t), move: progress(t) });
 }
 
 /** How far into the collapse `τ` is (0 before, 1 after) and what that does at a distance `rho` (0 point … 1 rim). */
 function implodeAt(implode: NonNullable<FieldModel<unknown>['implode']>, τ: number) {
-  const x = clamp((τ - implode.start) / implode.duration);
+  const x = implode.progress(τ);
   return { x, keep: 1 - x * x, angle: (rho: number) => x ** 1.5 * (implode.turn + implode.twist * rho) };
 }
 
@@ -317,7 +308,7 @@ export function glyphFieldFrame<D>(props: GlyphFieldProps<D>, format: VideoForma
   // the grid (the reference's one such frame is a capture artefact).
   const punch = glyphPunchScale(t, model.punch);
   const placeAt = (n: number, τ: number, state: CellState): GlyphSample & { show: number; move: number } => {
-    const f = filterPlaceAt(model, n, τ);
+    const f = model.place[n](τ);
     let x = center.x + (f.x - center.x) * punch, y = center.y + (f.y - center.y) * punch;
     let unit = pitch * state.scale * punch, theta = state.theta;
     if (implode) {
@@ -338,7 +329,7 @@ export function glyphFieldFrame<D>(props: GlyphFieldProps<D>, format: VideoForma
   const lastStep = model.steps.findLast((s) => t >= s.at);
   let shown = 0, moveSum = 0, moving = 0;
   for (let n = 0; n < cells.length; n++) {
-    const state = waveStateAt(model, n, t);
+    const state = model.look[n](t);
     const fill = mixRgba(state.fill, WHITE, clamp(state.brighten));
     const now = placeAt(n, t, state);
     shown += clamp(now.show);

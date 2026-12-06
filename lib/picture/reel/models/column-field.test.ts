@@ -14,8 +14,7 @@ const spec: ColumnFieldSpec = {
   rise: { at: 0.2, duration: 0.25 },
   camera: {
     from: topDownPose({ pitch: 101.25, height: 0.12, frame: FRAME }),
-    to: { target: [0.6, 1.6, 0.4], distance: 15, elevation: 37, azimuth: -30, fov: 27 },
-    crane: [0.1, 0.667],
+    crane: { at: 0.1, duration: 0.567, to: { target: [0.6, 1.6, 0.4], distance: 15, elevation: 37, azimuth: -30, fov: 27 } },
   },
   ball: { contacts: [{ at: 0.47, cell: [-1, 0] }, { at: 0.94, cell: [1, 1] }, { at: 1.41, cell: [3, 1] }], contact: 0.066 },
 };

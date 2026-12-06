@@ -1,26 +1,26 @@
-// painting-reveal-profile.ts: a reveal as a document says it, and as the engine reads it. A field reveal's `profile`
-// is a curve, said as a key's curve is (paint-curves.ts), saying how its front runs between its base's two values in
-// time; the engine reads it sampled (StampRevealProfile), so the GPU and its twin read one table whatever the curve.
-
-import { paintCurveProblem, paintCurveTiming, type PaintCurve } from '#lib/paint/animation/models/paint-curves.ts';
+import { backOutEase, motionCurves, powerOutEase } from '#lib/picture/motion/models/motion.ts';
 import { stampPaintFieldEnds, type StampSeededPaintField } from '#lib/paint/painting/models/stamp-paint-field.ts';
 import { STAMP_REVEAL_PROFILE_SAMPLES, type StampReveal, type StampRevealProfile, type StampRevealStroke } from '#lib/paint/painting/models/stamp-reveal.ts';
 
-/**
- * How a field reveal's front runs between its base's two values, earlier to later: `'out'` leaves fast and slows,
- * `'in'` leaves from rest, `'linear'` (left out) keeps the base's pace. A document is data: a key's curve, but no
- * function, and no spring or move timed in seconds.
- */
-export type RevealProfile = Exclude<PaintCurve, ((share: number) => number) | { readonly spring: unknown } | { readonly accelerate: number }>;
+/** A brush front's spatial profile, stored as data for the paint solver. */
+export type RevealProfile = 'linear' | 'in' | 'out' | 'inOut' | { readonly in: number } | { readonly out: number } | { readonly inOut: number } | { readonly back: number };
 
-/** Why `profile` can't run a front, or null. */
-export const paintingRevealProfileProblem = (profile: RevealProfile): string | null => paintCurveProblem(profile, 1);
+/** Why a brush front cannot take this profile. */
+export function paintingRevealProfileProblem(profile: RevealProfile): string | null {
+  if (typeof profile === 'string') return null;
+  if ('back' in profile) return Number.isFinite(profile.back) && profile.back >= 0 ? null : `the profile overshoots by ${profile.back}, not a finite nonnegative amount`;
+  const [power] = Object.values(profile);
+  return Number.isFinite(power) && power > 0 ? null : `the profile needs a positive finite power, got ${power}`;
+}
 
-/** The share of its way `profile`'s front has come at a share of its time. */
 function revealProfileEase(profile: RevealProfile): (share: number) => number {
-  const timing = paintCurveTiming(profile, 1);
-  // SAFETY: a RevealProfile names no spring, the one curve timed apart from an ease.
-  return (timing as Extract<typeof timing, { kind: 'ease' }>).ease;
+  if (typeof profile === 'string') {
+    return { linear: motionCurves.linear, in: motionCurves.quadratic.exit, out: motionCurves.quadratic.entrance, inOut: motionCurves.quadratic.standard }[profile];
+  }
+  if ('back' in profile) return backOutEase(profile.back);
+  if ('in' in profile) return share => share ** profile.in;
+  if ('out' in profile) return powerOutEase(profile.out);
+  return share => share < 0.5 ? (2 * share) ** profile.inOut / 2 : 1 - (2 - 2 * share) ** profile.inOut / 2;
 }
 
 /** A reveal as a document says it (painting-document.ts' Reveal): the engine's, a field's profile a curve. */

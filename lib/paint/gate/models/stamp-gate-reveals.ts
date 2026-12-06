@@ -318,7 +318,7 @@ export function stampGateRevealedReedsShot(source: PresentationValue<PaintedSour
  */
 export function stampGateRevealShot(source: PresentationValue<PaintedSource>, hold?: number, occurrences?: PlaneProps['occurrences']): StampGateShot {
   return {
-    camera: { stage: stampStage(SIZE, 2), fov: 35, lens: { bloom: 0, shutter: 'shut' }, plays: [] },
+    camera: { stage: stampStage(SIZE, 2), fov: 35, lens: { bloom: 0, shutter: 'shut' }, bindings: [] },
     planes: [{ id: 'sheet', depth: 1, source: hold === undefined ? source : scheduledSource(source, drawingSchedule({ fps: 24 / hold })), occurrences }],
   };
 }

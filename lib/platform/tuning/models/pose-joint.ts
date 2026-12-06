@@ -7,6 +7,17 @@ export function definePoseJoint({min, max}: { min: number; max: number }): PoseJ
   return Object.freeze({ [joint]: true as const, min, max });
 }
 
+/** Apply a rotational stop to the final rig pose. Complete turns stay literal on a free
+ * joint. A limited joint takes the equivalent angle nearest the centre of its allowed arc. */
+export function constrainJointAngle({min, max}: PoseJoint, degrees: number) {
+  if (max - min >= 360 || (degrees >= min && degrees <= max)) return degrees;
+  const centre = (min + max) / 2;
+  let offset = (degrees - centre) % 360;
+  if (Math.abs(offset) > 180) offset -= Math.sign(offset) * 360;
+  const wrapped = centre + offset;
+  return Math.max(min, Math.min(max, wrapped));
+}
+
 export type ContactEvidence = { requested: {x: number; y: number}; achieved: {x: number; y: number}; unit: string };
 type PoseCheck<Pose, Point> = { id: string; label: string; evidence?(this: void, pose: Pose): ContactEvidence; locate(this: void, pose: Pose): Point | null };
 const violation = Symbol('rig observation');

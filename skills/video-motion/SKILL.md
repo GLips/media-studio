@@ -46,7 +46,7 @@ Keep each stretch in one register, and change register on a cut.
 
 1. **Block every scene.** A blocked scene is `(clock) => blockingScene(clock, { pieces, view })`, its note the
    row's `onScreen`: flat pieces (`box`, `type`, `image`), each named and tinted, resting at a `pose` in frame pixels
-   and moved by `keys` on its clock's frames (`{ at: clock.cues.land, to: { y: 380 }, over: 9 }`), a `view` pushing or
+   and moved on its clock's frames (`moves: { y: [{ at: clock.cues.land, to: 380, duration: 9 }] }`), a `view` pushing or
    panning over them. Block what the scene really shows, its own pieces moving as they will. Every scene `studio new`
    writes starts blocked, and a blockout is also the motion reference a video model takes (`video-gen`). Done when the animatic
    (`studio render <p> --animatic`) is approved in review. Pacing is signed off before polish: a scene polished

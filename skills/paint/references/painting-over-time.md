@@ -6,7 +6,7 @@ A derived technique can redraw just the contour with `replace: { contour: c => c
 
 
 Paint that changes on screen: a wash painted as you watch, finished paint revealed along a path, a property moving
-through a shot, a figure that bends. Planes, the camera and keyed values are in `${CLAUDE_PLUGIN_ROOT}/skills/paint/references/shots.md`.
+through a shot, a figure that bends. Planes, the camera and performances are in `${CLAUDE_PLUGIN_ROOT}/skills/paint/references/shots.md`.
 
 Pick by what should change:
 
@@ -23,7 +23,7 @@ Pick by what should change:
 | Clock | Unit | Read by |
 |---|---|---|
 | painting time | model seconds, 0 at its sheet's start | `on`, drying |
-| scene time | scene seconds | clocks, `at`, plays, `PaintMoment.at`, reveals |
+| scene time | scene seconds | clocks, move starts, `PaintMoment.at`, reveals |
 | animation grid | frames at `camera.animationFps` (24) | presentation holds |
 | film | frames at the composition's fps | render frames, the default shutter |
 
@@ -122,7 +122,7 @@ about `crease?` radians through its pivot), with a `pivot`. `back?`, one of its 
 - Paint each part whole, running under its neighbours where a joint turns; a texel shows the cel giving it most
   colour. A skinned part's cel must win some texels and not centre its paint on its pivot, or the frame is refused.
 - `pose` names parts by id: `{x?, y?, rotation?, bend?, strain?, fold?, cel?}` in its parent's frame about its
-  pivot; it's one value in time or each part's own (`{flap: paintKeyed(…)}`), for staggers. A skinned part folds less
+  pivot; it's one value in time or each part's own (`{flap: performance(0, flapMoves)}`), for staggers. A skinned part folds less
   than π/2. Views a joint can't reach are groups switched by `visibility`.
 - On an own sheet the rig bends paint and paper as pieces with no solve; on shared paper each pose repaints it into
   the sheet's water. Every cel is painted, shown or not, into its sheet's water: give each later cel's first
@@ -152,5 +152,5 @@ about `crease?` radians through its pivot), with a `pivot`. `back?`, one of its 
 | falling rain, glitter on water | an instanced plane, items keyed for life, each its own phase | boil re-rolls a whole layer at once: twinkle each item on its own phase; fade items at an edge rather than dropping them |
 | a cycle: a wingbeat, a flicker | the cycle's drawings as one part's cels, `cel` picked by `m.frame` | a swap re-solves nothing; a flier's body rises as its wings beat down |
 | a light moving while the scene dissolves | the light a small painting on a nearer plane of its own, laid along its path | a light reserved in each held solve fades in place: a ghost |
-| a lamp pulsing | the emitter's `glow` keyed up and back | pulse the glow; dim with visibility only what should go dark |
+| a lamp pulsing | the emitter's `glow` rises then falls in two moves | pulse the glow; dim with visibility only what should go dark |
 | a flock passing through | its path starting and ending past the frame, or faded over a few frames | whole flocks appearing mid-frame read as a cut |

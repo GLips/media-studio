@@ -76,7 +76,7 @@ const visibilityBy = (rows: StampGateCardsVisibility) => ({ at }: PaintMoment) =
 export function stampGateCardsShot({ down = true, sitting = true, leaf = true }: { down?: boolean; sitting?: boolean; leaf?: boolean } = {}): StampGateShot {
   const evaluation = painting(STAMP_GATE_CARDS, { down, sitting, leaf });
   return {
-    camera: { stage: stampStage(CARDS, 2), fov: 35, lens: { bloom: 0, shutter: 'shut' }, plays: [] },
+    camera: { stage: stampStage(CARDS, 2), fov: 35, lens: { bloom: 0, shutter: 'shut' }, bindings: [] },
     planes: [{
       id: 'cards', depth: 1, source: layersOf(evaluation, leaf ? ['sky', 'collage', 'leaf'] : ['sky', 'collage']),
       occurrences: {
@@ -98,7 +98,7 @@ export const STAMP_GATE_CARDS_POSED_AT = { rest: 0, lying: 1 } as const;
 export function stampGateCardsPosedShot(): StampGateShot {
   const evaluation = painting(STAMP_GATE_CARDS, { down: true, sitting: false, leaf: false });
   return {
-    camera: { stage: stampStage(CARDS, 2), fov: 35, lens: { bloom: 0, shutter: 'shut' }, plays: [] },
+    camera: { stage: stampStage(CARDS, 2), fov: 35, lens: { bloom: 0, shutter: 'shut' }, bindings: [] },
     planes: [
       { id: 'sky', depth: 2, source: layersOf(evaluation, ['sky']) },
       {

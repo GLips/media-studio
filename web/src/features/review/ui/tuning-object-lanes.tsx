@@ -3,14 +3,15 @@ import * as stylex from '@stylexjs/stylex';
 import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { reviewTimelineFrameAt, reviewTimelineVisibleFrames, reviewTimelineXOf, type ReviewTimelineView } from '#lib/output/review/models/review-timeline-geometry.ts';
-import { actionSpanFrames } from '#lib/platform/tuning/models/action-strip.ts';
-import type { BoundProperty } from '#lib/platform/tuning/models/property-track.ts';
+import { repeatSpanFrames } from '#lib/platform/tuning/models/move-repeat.ts';
+import type { BoundProperty } from '#lib/platform/tuning/models/move-property.ts';
 import { retimePropertyKey, retimeTrackEvent } from '#lib/platform/tuning/models/property-retime.ts';
 import type { TuningJson, TuningKnob } from '#lib/platform/tuning/models/tuning.ts';
 import { colors } from '#web/shared/ui/theme.stylex.ts';
 import type { TuningLanesProps } from './tuning-lane-clock.ts';
 import { laneStyles as s } from './tuning-lane-styles.ts';
 import { tuningTime } from './tuning-time.ts';
+import { curveValue, useTuningCurveGesture } from './tuning-curve-gesture.ts';
 import { TuningTrackMark } from './tuning-track-mark.tsx';
 
 type Props = {dock: TuningLanesProps; view: ReviewTimelineView};
@@ -51,6 +52,7 @@ export function TuningPropertyRow({dock,view,knob}:Props & {knob:TuningKnob}) {
   const events = resolved.eventTracks?.find(p => p.id === id);
   const start = strip ? strip.from + strip.placement.at : 0;
   const linked = resolved.actionStrips?.filter(action => action.writes.includes(id)) ?? [];
+  const curveGesture = useTuningCurveGesture(dock, view, id, track);
   const previous = dock.beforeEdit?.propertyTracks?.find(t => t.id === id);
   return <Box {...stylex.props(s.row)}>
     <Box><UnstyledButton fz="xs" aria-pressed={dock.selected === id} title={knob.label} onClick={() => dock.onSelect(id)}
@@ -58,8 +60,8 @@ export function TuningPropertyRow({dock,view,knob}:Props & {knob:TuningKnob}) {
       {previous && <Box fz="xs" {...stylex.props(s.count)}>Dotted · Before edit</Box>}
       {!previous && !!track?.layer.runs.length && <Box fz="xs" {...stylex.props(s.count)}>Dotted · Original motion</Box>}
     </Box>
-    <Box {...stylex.props(s.track, track && s.propertyGraph)}
-      onClick={e => {dock.onSelect(id); dock.onSeek(reviewTimelineFrameAt(view,e.clientX-e.currentTarget.getBoundingClientRect().left));}}
+    <Box {...curveGesture} title={track && 'Drag the curve up or down to change a pose. Drag a point sideways to change its timing.'}
+      {...stylex.props(s.track, track && s.propertyGraph)}
       onDoubleClick={e => {
         const f = reviewTimelineFrameAt(view,e.clientX-e.currentTarget.getBoundingClientRect().left);
         if (!track || dock.disabled || f<track.from || f>=track.end) return;
@@ -70,11 +72,11 @@ export function TuningPropertyRow({dock,view,knob}:Props & {knob:TuningKnob}) {
       {track?.layer.runs.map(run => {
         const blendStart = Math.max(track.from,track.clock.toFrame(run.keys[0].at-run.before));
         const end = run.hold ? track.end : Math.min(track.end,track.clock.toFrame(run.keys[run.keys.length-1].at+run.after));
-        return <Box key={run.id} title="Keyed passage and blend" {...stylex.props(s.blendBand,s.span(x(blendStart)+'px',(x(end)-x(blendStart))+'px'))}/>;
+        return <Box key={run.id} title="Time affected by this pose" {...stylex.props(s.blendBand,s.span(x(blendStart)+'px',(x(end)-x(blendStart))+'px'))}/>;
       })}
       {track && <PropertyGraph track={track} view={view} previous={previous}/>}
       {linked.map(action => {
-        const from = action.from+action.placement.at, width = actionSpanFrames(action.placement,action.tailFrames);
+        const from = action.from+action.placement.at, width = repeatSpanFrames(action.placement,action.tailFrames);
         return width > 0 && from < action.end && <Box key={action.id} title={action.label} {...stylex.props(s.band,s.span(x(from)+'px',(x(Math.min(action.end,from+width))-x(from))+'px'))}/>;
       })}
       {dock.selected === id && track?.layer.runs.flatMap(run => {
@@ -98,25 +100,29 @@ export function TuningPropertyRow({dock,view,knob}:Props & {knob:TuningKnob}) {
         const f = track.clock.toFrame(k.at), min = track.min, max = track.max;
         if (f < track.from || f >= track.end) return null;
         const top = typeof k.value === 'number' && min !== undefined && max !== undefined ? 100-100*(k.value-min)/(max-min) : 50;
-        return <TuningTrackMark key={run.id+'/'+(k.id ?? k.at)} dock={dock} id={id} view={view} frame={f} top={clamp(top,10,90)}
-          stepFrame={d => track.clock.toFrame(k.at+d)} text="◆" label={knob.label+' · '+tuningTime(f,resolved.fps)+' · '+JSON.stringify(k.value)} move={(frame,dy) => {
+        return <TuningTrackMark key={run.id+'/'+(k.id ?? i)} dock={dock} id={id} view={view} frame={f} top={clamp(top,10,90)}
+          stepFrame={d => track.clock.toFrame(k.at+d)} nudgeValue={typeof k.value === 'number' && min !== undefined && max !== undefined ? (track.step ?? (max-min)/100)/(max-min) : undefined}
+          remove={() => ({...track.layer, runs: track.layer.runs.flatMap(r => {
+            if (r !== run) return [r];
+            const keys = r.keys.filter(key => key !== k);
+            return keys.length ? [{...r, keys}] : [];
+          })})} text="◆"  label={knob.label+' · '+tuningTime(f,resolved.fps)+' · '+JSON.stringify(k.value)} move={(frame,dy) => {
             let value = k.value;
             if (dy && typeof value === 'number' && min !== undefined && max !== undefined) {
-              const raw = value+dy*(max-min), step = track.step;
-              value = clamp(step ? min+Math.round((raw-min)/step)*step : raw,min,max);
+              value = curveValue(value,dy,min,max,track.step);
             }
             return retimePropertyKey(track,run.id,i,frame,value);
           }}/>;
       }))}
       {strip && start < strip.end && <TuningTrackMark dock={dock} view={view} id={id} frame={start}
-        end={Math.min(strip.end,start+Math.max(1,actionSpanFrames(strip.placement,strip.tailFrames)))}
+        end={Math.min(strip.end,start+Math.max(1,repeatSpanFrames(strip.placement,strip.tailFrames)))}
         text={strip.label+' ×'+strip.placement.count} label={strip.label+' · '+tuningTime(start,resolved.fps)} move={desired => {
           const frame = clamp(desired,strip.from,strip.end-1);
           return {frame,value:{...strip.placement,at:frame-strip.from}};
         }}/>}
       {strip && start < strip.end && strip.placement.count > 0 && dock.selected === id && <TuningTrackMark dock={dock} view={view} id={id}
         frame={Math.min(strip.end-1,Math.round(start+strip.placement.count*strip.placement.period))} top={75}
-        text="↔" label={strip.label+' period at fixed count'} move={desired => {
+        text="↔" label={strip.label+' · drag to change speed'} move={desired => {
           const period = Math.max(1,(clamp(desired,start+1,strip.end)-start)/strip.placement.count);
           return {frame:Math.min(strip.end-1,Math.round(start+period*strip.placement.count)),value:{...strip.placement,period}};
         }}/>}

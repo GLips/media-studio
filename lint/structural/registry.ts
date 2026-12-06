@@ -2,6 +2,7 @@
 // list rather than the check directly: an unregistered check fails its spec.
 
 import type { StructuralCheck } from './check-context.ts';
+import { authoredMotionCheck } from './checks/authored-motion.ts';
 import { brushAssetsCheck } from './checks/brush-assets.ts';
 import { capabilityMatchCheck } from './checks/capability-match.ts';
 import { barrelDiscoverabilityCheck } from './checks/barrel-discoverability.ts';
@@ -41,6 +42,7 @@ import { tokenEqualityCheck } from './checks/token-equality.ts';
 
 export const STRUCTURAL_CHECKS: readonly StructuralCheck[] = [
   declaredTreeCheck,
+  authoredMotionCheck,
   importPolicyCheck,
   timingOwnershipCheck,
   sceneOwnershipCheck,

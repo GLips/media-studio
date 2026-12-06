@@ -4,7 +4,7 @@
 // starts again at the top. A lone drop over the street measures its own blur, and the post sliding across it the
 // film's shutter (shot/shutter). Its documents are one painting's layers.
 
-import type { PaintCameraPlay, PaintCameraShutter } from '#lib/paint/animation/models/paint-camera.ts';
+import type { PaintCameraBinding, PaintCameraShutter } from '#lib/paint/animation/models/paint-camera.ts';
 import type { LayerNode, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
 import { painting, type PaintingSourceModule } from '#lib/paint/document/models/painting-source.ts';
@@ -82,15 +82,15 @@ export function stampGateRainAt(at: number): PlaneInstance[] {
 }
 
 /** The camera focused on the street, its aperture `aperture`. */
-const focusOnStreet = (aperture: number): PaintCameraPlay => ({
-  clip: { kind: 'focus', value: { focus: STAMP_GATE_RAIN_DEPTHS.street, aperture } }, clock: { at: 0 }, origin: 'the camera focuses on the street',
+const focusOnStreet = (aperture: number): PaintCameraBinding => ({
+  clip: { kind: 'focus', value: { focus: STAMP_GATE_RAIN_DEPTHS.street, aperture } }, origin: 'the camera focuses on the street',
 });
 
 /** A shot of the street and `rain`, still, its lens's `shutter` as given; `post` puts the post between the rain's depths. */
-function streetShot(rain: (at: number) => readonly PlaneInstance[], { shutter, post, plays }: { shutter: PaintCameraShutter; post: boolean; plays: readonly PaintCameraPlay[] }): StampGateShot {
+function streetShot(rain: (at: number) => readonly PlaneInstance[], { shutter, post, bindings }: { shutter: PaintCameraShutter; post: boolean; bindings: readonly PaintCameraBinding[] }): StampGateShot {
   const evaluation = painting(STAMP_GATE_RAIN_PAINTING);
   return {
-    camera: { stage: stampStage(RAIN_FRAME, RAIN_MARGIN), fov: 35, lens: { bloom: 0, shutter }, plays },
+    camera: { stage: stampStage(RAIN_FRAME, RAIN_MARGIN), fov: 35, lens: { bloom: 0, shutter }, bindings },
     planes: [
       { id: 'street', depth: STAMP_GATE_RAIN_DEPTHS.street, source: layersOf(evaluation, ['wall', 'road']) },
       ...(post ? [{ id: 'post', depth: STAMP_GATE_RAIN_DEPTHS.post, source: layersOf(evaluation, ['post']) }] : []),
@@ -100,7 +100,7 @@ function streetShot(rain: (at: number) => readonly PlaneInstance[], { shutter, p
 }
 
 /** The rain falling over the street, past the post, focused on the street. */
-export const stampGateRainShot = (): StampGateShot => streetShot(stampGateRainAt, { shutter: STAMP_GATE_RAIN.shutter, post: true, plays: [focusOnStreet(1.5)] });
+export const stampGateRainShot = (): StampGateShot => streetShot(stampGateRainAt, { shutter: STAMP_GATE_RAIN.shutter, post: true, bindings: [focusOnStreet(1.5)] });
 
 /** Where the lone drop is at scene second `at`: falling at depth 1.5 down column 60, at 60 px at STAMP_GATE_LONE_DROP_AT. */
 export const STAMP_GATE_LONE_DROP_AT = 0.125;
@@ -114,7 +114,7 @@ const loneDropY = (at: number) => 60 + STAMP_GATE_RAIN.speed * (at - STAMP_GATE_
 export function stampGateLoneDropShot(kind: 'none' | 'sharp' | 'defocused' | 'blurred' | 'recycled'): StampGateShot {
   const rain = (at: number) => (kind === 'none' ? [] : [dropAt(kind === 'recycled' ? `drop-${Math.round(at * 1000)}` : 'drop', 60, loneDropY(at), 1.5)]);
   const shut = kind === 'sharp' || kind === 'defocused';
-  return streetShot(rain, { shutter: shut ? 'shut' : STAMP_GATE_RAIN.shutter, post: false, plays: kind === 'defocused' ? [focusOnStreet(3)] : [] });
+  return streetShot(rain, { shutter: shut ? 'shut' : STAMP_GATE_RAIN.shutter, post: false, bindings: kind === 'defocused' ? [focusOnStreet(3)] : [] });
 }
 
 /** How far the lone drop falls while the shutter's open, frame px. */

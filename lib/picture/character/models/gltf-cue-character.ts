@@ -4,8 +4,9 @@
 //
 // The animation is a `{ time, weight }` per clip. Blending lerps weights, as three.js's mixer mixes clips, and a clip's
 // time is only ever its own. A move fades its clip in inside `sample`, so its time is exact through the fade: leave
-// its cue's `by` a cut. What it fades out holds at the time it had when the move began.
+// the move's entrance duration at zero. What it fades out holds at the time it had when the move began.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { defineCueCharacter, type CueCharacter, type CueColumn, type CueMove, type CueSlider } from '#lib/timing/character-cues/models/cue-character.ts';
 import type { CuePatch, CuePath } from '#lib/timing/character-cues/models/cue-state.ts';
 
@@ -86,11 +87,12 @@ export function gltfCueCharacter<
   const weightPaths = Object.keys(clips).map((name) => `animation.${name}.weight`) as readonly CuePath<S>[];
   const move = (play: GltfClipMove<M>): CueMove<S> => {
     const length = manifest.clips[play.clip], fade = play.fade ?? DEFAULT_FADE_SECONDS;
+    const fadeIn = performance(0, [{ at: 0, duration: fade, to: 1 }]);
     return {
       // A return fades weights back; each clip's playhead holds, never scrubbing backwards.
       writes: ['animation'], returns: weightPaths, ...(play.markers && { markers: play.markers }), ...(!play.loop && { seconds: length }),
-      sample: (s, entry) => {
-        const own = play.loop ? s % length : Math.min(s, length), into = fade > 0 ? Math.min(1, s / fade) : 1;
+      build: entry => s => {
+        const own = play.loop ? s % length : Math.min(s, length), into = fadeIn(s);
         const animation = mapValues(entry.animation, (was, name) => (name === play.clip
           ? { time: own, weight: into + (1 - into) * was.weight }
           : { time: was.time, weight: (1 - into) * was.weight }));

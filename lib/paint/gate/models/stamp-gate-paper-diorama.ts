@@ -8,7 +8,7 @@ import { compilePaintingSelection } from '#lib/paint/document/models/painting-do
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
 import { painting, type PaintingSourceModule } from '#lib/paint/document/models/painting-source.ts';
 import { WATERCOLOUR_PIGMENTS } from '#lib/paint/materials/models/paint-watercolour-pigments.ts';
-import { paintCameraPlay } from '#lib/paint/animation/models/paint-camera.ts';
+import { bindPaintCamera } from '#lib/paint/animation/models/paint-camera.ts';
 import { stampCanonicalJson } from '#lib/paint/painting/models/stamp-canonical.ts';
 import type { StampPictureRgba } from '#lib/paint/painting/models/stamp-plane.ts';
 import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
@@ -114,7 +114,7 @@ function stampGatePaperDioramaSky(): StampPictureRgba {
 export function stampGatePaperDioramaShot(build: ThreeSource['build']): StampGateShot {
   const focus = paperDioramaFocus({ focus: VIEW.depth, aperture: VIEW.aperture, pitch: PAPER_DIORAMA_PITCH });
   return {
-    camera: { stage: stage(), fov: VIEW.fov, lens: { bloom: 0, shutter: 'shut' }, plays: [paintCameraPlay({ kind: 'focus', value: focus }, { clock: { at: 0 }, origin: 'the diorama focus' })] },
+    camera: { stage: stage(), fov: VIEW.fov, lens: { bloom: 0, shutter: 'shut' }, bindings: [bindPaintCamera({ kind: 'focus', value: focus }, { origin: 'the diorama focus' })] },
     light: STAMP_GATE_PAPER_DIORAMA_LIGHT.light,
     planes: [
       { id: 'sky', depth: 3, source: { kind: 'picture', extent: { kind: 'everywhere' }, pictureAt: () => Promise.resolve(stampGatePaperDioramaSky()) } },

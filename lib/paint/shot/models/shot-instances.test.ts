@@ -82,8 +82,8 @@ test('an instanced plane held on twos reads its items on twos', () => {
 
 /** A drop at depth 1 under a camera focused at depth 3, its aperture `aperture`, and its items at rest. */
 function focusedDrop(aperture: number) {
-  const plays: PaintedShotProps['camera']['plays'] = [{ clip: { kind: 'focus', value: { focus: 3, aperture } }, clock: { at: 0 }, origin: 'the camera focuses on the street' }];
-  const shot = compilePaintedShot({ camera: { ...camera, plays }, span, planes: [plane('street', 3), instanced('rain', [item('a', 1)])] }, []).shot!;
+  const bindings: PaintedShotProps['camera']['bindings'] = [{ clip: { kind: 'focus', value: { focus: 3, aperture } }, origin: 'the camera focuses on the street' }];
+  const shot = compilePaintedShot({ camera: { ...camera, bindings }, span, planes: [plane('street', 3), instanced('rain', [item('a', 1)])] }, []).shot!;
   return { shot, items: () => shotExposureItems(shot.instanced, shot.motion, { at: paintMoment(0), shutter: null }, paintCameraDepthLooks(shot.camera, 0)) };
 }
 

@@ -2,6 +2,7 @@
 // Node for clearance), how a part reads over the grounds a scene names, the decode, timecode and beat square, and the
 // inks and plates a frame mixes. Runs without a browser; reel/hud.tsx draws it.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import type { Point, Rect } from '#lib/picture/frame/models/geometry.ts';
 import type { FrameSize, VideoFormat } from '#lib/picture/frame/models/frame.ts';
 import { MONO_ADVANCE_EM, MONO_CAP_EM } from '#lib/picture/type/models/faces.ts';
@@ -66,9 +67,15 @@ export const REFERENCE_SECTIONS: readonly ReelHudSection[] = [
   'SQUASH & STRETCH', 'KINETIC TYPE', 'GENERATIVE GRID', '3D / DEPTH', 'VARIABLE FONTS', 'PARTICLES ×12 000', 'EDIT / RHYTHM', 'HIRE ME',
 ].map((title, k) => ({ at: 4 * k * REFERENCE_SPB, title }));
 
+/** The same section cut drives the label's ink and its clearance box. */
+export function hudSectionAt(sections: readonly ReelHudSection[], t: number) {
+  const cuts = sections.map(({ at }, index) => ({ at, duration: 0, to: (prior: number) => Math.max(prior, index) }));
+  return performance(-1, cuts)(t + 1e-6);
+}
+
 function reelHudLayoutFor(props: ReelHudLayoutProps, t: number, format: VideoFormat) {
   const { size = 20, title = 'CLAUDE', subtitle = 'MOTION REEL 2026', sections = REFERENCE_SECTIONS, beatOf = (s: number) => s / REFERENCE_SPB, beatsPerBar = 4 } = props;
-  const i = sections.findLastIndex((s) => s.at <= t + 1e-6);
+  const i = hudSectionAt(sections, t);
   const label = i < 0 ? null : sectionLabel(i, sections[i].title);
   return reelHudLayout({ size, title, subtitle, readout: props.readout ?? defaultReadout(beatOf, format), label, beatsPerBar, frame: format });
 }
@@ -174,8 +181,11 @@ export function reelHudDecode(text: string, since: number, { duration, schedule,
   return shown.map(({ char, locked }, i) => {
     if (locked || !chars[i].trim()) return { char: chars[i], state: 'locked' };
     const reveal = ((schedule.reveal * i) / chars.length) * duration;
-    if (since < reveal - 1e-6) return { char: '', state: 'hidden' };
-    return { char, state: since < reveal + 1 / fps - 1e-6 ? 'new' : 'scramble' };
+    const state = performance<ReelHudCell['state']>('hidden', [
+      { at: reveal, duration: 0, to: 'new' },
+      { at: reveal + 1 / fps, duration: 0, to: 'scramble' },
+    ], (_, to) => to)(since + 1e-6);
+    return { char: state === 'hidden' ? '' : char, state };
   });
 }
 

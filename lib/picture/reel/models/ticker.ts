@@ -1,6 +1,7 @@
 // ticker.ts: TickerBands' model: the reference's poses, looks and moves, the hero's line, and the smear arithmetic.
 // ticker-layout.ts lays the glyphs out; lib/picture/reel/studio/ticker.tsx draws them.
 
+import { performance, type Move } from '#lib/platform/tuning/models/move.ts';
 import type { FrameSize } from '#lib/picture/frame/models/frame.ts';
 import { shutterOpensAt, smearSigma } from '#lib/picture/lens/models/lens-shutter.ts';
 import { mixGlyphPose, tickerBreathAt, type GlyphPose, type TickerBreath, type TickerPose } from './ticker-layout.ts';
@@ -106,6 +107,11 @@ export function tickerExposure(block: (t: number) => number, t: number, shutter:
 
 type HeroGlyph = { char: string; axes: GlyphAxes; x: number };
 
+/** A band's exponential arrival. After 36 decay times the remaining travel rounds away. */
+export function tickerSettle(at: number, decay: number, to: number): Move<number> {
+  return { at, duration: 36 * decay, to, ease: u => -Math.expm1(-36 * u) };
+}
+
 /** The hero's glyphs (and its number's place) at `t`, centred on the frame: the breath, eased into the hold once held. */
 export function tickerHeroLine(t: number, { word, count, size, breath, poses, heldAt, phase, frame }: {
   word: string;
@@ -117,7 +123,7 @@ export function tickerHeroLine(t: number, { word, count, size, breath, poses, he
   phase: number;
   frame: FrameSize;
 }) {
-  const held = heldAt === null ? 0 : 1 - Math.exp(-Math.max(0, t - heldAt) / poses.hold.settle);
+  const held = heldAt === null ? 0 : performance(0, [tickerSettle(heldAt, poses.hold.settle, 1)])(t);
   const poseAt = (i: number) => mixGlyphPose(mixGlyphPose(poses.light, poses.bold, tickerBreathAt(t, i, breath, phase)), poses.hold, held);
   const chars = count ? [...word, ' '] : [...word];
   const slots: GlyphLineSlot[] = chars.map((char, i) => {

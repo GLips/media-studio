@@ -1,3 +1,4 @@
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { drawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -38,7 +39,7 @@ const painting = compileStampPaintRecipe(stampPaintRecipe(WET, (paint) => {
     pass.stroke('a', { brush, well: { paint: ink }, size: 10, path: [{ x: 0, y: 0 }, { x: 50, y: 0 }] });
     pass.stroke('b', { brush, well: { paint: ink }, size: 10, path: [{ x: 0, y: 20 }, { x: 50, y: 20 }] });
   }));
-  paint.group('boat', { composite: 'opaque', motion: { keys: [{ at: 1, x: 0, y: 0 }, { at: 3, x: 100, y: 0 }] } }, (group) => group.passage('hull', { wetHistory: false }, (pass) => {
+  paint.group('boat', { composite: 'opaque', motion: { x: performance(0, [{ at: 1, duration: 2, to: 100 }]) } }, (group) => group.passage('hull', { wetHistory: false }, (pass) => {
     pass.stroke('a', { brush, well: { paint: ink }, size: 10, path: [{ x: 0, y: 50 }, { x: 50, y: 50 }] });
     pass.stroke('b', { brush, well: { paint: ink }, size: 10, path: [{ x: 0, y: 60 }, { x: 50, y: 60 }] });
   }));

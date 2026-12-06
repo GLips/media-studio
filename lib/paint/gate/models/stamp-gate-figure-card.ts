@@ -68,7 +68,7 @@ export const STAMP_GATE_FIGURE_CARD: PaintingSourceModule<typeof figureCardPrope
 /** The figures on one still plane, the figure card not yet revealed unless `revealed`. */
 export function stampGateFigureCardShot(revealed = true): StampGateShot {
   return {
-    camera: { stage: stampStage(FRAME, 2), fov: 35, lens: { bloom: 0, shutter: 'shut' }, plays: [] },
+    camera: { stage: stampStage(FRAME, 2), fov: 35, lens: { bloom: 0, shutter: 'shut' }, bindings: [] },
     planes: [{ id: 'figures', depth: 1, source: layersOf(painting(STAMP_GATE_FIGURE_CARD, { revealed }), ['figure', 'sticker'], { at: 0 }) }],
   };
 }
@@ -203,7 +203,7 @@ export function stampGateFigureImageShot(placing: StampGateFigurePlacing, reveal
     ? shotPlace(shotFigure(evaluation, 'figure', { at }), near)
     : { ...near, source: layersOf(evaluation, placing === 'grounded' ? ['shadow', 'figure'] : ['figure'], { ground: 'transparent', at }) };
   return {
-    camera: { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, plays: [] },
+    camera: { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, bindings: [] },
     planes: [stampGateFootagePlane(stage), figure, { id: 'sticker', depth: 1.5, source: layersOf(evaluation, ['sticker'], { ground: 'transparent', at }) }],
   };
 }

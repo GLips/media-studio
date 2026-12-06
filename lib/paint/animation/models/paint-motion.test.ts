@@ -10,8 +10,10 @@ import { stampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe.
 import type { StampGroupOptions, StampPaintEnvironment } from '#lib/paint/painting/models/stamp-paint-recipe-types.ts';
 import { paintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
-import { paintMotionPlay, type PaintMotion, type PaintMotionNode } from './paint-motion-compile.ts';
-import { paintKeyed } from './paint-keyed.ts';
+import { bindPaintNode, type PaintMotion, type PaintMotionNode } from './paint-motion-compile.ts';
+import { mixPaintNumbers } from './paint-value.ts';
+import { motionCurves } from '#lib/picture/motion/models/motion.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import type { PaintPoseClip } from './paint-motion-clips.ts';
 import { paintMotionFrameAt } from './paint-motion-frame.ts';
 import { buildPaintMotion, type PaintMotionBuild } from './paint-motion.ts';
@@ -59,12 +61,15 @@ const close = (a: StampPoint, b: StampPoint, what: string, within = 1e-6) => ass
 const body = { id: 'frog', clock: { hold: 2 }, pins: { chest: { at: { x: 200, y: 200 }, reach: 150 } } } satisfies PaintMotionNode<'chest'>;
 const outline = { id: 'frog-ink', parent: 'frog', marks: { wobble: {} } } satisfies PaintMotionNode;
 const puff: PaintPoseClip<'chest'> = {
-  kind: 'poses', value: paintKeyed([{ at: 0, value: { chest: { scale: 1 } } }, { at: 0.4, value: { chest: { scale: 1.3 } }, curve: 'out' }, { at: 1, value: { chest: { scale: 1 } } }]),
+  kind: 'poses', value: performance({ chest: { scale: 1 } }, [
+    { at: 0, duration: 0.4, to: { chest: { scale: 1.3 } }, ease: motionCurves.quadratic.entrance },
+    { at: 0.4, duration: 0.6, to: { chest: { scale: 1 } } },
+  ], mixPaintNumbers),
 };
 
 test('a frame is the same in any order, render frames inside one hold share keys, and a key names one map', () => {
   const painting = paintingOf([square('frog'), square('frog-ink')]);
-  const build = () => built(buildPaintMotion(painting, { nodes: [body, outline], plays: [paintMotionPlay(body, puff, { clock: { at: 0.1, loop: { period: 1 } }, origin: 'puff' })], foldCheck: { from: 0, to: 3 } }));
+  const build = () => built(buildPaintMotion(painting, { nodes: [body, outline], bindings: [bindPaintNode(body, puff, { origin: 'puff' })], foldCheck: { from: 0, to: 3 } }));
   const probe = { x: 260, y: 180 };
   const read = (motion: PaintMotion, t: number) => [...paintMotionFrameAt(motion, paintMoment(t))].map(([id, s]) => `${id} ${s.warp?.key} ${JSON.stringify(s.warp?.map(probe))}`).join('\n');
   const times = Array.from({ length: 90 }, (_, i) => i / 30);
@@ -91,9 +96,9 @@ test('a point goes through its own bend and placement, then its parent\'s, as a 
   const painting = paintingOf([square('p'), square('c', { from: { x: 0, y: 0 }, to: { x: 40, y: 0 } })]);
   const motion = built(buildPaintMotion(painting, {
     nodes: [parent, child],
-    plays: [
-      paintMotionPlay(parent, { kind: 'poses', value: { near: { x: 20 } } }, { clock: { at: 0 }, origin: 'nudge' }),
-      paintMotionPlay(child, { kind: 'place', value: { x: 300, y: 0 } }, { clock: { at: 0 }, origin: 'carry' }),
+    bindings: [
+      bindPaintNode(parent, { kind: 'poses', value: { near: { x: 20 } } }, { origin: 'nudge' }),
+      bindPaintNode(child, { kind: 'place', value: { x: 300, y: 0 } }, { origin: 'carry' }),
     ],
   }));
   const state = paintMotionFrameAt(motion, paintMoment(0)).get('c')!;
@@ -105,13 +110,12 @@ test('a point goes through its own bend and placement, then its parent\'s, as a 
 test('placements outside every bend compose into one lay about the node\'s pivot', () => {
   const parent = { id: 'p', pivot: { x: 100, y: 0 }, pins: { all: { at: { x: 0, y: 0 }, reach: 1e6 } } } satisfies PaintMotionNode<'all'>;
   const child = { id: 'c', parent: 'p', pivot: { x: 0, y: 50 }, pins: { all: { at: { x: 0, y: 0 }, reach: 1e6 } } } satisfies PaintMotionNode<'all'>;
-  const clock = { at: 0 };
   const motion = built(buildPaintMotion(paintingOf([square('p'), square('c')]), {
     nodes: [parent, child],
-    plays: [
-      paintMotionPlay(child, { kind: 'poses', value: { all: { scale: 2 } } }, { clock, origin: 'grow' }),
-      paintMotionPlay(child, { kind: 'place', value: { x: 0, y: 0, rotation: Math.PI / 2 } }, { clock, origin: 'turn' }),
-      paintMotionPlay(parent, { kind: 'place', value: { x: 5, y: 0, scale: 3 } }, { clock, origin: 'zoom' }),
+    bindings: [
+      bindPaintNode(child, { kind: 'poses', value: { all: { scale: 2 } } }, { origin: 'grow' }),
+      bindPaintNode(child, { kind: 'place', value: { x: 0, y: 0, rotation: Math.PI / 2 } }, { origin: 'turn' }),
+      bindPaintNode(parent, { kind: 'place', value: { x: 5, y: 0, scale: 3 } }, { origin: 'zoom' }),
     ],
   }));
   const state = paintMotionFrameAt(motion, paintMoment(0)).get('c')!;
@@ -128,16 +132,13 @@ test('placements outside every bend compose into one lay about the node\'s pivot
 const beat = (direction: number) => ({ kind: 'flutter', at: { x: 0, y: 0 }, direction, least: 0.3, period: 0.5 }) as const;
 
 test('two flutters with crossed axes give different keys for different maps, even at one spread', () => {
-  // Codex's collision: one node, a flutter across x until 1 s, then one across y; equal spreads at 0.75 s and 1.75 s.
   const wings = { id: 'butterfly' } satisfies PaintMotionNode;
-  const motion = built(buildPaintMotion(paintingOf([square('butterfly')]), {
-    nodes: [wings],
-    plays: [
-      paintMotionPlay(wings, beat(0), { clock: { at: 0, until: 1 }, origin: 'across x' }),
-      paintMotionPlay(wings, beat(Math.PI / 2), { clock: { at: 1 }, origin: 'across y' }),
-    ],
-  }));
-  const [a, b] = [0.75, 1.75].map((t) => paintMotionFrameAt(motion, paintMoment(t)).get('butterfly')!.warp!);
+  const painting = paintingOf([square('butterfly')]);
+  const at = (direction: number) => {
+    const motion = built(buildPaintMotion(painting, {nodes:[wings], bindings:[bindPaintNode(wings, beat(direction), {origin:'wings'})]}));
+    return paintMotionFrameAt(motion, paintMoment(.75)).get('butterfly')!.warp!;
+  };
+  const a = at(0), b = at(Math.PI / 2);
   const probe = { x: 20, y: 30 };
   assert.notDeepEqual(a.map(probe), b.map(probe), 'the maps differ');
   assert.notEqual(a.key, b.key, 'so their keys do');
@@ -164,9 +165,9 @@ test('a live child is posed by its own pins alone, and its parent\'s breath reac
   } satisfies PaintMotionNode<'puff'>;
   const motion = built(buildPaintMotion(paintingOf([square('body'), { id: 'sac', from: { x: 180, y: 260 }, to: { x: 220, y: 260 } }]), {
     nodes: [chest, sac],
-    plays: [
-      paintMotionPlay(chest, { kind: 'breathe', pin: 'chest', amount: 0.05, period: 2 }, { clock: { at: 0 }, origin: 'breath' }),
-      paintMotionPlay(sac, { kind: 'poses', value: paintKeyed([{ at: 0, value: { puff: { scale: 1 } } }, { at: 1, value: { puff: { scale: 1.9 } } }]) }, { clock: { at: 0 }, origin: 'puff' }),
+    bindings: [
+      bindPaintNode(chest, { kind: 'breathe', pin: 'chest', amount: 0.05, period: 2 }, { origin: 'breath' }),
+      bindPaintNode(sac, { kind: 'poses', value: performance({ puff: { scale: 1 } }, [{ at: 0, duration: 1, to: { puff: { scale: 1.9 } } }], mixPaintNumbers) }, { origin: 'puff' }),
     ],
   }));
   assert.equal(paintMotionFrameAt(motion, paintMoment(0)).get('sac'), undefined, 'at rest it draws as written');
@@ -184,12 +185,11 @@ test('the build names conflicts, missing pins and groups, a hold in seconds, a b
   const painting = paintingOf([square('frog'), square('pond')]);
   const problems = problemsOf(buildPaintMotion(painting, {
     nodes: [body, { id: 'tadpole' }, { id: 'frog' }, { id: 'pond', clock: { hold: 2 }, marks: { wobble: { amount: 100, scale: 10 } } }],
-    plays: [
-      paintMotionPlay(body, puff, { clock: { at: 0, loop: { period: 1 } }, origin: 'puff' }),
-      paintMotionPlay(body, { kind: 'breathe', pin: 'chest', amount: 0.02, period: 3 }, { clock: { at: 2 }, origin: 'breath' }),
+    bindings: [
+      bindPaintNode(body, puff, { origin: 'puff' }),
+      bindPaintNode(body, { kind: 'breathe', pin: 'chest', amount: 0.02, period: 3 }, { origin: 'breath' }),
       // SAFETY: a pin the node lacks, as a scene written without the types would name it.
-      paintMotionPlay(body, { kind: 'breathe', pin: 'throat' as 'chest', amount: 0.1, period: 2 }, { clock: { at: 0 }, origin: 'gulp' }),
-      paintMotionPlay(body, { kind: 'poses', value: {} }, { clock: { at: 0, hold: 1.5 }, origin: 'held' }),
+      bindPaintNode(body, { kind: 'breathe', pin: 'throat' as 'chest', amount: 0.1, period: 2 }, { origin: 'gulp' }),
     ],
   }));
   assert.deepEqual(problems, [
@@ -197,11 +197,10 @@ test('the build names conflicts, missing pins and groups, a hold in seconds, a b
     'frog is declared twice',
     'pond: its wobble of 100 px at 10 px can fold paint; keep the amount under 1.33 px at that scale',
     'gulp moves pins \'throat\', which frog doesn\'t have',
-    'held: its hold is 1.5 frames, not a whole number from 1',
-    'breath writes deform on frog\'s pin \'chest\' from 2s while puff still does (without end)',
+    'breath writes deform on frog\'s pin \'chest\', already bound by puff',
   ]);
-  const shove: PaintPoseClip<'chest'> = { kind: 'poses', value: paintKeyed([{ at: 0, value: { chest: { x: 0 } } }, { at: 1, value: { chest: { x: 140 } } }]) };
-  const folds = problemsOf(buildPaintMotion(painting, { nodes: [body], plays: [paintMotionPlay(body, shove, { clock: { at: 0 }, origin: 'shove' })], foldCheck: { from: 0, to: 1 } }));
+  const shove: PaintPoseClip<'chest'> = { kind: 'poses', value: performance({ chest: { x: 0 } }, [{ at: 0, duration: 1, to: { chest: { x: 140 } } }], mixPaintNumbers) };
+  const folds = problemsOf(buildPaintMotion(painting, { nodes: [body], bindings: [bindPaintNode(body, shove, { origin: 'shove' })], foldCheck: { from: 0, to: 1 } }));
   assert.equal(folds.length, 1);
   assert.match(folds[0], /^frog: at 0\.\d+s its warp folds near .*frog's pin 'chest' moves paint there most/);
 });
@@ -209,8 +208,8 @@ test('the build names conflicts, missing pins and groups, a hold in seconds, a b
 test('a fold of π flips paint over its crease through the pivot, and the fold check lets it be', () => {
   const card = { id: 'card', pivot: { x: 200, y: 100 } } satisfies PaintMotionNode;
   const painting = paintingOf([square('card')]);
-  const flip = paintKeyed([{ at: 0, value: 0 }, { at: 1, value: Math.PI, curve: 'inOut' }]);
-  const build = buildPaintMotion(painting, { nodes: [card], plays: [paintMotionPlay(card, { kind: 'fold', angle: flip }, { clock: { at: 0 }, origin: 'flip' })], foldCheck: { from: 0, to: 1.5 } });
+  const flip = performance(0, [{ at: 0, duration: 1, to: Math.PI, ease: motionCurves.quadratic.standard }]);
+  const build = buildPaintMotion(painting, { nodes: [card], bindings: [bindPaintNode(card, { kind: 'fold', angle: flip }, { origin: 'flip' })], foldCheck: { from: 0, to: 1.5 } });
   const motion = built(build);
   const warp = paintMotionFrameAt(motion, paintMoment(1.2)).get('card')!.warp!;
   // A level crease through (200, 100): along it nothing moves; across it, y mirrors.
@@ -223,14 +222,17 @@ test('a fold of π flips paint over its crease through the pivot, and the fold c
 test('a strained and folded group\'s reach holds every frame\'s corners', () => {
   const card = { id: 'card', pivot: { x: 0, y: 400 } } satisfies PaintMotionNode;
   const painting = paintingOf([square('card')]);
-  const land = paintKeyed([{ at: 0, value: { x: 0, y: 0 } }, { at: 0.5, value: { x: 0.4, y: -0.2 } }, { at: 1, value: { x: 0, y: 0 } }]);
-  const tip = paintKeyed([{ at: 0, value: 0 }, { at: 1, value: 2.5 }]);
+  const land = performance({ x: 0, y: 0 }, [
+    { at: 0, duration: 0.5, to: { x: 0.4, y: -0.2 } },
+    { at: 0.5, duration: 0.5, to: { x: 0, y: 0 } },
+  ], mixPaintNumbers);
+  const tip = performance(0, [{ at: 0, duration: 1, to: 2.5 }]);
   const motion = built(buildPaintMotion(painting, {
     nodes: [card],
-    plays: [
-      paintMotionPlay(card, { kind: 'strain', value: land }, { clock: { at: 0 }, origin: 'land' }),
-      paintMotionPlay(card, { kind: 'fold', angle: tip, crease: 0.3 }, { clock: { at: 0 }, origin: 'tip' }),
-      paintMotionPlay(card, { kind: 'place', value: { x: 0, y: 0, scale: 1.5 } }, { clock: { at: 0 }, origin: 'grow' }),
+    bindings: [
+      bindPaintNode(card, { kind: 'strain', value: land }, { origin: 'land' }),
+      bindPaintNode(card, { kind: 'fold', angle: tip, crease: 0.3 }, { origin: 'tip' }),
+      bindPaintNode(card, { kind: 'place', value: { x: 0, y: 0, scale: 1.5 } }, { origin: 'grow' }),
     ],
   }));
   const moments = Array.from({ length: 25 }, (_, f) => paintMoment(f / 24));

@@ -1,3 +1,4 @@
+export { performance, toward, by, resolveMoveTimes, type MoveTime, type Performance, type Move, type AngleMove } from '#lib/platform/tuning/models/move.ts';
 // api.ts: the studio's conveniences for a project's video.tsx or stills.tsx, in one import: `#studio`. A scene may import
 // anything else in a feature's studio/ or models/ folder too, as `#lib/<area>/<feature>/<role>/<file>`.
 
@@ -5,7 +6,7 @@ export { BrandLogo, brandLogoFor, type StudioBrand, type StudioBrandLogo } from 
 export { Blockout, type BlockoutShape, type BlockoutSubject } from '#lib/footage/previs/studio/blockout.tsx';
 export { dollyMove, orbitMove, pushInMove, type BlockoutLookAt, type BlockoutMove } from '#lib/footage/previs/models/blockout-camera.ts';
 export { FlatBlockout, type FlatPiece, type FlatPieceKind, type FlatViewMoves } from '#lib/footage/previs/studio/flat-blockout.tsx';
-export type { FlatKey, FlatPose, FlatView } from '#lib/footage/previs/models/flat-blockout-pose.ts';
+export type { FlatMoves, FlatPose, FlatView } from '#lib/footage/previs/models/flat-blockout-pose.ts';
 export { transcriptLines, type FootageTranscript } from '#lib/footage/transcript/models/footage-transcript.ts';
 export type { SpokenWord } from '#lib/footage/transcript/models/spoken-word.ts';
 export { libraryFootage, type LibraryFootage, type LibraryScreenWaypoint, type LibrarySpeechEdits, type LibraryTranscriptFile } from '#lib/footage/library/models/library-footage.ts';
@@ -26,7 +27,7 @@ export { LibraryAudio, type LibraryAudioProps } from '#lib/footage/library/studi
 export type { RecordedSpeech, SpokenPause, SpokenRemoval, SpokenStretch, SpokenUnheard } from '#lib/timing/voice/models/recorded-speech.ts';
 export { inputLogKeyStrikes, inputLogWaypoints, parseRecorderInputLog, type InputEvent, type InputLog, type InputLogCoordinates, type InputModifier, type InputWaypoint } from '#lib/footage/input-log/models/input-log.ts';
 export { beatGrid, steadyBeatGrid, type BeatGrid } from '#lib/timing/timeline/models/beat-grid.ts';
-export { assertKeysInOrder, camAt, camFit, camTop, camWhole, clampCam, lerpCam, pagePoint, rectToScreen, scaleFor, screenPoint, screenRect, view, viewOf, viewOfScreenRect, viewScale, type Cam, type Shot, type View } from '#lib/picture/camera/models/camera.ts';
+export { assertKeysInOrder, camFit, camTop, camWhole, clampCam, lerpCam, pagePoint, rectToScreen, scaleFor, screenPoint, screenRect, view, viewOf, viewOfScreenRect, viewScale, type Cam, type Shot, type View } from '#lib/picture/camera/models/camera.ts';
 export { applyAffine, centerOf, inflate, multiplyAffine, union, type AffineMatrix, type Point, type Rect } from '#lib/picture/frame/models/geometry.ts';
 export { Capture, CaptureMotion, CaptureStates, CaptureSwap } from '#lib/footage/capture/studio/capture.tsx';
 export { areStudioFontsLoaded, loadStudioFaces, useStudioFontsReady, whenStudioFontsLoaded, type StudioFontFile } from '#lib/picture/type/studio/fonts.ts';
@@ -40,13 +41,13 @@ export { CaptionKeycap, pillCaptions } from '#lib/picture/captions/studio/pill-c
 export { type WordPopCaptionPlate, wordPopCaptionBand, wordPopCaptions } from '#lib/picture/captions/studio/word-pop-captions.tsx';
 export { FilmGrain, Vignette } from '#lib/picture/film/studio/grade.tsx';
 export { ClickToBlur, ConfirmDialog, DrawPath, EndCard, GlassCard, MotionTitle, NativeMenu, ODOMETER_DIGIT_EM, Odometer, Phone, SPLIT_LABEL_STRIP, SectionCard, SplitCompare, WordReveal, phoneView, splitLeftRect, splitRightRect, wordRevealFinish, type OdometerMode, type OdometerProps, type SplitSide, type WordRevealTiming } from '#lib/picture/kit/studio/kit.tsx';
-export { backOutEase, clamp, latchCurve, lerp, motionCurves, motionDurations, off, on, perceptualSpring, powerOutEase, seg, sineInOutEase, stagger, staggerFinish, type CurveRoles, type EaseFn, type PerceptualSpring, type SettlingCurve, type StaggerFrom, type StaggerTiming } from '#lib/picture/motion/models/motion.ts';
+export { backOutEase, clamp, latchCurve, lerp, motionCurves, motionDurations, perceptualSpring, powerOutEase, sineInOutEase, stagger, staggerFinish, type CurveRoles, type EaseFn, type PerceptualSpring, type SettlingCurve, type StaggerFrom, type StaggerTiming } from '#lib/picture/motion/models/motion.ts';
 export { foldAbout, foldMatrix, type FoldMatrix } from '#lib/picture/motion/models/fold.ts';
 export { CONTACT_SHARPNESS, STRAIN_ROUND, contactLoad, mixStrain, scaleStrain, strainAbout, strainAffine, strainAlong, strainAlongPath, strainAlongVelocity, strainCssMatrix, strainEllipse, strainExtent, strainMatrix, strainMatrix3, strainOfContact, strainOfLift, type Strain } from '#lib/picture/motion/models/strain.ts';
 export { ShutterBlur } from '#lib/picture/film/studio/motion-blur.tsx';
 export { momentEarlier, REEL_SHUTTER, shutterOpensAt, shutterTravel, smearSigma } from '#lib/picture/lens/models/lens-shutter.ts';
 export { motionAttrs, motionEchoAttrs, pieceMotionAttrs, unmeasuredAttrs, useMotionTag, type MotionTag } from '#lib/picture/measurement/studio/motion-tag.ts';
-export { ClickRipple, ClipToBox, Cursor, CursorPath, Glass, Highlight, Spotlight, Tag, TakeCursor, Text, Wash, cursorAt, offscreen, type CursorKey } from '#lib/picture/kit/studio/overlays.tsx';
+export { ClickRipple, ClipToBox, Cursor, CursorPath, Glass, Highlight, Spotlight, Tag, TakeCursor, Text, Wash, mixCursorPoint, offscreen } from '#lib/picture/kit/studio/overlays.tsx';
 export { hashRandom, randomSeedFromKey, seededRandom } from '#lib/picture/motion/models/random.ts';
 export { SEEDED_SCATTER_ATTEMPTS, seededScatter, type SeededScatterArea, type SeededScatterItem, type SeededScatterOptions } from '#lib/picture/motion/models/scatter.ts';
 // The reel pieces: the high-energy register of music-led videos (skills/video-motion/references/reel-pieces.md).
@@ -63,7 +64,7 @@ export { columnDiscCells, columnFieldHeight, columnFieldPoint, columnNoise, type
 export { columnBallAt, columnCameraAt, columnFieldCameraAt, columnFieldFrame, topDownPose } from '#lib/picture/reel/models/column-field-motion.ts';
 export { columnTitaniumMaterial } from '#lib/picture/reel/studio/column-field-materials.ts';
 export { FieldFlash, GlyphField, ShockRing } from '#lib/picture/reel/studio/glyph-field.tsx';
-export { GLYPH_FIELD_COLORS, GLYPH_SHAPES, glyphFieldLayout, glyphPunchScale, glyphRegroupPlan, glyphWaveArrivals, type GlyphCell, type GlyphClip, type GlyphFieldSlot, type GlyphFilterStep, type GlyphFilterTiming, type GlyphFront, type GlyphHit, type GlyphImplode, type GlyphKey, type GlyphLayout, type GlyphPunch, type GlyphRegroup, type GlyphShape, type GlyphShapeKey, type GlyphWave } from '#lib/picture/reel/models/glyph-field.ts';
+export { GLYPH_FIELD_COLORS, GLYPH_SHAPES, glyphFieldLayout, glyphPunchScale, glyphRegroupPlan, glyphWaveArrivals, type GlyphCell, type GlyphMoves, type GlyphFieldSlot, type GlyphFilterStep, type GlyphFilterTiming, type GlyphFront, type GlyphHit, type GlyphImplode, type GlyphLayout, type GlyphPunch, type GlyphRegroup, type GlyphShape, type GlyphWave } from '#lib/picture/reel/models/glyph-field.ts';
 export { glyphFieldFrame, parseGlyphColor, type GlyphDraw, type GlyphFieldFrame, type GlyphFieldProps, type GlyphRest, type GlyphSample } from '#lib/picture/reel/models/glyph-field-frame.ts';
 export { ReelHud, type ReelHudProps } from '#lib/picture/reel/studio/hud.tsx';
 export { REEL_HUD_BOOT_DECODE, REEL_HUD_GLYPHS, REEL_HUD_PALETTE, REEL_HUD_SLOTS, REEL_HUD_SWAP_DECODE, reelHudBoxPoints, reelHudBoxes, reelHudDecode, reelHudGrounds, reelHudLitSquare, reelHudPlateMix, reelHudReadGrounds, reelHudTimecode, reelHudToneOver, reelHudToneWeights, type ReelHudCell, type ReelHudDecodeSchedule, type ReelHudGround, type ReelHudLayoutProps, type ReelHudPalette, type ReelHudRead, type ReelHudSection, type ReelHudSlot, type ReelHudTone } from '#lib/picture/reel/models/hud.ts';
@@ -93,10 +94,9 @@ export {
   type CueMove, type CueSlider,
 } from '#lib/timing/character-cues/models/cue-character.ts';
 export { cueAnticipationMove, cueMovingHoldMove, cueSettleMove } from '#lib/timing/character-cues/models/cue-acting-moves.ts';
-export type { CueBlend, CueEaseCurve, CueSpring } from '#lib/timing/character-cues/models/cue-blend.ts';
-export type { CueBreakdownRow, CueCast, CueColumnCell, CueFrame, CueKeyRow, CueMoveCall, CueMoveEnd, CueRow, CueRowSet, CueVector } from '#lib/timing/character-cues/models/cue-score.ts';
+export type { CharacterMove, CueCast, CueColumnCell, CueFrame, CueMoveCall, CueMoveEnd, CueRowSet, CueVector } from '#lib/timing/character-cues/models/cue-score.ts';
 export type { CueLeaf, CueLeafPath, CueNumberPath, CuePatch, CuePath, CueState } from '#lib/timing/character-cues/models/cue-state.ts';
-export { cueSecondsOf, cueTimeSeconds, type CueAnchor, type CueClock, type CueNamesOfClock, type CueOffset, type CueSeconds, type CueTime } from '#lib/timing/character-cues/models/cue-time.ts';
+export { type CueClock, type CueNamesOfClock } from '#lib/timing/character-cues/models/cue-time.ts';
 export { compileCueScore, type CueScore } from '#lib/timing/character-cues/models/cue-tracks.ts';
 export {
   drawingSchedule, redrawSeed, type DrawingCadence, type DrawingPhase, type DrawingSchedule, type RedrawToken, type ScheduledDrawing,
@@ -159,7 +159,7 @@ export type { ActingFailure } from '#lib/picture/film/models/acting-marks.ts';
 export { stampPaintRecipe } from '#lib/paint/painting/models/stamp-paint-recipe.ts';
 export { compileStampPaintRecipe, type CompiledStampPaint } from '#lib/paint/painting/models/stamp-paint-recipe-compile.ts';
 export type {
-  StampApplicationOptions, StampDepositGeometry, StampFillOptions, StampGroupOptions, StampGroupScope, StampKeyedMaterial, StampKnockoutOptions, StampKnockoutScope, StampLiftOptions,
+  StampApplicationOptions, StampDepositGeometry, StampFillOptions, StampGroupOptions, StampGroupScope, StampMovingMaterial, StampKnockoutOptions, StampKnockoutScope, StampLiftOptions,
   StampMarkPaintOptions, StampMaskSettings, StampPaintEnvironment, StampPaintMaterial, StampPaintPaper, StampPaintRecipe, StampPaintScope, StampPassageDefaults, StampPassageOptions,
   StampPassageScope, StampPlacementOptions, StampPreparation, StampStrokeOptions, StampToolOptions, StampUnmaskSettings, StampWaterOptions, StampWell,
 } from '#lib/paint/painting/models/stamp-paint-recipe-types.ts';
@@ -185,7 +185,7 @@ export type { StampNoiseField, StampPaintField } from '#lib/paint/painting/model
 export type { StampGroupMotion, StampGroupPaper } from '#lib/paint/painting/models/stamp-group-motion.ts';
 export type { StampWarpMap } from '#lib/paint/painting/models/stamp-group-warp.ts';
 export { paintMoment, type PaintMoment, type StampGroupFrameState, type StampPaintFrameAt, type StampPaintFrameState } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
-export type { StampMaterialKeys } from '#lib/paint/painting/models/stamp-material-keys.ts';
+export type { StampMaterialMoves } from '#lib/paint/painting/models/stamp-material-moves.ts';
 export type { StampStrokePoint, StampPlacement } from '#lib/paint/brush/models/stamp-placement.ts';
 export { STAMP_PRESSURE_PROFILES, type StampPressureCurve, type StampPressureProfileName, type StampStrokeHand } from '#lib/paint/brush/models/stamp-stroke-hand.ts';
 export { type BrushRef, type StampBlend, type StampBrush, type StampBrushMedia } from '#lib/paint/brush/models/stamp-brush.ts';
@@ -232,15 +232,14 @@ export { hasSubjectTag, SUBJECT_WELL_KNOWN_TAGS, type SubjectWellKnownTag } from
 // Painted motion (plan 1): nodes over a compiled painting's groups, with pins and how their marks live (a live node
 // registers its poser), clips played through clocks written as parts, evaluated per frame into StampPainting's `frame`.
 export { buildPaintMotion, type PaintMotionBuild } from '#lib/paint/animation/models/paint-motion.ts';
-export { paintMotionPlay, type PaintWobbleMarks, type PaintLivePose, type PaintLivePoser, type PaintMarks, type PaintMotion, type PaintMotionNode, type PaintMotionPlay } from '#lib/paint/animation/models/paint-motion-compile.ts';
+export { bindPaintCamera, type PaintCameraBinding } from '#lib/paint/animation/models/paint-camera.ts';
+export { bindPaintNode, type PaintWobbleMarks, type PaintLivePose, type PaintLivePoser, type PaintMarks, type PaintMotion, type PaintMotionNode, type PaintMotionBinding } from '#lib/paint/animation/models/paint-motion-compile.ts';
 export { paintMotionFrameAt } from '#lib/paint/animation/models/paint-motion-frame.ts';
 export { paintIdHash, paintIdPhase, type PaintMotionClip, type PaintPlaceClip, type PaintPose, type PaintPoseClip } from '#lib/paint/animation/models/paint-motion-clips.ts';
 export type { PaintPartPin, PaintPin, PaintPinRig, PaintPlacementMove, PaintRadialPin } from '#lib/paint/animation/models/paint-pins.ts';
 // Values in time (the paint skill's shots): a constant or a function of the moment, keyed with curves.
-export { presentationValueAt, type PaintKeyed, type PresentationValue } from '#lib/paint/animation/models/paint-value.ts';
-export { paintKeyed, paintKeyedAccent, paintKeyedHit, type PaintKey, type PaintKeyedOptions } from '#lib/paint/animation/models/paint-keyed.ts';
-export type { PaintCurve } from '#lib/paint/animation/models/paint-curves.ts';
-export { type PaintNodeClock, type PaintPlayClock, type PaintPlayLoop } from '#lib/paint/animation/models/paint-clock.ts';
+export { presentationValueAt, mixPaintNumbers, type PresentationValue } from '#lib/paint/animation/models/paint-value.ts';
+export { type PaintNodeClock } from '#lib/paint/animation/models/paint-clock.ts';
 export { PAINT_ANIMATION_FPS } from '#lib/paint/painting/models/stamp-group-motion.ts';
 // Pigment paint: a style that paints in pigment names its medium and pigments; a deposit lays a colour or a mixture.
 export { PAINT_MEDIA, TITANIUM_WHITE, type PaintMedium, type PaintSheen } from '#lib/paint/materials/models/paint-medium.ts';
@@ -319,7 +318,7 @@ export { illuminate, lightSpill, SHOT_LIGHT_SPILLS_MOST, type ShotLightSpill } f
 export { neon, neonFlickerValue, neonTubes, type Neon, type NeonFlicker, type NeonOptions, type NeonSpill, type NeonTubesParams } from '#lib/paint/shot/models/shot-neon.ts';
 export type {
   CoverFrame, InstancedPlaneProps, OccurrenceKey, OccurrenceProps, OccurrenceRig, PaintedShotProps, PaintedTexture, PictureSource, PinPoint, PlaneInstance,
-  PlaneLay, PlaneMask, PlaneProps, RigPart, RigPartPose, RigPose, ScreenPin, ShotNodePlay, ThreeSource,
+  PlaneLay, PlaneMask, PlaneProps, RigPart, RigPartPose, RigPose, ScreenPin, ShotNodeBinding, ThreeSource,
 } from '#lib/paint/shot/models/shot-props.ts';
 export type { PaintShotCamera, PaintShotLens } from '#lib/paint/animation/models/paint-camera-build.ts';
 export { PaintedShot, PaintedShotCanvas } from '#lib/paint/shot/studio/painted-shot.tsx';
@@ -327,7 +326,7 @@ export { PaintedShot, PaintedShotCanvas } from '#lib/paint/shot/studio/painted-s
 export { defineVideoTuning, type VideoTuningBinding, type VideoTuning } from '#lib/picture/composition/studio/video-tuning.ts';
 /** Describe a bounded value, a choice of treatments, or an arrival curve. */
 export { combineTuningGizmos, defineTuningGizmo } from '#lib/platform/tuning/models/tuning-gizmo.ts';
-export { definePoseJoint, definePoseChecks, type PoseBreakage } from '#lib/platform/tuning/models/pose-joint.ts';
+export { definePoseJoint, constrainJointAngle, definePoseChecks, type PoseBreakage } from '#lib/platform/tuning/models/pose-joint.ts';
 export { colorKnob, tuningColor } from '#lib/platform/tuning/models/color-knob.ts';
 export { withTuningField } from '#lib/platform/tuning/studio/tuning-field.ts';
 export { withTuningComparison } from '#lib/platform/tuning/models/tuning-comparison.ts';
@@ -343,11 +342,10 @@ export { sectionLength } from '#lib/timing/storyboard/models/section-length.ts';
 export { tuningMomentFrame, withTimingEdge } from '#lib/timing/storyboard/models/timing-edge.ts';
 export { directionBeat, directablePart, type DirectablePart } from '#lib/platform/tuning/models/tuning-object.ts';
 export { numberDomain, jointDomain, pointDomain, choiceDomain, type PropertyDomain } from '#lib/platform/tuning/models/property-domain.ts';
-export { composePropertyLayers, drivenProperty } from '#lib/platform/tuning/models/property-layers.ts';
-export { propertyTrack, bindPropertyTrack, type PropertyTrack, type BoundProperty, type PropertyClock } from '#lib/platform/tuning/models/property-track.ts';
+export { moveProperty, bindMoveProperty, type PropertyTrack, type BoundProperty, type PropertyClock } from '#lib/platform/tuning/models/move-property.ts';
 export { setPropertyKey, type PropertyKeys, type PropertyRun } from '#lib/platform/tuning/models/property-keys.ts';
-export { actionStrip, bindActionStrip, actionSpanFrames, type ActionPlacement, type ActionExposure } from '#lib/platform/tuning/models/action-strip.ts';
-export { eventTrack, bindEventTrack, type TrackEvent, type EventEdits } from '#lib/platform/tuning/models/event-track.ts';
+export { repeatControl, bindRepeat, repeatSpanFrames, type ActionPlacement } from '#lib/platform/tuning/models/move-repeat.ts';
+export { cueControl, bindCueControl, type TrackEvent, type EventEdits } from '#lib/platform/tuning/models/move-cue.ts';
 export { tuningGroups } from '#lib/platform/tuning/models/tuning-groups.ts';
 export { rhythmFrames, type RhythmPacing } from '#lib/platform/tuning/models/tuning-rhythm.ts';
 export type { Tuning, TuningBeat, TuningCanvasGrip, TuningCurveValue, TuningEditor, TuningGroup, TuningJson, TuningKnob, TuningMoment, TuningPlacement, TuningPoint, TuningRect, TuningSpan, TuningSubject, TuningTake, TuningTrack, TuningValues, ResolvedTuning } from '#lib/platform/tuning/models/tuning.ts';

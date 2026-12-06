@@ -2,19 +2,19 @@
 // order; a write blends from the value its control held as it began (a snapshot) to its target, which a move makes a
 // moving one. On each control the later write wins, so a wave keeps its arm while a new expression takes the face.
 //
-// Everything here is a pure function of the score and the time sampled: snapshots and move entries are memoised, but
-// what they hold doesn't depend on which frame asked first.
+// Each property's moves compile from its previous pose. Compiled samplers and clip entries are cached across seeks.
 
 import { lookCadence, type LookCatalog } from '#lib/paint/techniques/models/look-catalog.ts';
 import { CUE_TIME_SLACK, drawingSchedule, type DrawingPhase, type DrawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
-import { cueBlendCurve, type CueBlend, type CueBlendCurve } from './cue-blend.ts';
+import { performance, resolveMoveTimes, type MoveTime } from '#lib/platform/tuning/models/move.ts';
+import { sceneSecondsOf } from '#lib/timing/timeline/models/scene-seconds.ts';
 import { isCueChoiceMove, type AnyCueCharacter, type CueCharacterState } from './cue-character.ts';
 import { cueColumnExposures, lagCueTracks, planCueColumns } from './cue-columns.ts';
-import type { CueBreakdownRow, CueCast, CueFrame, CueMoveEnd, CueRow, CueVector } from './cue-score.ts';
+import type { CharacterMove, CueCast, CueFrame, CueMoveEnd, CueVector } from './cue-score.ts';
 import {
   cuePatchLeaf, cueSchema, cueSchemaLeaves, cueStateFromLeaves, cueStateLeaves, mixCueLeaf, type CueLeaf, type CuePatch, type CueState,
 } from './cue-state.ts';
-import { cueSecondsOf, cueTimeSeconds, type CueClock, type CueNamesOfClock, type CueTime } from './cue-time.ts';
+import type { CueClock, CueNamesOfClock } from './cue-time.ts';
 
 /**
  * A compiled score: the frame at any scene time, and when its drawings start: each look's cadence from its cut, a
@@ -39,34 +39,38 @@ type Write = {
   readonly lands: number;
   readonly row: number;
   readonly target: (t: number) => CueLeaf;
-  readonly curve: CueBlendCurve;
+  readonly duration: number;
+  readonly ease?: (progress: number) => number;
+  readonly procedural?: boolean;
   readonly openMove?: boolean;
 };
 
 type StageState = { character: CueState; actor: { position: CueVector; squash: number }; camera: CueState };
 
 /** How a row plays a move: a move call's terms, all defaults for a choice's move. */
-type MoveTerms = { readonly align?: string; readonly rate?: number; readonly end?: CueMoveEnd; readonly until?: CueTime<string> };
+type MoveTerms = { readonly align?: string; readonly rate?: number; readonly end?: CueMoveEnd; readonly until?: MoveTime };
 
 type LookSpan = { readonly start: number; readonly look: string; readonly palette: string };
 
 export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacter, L extends LookCatalog, Camera extends CueState>(
-  clock: Clock, cast: CueCast<C, L, Camera>, rows: readonly CueRow<C, L, Camera, CueNamesOfClock<Clock>>[],
+  clock: Clock, cast: CueCast<C, L, Camera>, declarations: readonly CharacterMove<C, L, Camera, CueNamesOfClock<Clock>>[],
 ): CueScore<C, L, Camera> {
   const initial: StageState = { character: cast.character.initial, actor: { position: [0, 0, 0], squash: 1 }, camera: cast.camera };
   const schema = cueSchema(initial), start = cueStateLeaves(schema, initial);
   const tracks: Write[][] = schema.paths.map(() => []);
-  const timing = cueSecondsOf(clock);
-  const at = (time: CueTime<string>) => cueTimeSeconds(timing, time);
-  const curveOf = (blend: CueBlend | undefined, from: number) => cueBlendCurve(blend ?? 'cut', timing, from);
+  const clockSeconds = sceneSecondsOf(clock);
+  const times = (ref: MoveTime): MoveTime => typeof ref === 'object' && 'cue' in ref
+    ? clockSeconds.cue(ref.cue) * clock.fps + (ref.offset ?? 0) : ref;
+  const resolved = resolveMoveTimes(declarations.map(move => ({ ...move, at: times(move.at) })));
+  const rows = resolved.map(move => ({ ...move.to, duration: move.duration / clock.fps, ease: move.ease, on: move.on, overlap: move.overlap }));
+  const rowSeconds = resolved.map(move => move.at / clock.fps);
+  const untilSeconds = (at: MoveTime) => resolveMoveTimes([...resolved, { at: times(at), duration: 0 }]).at(-1)!.at / clock.fps;
   const where = (row: number) => `score for scene ${clock.id}, row ${row + 1}`;
 
-  const writePatch = (row: number, seconds: number, prefix: string, patch: CuePatch<CueState>, by: CueBlend | undefined, skip?: ReadonlySet<number>) => {
-    const curve = curveOf(by, seconds);
+  const writePatch = (row: number, seconds: number, prefix: string, patch: CuePatch<CueState>, timing: Pick<Write, 'duration' | 'ease'>) => {
     for (const leaf of cueSchemaLeaves(schema, prefix)) {
-      if (skip?.has(leaf)) continue;
       const value = cuePatchLeaf(patch, schema.paths[leaf].slice(prefix.length + 1));
-      if (value !== undefined) tracks[leaf].push({ start: seconds, lands: seconds, row, target: () => value, curve });
+      if (value !== undefined) tracks[leaf].push({ start: seconds, lands: seconds, row, target: () => value, ...timing });
     }
   };
 
@@ -74,13 +78,13 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
   const moves: { row: number; begins: number; ends: number; leaves: readonly number[]; returns: readonly number[]; end: CueMoveEnd }[] = [];
 
   /** Plays `move` from row `n` at `seconds` (its `align` marker landing there), writing its controls' tracks. */
-  function playMove(n: number, seconds: number, label: string, move: AnyCueCharacter['moves'][string], call: MoveTerms, by: CueBlend | undefined) {
+  function playMove(n: number, seconds: number, label: string, move: AnyCueCharacter['moves'][string], call: MoveTerms, timing: Pick<Write, 'duration' | 'ease'>) {
     const rate = call.rate ?? 1;
     if (!(rate > 0 && Number.isFinite(rate))) throw new Error(`${where(n)}: ${label}'s rate must be positive, not ${rate}`);
     const marker = call.align === undefined ? 0 : move.markers?.[call.align];
     if (marker === undefined) throw new Error(`${where(n)}: ${label} has no marker ${call.align}`);
     const begins = seconds - marker / rate;
-    const ends = call.until === undefined ? begins + (move.seconds ?? Infinity) / rate : at(call.until);
+    const ends = call.until === undefined ? begins + (move.seconds ?? Infinity) / rate : untilSeconds(call.until);
     if (!(ends > begins)) throw new Error(`${where(n)}: ${label} ends before it begins`);
     const leavesOf = (paths: readonly string[]) => [...new Set(paths.flatMap((path) => cueSchemaLeaves(schema, `character.${path}`)))];
     const leaves = leavesOf(move.writes), returns = move.returns ? leavesOf(move.returns) : leaves;
@@ -89,68 +93,69 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
     const index = moves.push({ row: n, begins, ends, leaves, returns, end: call.end ?? 'hold' }) - 1;
     const local = (t: number) => Math.min(Math.max(t - begins, 0), ends - begins) * rate;
     let memo: { seconds: number; patch: CuePatch<CueState> } | undefined;
+    let clip: ((s: number) => CuePatch<CueState>) | undefined;
     const sampleAt = (t: number) => {
       const s = local(t);
       // SAFETY: a character's moves sample its own state, and entryOf rebuilds exactly that state from its own schema.
-      if (memo?.seconds !== s) memo = { seconds: s, patch: move.sample(s, entryOf(index) as never, clock.fps) };
+      clip ??= move.build(entryOf(index) as never, clock.fps);
+      if (memo?.seconds !== s) memo = { seconds: s, patch: clip(s) };
       return memo.patch;
     };
-    const curve = curveOf(by, begins);
     for (const leaf of leaves) {
       const path = schema.paths[leaf].slice('character.'.length);
-      tracks[leaf].push({ start: begins, lands: Number.isFinite(ends) ? ends : begins, openMove: ends === Infinity, row: n, curve, target: (t) => cuePatchLeaf(sampleAt(t), path) ?? entryLeaves(index)[leaf] });
+      tracks[leaf].push({ start: begins, lands: Number.isFinite(ends) ? ends : begins, openMove: ends === Infinity, row: n, ...timing, procedural: true, target: (t) => cuePatchLeaf(sampleAt(t), path) ?? entryLeaves(index)[leaf] });
     }
   }
 
-  const rowSeconds = cueRowSeconds(rows, at, clock.fps, where);
   rows.forEach((row, n) => {
     const seconds = rowSeconds[n], { character } = cast;
-    if (isCueBreakdownRow(row)) {
-      const pose = character.poses[row.breakdown], posed = new Set(cueSchemaLeaves(schema, 'character').filter((leaf) =>
-        cuePatchLeaf(pose, schema.paths[leaf].slice('character.'.length)) !== undefined));
-      const drag = new Set((row.drag ?? []).flatMap((path) => {
-        const leaves = cueSchemaLeaves(schema, `character.${path}`);
-        if (!leaves.some((leaf) => posed.has(leaf))) throw new Error(`${where(n)}: breakdown ${row.breakdown} sets nothing of ${path}, so it can't drag`);
-        return leaves;
-      }));
-      writePatch(n, seconds, 'character', pose, row.by, drag);
-      return;
-    }
-    if (row.pose !== undefined) writePatch(n, seconds, 'character', character.poses[row.pose], row.by);
-    if (row.expression !== undefined) writePatch(n, seconds, 'character', character.expressions[row.expression], row.by);
-    for (const [name, value] of Object.entries(row.set ?? {})) {
+    const timing = { duration: row.duration, ease: row.ease };
+    if (row.pose !== undefined) writePatch(n, seconds, 'character', character.poses[row.pose], timing);
+    if (row.expression !== undefined) writePatch(n, seconds, 'character', character.expressions[row.expression], timing);
+    for (const [name, value] of Object.entries<number | string | ((entry: number) => number) | undefined>(row.set ?? {})) {
       if (value === undefined) continue;
       const choice = character.choices?.[name];
       if (choice) {
         const picked = typeof value === 'string' ? choice[value] : undefined;
         if (picked === undefined) throw new Error(`${where(n)}: ${name} has no value ${String(value)}`);
-        // A choice's move times itself from its row, so the row's `by` (an attitude's ease) doesn't slow it.
-        if (isCueChoiceMove(picked)) playMove(n, seconds, `${name} ${String(value)}`, picked, {}, 'cut');
-        else writePatch(n, seconds, 'character', picked, row.by);
+        // A choice's move times itself from its row, independently of the body reaching its pose.
+        if (isCueChoiceMove(picked)) playMove(n, seconds, `${name} ${String(value)}`, picked, {}, { duration: 0 });
+        else writePatch(n, seconds, 'character', picked, timing);
         continue;
       }
       const slider = character.sliders[name];
-      if (typeof value !== 'number' || !(value >= slider.min && value <= slider.max)) throw new Error(`${where(n)}: ${name} ${String(value)} is outside ${slider.min}–${slider.max}`);
       const leaf = schema.index.get(`character.${slider.path}`)!;
-      tracks[leaf].push({ start: seconds, lands: seconds, row: n, target: () => value, curve: curveOf(row.by, seconds) });
+      if (slider.angular) {
+        if (typeof value !== 'function') throw new TypeError(`${where(n)}: ${name} needs a directional goal or a literal displacement`);
+        const target = () => {
+          const preceding = tracks[leaf].findIndex(w => w.start >= seconds - CUE_TIME_SLACK);
+          const entry = leafAt(leaf, seconds, preceding);
+          if (typeof entry !== 'number') throw new TypeError(`Invalid angle at ${slider.path}`);
+          return value(entry);
+        };
+        tracks[leaf].push({ start: seconds, lands: seconds, row: n, target, ...timing });
+      } else {
+        if (typeof value !== 'number' || !(value >= slider.min && value <= slider.max)) throw new Error(`${where(n)}: ${name} ${String(value)} is outside ${slider.min}–${slider.max}`);
+        tracks[leaf].push({ start: seconds, lands: seconds, row: n, target: () => value, ...timing });
+      }
     }
-    if (row.position) writePatch(n, seconds, 'actor', { position: row.position }, row.by);
+    if (row.position) writePatch(n, seconds, 'actor', { position: row.position }, timing);
     if (row.squash !== undefined) {
       if (!(row.squash > 0)) throw new Error(`${where(n)}: squash must be positive, not ${row.squash}`);
-      writePatch(n, seconds, 'actor', { squash: row.squash }, row.by);
+      writePatch(n, seconds, 'actor', { squash: row.squash }, timing);
     }
-    if (row.camera) writePatch(n, seconds, 'camera', row.camera, row.by);
-    if (row.move) playMove(n, seconds, `move ${row.move.name}`, character.moves[row.move.name], row.move, row.by);
+    if (row.camera) writePatch(n, seconds, 'camera', row.camera, timing);
+    if (row.move) playMove(n, seconds, `move ${row.move.name}`, character.moves[row.move.name], row.move, timing);
   });
 
   // A returning move hands each of its controls back only where no later row has taken that control since it began.
   for (const [index, move] of moves.entries()) {
     const { end } = move;
     if (end === 'hold') continue;
-    const curve = curveOf(end.return, move.ends);
+    const duration = end.return / clock.fps;
     for (const leaf of move.returns) {
       if (tracks[leaf].some((w) => w.row !== move.row && w.start > move.begins && w.start <= move.ends)) continue;
-      tracks[leaf].push({ start: move.ends, lands: move.ends, row: move.row, curve, target: () => entryLeaves(index)[leaf] });
+      tracks[leaf].push({ start: move.ends, lands: move.ends, row: move.row, duration, target: () => entryLeaves(index)[leaf] });
     }
   }
 
@@ -201,7 +206,7 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
 
   const columnLeaves = plan.names.map((_, c) => schema.paths.flatMap((_path, leaf) => plan.leafColumn[leaf] === c ? [leaf] : []));
 
-  const { spans: looks, drawings } = lookSpans(cast.looks, rows.map((row, n) => ({ ...row, seconds: rowSeconds[n] })), clock);
+  const { spans: looks, drawings } = lookSpans(cast.looks, rows.map(({look, palette}, n) => ({ look, palette, seconds: rowSeconds[n] })), clock);
 
   return {
     drawings,
@@ -230,9 +235,6 @@ export function compileCueScore<Clock extends CueClock, C extends AnyCueCharacte
   };
 }
 
-const isCueBreakdownRow = <C extends AnyCueCharacter>(row: CueRow<C, LookCatalog, CueState, string> | CueBreakdownRow<C>): row is CueBreakdownRow<C> =>
-  row.breakdown !== undefined;
-
 function checkCueTracks(tracks: readonly (readonly Write[])[], paths: readonly string[], scene: string): void {
   for (const [leaf, track] of tracks.entries()) {
     for (let k = 1; k < track.length; k++) {
@@ -248,53 +250,44 @@ function checkCueTracks(tracks: readonly (readonly Write[])[], paths: readonly s
  * showing as its key, unblended: what a held exposure draws.
  */
 function cueTrackReader(tracks: readonly (readonly Write[])[], start: readonly CueLeaf[]) {
-  const snapshots = tracks.map(() => new Map<number, CueLeaf>());
-  const read = (leaf: number, t: number, upto = tracks[leaf].length, landed = false): CueLeaf => {
+  const compiled = tracks.map(() => new Map<number, (t: number) => CueLeaf>());
+  function read(leaf: number, t: number, upto = tracks[leaf].length, landed = false): CueLeaf {
     const track = tracks[leaf];
     let k = upto - 1;
     while (k >= 0 && track[k].start > t + CUE_TIME_SLACK) k--;
     if (k < 0) return start[leaf];
     const write = track[k];
     if (landed) return write.target(write.lands);
-    const s = Math.max(0, t - write.start), target = write.target(t);
-    if (s >= write.curve.settles) return target;
-    let from = snapshots[leaf].get(k);
-    if (from === undefined) snapshots[leaf].set(k, (from = read(leaf, write.start, k)));
-    return mixCueLeaf(from, target, write.curve.progress(s), s >= write.curve.arrives);
-  };
+    const time = Math.abs(t - write.start - write.duration) < 1e-10 ? write.start + write.duration : Math.max(write.start, t);
+    let sample = compiled[leaf].get(k);
+    if (!sample) {
+      if (write.procedural) {
+        const entry = read(leaf, write.start, k);
+        const entrance = performance(0, [{ at: write.start, duration: write.duration, to: 1, ease: write.ease }]);
+        sample = at => {
+          const weight = entrance(at), target = write.target(at);
+          return weight === 1 ? target : mixCueLeaf(entry, target, weight, false);
+        };
+      } else {
+        // Every consecutive pose on this property belongs to one performance. Interrupting one
+        // carries its incoming speed; a preceding clip supplies the base at the handoff.
+        let first = k;
+        while (first > 0 && !track[first - 1].procedural) first--;
+        const base = first ? read(leaf, track[first].start, first) : start[leaf];
+        sample = performance(base, track.slice(first, k + 1).map(w =>
+          ({ at: w.start, duration: w.duration, to: w.target(w.start), ease: w.ease })), (a, b, p) => mixCueLeaf(a, b, p, false));
+      }
+      compiled[leaf].set(k, sample);
+    }
+    return sample(time);
+  }
   return read;
 }
 
 /** Whether a control is still on its way to a key at `t`: its write there is blending in, or a move is playing it. */
 function cueTrackTravelling(track: readonly Write[], t: number): boolean {
   const write = track.findLast((w) => w.start <= t + CUE_TIME_SLACK);
-  return write !== undefined && (write.openMove === true || t - write.start < write.curve.settles - CUE_TIME_SLACK || t < write.lands - CUE_TIME_SLACK);
-}
-
-type TimedRow = { readonly breakdown?: undefined; readonly at: CueTime<string>; readonly pose?: string }
-  | { readonly breakdown: string; readonly bias?: number; readonly pose?: undefined };
-
-/**
- * Each row's time: a key's `at`; a breakdown's `bias` of the way between the pose keys listed nearest either side of
- * it, on the video frame nearest, so it keeps its place as they move.
- */
-function cueRowSeconds(rows: readonly TimedRow[], at: (time: CueTime<string>) => number, fps: number, where: (row: number) => string): number[] {
-  const keys = rows.map((row) => row.breakdown === undefined ? at(row.at) : NaN);
-  const isPoseKey = (m: number) => rows[m].breakdown === undefined && rows[m].pose !== undefined;
-  return rows.map((row, n) => {
-    if (row.breakdown === undefined) return keys[n];
-    const before = rows.findLastIndex((_, m) => m < n && isPoseKey(m)), after = rows.findIndex((_, m) => m > n && isPoseKey(m));
-    const name = `${where(n)}: breakdown ${row.breakdown}`;
-    if (before < 0 || after < 0) throw new Error(`${name} needs a pose key listed before it and one after`);
-    const from = keys[before], to = keys[after], bias = row.bias ?? 0.5;
-    if (!(bias > 0 && bias < 1)) throw new Error(`${name}: bias is its place between its keys, above 0 and below 1, not ${bias}`);
-    if (!(to - from > CUE_TIME_SLACK)) throw new Error(`${name} sits between rows ${before + 1} and ${after + 1}, but row ${after + 1} doesn't land after row ${before + 1}`);
-    const between = keys.findIndex((key, m) => isPoseKey(m) && key > from + CUE_TIME_SLACK && key < to - CUE_TIME_SLACK);
-    if (between >= 0) throw new Error(`${name} sits between rows ${before + 1} and ${after + 1}, but row ${between + 1}'s pose lands between them`);
-    const place = Math.round((from + bias * (to - from)) * fps) / fps;
-    if (!(place - from > CUE_TIME_SLACK && to - place > CUE_TIME_SLACK)) throw new Error(`${name}: at bias ${bias} it rounds onto a key's frame, for rows ${before + 1} and ${after + 1} land too close to pass between`);
-    return place;
-  });
+  return write !== undefined && (write.openMove === true || t - write.start < write.duration - CUE_TIME_SLACK || t < write.lands - CUE_TIME_SLACK);
 }
 
 /**

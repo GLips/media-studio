@@ -405,11 +405,11 @@ each group's:
 - `lay`: a placement about its pivot;
 - `warp`: a rest-to-scene map with a key naming it, sampled on a lattice over the group's painted layer;
 - `marks`: `written` with an optional redraw token, or `live`, compiled for this frame, with a key naming them;
-- `paintAt`: the time its keyed paint reads;
+- `paintAt`: the time its material performance reads;
 - `visibility`: 0 draws none of it.
 
 A group's painted layer, its film, depends only on its marks and
-the time its keyed paint reads, so the renderer keeps each film on the device's GPU cache
+the time its material performance reads, so the renderer keeps each film on the device's GPU cache
 (`stamp-paint-gpu-cache.ts`, one budget per device) under a key built from those, and equal keys must mean equal
 marks. A group's paint lives one of three ways:
 - **Stuck:** its film is carried, rigidly or bent by the warp. It's cheap, and blooms and edges ride along, but a
@@ -420,20 +420,20 @@ marks. A group's paint lives one of three ways:
 - **Boiling:** its source schedule supplies the token for its next set of marks. A presentation wobble displaces the finished film.
 
 A moved or bent layer is laid at four texels, then blended, so crayon keeps its tooth under sub-pixel motion. A
-recipe's own `motion`, `boil` (its drawing schedule) and keyed paint are evaluated
-into the same shape (`stampPaintFrameStateAt`): given marks replace a recipe's boil, and any other field both write is
-an error. A recipe's `motion` (`StampGroupMotion`, `stamp-group-motion.ts`) belongs to the recipe path and
-StampPainting alone: keys of placements, linear between them. A shot moves a group by a node's `place` play, whose
-`value` is a `PresentationValue` (`paint-value.ts`), keyed by `paintKeyed` or any function of the moment. A frame held on twos gives every group the keys it had, so it repaints nothing.
+recipe's placement and material sample the common performance. A material move names a physical destination so
+the pigment compositor can allocate each pigment before drawing. At exposure it samples the moves for each pigment
+amount, or for the gamma-encoded colour in flat paint. A drawing schedule supplies the recipe's boil token.
+`stampPaintFrameStateAt` combines the placement, material time and redraw token. A frame held on twos can reuse
+the whole group's film.
 
 **animation** writes that frame state, and the renderer never sees a scene, a pose or a clock.
 - **Shape sources** (`models/figure/`): a posed primitive figure, a construction of circles and capsules, or SVG paths.
   Each gives named parts, a silhouette, interior lines and anchors as regions.
 - **Motion** (`paint-motion.ts`, `paint-motion-compile.ts`): a node per moving group, built over the compiled
   painting, which gives each group's painted box. A node has pins and how its marks live; a live node
-  registers a poser, and motion keeps its posed marks by key. Plays of clips (`paint-motion-clips.ts`: poses,
-  breathe, sway, flutter, place) run through clocks written as parts (`paint-clock.ts`: at, rate, loop, hold,
-  freeze, until, on a 24 fps animation clock), compiled to steps in one order.
+  registers a poser, and motion keeps its posed marks by key. A binding attaches each source to its property.
+  Authored channels sample a performance. Breathe, sway and flutter apply procedural deformations, and a node hold
+  or freeze controls which drawing the shutter sees.
 - **Deformation as data** (`paint-deform.ts`): each bend a node's paint goes through in a frame is a value with every
   spatial parameter and its rounded amount; its map and its key are both read from it. A point goes through its own
   bend and placement, then its parent's, as a rig nests.
@@ -450,9 +450,9 @@ StampPainting alone: keys of placements, linear between them. A shot moves a gro
   which three.js fills (`painted-three-sources.ts`: `loadPaintedThreeSources` over painted textures supplied as
   handles with a hook drawing them each frame, a shot's by `createShotPaintedTextures`, `loadPaintedThree` supplying
   them from StampPainting) and any other renderer can. A painted plane's picture doesn't depend on the camera and is kept on the device while
-  its groups hold. The camera is one description: its plays, if any (none: at rest, every plane sharp), set `move`
-  (pan, dolly, zoom, roll), with moves that add to it (`blend: 'add'`), and `focus` (focus depth, aperture), each a
-  value in time (`paint-value.ts`, keyed by `paint-keyed.ts`), plus `fov` and a lens with one `bloom` and its `shutter`, seconds open or `'shut'` (built as 0 s; a shot leaving it out takes `paintFilmShutter`, half its film's frame). `paintCameraLensAt` gives each plane's view (a
+  its groups hold. The camera binds a pose (pan, dolly, zoom, roll) and a focus (depth, aperture), with rest and
+  sharp focus as their defaults. Both sample performances on the shutter clock. Its lens sets `bloom` and
+  `shutter` in seconds, or `'shut'`. A shot's default exposure lasts half a film frame. `paintCameraLensAt` gives each plane's view (a
   similarity) and defocus (a thin lens's circle of confusion, as gaussian sigma) at a time, through
   `paintCameraDepthLooks`, which gives them at any depth, as each instanced item takes them, and a depth in time
   read at the frame and at the shutter's ends, so a plane blurs along its approach; an instanced plane is

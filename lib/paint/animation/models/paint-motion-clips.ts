@@ -1,19 +1,12 @@
-// paint-motion-clips.ts: what a play plays, over the clip's own time (seconds, from 0): poses (pins' moves), strain
-// (squash and stretch about the node's pivot), fold (a card turning about a crease through its pivot) and place (a
-// group's rigid placement), each a value of the moment (paint-value.ts, keyed by paint-keyed.ts); and generators, pure
-// functions of their time: breathe (a pin's scale on a period), sway (a part bending from its root) and flutter (a
-// part folding toward its axis and opening again). The play's clock (paint-clock.ts) makes that time, and
-// paint-deform.ts the bend.
-//
-// A time below 0 reads as 0, so a clip waiting for its cue shows its first drawing.
+// A painted node binds its exposed pose to its placement, strain, fold or named pins.
+// Breathing, sway and flutter supply procedural deformations on the node's drawing clock.
 
 import type { Strain } from '#lib/picture/motion/models/strain.ts';
 import type { StampGroupPlacement } from '#lib/paint/painting/models/stamp-group-motion.ts';
 import type { PaintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
-import { clipSeconds, paintLaneClipAt, type ClipSeconds, type PaintLane } from './paint-clock.ts';
 import type { PaintPlacementMove } from './paint-pins.ts';
-import { presentationValueAt, presentationValueLength, presentationValueSnapsBetween, type PresentationValue } from './paint-value.ts';
+import { presentationValueAt, type PresentationValue } from './paint-value.ts';
 
 /** A pose names only the pins it moves; the rest are at rest. */
 export type PaintPose<P extends string> = Partial<Readonly<Record<P, PaintPlacementMove>>>;
@@ -54,26 +47,6 @@ export type PaintPlaceClip = { readonly kind: 'place'; readonly value: Presentat
 /** A clip moving pins: what a node's pin lane holds. */
 export type PaintPinClip<P extends string> = PaintPoseClip<P> | PaintBreatheClip<P>;
 export type PaintMotionClip<P extends string> = PaintPinClip<P> | PaintSwayClip | PaintFlutterClip | PaintStrainClip | PaintFoldClip | PaintPlaceClip;
-
-/** The clip's length in its own seconds: how long its value changes for (presentationValueLength), a generator for ever. */
-export function paintMotionClipLength(clip: PaintMotionClip<string>): ClipSeconds {
-  if (clip.kind === 'fold') return clipSeconds(presentationValueLength(clip.angle));
-  if (clip.kind === 'poses' || clip.kind === 'place' || clip.kind === 'strain') return clipSeconds(presentationValueLength(clip.value));
-  return clipSeconds(Infinity);
-}
-
-/** A clip's moment from a play's: its own seconds, a time below 0 read as 0. */
-export const paintClipMoment = (moment: PaintMoment): PaintMoment => ({ at: Math.max(0, moment.at), frame: Math.max(0, moment.frame) });
-
-/**
- * Whether the play writing `lane` at moments `a` and `b` means a jump between them: one play writing at both, its
- * clip's value snapping between the clip moments it reads then (presentationValueSnapsBetween).
- */
-export function paintLaneSnapsBetween<V>(lane: PaintLane<{ readonly value: PresentationValue<V> }>, a: PaintMoment, b: PaintMoment, animationFps: number): boolean {
-  const from = paintLaneClipAt(lane, a, animationFps), to = paintLaneClipAt(lane, b, animationFps);
-  if (!from || !to || from.play !== to.play) return false;
-  return presentationValueSnapsBetween(from.play.clip.value, paintClipMoment(from.moment), paintClipMoment(to.moment));
-}
 
 const CLIP_START: PaintMoment = { at: 0, frame: 0 };
 
@@ -146,19 +119,17 @@ export function paintMotionClipProblem(clip: PaintMotionClip<string>): string | 
 }
 
 /** The breathing pin's scale time s into the clip: 1 at its start and every period, 1 + amount half way. */
-export const paintBreatheScaleAt = ({ amount, period }: PaintBreatheClip<string>, time: ClipSeconds) => 1 + amount * (1 - Math.cos((2 * Math.PI * Math.max(0, time)) / period)) / 2;
+export const paintBreatheScaleAt = ({ amount, period }: PaintBreatheClip<string>, time: number) => 1 + amount * (1 - Math.cos((2 * Math.PI * Math.max(0, time)) / period)) / 2;
 
 /** How `pin` moves at clip moment `moment` of a clip moving pins: at rest where the clip leaves it out. */
 export function paintPinClipMoveAt<P extends string>(clip: PaintPinClip<P>, pin: P, moment: PaintMoment): PaintPlacementMove {
-  const at = paintClipMoment(moment);
-  // SAFETY: a clip's moment holds its own seconds.
-  if (clip.kind === 'breathe') return { scale: paintBreatheScaleAt(clip, clipSeconds(at.at)) };
-  return presentationValueAt(clip.value, at)[pin] ?? {};
+  if (clip.kind === 'breathe') return { scale: paintBreatheScaleAt(clip, moment.at) };
+  return presentationValueAt(clip.value, moment)[pin] ?? {};
 }
 
 /** The group's placement at clip moment `moment` of a place clip, its parts left out at rest. */
 export function paintPlaceClipAt(clip: PaintPlaceClip, moment: PaintMoment): StampGroupPlacement {
-  const { x = 0, y = 0, rotation = 0, scale = 1 } = presentationValueAt(clip.value, paintClipMoment(moment));
+  const { x = 0, y = 0, rotation = 0, scale = 1 } = presentationValueAt(clip.value, moment);
   return { x, y, rotation, scale };
 }
 
@@ -173,19 +144,19 @@ export function paintIdHash(text: string): number {
 export const paintIdPhase = (id: string) => (paintIdHash(id) % 10007) / 10007;
 
 /** How far the sway has turned its tip, radians, time s in, for a target of phase `phase`. */
-export function paintSwayAngleAt({ amount, length, period }: PaintSwayClip, phase: number, time: ClipSeconds): number {
+export function paintSwayAngleAt({ amount, length, period }: PaintSwayClip, phase: number, time: number): number {
   const t = Math.max(0, time), ramp = Math.min(1, (2 * t) / period), easeIn = ramp * ramp * (3 - 2 * ramp);
   return (amount / length) * easeIn * Math.sin(2 * Math.PI * (t / period + phase));
 }
 
 /** The strain at clip moment `moment` of a strain clip. */
-export const paintStrainClipAt = (clip: PaintStrainClip, moment: PaintMoment): Strain => presentationValueAt(clip.value, paintClipMoment(moment));
+export const paintStrainClipAt = (clip: PaintStrainClip, moment: PaintMoment): Strain => presentationValueAt(clip.value, moment);
 
 /** The fold's angle at clip moment `moment` of a fold clip, radians. */
-export const paintFoldClipAt = (clip: PaintFoldClip, moment: PaintMoment): number => presentationValueAt(clip.angle, paintClipMoment(moment));
+export const paintFoldClipAt = (clip: PaintFoldClip, moment: PaintMoment): number => presentationValueAt(clip.angle, moment);
 
 /** How open a flutter is, time s in, for a target of phase `phase`: 1 open, `least` closed. */
-export function paintFlutterSpreadAt({ least, period }: PaintFlutterClip, phase: number, time: ClipSeconds): number {
+export function paintFlutterSpreadAt({ least, period }: PaintFlutterClip, phase: number, time: number): number {
   const t = Math.max(0, time), ramp = Math.min(1, t / period), easeIn = ramp * ramp * (3 - 2 * ramp);
   return 1 - ((1 - least) * easeIn * (1 - Math.cos(2 * Math.PI * (t / period + phase)))) / 2;
 }

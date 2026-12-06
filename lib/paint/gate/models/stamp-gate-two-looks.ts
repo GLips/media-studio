@@ -64,7 +64,7 @@ export function stampGateTwoLooksShot(drawn: { readonly cells: ShotSlicesParams[
   const stage = stampStage(STAMP_GATE_FIGURE_FRAME, 2);
   const [wash, gouache] = stampGateTwoLooksEvaluations().map((evaluation) => shotFigure(evaluation, 'figure', { at: 0 }));
   const image = 'cells' in drawn ? slices({ source: wash, second: gouache }, stampGateTiles(drawn.cells)) : { wash, gouache }[drawn.look];
-  return { camera: { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, plays: [] }, planes: [stampGateFootagePlane(stage), shotPlace(image, { id: 'tiles', depth: 1 })] };
+  return { camera: { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, bindings: [] }, planes: [stampGateFootagePlane(stage), shotPlace(image, { id: 'tiles', depth: 1 })] };
 }
 
 /** The frames, RGB bytes: the tiles in cells and in rows, and each look placed alone. */

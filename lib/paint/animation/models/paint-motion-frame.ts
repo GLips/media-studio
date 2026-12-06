@@ -13,7 +13,7 @@ import type { StampGroupPlacement } from '#lib/paint/painting/models/stamp-group
 import { stampLiveGroupProblem, type PaintMoment, type StampGroupFrameState, type StampPaintFrameState } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 import type { CompiledStampGroup } from '#lib/paint/painting/models/stamp-paint-recipe-compile.ts';
 import type { StampPoint } from '#lib/paint/painting/models/stamp-region.ts';
-import { paintLaneClipAt, paintNodeTimeAt } from './paint-clock.ts';
+import { paintSourceAt, paintNodeTimeAt } from './paint-clock.ts';
 import {
   paintPlacementIsRest, paintPlacementRounded, paintRatioSteps, paintWarpChainKey, paintWarpChainMap,
   type PaintDeform, type PaintPinMoved, type PaintWarpChain,
@@ -26,7 +26,7 @@ import { PAINT_SIMILARITY_IDENTITY, paintPlacementOfSimilarity, paintSimilarityA
 /** Each of `level`'s pins moved at `t`, rounded; pins at rest left out. */
 function pinsMovedAt(level: CompiledPaintLevel, t: PaintMoment, animationFps: number): PaintPinMoved[] {
   return [...level.pins].flatMap(([name, { pin, lane }]) => {
-    const playing = paintLaneClipAt(lane, t, animationFps);
+    const playing = paintSourceAt(lane, t, animationFps);
     if (!playing) return [];
     const move = paintPlacementRounded(paintPinClipMoveAt(playing.play.clip, name, playing.moment));
     return paintPlacementIsRest(move) ? [] : [{ name, pin, move }];
@@ -39,24 +39,24 @@ export function paintLevelDeformsAt(node: CompiledPaintLevel, t: PaintMoment, fp
   const deforms: PaintDeform[] = [];
   const moves = withPins ? pinsMovedAt(node, t, fps) : [];
   if (moves.length) deforms.push({ owner, kind: 'pins', moves });
-  const flutter = paintLaneClipAt(node.flutter, t, fps);
+  const flutter = paintSourceAt(node.flutter, t, fps);
   if (flutter) {
     // A flutter is a fold toward its axis: open is flat, `least` the fold whose cosine it is.
     const { clip } = flutter.play, foldSteps = paintRatioSteps(Math.acos(paintFlutterSpreadAt(clip, node.phase, flutter.time)));
     if (foldSteps !== 0) deforms.push({ owner, kind: 'fold', pivot: clip.at, crease: clip.direction, foldSteps });
   }
-  const sway = paintLaneClipAt(node.sway, t, fps);
+  const sway = paintSourceAt(node.sway, t, fps);
   if (sway) {
     const angleSteps = paintRatioSteps(paintSwayAngleAt(sway.play.clip, node.phase, sway.time));
     const { root, direction, length } = sway.play.clip;
     if (angleSteps !== 0) deforms.push({ owner, kind: 'sway', root, direction, length, angleSteps });
   }
-  const strain = paintLaneClipAt(node.strain, t, fps);
+  const strain = paintSourceAt(node.strain, t, fps);
   if (strain) {
     const { x, y } = paintStrainClipAt(strain.play.clip, strain.moment), strainSteps = [paintRatioSteps(x), paintRatioSteps(y)] as const;
     if (strainSteps[0] !== 0 || strainSteps[1] !== 0) deforms.push({ owner, kind: 'strain', pivot: node.pivot, strainSteps });
   }
-  const fold = paintLaneClipAt(node.fold, t, fps);
+  const fold = paintSourceAt(node.fold, t, fps);
   if (fold) {
     const foldSteps = paintRatioSteps(paintFoldClipAt(fold.play.clip, fold.moment));
     if (foldSteps !== 0) deforms.push({ owner, kind: 'fold', pivot: node.pivot, crease: fold.play.clip.crease ?? 0, foldSteps });
@@ -66,7 +66,7 @@ export function paintLevelDeformsAt(node: CompiledPaintLevel, t: PaintMoment, fp
 
 /** `node`'s own placement at `t` about its pivot, rounded; null at rest or when nothing places it. */
 export function paintLevelPlacementAt(node: CompiledPaintLevel, t: PaintMoment, fps: number): Extract<PaintDeform, { kind: 'place' }> | null {
-  const playing = paintLaneClipAt(node.place, t, fps);
+  const playing = paintSourceAt(node.place, t, fps);
   if (!playing) return null;
   const placement = paintPlacementRounded(paintPlaceClipAt(playing.play.clip, playing.moment));
   return paintPlacementIsRest(placement) ? null : { owner: node.id, kind: 'place', placement, pivot: node.pivot };

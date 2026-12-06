@@ -7,9 +7,8 @@ import { checkPaintCapability, type PaintMedium } from '#lib/paint/materials/mod
 import type { StampBlend, StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
 import { jitterStampStrokeColor } from './stamp-paint-color.ts';
 import { stampPaintFieldEnds, stampPaintFieldProblem, stampSeededPaintField, type StampPaintField, type StampSeededPaintField } from './stamp-paint-field.ts';
-import { compileStampMaterialKeys, stampMaterialKeysProblem, type CompiledStampMaterialKeys, type StampMaterialKey } from './stamp-material-keys.ts';
-import { everyStampKey, mapStampKeyList } from './stamp-scene-keys.ts';
-import type { CompiledStampKeyedMaterial, StampKeyedMaterial, StampPaintMaterial } from './stamp-paint-recipe-types.ts';
+import { mapStampMaterial, stampMaterialPalette, type StampMaterialMoves } from './stamp-material-moves.ts';
+import type { StampMovingMaterial, StampPaintMaterial } from './stamp-paint-recipe-types.ts';
 import type { PaintMaterial, StampPaintColor } from '#lib/paint/materials/models/paint-material.ts';
 
 /** Paint as written: what a dry passage's deposits all do. */
@@ -23,7 +22,7 @@ export type StampRecipeWashAction = (StampRecipePaint & { water?: number }) | { 
  * colour material's own unjittered colour, keyed with it; none for a mixture (colour dynamics move a colour).
  */
 export type CompiledStampPaintAction = {
-  kind: 'paint'; material: StampSeededPaintField<CompiledStampKeyedMaterial>; secondaryColor?: StampPaintColor | CompiledStampMaterialKeys<StampPaintColor>; burnish: boolean;
+  kind: 'paint'; material: StampSeededPaintField<StampMovingMaterial>; secondaryColor?: StampPaintColor | StampMaterialMoves<StampPaintColor>; burnish: boolean;
 };
 
 /**
@@ -65,22 +64,22 @@ export function stampDepositWater(
   return water;
 }
 
-const isMaterialField = (material: StampPaintMaterial): material is StampPaintField<StampKeyedMaterial> => material.kind === 'constant' || material.kind === 'linear' || material.kind === 'radial' || material.kind === 'noise';
+const isMaterialField = (material: StampPaintMaterial): material is StampPaintField<StampMovingMaterial> => material.kind === 'constant' || material.kind === 'linear' || material.kind === 'radial' || material.kind === 'noise';
 
 const materialProblem = (material: PaintMaterial) => (material.kind === 'mixture' ? paintMixtureProblem(material) : null);
 
-/** A material, or each of its keys', mapped, its keys compiled. */
-const compileKeyedMaterial = (material: StampKeyedMaterial, map: (m: PaintMaterial) => PaintMaterial): CompiledStampKeyedMaterial =>
-  (material.kind === 'keys' ? compileStampMaterialKeys(material, map) : map(material));
+/** Apply the brush's jitter to each authored material. */
+const mapMaterial = (material: StampMovingMaterial, map: (m: PaintMaterial) => PaintMaterial): StampMovingMaterial =>
+  material.kind === 'moves' ? mapStampMaterial(material, map) : map(material);
 
-const isColorKey = (key: StampMaterialKey<PaintMaterial>): key is StampMaterialKey<Extract<PaintMaterial, { kind: 'color' }>> => key.material.kind === 'color';
-
-/** A colour material's own colour, keyed alongside it; none if any of it is a mixture. */
-function ownColor(material: CompiledStampKeyedMaterial): StampPaintColor | CompiledStampMaterialKeys<StampPaintColor> | undefined {
-  if (material.kind !== 'keys') return material.kind === 'color' ? material.color : undefined;
-  const { keys } = material;
-  if (!everyStampKey(keys, isColorKey)) return undefined;
-  return { kind: 'keys', keys: mapStampKeyList(keys, ({ at, material: m }) => ({ at, material: m.color })) };
+/** Follow a flat colour's unjittered secondary through the same moves. Mixtures supply their own pigments. */
+function ownColor(material: StampMovingMaterial): StampPaintColor | StampMaterialMoves<StampPaintColor> | undefined {
+  if (material.kind !== 'moves') return material.kind === 'color' ? material.color : undefined;
+  if (stampMaterialPalette(material).some(m => m.kind !== 'color')) return undefined;
+  return mapStampMaterial(material, m => {
+    if (m.kind !== 'color') throw new Error('stamp paint: a mixture has no flat colour');
+    return m.color;
+  });
 }
 
 /** A field's values mapped, its geometry kept. */
@@ -110,10 +109,10 @@ export function compileWashAction(full: string, action: StampRecipeWashAction, b
  */
 export function compilePaintAction(full: string, action: StampRecipePaint, brush: StampBrush, draws: readonly number[]): CompiledStampPaintAction {
   const field = stampSeededPaintField(isMaterialField(action.material) ? action.material : { kind: 'constant' as const, value: action.material }, full);
-  const problem = stampPaintFieldProblem(field, (end) => (end.kind === 'keys' ? stampMaterialKeysProblem(end, materialProblem) : materialProblem(end)));
+  const problem = stampPaintFieldProblem(field, (end) => end.kind === 'moves' ? stampMaterialPalette(end).map(materialProblem).find(Boolean) ?? null : materialProblem(end));
   if (problem) throw new Error(`stamp paint: ${full}'s material can't be painted: ${problem}`);
-  const material = mapStampPaintField(field, (end) => compileKeyedMaterial(end, (m) => (m.kind === 'color' && brush.color ? { kind: 'color', color: jitterStampStrokeColor(m.color, brush.color.stroke, draws) } : m)));
-  const own = ownColor(compileKeyedMaterial(stampPaintFieldEnds(field).first, (m) => m));
+  const material = mapStampPaintField(field, (end) => mapMaterial(end, (m) => (m.kind === 'color' && brush.color ? { kind: 'color', color: jitterStampStrokeColor(m.color, brush.color.stroke, draws) } : m)));
+  const own = ownColor(mapMaterial(stampPaintFieldEnds(field).first, (m) => m));
   const secondaryColor = own && (action.secondaryColor ?? own);
   return { kind: 'paint', material, ...(secondaryColor && { secondaryColor }), burnish: action.burnish ?? false };
 }

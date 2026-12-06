@@ -12,7 +12,6 @@ import type { PaintMoment } from '#lib/paint/painting/models/stamp-paint-frame-s
 import type { StampLaidPlanes } from '#lib/paint/painting/models/stamp-plane.ts';
 import { paintPlaneSimilarity, paintStageCentre, type PaintCamera } from './paint-camera.ts';
 import { paintGroupPaintedBox, type PaintMotion } from './paint-motion-compile.ts';
-import { paintLaneSnapsBetween } from './paint-motion-clips.ts';
 import { paintLevelPlacementAt } from './paint-motion-frame.ts';
 import { paintMotionWarnings, type PaintMotionFollowed, type PaintMotionWarning } from './paint-motion-warnings.ts';
 import { PAINT_SIMILARITY_IDENTITY, paintSimilarityAfter, paintSimilarityOf, type PaintSimilarity } from './paint-similarity.ts';
@@ -49,7 +48,6 @@ export function paintingCameraMotionWarnings(
         followed.push({
           name: group.id, depthAt: () => plane.depth, box: groupBox, visibilityAt: PAINTING_SHOWN,
           placeAt: (sample, held) => paintSimilarityAfter(paintPlaneSimilarity(cameraAt(held), plane.depth, centre), (placements[sample] ??= placedAt(moments[sample]))),
-          snapsBetween: (from, to) => levels.some((level) => paintLaneSnapsBetween(level.place, moments[from], moments[to], fps)),
         });
       }
     }

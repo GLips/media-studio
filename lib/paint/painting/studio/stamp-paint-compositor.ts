@@ -8,8 +8,10 @@
 // `glaze` multiplies at its opacity. Colours mix gamma-encoded, as Photoshop does with RGB blend gamma off: nothing
 // decodes to linear light.
 
+import type { PaintMaterial } from '#lib/paint/materials/models/paint-material.ts';
 import type { StampBlend, StampBrush } from '#lib/paint/brush/models/stamp-brush.ts';
-import { stampKeySpanAt, type StampKeyList } from '../models/stamp-scene-keys.ts';
+import { mapStampMaterial, type StampMaterialMoves } from '../models/stamp-material-moves.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { STAMP_OPAQUE_COVER, type CompiledStampDeposit, type StampMixedPainting } from '../models/stamp-paint-recipe-compile.ts';
 import { gpuUniformLayout, gpuUniformWriter, type GpuUniformField, type GpuUniformLayout, type GpuUniformViews } from '#lib/platform/gpu/models/gpu-uniform-layout.ts';
 
@@ -213,11 +215,19 @@ fn filmed(pixel: vec2u) -> f32 {
 const byteAt = (color: string, i: number) => parseInt(color.slice(i, i + 2), 16) / 255;
 const hexRgb = (color: string): [number, number, number] => [byteAt(color, 1), byteAt(color, 3), byteAt(color, 5)];
 
-/** Keyed colour at `t`, eased between its keys' `colors` gamma-encoded, as flat colour mixes. */
-function easedGammaColor(keys: StampKeyList<{ at: number }>, colors: readonly (readonly [number, number, number])[], t: number): [number, number, number] {
-  const { from, to, share } = stampKeySpanAt(keys, t);
-  const eased = (i: 0 | 1 | 2) => colors[from][i] + (colors[to][i] - colors[from][i]) * share;
-  return [eased(0), eased(1), eased(2)];
+type Rgb = [number, number, number];
+const mixGamma = (from: Rgb, to: Rgb, u: number): Rgb => [
+  from[0] + (to[0] - from[0]) * u, from[1] + (to[1] - from[1]) * u, from[2] + (to[2] - from[2]) * u,
+];
+
+/** Compile the flat colour once for the deposit, with gamma-encoded channels as its physical mixer. */
+function gammaPerformance(score: StampMaterialMoves<string> | string) {
+  if (typeof score === 'string') {
+    const color = hexRgb(score);
+    return () => color;
+  }
+  const { base, moves } = mapStampMaterial(score, hexRgb);
+  return performance(base, moves, mixGamma);
 }
 
 /**
@@ -238,23 +248,21 @@ export function flatStampPaintCompositor(painting: StampMixedPainting): StampPai
     const { action, brush } = deposit;
     if (action.material.kind !== 'constant') throw new Error(`stamp paint: ${deposit.id} grades its material, which only a kit that paints in pigment can lay`);
     const material = action.material.value;
-    const keys = material.kind === 'keys' ? material.keys : [{ at: 0, material }] as const;
-    const colors = keys.map(({ material: m }) => {
+    const flatColor = (m: PaintMaterial) => {
       if (m.kind === 'mixture') throw new Error(`stamp paint: ${deposit.id} lays a mixture of pigments, which only a kit that paints in pigment can lay`);
-      return hexRgb(m.color);
-    });
-    // Flat paint is colour throughout, and a colour material always has a secondary (CompiledStampPaintAction).
+      return m.color;
+    };
+    const colorAt = gammaPerformance(material.kind === 'moves' ? mapStampMaterial(material, flatColor) : flatColor(material));
     const { secondaryColor } = action;
     if (!secondaryColor) throw new Error(`stamp paint: ${deposit.id} lays colour with no secondary colour`);
-    const secondaries = typeof secondaryColor === 'object' ? secondaryColor.keys : [{ at: 0, material: secondaryColor }] as const;
-    const secondaryColors = secondaries.map(({ material: c }) => hexRgb(c));
+    const secondaryAt = gammaPerformance(secondaryColor);
     const burntBlend = (brush.burntEdge ?? brush.dual?.burntEdge)?.blend ?? 'colorBurn';
     const dualBurntBlend = brush.dual?.burntEdge?.blend ?? burntBlend;
     writers.set(deposit, (views, t) => {
       const put = gpuUniformWriter(FLAT_PAINT_DEPOSIT, views);
-      put('color', easedGammaColor(keys, colors, t));
+      put('color', colorAt(t));
       put('blend', blendIndex(deposit.blend));
-      put('secondary', easedGammaColor(secondaries, secondaryColors, t));
+      put('secondary', secondaryAt(t));
       put('tinted', brush.color ? 1 : 0);
       put('filmed', brush.load ? 1 : 0);
       put('bristled', brush.colorVariation ? 1 : 0);

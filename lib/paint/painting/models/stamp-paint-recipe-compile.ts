@@ -12,8 +12,8 @@ import { stampPaintFieldEnds, stampPaintFieldProblem, stampSeededPaintField, typ
 import { compilePaintAction, compileWashAction, type CompiledStampAction, type CompiledStampPaintAction, type StampRecipeWashAction } from './stamp-paint-action.ts';
 import { compileStampArea, stampFluidHolder, stampStandsBeforeExclusions, type CompiledStampArea } from './stamp-area.ts';
 import { compileStampBrushedMask, stampResistHolder, type CompiledStampBrushedMask } from './stamp-brushed-mask.ts';
-import { compileStampGroupMotion, type CompiledStampGroupMotion, type StampGroupPaper } from './stamp-group-motion.ts';
-import { stampKeysSpan } from './stamp-scene-keys.ts';
+import { compileStampGroupMotion, type StampGroupMotion, type StampGroupPaper } from './stamp-group-motion.ts';
+import { resolveMoveTimes } from '#lib/platform/tuning/models/move.ts';
 import type { StampPaintMixing, StampPigmentMixing } from './stamp-pigment-paint.ts';
 import { checkedStampPolygon, type StampGrid } from './stamp-region.ts';
 import type { StampMark } from './stamp-marks.ts';
@@ -109,7 +109,7 @@ export type CompiledStampGroup = {
   /** Absent for a group in the painting's mixing. */
   mixing?: StampPigmentMixing;
   /** Absent for a group that stays where it's painted. */
-  motion?: CompiledStampGroupMotion;
+  motion?: StampGroupMotion;
   /** The scene seconds over which its paint changes (a keyed material's first key to its last); absent for paint that doesn't. */
   recolours?: { from: number; to: number };
   /**
@@ -294,7 +294,7 @@ function stampGroupRecolours(passes: readonly CompiledStampPass[]): CompiledStam
   const spans = passes.flatMap((pass) => stampPassDeposits(pass)).flatMap(({ action }) => {
     if (action.kind !== 'paint') return [];
     const { first, second } = stampPaintFieldEnds(action.material);
-    return [first, second].flatMap((end) => (end.kind === 'keys' ? [stampKeysSpan(end.keys)] : []));
+    return [first, second].flatMap((end) => end.kind === 'moves' ? resolveMoveTimes(end.moves).map(({ at, duration }) => ({ from: at, to: at + duration })) : []);
   });
   return spans.length ? { from: Math.min(...spans.map(({ from }) => from)), to: Math.max(...spans.map(({ to }) => to)) } : null;
 }

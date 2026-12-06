@@ -23,7 +23,7 @@ const SPLIT: ShotChannelSplitParams = { red: [8, 2], green: [0, 0], blue: [-8, -
 export function stampGateChannelSplitShot(footage: Footage = STAMP_GATE_CHANNEL_SPLIT_FOOTAGES[0], split = true): StampGateShot {
   const stage = stampStage(STAMP_GATE_FIGURE_FRAME, 2), figure = shotFigure(painting(STAMP_GATE_FIGURE_IMAGE, { revealed: true }), 'figure', { at: 0 });
   return {
-    camera: { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, plays: [] },
+    camera: { stage, fov: 35, lens: { bloom: 0, shutter: 'shut' }, bindings: [] },
     planes: [stampGateFootagePlane(stage, footage), shotPlace(split ? channelSplit(figure, SPLIT) : figure, { id: 'figure', depth: 1 })],
   };
 }

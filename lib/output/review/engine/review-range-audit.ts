@@ -1,4 +1,4 @@
-import type { BoundProperty } from '#lib/platform/tuning/models/property-track.ts';
+import type { BoundProperty } from '#lib/platform/tuning/models/move-property.ts';
 import type { TuningKnob, TuningResolvedLane } from '#lib/platform/tuning/models/tuning.ts';
 
 /** Inspect the actual grid endpoints, including a range resolved from the current storyboard. */

@@ -1,4 +1,4 @@
-import { actionSpanFrames } from '#lib/platform/tuning/models/action-strip.ts';
+import { repeatSpanFrames } from '#lib/platform/tuning/models/move-repeat.ts';
 import type { useTuningTransport } from './use-tuning-transport.ts';
 import type { ReactNode } from 'react';
 import type { ResolvedTuning, TuningBeat, TuningKnob, TuningResolvedLane, TuningTake, TuningTrack, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
@@ -54,7 +54,7 @@ export function tuningEditFrames(clock: TuningClock, scenes?: TuningTrack): numb
     ...clock.magnets.filter(tick => tick.kind === 'cue').map(tick => tick.frame),
     ...clock.lanes.flatMap(lane => lane.grip ? [lane.grip.frame] : []),
     ...(clock.propertyTracks ?? []).flatMap(p => p.layer.runs.flatMap(r => r.keys.map(k => p.clock.toFrame(k.at)))),
-    ...(clock.actionStrips ?? []).flatMap(s => [s.from+s.placement.at, s.from+s.placement.at+Math.ceil(actionSpanFrames(s.placement,s.tailFrames))]),
+    ...(clock.actionStrips ?? []).flatMap(s => [s.from+s.placement.at, s.from+s.placement.at+Math.ceil(repeatSpanFrames(s.placement,s.tailFrames))]),
     ...(clock.eventTracks ?? []).flatMap(t => t.events.map(e => t.from+e.frame)),
     ...(clock.tracks ?? []).flatMap(track => track.intervals.flatMap(i => [i.from, i.end])),
   ];

@@ -8,11 +8,12 @@
 //
 // SlantWord and ScrambleText live in type-slant.tsx and type-scramble.tsx.
 
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import { useId } from 'react';
 import { inflate, type Rect } from '#lib/picture/frame/models/geometry.ts';
 import { useStudioFontsReady } from '#lib/picture/type/studio/fonts.ts';
 import { DISPLAY_FONT, MONO_ADVANCE_EM, MONO_CAP_EM, MONO_FONT } from '#lib/picture/type/models/faces.ts';
-import { clamp, lerp, motionCurves, powerOutEase } from '#lib/picture/motion/models/motion.ts';
+import { lerp, motionCurves, powerOutEase } from '#lib/picture/motion/models/motion.ts';
 import { REEL_SHUTTER, shutterOpensAt, shutterTravel, smearSigma } from '#lib/picture/lens/models/lens-shutter.ts';
 import { useVideoFormat } from '#lib/picture/frame/studio/video-format.ts';
 import { pieceMotionAttrs } from '#lib/picture/measurement/studio/motion-tag.ts';
@@ -25,6 +26,7 @@ const outQuart = powerOutEase(4);
 // ---------- index label ----------
 
 const LABEL_CAP = 14;
+const labelOpacity = performance(0, [{ at: 0, duration: 0.06, to: 1 }]);
 
 /**
  * The reference's "(01)" by a word: mono, a 14 px cap (1.3% of frame height), baseline at (x, y), in over 0.06 s. Its
@@ -34,7 +36,7 @@ const LABEL_CAP = 14;
 export function IndexLabel({ text, x, y, t, color }: { text: string; x: number; y: number; t: number; color: string }) {
   if (t <= 0) return null;
   return (
-    <text x={x} y={y} fill={color} opacity={clamp(t / 0.06)} style={{ fontFamily: MONO_FONT, fontSize: LABEL_CAP / MONO_CAP_EM, fontWeight: 400 }}>
+    <text x={x} y={y} fill={color} opacity={labelOpacity(t)} style={{ fontFamily: MONO_FONT, fontSize: LABEL_CAP / MONO_CAP_EM, fontWeight: 400 }}>
       {text}
     </text>
   );
@@ -97,7 +99,7 @@ export function RiseWord({
   const base = y ?? height / 2 + cap / 2;
   const left = leftOf(x, set.width, align), wideLeft = leftOf(x, wideSet.width, align);
   // Both layouts are measured once; between them each letter's place and its glyph's width move together.
-  const loose = 1 - outExpo(t / duration);
+  const loose = performance(1, [{ at: 0, duration, to: 0, ease: outExpo }])(t);
   const face = faceStyle({ ...rest, stretch: lerp(stretch, wide.stretch, loose) }, set.size);
   const count = set.chars.filter((c) => c.char.trim()).length;
   let turns = 0;
@@ -106,16 +108,17 @@ export function RiseWord({
     const turn = turns++, start = turn * each;
     // A letter waits unseen for its turn: a round letter's overshoot would peek over the mask.
     if (t < start) return [];
-    const lift = (tt: number) => rise * cap * (1 - outExpo((tt - start) / duration));
+    const arrival = performance(0, [{ at: start, duration, to: 1, ease: outExpo }]);
+    const lift = (time: number) => rise * cap * (1 - arrival(time));
     return [{
-      i, turn, start, char: c.char, x: lerp(left + c.x, wideLeft + wideSet.chars[i].x, loose), dy: lift(t),
+      i, turn, progress: arrival(t), char: c.char, x: lerp(left + c.x, wideLeft + wideSet.chars[i].x, loose), dy: lift(t),
       sigma: shutter > 0 ? smearSigma(shutterTravel(lift, t, shutter, start)) : 0,
     }];
   });
-  const settled = Math.max(0, count - 1) * each + duration;
+  const wordProgress = count ? letters.reduce((sum, c) => sum + c.progress, 0) / count : 1;
 
   // The rule's tip is all that moves: a box-blurred edge is a linear ramp as long as its travel.
-  const tip = (tt: number) => set.width * outExpo((tt - RULE_AT) / RULE_TIME);
+  const tip = performance(0, [{ at: RULE_AT, duration: RULE_TIME, to: set.width, ease: outExpo }]);
   const ruleTip = tip(t), ruleRamp = shutter > 0 ? shutterTravel(tip, t, shutter, RULE_AT) : 0;
   const ruleSolid = Math.max(0, ruleTip - ruleRamp / 2), ruleY = base + RULE_GAP * cap;
   return (
@@ -136,12 +139,12 @@ export function RiseWord({
           </linearGradient>
         )}
       </defs>
-      <g {...pieceMotionAttrs(motion, text, { kind: 'rise-word', values: { k: clamp(t / settled) } })} clipPath={`url(#${id}-mask)`} fill={color}>
+      <g {...pieceMotionAttrs(motion, text, { kind: 'rise-word', values: { k: wordProgress } })} clipPath={`url(#${id}-mask)`} fill={color}>
         {letters.map((c) => (
           <text
             key={c.i}
             {...(motion === false ? {} : pieceMotionAttrs(undefined, `${c.turn} ${c.char}`, {
-              kind: 'letter', values: { k: clamp((t - c.start) / duration) }, stagger: { group: 'letters', index: c.turn, count },
+              kind: 'letter', values: { k: c.progress }, stagger: { group: 'letters', index: c.turn, count },
             }))}
             x={c.x}
             y={base + c.dy}
@@ -208,7 +211,7 @@ export function WeightWord({
   const base = y ?? height / 2 + cap / 2;
   // Out-quart, not out-expo: Archivo's stems thicken faster toward Black, and on this curve they grow as the
   // reference's F does, near linear for eight frames and then easing.
-  const k = outQuart(t / duration);
+  const k = performance(0, [{ at: 0, duration, to: 1, ease: outQuart }])(t);
   const setting = { ...landed, weight: lerp(from, to, k), stretch: lerp(stretch, stretchTo, k) };
   // SVG anchors the word's advance, which ends in one more letter's tracking: shift by it so the box stays put.
   const anchorX = x + (align === 'center' ? 0.5 : align === 'right' ? 1 : 0) * spacing * set.size;
@@ -272,7 +275,8 @@ export function SelectionBox({
 }) {
   const { width, height } = useVideoFormat(), from = givenFrom ?? frameEdgesRect({ width, height });
   if (t < 0) return null;
-  const at = (tt: number) => lerpRect(from, to, outExpo((tt - delay) / duration));
+  const progress = performance(0, [{ at: delay, duration, to: 1, ease: outExpo }]);
+  const at = (time: number) => lerpRect(from, to, progress(time));
   // The shutter's open and close, never before the box starts moving.
   const open = shutterOpensAt(t, shutter, delay);
   const r = at(t), [a, b] = t < delay ? [r, r] : [at(open), at(open + shutter)];
@@ -288,10 +292,10 @@ export function SelectionBox({
   const text = `${Math.round(r.w)} × ${Math.round(r.h)}`;
   const pillW = text.length * PILL.size * MONO_ADVANCE_EM + 2 * PILL.pad;
   const pill = { x: r.x + r.w / 2 - pillW / 2, y: r.y + r.h + PILL.gap, w: pillW };
-  const shown = readout ? clamp((t - readoutAt) / 0.035) : 0;
+  const shown = readout ? performance(0, [{ at: readoutAt, duration: 0.035, to: 1 }])(t) : 0;
   return (
     <svg width={width} height={height} style={layer}>
-      <rect {...pieceMotionAttrs(motion, 'selection', { kind: 'selection-box', values: { k: outExpo((t - delay) / duration) } })} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" />
+      <rect {...pieceMotionAttrs(motion, 'selection', { kind: 'selection-box', values: { k: progress(t) } })} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" />
       {edges.map((e, i) => (
         <rect key={i} fill={color} opacity={e.alpha}
           {...(e.vertical ? { x: e.from, y: r.y, width: e.size, height: r.h } : { x: r.x, y: e.from, width: r.w, height: e.size })} />

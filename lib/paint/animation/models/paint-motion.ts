@@ -11,7 +11,7 @@ import { PAINT_ANIMATION_FPS } from '#lib/paint/painting/models/stamp-group-moti
 import { paintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 import { paintAnimationFrameStart, type AnimationFrame } from './paint-clock.ts';
 import { paintDeformMap, paintDeformShifts, paintWarpChainKey, paintWarpChainMap, paintWarpChainTurn, type PaintWarpChain } from './paint-deform.ts';
-import { compilePaintMotion, paintGroupPaintedBox, type PaintMotion, type PaintMotionNode, type PaintMotionPlay } from './paint-motion-compile.ts';
+import { compilePaintMotion, paintGroupPaintedBox, type PaintMotion, type PaintMotionNode, type PaintMotionBinding } from './paint-motion-compile.ts';
 import { paintNodeWarpAt } from './paint-motion-frame.ts';
 import { PAINT_EDGE_ON } from './paint-card-face.ts';
 
@@ -78,16 +78,16 @@ export function paintMotionFolds(motion: PaintMotion, { from, to }: { from: numb
 }
 
 /**
- * `nodes` and `plays` built over `painting` (paint-motion-compile.ts names what's checked), and over `foldCheck`'s
+ * `nodes` and `bindings` built over `painting` (paint-motion-compile.ts names what's checked), and over `foldCheck`'s
  * scene seconds, any frame whose warp folds, naming what moves paint most there. A camera is built apart
  * (paint-camera-build.ts): it shows planes, never a node's lay.
  */
 export function buildPaintMotion(
   painting: CompiledStampPaint,
-  o: { nodes: readonly PaintMotionNode[]; plays?: readonly PaintMotionPlay[]; animationFps?: number; foldCheck?: { from: number; to: number } },
+  o: { nodes: readonly PaintMotionNode[]; bindings?: readonly PaintMotionBinding[]; animationFps?: number; foldCheck?: { from: number; to: number } },
 ): PaintMotionBuild {
   const problems: string[] = [], animationFps = o.animationFps ?? PAINT_ANIMATION_FPS;
-  const motion = compilePaintMotion(painting, { nodes: o.nodes, plays: o.plays, animationFps }, problems);
+  const motion = compilePaintMotion(painting, { nodes: o.nodes, bindings: o.bindings, animationFps }, problems);
   if (!problems.length && o.foldCheck) problems.push(...paintMotionFolds(motion, o.foldCheck));
   return problems.length ? { ok: false, problems } : { ok: true, motion };
 }

@@ -4,7 +4,7 @@
 // from it; a fast frame and a reference frame agree, but for the reference's grain: its exposures leave copies where
 // the blur is wide. The bars run past the frame: the fast path keeps a three silhouette's edge against clear.
 
-import { paintCameraLensFocus, paintCameraPlay } from '#lib/paint/animation/models/paint-camera.ts';
+import { paintCameraLensFocus, bindPaintCamera } from '#lib/paint/animation/models/paint-camera.ts';
 import type { Application, Layer, Mix, PaintingDocument } from '#lib/paint/document/models/painting-document.ts';
 import { layersOf } from '#lib/paint/document/models/painting-selection.ts';
 import { painting, type PaintingSourceModule } from '#lib/paint/document/models/painting-source.ts';
@@ -76,7 +76,7 @@ function stampGateLensTiltBack(): StampPictureRgba {
 export function stampGateLensTiltShot(bars: ThreeSource['build']): StampGateShot {
   const evaluation = painting(STAMP_GATE_LENS_TILT_PAINTING), { fov, focus, depths } = STAMP_GATE_LENS_TILT;
   return {
-    camera: { stage: stage(), fov, lens: { bloom: 0, shutter: 'shut' }, plays: [paintCameraPlay({ kind: 'focus', value: focus }, { clock: { at: 0 }, origin: 'the tilted focus' })] },
+    camera: { stage: stage(), fov, lens: { bloom: 0, shutter: 'shut' }, bindings: [bindPaintCamera({ kind: 'focus', value: focus }, { origin: 'the tilted focus' })] },
     planes: [
       { id: 'back', depth: depths.back, source: { kind: 'picture', extent: { kind: 'everywhere' }, pictureAt: () => Promise.resolve(stampGateLensTiltBack()) } },
       { id: 'bars', depth: depths.bars, source: { kind: 'three', build: bars } },

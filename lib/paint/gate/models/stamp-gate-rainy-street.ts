@@ -6,8 +6,9 @@
 
 import { drawingSchedule } from '#lib/timing/drawings/models/drawing-schedule.ts';
 import { scheduledSource } from '#lib/paint/shot/models/shot-props.ts';
-import { paintCameraPlay } from '#lib/paint/animation/models/paint-camera.ts';
-import { paintKeyed } from '#lib/paint/animation/models/paint-keyed.ts';
+import { bindPaintCamera } from '#lib/paint/animation/models/paint-camera.ts';
+import { mixPaintNumbers } from '#lib/paint/animation/models/paint-value.ts';
+import { performance } from '#lib/platform/tuning/models/move.ts';
 import type { PaintPlacementMove } from '#lib/paint/animation/models/paint-pins.ts';
 import { paintingSelectedLayers } from '#lib/paint/document/models/painting-document-compile.ts';
 import type { Application, Layer, LayerNode, Mix, PaintingDocument, Region } from '#lib/paint/document/models/painting-document.ts';
@@ -20,7 +21,6 @@ import { PAINT_ANIMATION_FPS } from '#lib/paint/painting/models/stamp-group-moti
 import type { PaintMoment } from '#lib/paint/painting/models/stamp-paint-frame-state.ts';
 import { stampStage } from '#lib/paint/painting/models/stamp-stage.ts';
 import { dissolve } from '#lib/paint/shot/models/shot-selection.ts';
-import { motionCurves, seg } from '#lib/picture/motion/models/motion.ts';
 import { stampGateHeronPolygon } from './stamp-gate-paper-heron.ts';
 import { STAMP_GATE_RAIN, STAMP_GATE_RAIN_DEPTHS, STAMP_GATE_RAIN_PAINTING, stampGateRainAt } from './stamp-gate-rain.ts';
 import { STAMP_GATE_EARTH_MIX, STAMP_GATE_POOL_MIX, STAMP_GATE_ROUND_REF, STAMP_GATE_SHEET_PAPER, stampGateLine, stampGateRectangle, stampGateSheetBrushOf } from './stamp-gate-sheets.ts';
@@ -149,13 +149,15 @@ const LAMP_ON = 30 / PAINT_ANIMATION_FPS;
 export const STAMP_GATE_RAINY_STREET_WARM = { from: 1.5, to: 1.7 } as const;
 
 /**
- * The walker's place keys, scene seconds: a px a frame to 1 s; still; a step forward and back on frames 24 to 26; still
+ * The walker's placement: a px a frame to 1 s; still; a step forward and back on frames 24 to 26; still
  * through the warm span; then on across the puddle.
  */
-const WALK: readonly ({ readonly at: number } & PaintPlacementMove)[] = [
-  { at: 0, x: 0, y: 0 }, { at: 1, x: 24, y: 0 }, { at: midFrame(24), x: 24, y: 0 }, { at: midFrame(25), x: 27, y: 0 }, { at: midFrame(26), x: 24, y: 0 },
-  { at: 1.75, x: 24, y: 0 }, { at: 4, x: 60, y: 0 },
-];
+const WALK = performance<PaintPlacementMove>({ x: 0, y: 0 }, [
+  { at: 0, duration: 1, to: { x: 24, y: 0 } },
+  { at: midFrame(24), duration: 1 / 24, to: { x: 27, y: 0 } },
+  { at: midFrame(25), duration: 1 / 24, to: { x: 24, y: 0 } },
+  { at: 1.75, duration: 2.25, to: { x: 60, y: 0 } },
+], mixPaintNumbers);
 
 /** The presentation's ramps: the sky's dissolve to night, the reflection's fade, and the camera's push, depth units. */
 const RAMPS = { night: { from: 0.5, to: 2.5 }, reflection: { from: 1.25, to: 2.25 }, push: { to: 3, dolly: 0.3 } } as const;
@@ -174,8 +176,14 @@ export const stampGateRainyStreetEvaluations = (): PaintingEvaluation[] => [
   painting(STAMP_GATE_PUDDLED_STREET), painting(STAMP_GATE_PUDDLED_STREET, { night: true }), streetAt(true), painting(STAMP_GATE_RAIN_PAINTING),
 ];
 
-/** What the shot reads beside its evaluations, as its baseline's inputs name it. */
-export const STAMP_GATE_RAINY_STREET_PRESENTATION = { walk: WALK, lampOn: LAMP_ON, ramps: RAMPS, rain: STAMP_GATE_RAIN, depths: DEPTHS, skyLay: SKY_LAY } as const;
+const walkBounds = [...new Set(WALK.moves.flatMap(move => [move.at, move.at + move.duration]))].toSorted((a, b) => a - b);
+const walkSamples = walkBounds.map(at => {
+  const { x, y } = WALK(at);
+  return { at, x, y };
+});
+
+/** What the shot reads beside its evaluations, including the sampled walker pose at each change. */
+export const STAMP_GATE_RAINY_STREET_PRESENTATION = { walk: walkSamples, lampOn: LAMP_ON, ramps: RAMPS, rain: STAMP_GATE_RAIN, depths: DEPTHS, skyLay: SKY_LAY } as const;
 
 /**
  * The rainy street: the sky dissolving to night at the back; the street, its source on sixes and its clock unheld,
@@ -183,29 +191,31 @@ export const STAMP_GATE_RAINY_STREET_PRESENTATION = { walk: WALK, lampOn: LAMP_O
  * in, focused on the street, its shutter open as the rain's.
  */
 export function stampGateRainyStreetShot(): StampGateShot {
+  const nightShare = performance(0, [{ at: RAMPS.night.from, duration: RAMPS.night.to - RAMPS.night.from, to: 1 }]);
+  const reflection = performance(0, [{ at: RAMPS.reflection.from, duration: RAMPS.reflection.to - RAMPS.reflection.from, to: 1 }]);
   const dusk = painting(STAMP_GATE_PUDDLED_STREET), night = painting(STAMP_GATE_PUDDLED_STREET, { night: true });
   return {
     camera: {
       stage: stampStage(STREET, STREET_MARGIN), fov: 35, lens: { bloom: 0, shutter: STAMP_GATE_RAIN.shutter },
-      plays: [
-        paintCameraPlay({ kind: 'move', value: paintKeyed([{ at: 0, value: { dolly: 0 } }, { at: RAMPS.push.to, value: { dolly: RAMPS.push.dolly } }]) }, { clock: { at: 0 }, origin: 'the camera pushes in' }),
-        paintCameraPlay({ kind: 'focus', value: { focus: DEPTHS.street, aperture: 1.5 } }, { clock: { at: 0 }, origin: 'the camera focuses on the street' }),
+      bindings: [
+        bindPaintCamera({ kind: 'move', value: performance({ dolly: 0 }, [{ at: 0, duration: RAMPS.push.to, to: { dolly: RAMPS.push.dolly } }], mixPaintNumbers) }, { origin: 'the camera pushes in' }),
+        bindPaintCamera({ kind: 'focus', value: { focus: DEPTHS.street, aperture: 1.5 } }, { origin: 'the camera focuses on the street' }),
       ],
     },
     planes: [
       {
         id: 'sky', depth: DEPTHS.sky, lay: SKY_LAY,
-        source: ({ at }: PaintMoment) => dissolve(layersOf(dusk, ['sky']), layersOf(night, ['sky']), seg(at, RAMPS.night.from, RAMPS.night.to, motionCurves.linear)),
+        source: ({ at }: PaintMoment) => dissolve(layersOf(dusk, ['sky']), layersOf(night, ['sky']), nightShare(at)),
       },
       {
         id: 'street', depth: DEPTHS.street, source: scheduledSource(({ at }: PaintMoment) => layersOf(streetAt(at >= LAMP_ON), STREET_LAYERS, { at }), drawingSchedule({ fps: PAINT_ANIMATION_FPS / 6 })),
         occurrences: {
-          walker: { plays: [{ clip: { kind: 'place', value: paintKeyed(WALK.map(({ at, ...value }) => ({ at, value }))) }, clock: { at: 0 }, origin: 'the walker crosses the puddle' }] },
+          walker: { bindings: [{ clip: { kind: 'place', value: WALK }, origin: 'the walker crosses the puddle' }] },
         },
       },
       {
         id: 'reflection', depth: DEPTHS.street, source: layersOf(streetAt(true), ['reflection']), masks: [{ kind: 'alphaOf', drawable: 'street/puddle' }],
-        visibility: ({ at }) => seg(at, RAMPS.reflection.from, RAMPS.reflection.to, motionCurves.linear),
+        visibility: reflection,
       },
       { kind: 'instanced', id: 'rain', depths: STAMP_GATE_RAIN_DEPTHS.rain, variants: { drop: layersOf(painting(STAMP_GATE_RAIN_PAINTING), ['drop']) }, instances: ({ at }) => stampGateRainAt(at) },
     ],
