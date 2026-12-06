@@ -3,8 +3,10 @@ import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { Worker } from 'node:worker_threads';
+import { releaseStudioLockFile, tryStudioLockFile } from '#lib/platform/files/engine/studio-lock-file.ts';
 import { withStudioTemp } from '#lib/platform/temp/engine/studio-temp.ts';
 import { applyReviewOps, newReviewId, readReviewFile } from './review-file.ts';
+import { withReviewStoreLock } from './review-store.ts';
 
 /** A temp project as main's own, so nothing is kept elsewhere. */
 const mainAt = (dir: string) => ({ checkout: 'main', project: basename(dir), dir });
@@ -39,6 +41,27 @@ test('twenty writers at once, reviewer and agent, each land their note in a file
     assert.equal(readdirSync(join(projectDir, 'review', 'threads')).length, 20);
   });
 });
+
+test('the lock timeout follows each acquisition, including two by the same process', t => withStudioTemp('review-lock', dir => {
+  const path = join(dir, 'review');
+  function acquire() {
+    const tried = tryStudioLockFile(path + '.lock');
+    assert.ok('held' in tried);
+    return tried.held;
+  }
+  let hold = acquire(), elapsed = 0;
+  t.mock.method(Date, 'now', () => elapsed);
+  t.mock.method(Atomics, 'wait', () => {
+    elapsed += 750;
+    if (elapsed === 1500 || elapsed === 3000) releaseStudioLockFile(hold);
+    if (elapsed === 1500) hold = acquire();
+    return 'timed-out';
+  });
+  assert.equal(withReviewStoreLock(path, () => 'written'), 'written');
+  hold = acquire();
+  assert.throws(() => withReviewStoreLock(path, () => assert.fail('lock still held')), /locked by process/);
+  releaseStudioLockFile(hold);
+}));
 
 test('a batch a writer died midway through reads as whole, and the next writer finishes it', () => {
   withStudioTemp('review-file-journal', (projectDir) => {

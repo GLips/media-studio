@@ -15,14 +15,18 @@ const laidOut = (el: Element) => areStudioFontsLoaded() && document.fonts.status
  * attaches it after the first commit, so layout effects on a tab's first frame measure a 0×0 frame; nothing re-renders
  * when it's attached, so whatever measures must wait for this.
  */
-export function whenLaidOut(el: Element): Promise<void> {
-  return Promise.all([whenStudioFontsLoaded(), document.fonts.ready]).then(() => new Promise<void>((resolve) => {
+export function whenLaidOut(el: Element, signal?: AbortSignal): Promise<void> {
+  return Promise.all([whenStudioFontsLoaded(), document.fonts.ready]).then(() => new Promise<void>((resolve, reject) => {
+    signal?.throwIfAborted();
     if (laidOut(el)) return resolve();
+    const cancel = () => { observer.disconnect(); reject(signal?.reason); };
     const observer = new ResizeObserver(() => {
       if (el.getBoundingClientRect().width === 0) return;
       observer.disconnect();
+      signal?.removeEventListener('abort', cancel);
       resolve();
     });
+    signal?.addEventListener('abort', cancel, {once: true});
     observer.observe(el);
   }));
 }

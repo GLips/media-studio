@@ -1,4 +1,4 @@
-import type { ContactEvidence } from '#lib/platform/tuning/models/pose-joint.ts';
+import type { ContactEvidence } from '#lib/platform/tuning/models/rig.ts';
 import type { RoundArrival, RoundControl } from './review-tuning-arrival.ts';
 import type { ResolvedTuning, TuningChange, TuningNoteContext, TuningRoundKey, TuningSeen, TuningSnapshot, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import { tuningSnapshotDigest } from '#lib/platform/tuning/models/tuning-values.ts';

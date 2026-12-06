@@ -1,4 +1,3 @@
-import type { PoseJoint } from './pose-joint.ts';
 import type { TuningJson, TuningPoint } from './tuning.ts';
 
 /** A property's native values, travel and interpolation. Projects may supply their own domain. */
@@ -9,22 +8,17 @@ export type PropertyDomain<T extends TuningJson> = {
   /** Optional scalar graph channels for a compound or discrete value, in the property's native units. */
   channels?: readonly {label:string; min:number; max:number; read(value:T):number}[];
   min?: number; max?: number; step?: number; unit?: string;
-  joint?: PoseJoint; discrete?: boolean; narrowReason?: string;
+  discrete?: boolean; narrowReason?: string;
 };
 
 /** Numeric property domain in its owner's units. The grid is an editing aid; physical samples can be fractional. */
-export function numberDomain(options: {min: number; max: number; step?: number; unit?: string; narrowReason?: string}): PropertyDomain<number> {
+export function numberDomain(options: {min: number; max: number; step?: number; unit?: string; narrowReason?: string}): PropertyDomain<number> & {min: number; max: number} {
   const {min, max, step} = options;
   if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min || (step !== undefined && !(Number.isFinite(step) && step > 0))) {
     throw new Error('A property needs finite ordered bounds and a positive editing step');
   }
   return { ...options, extremes: [min, max], validate: (n): n is number => typeof n === 'number' && n >= min && n <= max,
     mix: (a, b, u) => a + (b - a) * u };
-}
-
-/** Inherit the entire sketch range of a rig joint. */
-export function jointDomain(joint: PoseJoint, unit = '°'): PropertyDomain<number> {
-  return { ...numberDomain({min: joint.min, max: joint.max, unit, step: 1}), joint };
 }
 
 /** A plant, placement or aim point inside the document in its native pixels. */

@@ -114,7 +114,7 @@ export function ThreeStage({
 
   // A device and canvas output for each size; let go of with it. Scrubbing the Studio mounts a stage per scene. A pass
   // drawing no picture makes none, so draws nothing.
-  const generation = preview?.generation, pane = preview?.pane;
+  const generation = preview?.generation, pane = preview?.pane, forgetLayer = preview?.forgetLayer;
   useLayoutEffect(() => {
     if (!pictureDrawn) return undefined;
     const handle = delayRender('making the three.js stage\'s GPU device');
@@ -137,11 +137,12 @@ export function ThreeStage({
     });
     return () => {
       live = false;
+      if (!rehearsal) forgetLayer?.(stage);
       surface.release();
       setGpu(null);
       release();
     };
-  }, [w, h, transparent, drafting, pictureDrawn, delayRender, continueRender, cancelRender, replayable, delayPlayback, generation, pane, rehearsal]);
+  }, [w, h, transparent, drafting, pictureDrawn, delayRender, continueRender, cancelRender, replayable, delayPlayback, generation, pane, rehearsal, forgetLayer, stage]);
 
   useLayoutEffect(() => {
     if (!gpu) return undefined;

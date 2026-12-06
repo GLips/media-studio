@@ -1,4 +1,5 @@
 import type { ResolvedTuning, TuningJson, TuningKnob, TuningPoint, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import type { ContactEvidence } from '#lib/platform/tuning/models/rig.ts';
 
 const xy = (p: TuningPoint) => [p.x, p.y];
 
@@ -26,6 +27,7 @@ function sampleNumbers(v: TuningJson): number[] {
  * A reported broken contact is a drawable sketch and passes. Invalid coordinates fail. */
 export function sampleTuningExtreme(resolved: ResolvedTuning<unknown>, knob: TuningKnob, values: TuningValues) {
   const { lanes, frames } = resolved;
+  const examples = new Map<string, { id: string; label: string; frame: number; evidence?: ContactEvidence }>();
   checkClock(resolved, knob.id);
   const targets = knob.placements.flatMap(p => p.target ?? []);
   const prop = resolved.propertyTracks?.find(p => p.id === knob.id);
@@ -41,6 +43,8 @@ export function sampleTuningExtreme(resolved: ResolvedTuning<unknown>, knob: Tun
       for (const broken of resolved.breakages?.(frame) ?? []) {
         checkFinite(xy(broken.at), where);
         if (broken.evidence) checkFinite([...xy(broken.evidence.requested), ...xy(broken.evidence.achieved)], where);
+        const {id, label, evidence} = broken;
+        if (!examples.has(id)) examples.set(id, {id, label, frame, evidence});
       }
       for (const grip of resolved.grips(frame)) {
         checkFinite([...xy(grip.at), ...(grip.guide?.flatMap(xy) ?? [])], where);
@@ -57,4 +61,5 @@ export function sampleTuningExtreme(resolved: ResolvedTuning<unknown>, knob: Tun
       if (knob.editor.response) checkFinite([knob.editor.response(values[knob.id], progress, values)], where);
     }
   }
+  return [...examples.values()];
 }

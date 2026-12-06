@@ -10,7 +10,7 @@ export function retimePropertyKey(track: BoundProperty, run: string, index: numb
   const selected = track.layer.runs.find(r => r.id === run)?.keys[index];
   if (!selected || !track.accepts(value)) throw new Error('Invalid key for ' + track.id);
   const i = all.indexOf(selected);
-  const start = Math.max(track.clock.toLocal(track.from), (all[i-1]?.at ?? -1) + 1);
+  const start = Math.max(track.clock.toLocal(track.from), (all[i-1]?.at ?? -Infinity) + 1);
   const end = Math.min(track.clock.toLocal(track.end - 1), (all[i+1]?.at ?? Infinity) - 1);
   const at = clamp(Math.round(track.clock.toLocal(frame)), start, end);
   const layer = {...track.layer, runs: track.layer.runs.map(r => r.id !== run ? r :

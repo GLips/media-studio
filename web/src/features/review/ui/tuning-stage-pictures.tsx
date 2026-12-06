@@ -27,7 +27,7 @@ function StagePicture({ take, modules, subject, clip, warmth }: Slot) {
   const draft = useMemo(() => ({ scale: Math.min(.5, 640 / compositionVideoFormat(piece).width), rehearsal: true, cacheFrames: true }), [piece]);
   const cache = useMemo(() => {
     const generation = JSON.stringify([modules.project, modules.epoch, subject]);
-    return { generation, pane: take.side, inputs: (at: number) => warmth.inputs(take, at),
+    return { generation, pane: take.side, inputs: (at: number) => warmth.inputs(take, at), forgetLayer: warmth.forgetLayer,
       layer: (at: number, id: string, entry: PicturePreviewLayer) => warmth.note(take, at, id, entry) };
   }, [modules, subject, take, warmth]);
   const props = useMemo(() => ({ video: piece, tuningSubject: subject, previsClips: modules.previsClips, sfxCues: modules.sfxCues,

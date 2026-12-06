@@ -83,6 +83,8 @@ export type PaintedShotWarmRun = { readonly fps: number; readonly sceneDur: numb
 export type PaintedShotRendererOptions = PaintedShotPaintOptions & {
   readonly progress?: ShotSolveProgress;
   readonly effects?: readonly ShotEffectGpu[];
+  /** The canvases contain this frame after its last GPU submit and before browser presentation. */
+  readonly submitted?: () => void;
   /** The drawings the page's render prepares in Node (painting-render-drawings.ts): null or left out for none. */
   readonly drawings?: PaintingRenderDrawings | null;
 };
@@ -470,6 +472,7 @@ export async function createPaintedShotRenderer(owner: StampPaintGpuOwner, surfa
         }
       }
       submit(encoder);
+      if (!exposure.exposure || exposure.exposure.index + 1 === exposure.exposure.count) options.submitted?.();
     });
 
     /** `run`, the device's evictions and uploads meanwhile counted, and the bytes its cache and the page's memos keep after. */

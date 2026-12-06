@@ -1,5 +1,5 @@
 import type { PerformanceBindings, DirectablePart } from './tuning-object.ts';
-import type { PoseBreakage } from './pose-joint.ts';
+import type { PoseBreakage } from './rig.ts';
 
 // Contracts shared by authored pieces, the live reviewer and the render worker. Only descriptors and values cross the wire.
 

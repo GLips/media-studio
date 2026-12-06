@@ -45,11 +45,26 @@ type VisibleEffect = {kind: 'picture' | 'sound'; frame: number; difference: numb
 type Baseline = {values: TuningValues; piece: ResolvedTuning<unknown>; pixels: Map<number, Buffer>};
 type Sweep = ReturnType<typeof sweepControl>;
 
+// A hold can look identical throughout its own beat. Its visible effect arrives at the next action.
+function movedBeatFrames(before: ResolvedTuning<unknown>, after: ResolvedTuning<unknown>) {
+  const original = new Map(before.beats?.map(b => [b.id, b]));
+  const moved = [];
+  for (const beat of after.beats ?? []) {
+    const prior = original.get(beat.id);
+    original.delete(beat.id);
+    if (prior?.from === beat.from && prior.end === beat.end) continue;
+    if (prior) moved.push(prior);
+    moved.push(beat);
+  }
+  return [...moved, ...original.values()].map(b => Math.floor((b.from + b.end - 1) / 2));
+}
+
 function candidatePass(tuning: Tuning<unknown>, subject: TuningSubject, knob: TuningKnob, origin: Baseline, spans: Sweep['spans'], probe: {value: TuningJson; frames: number[]}) {
   const values = {...origin.values, [knob.id]: probe.value};
   const candidate = tuning.resolve(subject, values);
   const focus = knob.editor.view === 'property' && probe.frames.length ? [] : [...spans, ...controlSpans(candidate, knob)];
-  const frames = auditionFrames(focus, probe.frames, Math.min(candidate.frames, origin.piece.frames));
+  const marks = [...probe.frames, ...movedBeatFrames(origin.piece, candidate)];
+  const frames = auditionFrames(focus, marks, Math.min(candidate.frames, origin.piece.frames));
   return {values, candidate, frames};
 }
 

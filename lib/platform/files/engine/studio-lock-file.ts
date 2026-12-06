@@ -8,8 +8,10 @@ import { parseStudioProcessName, studioProcessName, studioProcessRunning, thisSt
 /** A lock this process holds: its file, and the text it put there. */
 export type StudioLockFileHold = { readonly lock: string; readonly text: string };
 
-/** What trying a lock came to: this process holds it now, or the running process `holder` does. */
-export type StudioLockFileTry = { readonly held: StudioLockFileHold } | { readonly holder: StudioProcessIdentity };
+type OccupiedLock = { readonly holder: StudioProcessIdentity; readonly text: string };
+
+/** A successful hold, or the live holder with the unique lock text for that acquisition. */
+export type StudioLockFileTry = { readonly held: StudioLockFileHold } | OccupiedLock;
 
 /** The text of the file at `path`, or undefined when there's none. */
 function readLockText(path: string): string | undefined {
@@ -23,9 +25,9 @@ function readLockText(path: string): string | undefined {
 }
 
 /** The process a lock's `text` names, while it runs; undefined once it's gone, and for text naming none. */
-function runningLockHolder(text: string): StudioProcessIdentity | undefined {
+function runningLockHolder(text: string): OccupiedLock | undefined {
   const holder = parseStudioProcessName(text.split(' ')[0]);
-  return holder && studioProcessRunning(holder) ? holder : undefined;
+  return holder && studioProcessRunning(holder) ? {holder, text} : undefined;
 }
 
 /**
@@ -33,7 +35,7 @@ function runningLockHolder(text: string): StudioProcessIdentity | undefined {
  * wins. What was renamed may turn out live (taken between our read and rename): it's linked back, which fails rather
  * than overwrite a lock taken since, leaving that one's holder the lock's.
  */
-function clearEndedLock(lock: string): StudioProcessIdentity | undefined {
+function clearEndedLock(lock: string): OccupiedLock | undefined {
   const text = readLockText(lock);
   if (text === undefined) return undefined;
   const holding = runningLockHolder(text);
@@ -77,8 +79,8 @@ export function tryStudioLockFile(lock: string): StudioLockFileTry {
         // SAFETY: node:fs throws ErrnoExceptions.
         if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       }
-      const holder = clearEndedLock(lock);
-      if (holder) return { holder };
+      const occupied = clearEndedLock(lock);
+      if (occupied) return occupied;
     }
   } finally {
     rmSync(mine, { force: true });

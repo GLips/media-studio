@@ -1,7 +1,7 @@
-import { rehearsalBudget, rehearsalBytes } from '#lib/picture/frame/studio/picture-preview-budget.ts';
+import { rehearsalBudget, rehearsalBytes } from './picture-preview-budget.ts';
 
 /** Caches declared layer inputs. All stage instances share one LRU texture budget. */
-export function createStageFrameCache<T extends { destroy(): void }>(bytesPerFrame: number, ops: {
+export function createPictureFrameCache<T extends { destroy(): void }>(bytesPerFrame: number, ops: {
   allocate(): T; capture(frame: T): void; present(frame: T): void;
 }, budget = rehearsalBudget) {
   const capacity = Math.floor(rehearsalBytes / bytesPerFrame);

@@ -74,7 +74,7 @@ async function auditSource(tuning: Source, dir: string, pictures: boolean) {
     const origins = sameTuningValue(current, defaults) ? [defaults] : [defaults, current];
     const resolved = tuning.resolve(subject, defaults);
     const { lanes, fps, frames } = resolved;
-    for (const origin of origins) sweepTake(tuning, subject, origin);
+    const swept = origins.map((values, i) => sweepTake(tuning, subject, values, i ? 'draft' : 'original'));
     let effects = new Map<string, Effect[]>();
     // A cue proof freezes one frame of the parent video; audit its controls over their full appearances there.
     const videoAudited = subject.kind === 'frame' && tuning.bindings.some(b => b.subject.kind === 'video' && b.subject.composition === subject.composition);
@@ -93,7 +93,8 @@ async function auditSource(tuning: Source, dir: string, pictures: boolean) {
         const brief = subject.kind !== 'still' && subject.kind !== 'frame' && seconds !== undefined && seconds < 0.25;
         const range = tuningRange(knob, lane);
         const note = [checkTuningRange(knob, fps, resolved.propertyTracks?.find(p => p.id === id)), brief && 'Brief accent. Audition it in context or fold it into the phrase.'].filter(Boolean).join(' ');
-        return { id, label, initial, unit, seconds, range, effects: effects.get(id), ...(note && { note }) };
+        const breakages = swept.flatMap(take => take.get(id) ?? []);
+        return { id, label, initial, unit, seconds, range, effects: effects.get(id), ...(breakages.length && {breakages}), ...(note && { note }) };
       }),
     }));
     rows.push({path, groups});
@@ -101,24 +102,31 @@ async function auditSource(tuning: Source, dir: string, pictures: boolean) {
   return rows;
 }
 
-function sweepTake(tuning: Source, subject: TuningSubject, origin: TuningValues) {
+function sweepTake(tuning: Source, subject: TuningSubject, origin: TuningValues, take: string) {
   const piece = tuning.resolve(subject, origin);
   validatePropertyGraph(tuning.knobs, piece);
   checkTuningPresentation(tuning.knobs, tuning.groups, piece);
   checkMoveTravel(piece);
+  type Example = ReturnType<typeof sampleTuningExtreme>[number] & {take: string; value: TuningValues[string]};
+  const result = new Map<string, Example[]>();
   for (const knob of tuning.knobs) {
+    const examples = new Map<string, Example>();
     for (const {value} of sweepControl(piece, knob).probes) {
       const values = {...origin, [knob.id]: value};
       try {
         const candidate = tuning.resolve(subject, values);
         checkTuningPresentation(tuning.knobs, tuning.groups, candidate);
         checkMoveTravel(candidate);
-        sampleTuningExtreme(candidate, knob, values);
+        for (const broken of sampleTuningExtreme(candidate, knob, values)) {
+          if (!examples.has(broken.id)) examples.set(broken.id, {...broken, take, value});
+        }
       } catch (error) {
         throw new Error(`${knob.id} = ${JSON.stringify(value)}: ${String(error)}`, {cause: error});
       }
     }
+    result.set(knob.id, [...examples.values()]);
   }
+  return result;
 }
 
 /** Inspect live declarations and their presets without opening a round or touching the project's review history. */
@@ -136,6 +144,9 @@ export async function projectTuningAudit(projectDir: string, pictures = false) {
 export function formatTuningAudit(subjects: Awaited<ReturnType<typeof projectTuningAudit>>) {
   return subjects.map(({ path, groups }) => [path, ...groups.flatMap(group => [
     `  ${group.label}`,
-    ...group.controls.map(c => `    ${c.label} · ${c.seconds === undefined ? 'whole piece' : Number(c.seconds.toFixed(2)) + ' s'}${c.effects?.map(e => ` · ${e.take} ${e.gesture ? e.gesture + ' ' : ''}${e.kind} changes at f${e.frame}`).join('') ?? ''}${c.note ? ' · ' + c.note : ''}`),
+    ...group.controls.flatMap(c => [
+      `    ${c.label} · ${c.seconds === undefined ? 'whole piece' : Number(c.seconds.toFixed(2)) + ' s'}${c.effects?.map(e => ` · ${e.take} ${e.gesture ? e.gesture + ' ' : ''}${e.kind} changes at f${e.frame}`).join('') ?? ''}${c.note ? ' · ' + c.note : ''}`,
+      ...c.breakages?.map(b => `      ${b.take} sweep · ${b.label} at f${b.frame}`) ?? [],
+    ]),
   ])].join('\n')).join('\n\n') || 'This project has no live tuning declarations.';
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { definePoseChecks } from '#lib/platform/tuning/models/pose-joint.ts';
+import { defineRig } from '#lib/platform/tuning/models/rig.ts';
 import { musicReelTuning, musicReelTuningRound } from '#lib/platform/tuning/models/tuning-music-reel-fixture.ts';
 import { tuningBakeIntent } from './tuning-bake-intent.ts';
 import { checkTuningPresentation } from './review-beat-audit.ts';
@@ -14,12 +14,14 @@ import { sampleTuningExtreme } from './tuning-extremes.ts';
 const {current} = musicReelTuningRound;
 const base = musicReelTuning.resolve(current.round.subject, current.values);
 const knob = musicReelTuning.knobs[0];
-const locate = definePoseChecks([{ id: 'palm', label: 'Palm off rail',
-  locate: (frame: number) => frame >= 64 && frame <= 66 ? {x: .2, y: .4} : null }]);
+const hand = defineRig({parts: [{id: 'hand'}], joints: {}, poses: {}, checks: [{ id: 'palm', label: 'Palm off rail',
+  locate: (frame: number) => frame >= 64 && frame <= 66 ? {x: .2, y: .4} : null }]});
 
 test('a drawable broken contact passes the gate and survives as a frame range for the baker', () => {
-  const candidate = {...base, breakages: locate};
-  assert.doesNotThrow(() => sampleTuningExtreme(candidate, knob, current.values));
+  const candidate = {...base, breakages: hand.breakages};
+  const [example] = sampleTuningExtreme(candidate, knob, current.values);
+  assert.equal(example.frame, 64);
+  assert.equal(example.label, 'Palm off rail');
   assert.deepEqual(tuningBakeIntent(candidate)?.breakages, [{id: 'palm', label: 'Palm off rail', from: 64, end: 67}]);
   assert.equal(tuningBakeIntent({...base, breakages: () => []}), undefined);
 });
@@ -60,6 +62,26 @@ test('quarter-exposure sweep detects a reverse or an instantaneous jump on a lat
 });
 
 const pixels = (level: number, frames: number[]) => new Map(frames.map(f => [f, Buffer.alloc(300, level)]));
+
+test('a longer pause can change the picture only on the strike that follows it', async () => {
+  const {round: {subject}, values} = current;
+  const strikeAt = (v: typeof values) => 100 + 10 * Number(v[knob.id]);
+  const score = {...musicReelTuning, resolve(s: typeof subject, v: typeof values) {
+    const beat = {id: 'pause', label: 'Wait', description: 'Wait beside the water.', from: 0, end: 10, controls: [knob.id]};
+    const from = strikeAt(v);
+    return {...musicReelTuning.resolve(s, v), beats: [beat, {...beat, id: 'strike', from, end: from + 10, controls: []}]};
+  }};
+  const reader = {
+    async pictures(v: typeof values, frames: number[]) {
+      const from = strikeAt(v);
+      return new Map(frames.map(f => [f, Buffer.alloc(300, f >= from && f < from + 10 ? 100 : 0)]));
+    },
+    sound: async () => Buffer.alloc(0),
+  };
+  const effect = await visibleControl(reader, score, subject, knob, {values, piece: score.resolve(subject, values), pixels: new Map()});
+  assert.equal(effect?.kind, 'picture');
+  assert.ok(effect.frame >= strikeAt(values) - 20);
+});
 
 test('a moving model with an unchanged or barely different picture fails the visible range sweep', async () => {
   const {values, round: {subject}} = current;

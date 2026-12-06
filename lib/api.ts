@@ -326,7 +326,7 @@ export { PaintedShot, PaintedShotCanvas } from '#lib/paint/shot/studio/painted-s
 export { defineVideoTuning, type VideoTuningBinding, type VideoTuning } from '#lib/picture/composition/studio/video-tuning.ts';
 /** Describe a bounded value, a choice of treatments, or an arrival curve. */
 export { combineTuningGizmos, defineTuningGizmo } from '#lib/platform/tuning/models/tuning-gizmo.ts';
-export { definePoseJoint, constrainJointAngle, definePoseChecks, type PoseBreakage } from '#lib/platform/tuning/models/pose-joint.ts';
+export { defineRig, constrainJointAngle, type RigCheck, type PoseBreakage } from '#lib/platform/tuning/models/rig.ts';
 export { colorKnob, tuningColor } from '#lib/platform/tuning/models/color-knob.ts';
 export { withTuningField } from '#lib/platform/tuning/studio/tuning-field.ts';
 export { withTuningComparison } from '#lib/platform/tuning/models/tuning-comparison.ts';
@@ -341,7 +341,7 @@ export { cueKnob } from '#lib/timing/storyboard/models/cue-knob.ts';
 export { sectionLength } from '#lib/timing/storyboard/models/section-length.ts';
 export { tuningMomentFrame, withTimingEdge } from '#lib/timing/storyboard/models/timing-edge.ts';
 export { directionBeat, directablePart, type DirectablePart } from '#lib/platform/tuning/models/tuning-object.ts';
-export { numberDomain, jointDomain, pointDomain, choiceDomain, type PropertyDomain } from '#lib/platform/tuning/models/property-domain.ts';
+export { numberDomain, pointDomain, choiceDomain, type PropertyDomain } from '#lib/platform/tuning/models/property-domain.ts';
 export { moveProperty, bindMoveProperty, type PropertyTrack, type BoundProperty, type PropertyClock } from '#lib/platform/tuning/models/move-property.ts';
 export { setPropertyKey, type PropertyKeys, type PropertyRun } from '#lib/platform/tuning/models/property-keys.ts';
 export { repeatControl, bindRepeat, repeatSpanFrames, type ActionPlacement } from '#lib/platform/tuning/models/move-repeat.ts';

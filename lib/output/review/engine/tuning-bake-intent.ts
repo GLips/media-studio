@@ -1,8 +1,7 @@
 import type { ResolvedTuning } from '#lib/platform/tuning/models/tuning.ts';
+import type { ReviewTuningRecord } from '../models/review-tuning.ts';
 
-import type { ContactEvidence } from '#lib/platform/tuning/models/pose-joint.ts';
-
-type BrokenRun = { id: string; label: string; from: number; end: number; samples?: (ContactEvidence & {frame: number})[] };
+type BrokenRun = NonNullable<ReviewTuningRecord['bakeIntent']>['breakages'][number];
 
 /** Record evidence on the landing's source clock while its exact rig and values are available. */
 export function tuningBakeIntent(resolved: ResolvedTuning<unknown>) {

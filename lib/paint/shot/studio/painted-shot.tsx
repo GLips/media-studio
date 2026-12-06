@@ -9,7 +9,7 @@
 
 import { withPaintingCanvases } from '#lib/paint/document/models/painting-canvas.ts';
 import { paintingCanvasReader } from '#lib/paint/document/studio/painting-canvas-reader.ts';
-import { createContext, useContext, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useId, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { useBufferState, useDelayRender, useRemotionEnvironment } from 'remotion';
 import { paintSpanShownProblems } from '#lib/paint/animation/models/paint-span-moments.ts';
@@ -24,6 +24,9 @@ import { createStampPaintGpuOwner, type StampPaintGpuOwner } from '#lib/paint/pa
 import type { ResolvedPaintKit } from '#lib/paint/paint-kit/models/paint-kit.ts';
 import { stampPaintAssetUrl, paintKit } from '#lib/paint/paint-kit/studio/paint-kits.ts';
 import { fullFrameRect } from '#lib/picture/frame/models/frame.ts';
+import { PicturePreviewCache, type PicturePreviewLayer } from '#lib/picture/frame/studio/picture-preview-cache.ts';
+import { usePictureDraft } from '#lib/picture/frame/studio/picture-draft.ts';
+import { createShotPreview } from './shot-preview.ts';
 import { usePictureDrawn } from '#lib/picture/frame/studio/picture-drawn.ts';
 import { useVideoFormat } from '#lib/picture/frame/studio/video-format.ts';
 import type { LensMode } from '#lib/picture/lens/models/lens-mode.ts';
@@ -118,7 +121,9 @@ export function PaintedShot({ shot, t, box: given, effects = NO_SHOT_EFFECTS, ch
   const { delayRender, continueRender, cancelRender } = useDelayRender();
   const { delayPlayback } = useBufferState(), { isPlayer } = useRemotionEnvironment();
   const firstPicture = useRef<ReturnType<typeof delayPlayback> | null>(null);
-  const lensMode = useLensMode();
+  const lensMode = useLensMode(), draft = usePictureDraft(), preview = useContext(PicturePreviewCache), layerId = useId();
+  const previewScale = isPlayer && preview && draft?.cacheFrames ? draft.scale : undefined;
+  const forgetLayer = preview?.forgetLayer;
   // Read by a load as its warm starts: the frame it loads in names the warm's span and says whether its solves are
   // traced in detail.
   const detail = usePageTraceDetail(), frameDrawn = usePageTraceFrame(), loadingIn = useRef<PaintedShotFrameTrace>({ frame: frameDrawn, detail });
@@ -166,7 +171,7 @@ export function PaintedShot({ shot, t, box: given, effects = NO_SHOT_EFFECTS, ch
     if (ownHost) holder.current!.prepend(ownHost);
     const own = ownHost && placeShotCanvas(ownHost), elements = own ? [own] : named.map(([canvas]) => canvas);
     const name = shotWatchName(holder.current!.closest<HTMLElement>('[data-scene]')?.dataset.scene ?? null, shot.planes.map(({ id }) => id));
-    const context = { holder: holder.current!, pinsMoved: layoutMoved, fps, sceneDur, lensMode, name, pictureDrawn, trace, effects, loadingIn: () => loadingIn.current };
+    const context = { holder: holder.current!, pinsMoved: layoutMoved, fps, sceneDur, lensMode, name, pictureDrawn, trace, effects, previewScale, loadingIn: () => loadingIn.current };
     const loading = loadPaintedShotScene(shot, elements, named.map(([, canvasName]) => canvasName), context);
     loading.ready.then(() => {
       if (!live) return undefined;
@@ -179,12 +184,13 @@ export function PaintedShot({ shot, t, box: given, effects = NO_SHOT_EFFECTS, ch
     return () => {
       live = false;
       hold?.unblock();
+      forgetLayer?.(layerId);
       void loading.dispose();
       ownHost?.remove();
       setScene(null);
       release();
     };
-  }, [shot, effects, canvases, fps, sceneDur, lensMode, pictureDrawn, trace, delayRender, continueRender, cancelRender, isPlayer, delayPlayback]);
+  }, [shot, effects, canvases, fps, sceneDur, lensMode, pictureDrawn, trace, delayRender, continueRender, cancelRender, isPlayer, delayPlayback, previewScale, forgetLayer, layerId]);
 
   useLayoutEffect(() => {
     if (!scene) return undefined;
@@ -195,18 +201,24 @@ export function PaintedShot({ shot, t, box: given, effects = NO_SHOT_EFFECTS, ch
       if (open) continueRender(handle);
       open = false;
     };
-    scene.draw(t, lensMode, { frame: frameDrawn, detail }).then(() => {
+    const result = scene.draw(t, lensMode, { frame: frameDrawn, detail }, preview && { inputs: preview.inputs, current: () => live });
+    const hold = result.layer && !result.cached ? delayPlayback() : null;
+    if (result.layer) preview?.layer?.(frameDrawn, layerId, result.layer);
+    void result.drawn.then(() => {
+      hold?.unblock();
       if (live) { firstPicture.current?.unblock(); firstPicture.current = null; }
       return release();
     }, (error: Error) => {
+      hold?.unblock();
       // A frame overtaken by new props or an unmount may fail as its scene goes; only a live frame's failure counts.
       if (live) { firstPicture.current?.unblock(); cancelRender(error); }
     });
     return () => {
       live = false;
+      hold?.unblock();
       release();
     };
-  }, [scene, t, lensMode, frameDrawn, detail, layoutEpoch, delayRender, continueRender, cancelRender]);
+  }, [preview, layerId, delayPlayback, scene, t, lensMode, frameDrawn, detail, layoutEpoch, delayRender, continueRender, cancelRender]);
 
   return (
     <div ref={holder} {...unmeasuredAttrs('painted shot')} style={shotElementStyle(box, frame)}>
@@ -227,7 +239,8 @@ type PaintedShotScene = {
    * video's `frame`, its solves traced in detail if `detail`: refused when its canvases, a clear back's HTML or its
    * pinned elements are amiss there. A no-op once disposed.
    */
-  readonly draw: (t: number, mode: LensMode, traced: PaintedShotFrameTrace) => Promise<void>;
+  readonly draw: (t: number, mode: LensMode, traced: PaintedShotFrameTrace, previewFrame: { inputs(frame: number): string; current(): boolean } | null) =>
+    {drawn: Promise<void>; layer?: PicturePreviewLayer; cached?: boolean};
   /** Takes no more draws, stops a warm, waits out the load and the draws queued, then lets go of the renderer, surfaces and device. */
   readonly dispose: () => Promise<void>;
 };
@@ -247,6 +260,7 @@ type PaintedShotLoadContext = {
   readonly pictureDrawn: boolean;
   readonly trace: PageTrace;
   readonly effects: readonly ShotEffectGpu[];
+  readonly previewScale?: number;
   readonly loadingIn: () => PaintedShotFrameTrace;
 };
 
@@ -257,7 +271,10 @@ type PaintedShotLoadContext = {
  */
 function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCanvasElements[], names: readonly string[], context: PaintedShotLoadContext): PaintedShotScene {
   const { holder, pinsMoved, fps, sceneDur, lensMode, name, pictureDrawn, trace, effects, loadingIn } = context;
-  let owner: StampPaintGpuOwner | null = null, renderer: PaintedShotRenderer | null = null, page: ShotPageWatch | null = null, disposed = false;
+  let owner: StampPaintGpuOwner | null = null, renderer: PaintedShotRenderer | null = null, page: ShotPageWatch | null = null;
+  const controller = new AbortController(), {signal} = controller;
+  let preview: ReturnType<typeof createShotPreview> | undefined;
+  let presentPreview: (() => void) | undefined;
   let drawings: PaintingRenderDrawings | null = null;
   // The span the shot's solves run under now (its warm, or the frame drawing), the spans of the solve running in it,
   // and whether it's traced in detail: the shot's work runs one task at a time, so each is its own.
@@ -287,6 +304,7 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
     const span = parent.begin(phaseName, { kind: 'shot-phase' });
     await trace.sent();
     try {
+      signal.throwIfAborted();
       const result = await work(span);
       span.end();
       return result;
@@ -309,11 +327,13 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
     const placements = paintingRenderPlacementsAdopted();
     placements.catch(() => {});
     const drawingsListed = paintingRenderDrawings(paintedShotBrushOf);
-    await phase(load, 'laid out', () => whenLaidOut(holder));
+    drawingsListed.catch(() => {});
+    await phase(load, 'laid out', () => whenLaidOut(holder, signal));
     const device = async () => owner ??= await phase(load, 'device', () => createStampPaintGpuOwner(stampPaintAssetUrl));
     const { shot, layings } = await phase(load, 'compile', async (span) => {
       const htmlBehind = shotHtmlBehind(holder, canvases[0]), compile = () => withAmbientTraceSpan(span, () => compilePaintedShot(props, names, { htmlBehind }));
       drawings = await drawingsListed;
+      signal.throwIfAborted();
       const compiled = await withPaintingCanvases(run => drawings ? drawings.settled(() => run(compile)) : run(compile),
         async request => paintingCanvasReader(await device(), paintedShotBrushOf, costs)(request));
       const laid = compiled.shot ? shotCanvasLayings(compiled.shot) : [];
@@ -330,19 +350,24 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
       }
       return { shot: compiled.shot, layings: laid };
     });
-    if (!disposed) page = createShotPageWatch(holder, canvases, names, shot, pinsMoved);
+    if (signal.aborted) return;
+    page = createShotPageWatch(holder, canvases, names, shot, pinsMoved);
     if (!pictureDrawn) return;
     const made = await device();
+    if (signal.aborted) return;
     // One after another: each configures its canvases under the owner's error check.
-    await phase(load, 'surfaces', () => gpuEachInTurn(canvases, async (canvas, index) => {
+    if (context.previewScale) preview = createShotPreview(canvases, layings, shot.camera.stage.frame, context.previewScale, Math.max(1, Math.ceil((sceneDur ?? props.span.to) * fps)));
+    await phase(load, 'surfaces', () => gpuEachInTurn(preview?.sources ?? canvases, async (canvas, index) => {
+      signal.throwIfAborted();
       surfaces.push(await createShotCanvasSurface(made, canvas, layings[index], shot.camera.stage.frame));
     }));
     await phase(load, 'placements', async (span) => {
       const adopted = await placements;
       if (adopted) span.note({ placements: { value: adopted.placements, unit: 'placements' }, bytes: { value: adopted.bytes, unit: 'B' } });
     });
-    renderer = await phase(load, 'renderer', () => createPaintedShotRenderer(made, surfaces, shot, { brushOf: paintedShotBrushOf, costs, progress, effects, drawings }));
-    if (!shot.warm) return;
+    const submitted = preview && (() => presentPreview?.());
+    renderer = await phase(load, 'renderer', () => createPaintedShotRenderer(made, surfaces, shot, { brushOf: paintedShotBrushOf, costs, progress, effects, drawings, submitted }));
+    if (!shot.warm || signal.aborted) return;
     // Said in every render, not only a profiled one: a span written in frames warms far less than meant.
     for (const warning of sceneDur === null ? [] : shotWarmPastScene(shot.warm, sceneDur)) {
       costs.warned(paintingProblemText(warning));
@@ -353,7 +378,7 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
     await trace.sent();
     solvesUnder = warming;
     detailing = warmedIn.detail;
-    await unlessLost(renderer.warm({ fps, sceneDur, mode: lensMode, stopped: () => disposed })).catch((error: Error) => {
+    await unlessLost(renderer.warm({ fps, sceneDur, mode: lensMode, stopped: () => signal.aborted })).catch((error: Error) => {
       warming.fail(error);
       throw error;
     });
@@ -362,7 +387,7 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
     reportCosts(warming);
   })());
   ready.then(() => load.end(), (error: Error) => load.fail(error));
-  let drawn = 0;
+  let drawnFrames = 0;
   /** The scene seconds of the frames after video frame `frame` (at `t`) this page's render draws: none when unknown. */
   const framesAhead = (t: number, frame: number) => {
     const until = paintingRenderDrawUntil();
@@ -372,7 +397,7 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
   const drawFrame = async (t: number, mode: LensMode, { frame, detail }: PaintedShotFrameTrace, pins: Parameters<PaintedShotRenderer['draw']>[2]) => {
     await ready;
     if (!renderer) return;
-    const span = trace.begin(drawn++ ? 'shot frame' : 'first draw', {
+    const span = trace.begin(drawnFrames++ ? 'shot frame' : 'first draw', {
       kind: 'shot-frame', attributes: { shot: name.line, t: { value: t, unit: 's' }, frame: { value: frame, unit: 'frame' } },
     });
     solvesUnder = span;
@@ -394,16 +419,30 @@ function loadPaintedShotScene(props: PaintedShotProps, canvases: readonly ShotCa
   let disposing: Promise<void> | null = null;
   return {
     ready,
-    draw: (t, mode, traced) => {
+    draw: (t, mode, traced, previewFrame) => {
+      if (signal.aborted) return {drawn: Promise.resolve()};
       // Read now, after the frame's layout: by its turn in the queue a later frame may be laid out.
       const read = page?.read();
-      if (read?.problems.length) return Promise.reject(paintingProblemsError(`shot's page at ${t} s`, read.problems));
-      const run = queue.then(() => (disposed ? undefined : drawFrame(t, mode, traced, read?.pins)));
+      if (read?.problems.length) return {drawn: Promise.reject(paintingProblemsError(`shot's page at ${t} s`, read.problems))};
+      const key = preview && previewFrame && JSON.stringify([traced.frame, t, previewFrame.inputs(traced.frame), [...read?.pins ?? []]]);
+      if (preview && key && preview.cache.show(key)) {
+        const drawn = Promise.resolve();
+        return {drawn, layer: preview.layer(key, drawn), cached: true};
+      }
+      const run = queue.then(() => {
+        if (signal.aborted || previewFrame?.current() === false) return undefined;
+        presentPreview = key && previewFrame ? () => {
+          if (!signal.aborted && previewFrame.current()) preview?.capture(key);
+        } : undefined;
+        return drawFrame(t, mode, traced, read?.pins);
+      });
       queue = run.catch(() => {});
-      return watch.watching(`drawing ${t} s`, run);
+      const drawn = watch.watching(`drawing ${t} s`, run);
+      return {drawn, layer: key && preview ? preview.layer(key, drawn) : undefined};
     },
     dispose: () => {
-      disposed = true;
+      controller.abort();
+      preview?.cache.clear();
       page?.dispose();
       watch.dispose();
       disposing ??= queue.then(() => {

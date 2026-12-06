@@ -15,17 +15,17 @@ const record = (v: TuningJson): v is { readonly [k: string]: TuningJson } => !!v
 const smooth = (u: number) => u * u * (3 - 2 * u);
 
 /** Validate a saved key layer, including the identity and order of its independent passages. */
-export function validPropertyKeys<T extends TuningJson>(value: TuningJson, domain: PropertyDomain<T>): value is PropertyKeys<T> {
+export function validPropertyKeys<T extends TuningJson>(value: TuningJson, domain: PropertyDomain<T>, firstExposure = 0): value is PropertyKeys<T> {
   if (!record(value) || value.version !== 1 || !Array.isArray(value.runs)) return false;
   const ids = new Set<string>();
-  let last = -1;
+  let last = -Infinity;
   return value.runs.every((run: TuningJson) => {
     if (!record(run) || typeof run.id !== 'string' || !run.id || ids.has(run.id) || !frames(run.before) || !frames(run.after) ||
       (run.hold !== undefined && typeof run.hold !== 'boolean') || !Array.isArray(run.keys) || !run.keys.length) return false;
     ids.add(run.id);
     const keyIds = new Set<string>();
     return run.keys.every((key: TuningJson) => {
-      if (!record(key) || (key.id !== undefined && typeof key.id !== 'string') || !frames(key.at) || key.at <= last || !domain.validate(key.value) ||
+      if (!record(key) || (key.id !== undefined && typeof key.id !== 'string') || typeof key.at !== 'number' || !Number.isSafeInteger(key.at) || key.at < firstExposure || key.at <= last || !domain.validate(key.value) ||
         (key.curve !== undefined && key.curve !== 'linear' && key.curve !== 'smooth' && key.curve !== 'hold')) return false;
       const keyId = typeof key.id === 'string' ? key.id : String(key.at);
       if (!keyId || keyIds.has(keyId)) return false;
@@ -38,10 +38,10 @@ export function validPropertyKeys<T extends TuningJson>(value: TuningJson, domai
 
 /** Translate the director's dragged marks into moves. The time outside an edit belongs to the source. */
 export function samplePropertyKeys<T extends TuningJson>(layer: PropertyKeys<T>, at: number,
-  base: T | ((frame: number) => T), domain: PropertyDomain<T>): T {
+  base: T | ((frame: number) => T), domain: PropertyDomain<T>, firstExposure = 0): T {
   const source = typeof base === 'function' ? base : () => base;
   let lower = source;
-  let previousEnd = 0;
+  let previousEnd = firstExposure;
   for (const run of layer.runs) {
     const first = run.keys[0], last = run.keys[run.keys.length - 1];
     const entry = domain.discrete ? first.at : Math.max(previousEnd, first.at - run.before);
@@ -80,8 +80,8 @@ export function samplePropertyKeys<T extends TuningJson>(layer: PropertyKeys<T>,
 }
 
 /** Insert or update a key, extending an existing run unless a new passage was requested. */
-export function setPropertyKey<T extends TuningJson>(layer: PropertyKeys<T>, at: number, value: T, runId?: string | null): PropertyKeys<T> {
-  if (!frames(at)) throw new Error('A key needs a nonnegative whole exposure');
+export function setPropertyKey<T extends TuningJson>(layer: PropertyKeys<T>, at: number, value: T, runId?: string | null, firstExposure = 0): PropertyKeys<T> {
+  if (!Number.isSafeInteger(at) || at < firstExposure) throw new Error('A key needs a whole exposure on its clock');
   const distance = (r: PropertyRun<T>) => Math.max(0, r.keys[0].at - at, at - r.keys[r.keys.length - 1].at);
   const nearest = layer.runs.toSorted((a, b) => distance(a) - distance(b))[0];
   const inside = layer.runs.find(r => distance(r) === 0);

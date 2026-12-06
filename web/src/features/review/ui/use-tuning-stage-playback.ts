@@ -67,10 +67,11 @@ export function useTuningStagePlayback(player: RefObject<PlayerRef | null>, requ
         triedLayers = true;
         handle!.pause(); report(null); prepare(true);
         try {
-          await warmStagePassage(version.warmth, version, from, end - 1, cmd.fps, { seek, signal: controller.signal,
+          const ready = await warmStagePassage(version.warmth, version, from, end - 1, cmd.fps, { seek, resume, signal: controller.signal,
             progress: report, settled: frame => drawn.current?.frame === frame && !drawn.current.buffering() });
           if (controller.signal.aborted) return;
-          seek(resume); play(); started = performance.now(); ticks = 0; last = -1; slow = 0;
+          if (!ready) { await switchTo(from, end, resume); return; }
+          play(); started = performance.now(); ticks = 0; last = -1; slow = 0;
           raf = requestAnimationFrame(sample);
         } catch (error) {
           if (!controller.signal.aborted) { prepare(false); fail(error instanceof Error ? error.message : String(error)); }

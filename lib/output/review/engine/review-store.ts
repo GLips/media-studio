@@ -9,7 +9,7 @@ import { dirname } from 'node:path';
 import { replaceFileWhole } from '#lib/platform/files/engine/replace-file-whole.ts';
 import { releaseStudioLockFile, tryStudioLockFile } from '#lib/platform/files/engine/studio-lock-file.ts';
 
-/** How long a writer waits for another's lock, and how often it tries again. Writers hold it for milliseconds. */
+/** How long a writer waits for the same acquisition to release, and how often it tries again. */
 const REVIEW_STORE_LOCK_WAIT_MS = 2000;
 const REVIEW_STORE_LOCK_RETRY_MS = 5;
 
@@ -53,7 +53,8 @@ const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuf
  * project's review (review-file.ts) locks its folder through it too.
  */
 export function withReviewStoreLock<T>(path: string, write: () => T): T {
-  const lock = `${path}.lock`, deadline = Date.now() + REVIEW_STORE_LOCK_WAIT_MS;
+  const lock = `${path}.lock`;
+  let previous: string | undefined, deadline = Date.now() + REVIEW_STORE_LOCK_WAIT_MS;
   mkdirSync(dirname(lock), { recursive: true });
   for (;;) {
     let tried;
@@ -73,7 +74,11 @@ export function withReviewStoreLock<T>(path: string, write: () => T): T {
         releaseStudioLockFile(tried.held);
       }
     }
-    if (Date.now() > deadline) throw new Error(`${path} has been locked by process ${tried.holder.pid} for over ${REVIEW_STORE_LOCK_WAIT_MS / 1000} s`);
+    // Successive workers can share a pid. Each newly observed acquisition means the queue is making progress.
+    if (tried.text !== previous) {
+      previous = tried.text;
+      deadline = Date.now() + REVIEW_STORE_LOCK_WAIT_MS;
+    } else if (Date.now() > deadline) throw new Error(`${path} has been locked by process ${tried.holder.pid} for over ${REVIEW_STORE_LOCK_WAIT_MS / 1000} s`);
     sleepSync(REVIEW_STORE_LOCK_RETRY_MS);
   }
 }

@@ -10,4 +10,5 @@ export const PicturePreviewCache = createContext<{
   readonly pane?: string;
   readonly inputs: (frame: number) => string;
   readonly layer?: (frame: number, id: string, entry: PicturePreviewLayer) => void;
+  readonly forgetLayer?: (id: string) => void;
 } | null>(null);

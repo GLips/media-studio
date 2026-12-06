@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createStageFrameCache } from './three-stage-frame-cache.ts';
+import { createPictureFrameCache } from './picture-frame-cache.ts';
 
-import { picturePreviewBudget } from '#lib/picture/frame/studio/picture-preview-budget.ts';
+import { picturePreviewBudget } from './picture-preview-budget.ts';
 
 test('a held view does no work and two panes share one budget across edits and wraps', () => {
   const budget = picturePreviewBudget(2);
   const events: string[] = [];
   let next = 0;
   function stage() {
-    return createStageFrameCache(1, {
+    return createPictureFrameCache(1, {
       allocate() { const id = ++next; return { id, destroy: () => events.push('free ' + id) }; },
       capture: slot => events.push('save ' + slot.id),
       present: slot => events.push('show ' + slot.id),

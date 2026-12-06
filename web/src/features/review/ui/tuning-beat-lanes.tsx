@@ -4,7 +4,7 @@ import { reviewTimelineVisibleFrames, reviewTimelineXOf, type ReviewTimelineView
 import type { TuningBeat } from '#lib/platform/tuning/models/tuning.ts';
 import type { TuningLanesProps } from './tuning-lane-clock.ts';
 import { laneStyles as s } from './tuning-lane-styles.ts';
-import { tuningTime } from './tuning-time.ts';
+import { tuningSpan } from './tuning-time.ts';
 
 /** Overlapping moments remain separately selectable at their actual times. */
 export function TuningBeatLanes({dock, view}: {dock: TuningLanesProps; view: ReviewTimelineView}) {
@@ -33,7 +33,7 @@ export function TuningBeatLanes({dock, view}: {dock: TuningLanesProps; view: Rev
         const active = b.id === dock.beat?.id, {left, labelWidth, width} = display(b);
         const changed = dock.beforeEdit?.beats?.find(old => old.id === b.id);
         const moved = changed && (changed.from !== b.from || changed.end !== b.end);
-        const span = `${tuningTime(b.from,dock.resolved.fps)} – ${tuningTime(b.end,dock.resolved.fps)}`;
+        const span = tuningSpan(b.from, b.end, dock.resolved.fps);
         return <UnstyledButton key={b.id} aria-label={`Direct ${b.label}, ${span}`} title={`${b.label} · ${span}`}
           aria-pressed={active} onClick={() => dock.onBeat?.(b)} fz="xs"
           {...stylex.props(s.beat, active && s.activeBeat, !active && moved && s.changedBeat,

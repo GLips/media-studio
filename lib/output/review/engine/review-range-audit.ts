@@ -14,7 +14,7 @@ export function tuningRange(knob: TuningKnob, lane?: TuningResolvedLane) {
 export function checkTuningRange(knob: TuningKnob, fps?: number, track?: BoundProperty) {
   const initial = track ? track.base(track.from) : knob.initial;
   const range = track && track.min !== undefined && track.max !== undefined ? {min:track.min,max:track.max,step:track.step} : tuningRange(knob);
-  if (!range || track?.rigBound || typeof initial !== 'number' || knob.editor.view === 'timing') return undefined;
+  if (!range || track?.part || typeof initial !== 'number' || knob.editor.view === 'timing') return undefined;
   if (knob.editor.narrowReason?.trim()) return `Range exception · ${knob.editor.narrowReason}`;
   const width = range.max - range.min;
   const exposureTravel = knob.unit === 's' && fps ? width * fps : undefined;

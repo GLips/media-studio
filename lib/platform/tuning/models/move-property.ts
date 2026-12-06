@@ -4,23 +4,27 @@ import { nearestOnPath } from './pose-handle.ts';
 import { defineTuningKnob } from './tuning-knobs.ts';
 import type { TuningCanvasGrip, TuningJson, TuningKnob, TuningPlacement, TuningPoint, TuningValues } from './tuning.ts';
 
+type MoveDomain<T extends TuningJson> = PropertyDomain<T> & { readonly part?: string };
+
 export type PropertyTrack<T extends TuningJson> = TuningKnob<PropertyKeys<T>> & {
-  domain: PropertyDomain<T>; drivers: readonly string[];
-  sample(layer: PropertyKeys<T>, frame: number, base: T | ((localFrame: number) => T)): T;
+  domain: MoveDomain<T>; drivers: readonly string[];
+  sample(layer: PropertyKeys<T>, frame: number, base: T | ((localFrame: number) => T), firstExposure?: number): T;
 };
 
 /** A directable leaf. Its persisted value contains director keys only; the project supplies its live base. */
 export function moveProperty<T extends TuningJson>(id: string, options: {
-  label: string; description?: string; domain: PropertyDomain<T>; placements?: readonly TuningPlacement[]; drivers?: readonly string[];
+  /** A beat-relative clock may have drawings before its origin. Ordinary appearance clocks begin at zero. */
+  preroll?: true;
+  label: string; description?: string; domain: MoveDomain<T>; placements?: readonly TuningPlacement[]; drivers?: readonly string[];
 }): PropertyTrack<T> {
   const {domain} = options;
   const empty: PropertyKeys<T> = {version: 1, runs: []};
   const extremes = domain.extremes.map(value => setPropertyKey(empty, 0, value));
   const knob = defineTuningKnob<PropertyKeys<T>>(id, {...options, initial: empty, unit: domain.unit}, {
     view: 'property', min: domain.min, max: domain.max, step: domain.step, narrowReason: domain.narrowReason,
-    validate: (value): value is PropertyKeys<T> => validPropertyKeys(value, domain), extremes,
+    validate: (value): value is PropertyKeys<T> => validPropertyKeys(value, domain, options.preroll ? -Infinity : 0), extremes,
   });
-  return {...knob, domain, drivers: options.drivers ?? [], sample: (layer, frame, base) => samplePropertyKeys(layer, frame, base, domain)};
+  return {...knob, domain, drivers: options.drivers ?? [], sample: (layer, frame, base, firstExposure) => samplePropertyKeys(layer, frame, base, domain, firstExposure)};
 }
 
 export type PropertySpan = {from: number; end: number};
@@ -32,7 +36,7 @@ export type BoundProperty = PropertySpan & {
   extremes: readonly TuningJson[];
   id: string; label: string; drivers: readonly string[]; layer: PropertyKeys;
   channels?: readonly {label:string; min:number; max:number; read(value:TuningJson):number}[];
-  rigBound?: boolean; accepts(value: TuningJson): boolean; choices?: readonly TuningJson[]; unit?: string;
+  part?: string; accepts(value: TuningJson): boolean; choices?: readonly TuningJson[]; unit?: string;
   clock: PropertyClock; min?: number; max?: number; step?: number;
   base(frame: number): TuningJson; sample(frame: number): TuningJson;
   key(frame: number, value: TuningJson, runId?: string | null): TuningValues;
@@ -52,10 +56,10 @@ export function bindMoveProperty<T extends TuningJson>(track: PropertyTrack<T>, 
   const clock = spec.clock ?? {id:'appearance-frames',toLocal: (f: number) => f-spec.from, toFrame: (f: number) => f+spec.from};
   const first = clock.toLocal(spec.from), last = clock.toLocal(spec.end - 1);
   const source = (local: number) => spec.base(Math.max(first, Math.min(last, local)));
-  const sample = (f: number) => track.sample(layer, clock.toLocal(f), source);
+  const sample = (f: number) => track.sample(layer, clock.toLocal(f), source, first);
   const key = (f: number, value: TuningJson, runId?: string | null) => {
     if (f < spec.from || f >= spec.end || !domain.validate(value)) throw new Error('Invalid key on ' + label);
-    return {...values, [id]: setPropertyKey(layer, Math.round(clock.toLocal(f)), value, runId)};
+    return {...values, [id]: setPropertyKey(layer, Math.round(clock.toLocal(f)), value, runId, first)};
   };
   let cachedPath: { frame: number; stops: { value: number; at: TuningPoint }[] } | undefined;
   function path(frame: number) {
@@ -89,7 +93,7 @@ export function bindMoveProperty<T extends TuningJson>(track: PropertyTrack<T>, 
   return {id, label, ...spec, layer, clock, extremes: domain.extremes, drivers: track.drivers, min: domain.min, max: domain.max, step: domain.step,
     channels: domain.channels?.map(channel => ({label:channel.label,min:channel.min,max:channel.max,
       read: (value:TuningJson) => domain.validate(value) ? channel.read(value) : NaN})),
-    rigBound: !!domain.joint, accepts: value => domain.validate(value), choices: domain.discrete ? domain.extremes : undefined, unit: domain.unit,
+    part: domain.part, accepts: value => domain.validate(value), choices: domain.discrete ? domain.extremes : undefined, unit: domain.unit,
     sample, base: f => spec.base(clock.toLocal(f)), key,
     grip(f) {
       if (!spec.project || f < spec.from || f >= spec.end) return null;
