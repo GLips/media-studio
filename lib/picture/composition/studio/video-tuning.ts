@@ -1,6 +1,6 @@
-import { checkPerformanceBindings } from '#lib/platform/tuning/models/tuning-performance.ts';
+import { propertyPictureInputs, validatePropertyGraph, type PerformanceBindings, type DirectablePart } from '#lib/platform/tuning/models/tuning-object.ts';
 import { canonicalTuningValues } from '#lib/platform/tuning/models/tuning-values.ts';
-import type { ResolvedTuning, Tuning, TuningGroup, TuningJson, TuningKnob, TuningSubject, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import type { ResolvedTuning, Tuning, TuningJson, TuningKnob, TuningSubject, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import { previsSpan } from '#lib/picture/video/studio/video-timeline-report.ts';
 import type { Timeline } from '#lib/timing/timeline/models/timeline.ts';
 import { timingEdgeOf, tuningMomentFrame } from '#lib/timing/storyboard/models/timing-edge.ts';
@@ -12,7 +12,7 @@ export type VideoTuningBinding = { subject: Exclude<TuningSubject, { kind: 'stil
 export type VideoTuning = Tuning<VideoDef> & { bindings: readonly VideoTuningBinding[] };
 export type VideoTuningSource = { default?: VideoDef | null; tuning?: VideoTuning };
 type Controls = <T extends TuningJson>(knob: TuningKnob<T>) => T;
-type Inspection = Pick<ResolvedTuning<VideoDef>, 'lanes' | 'tracks' | 'performances' | 'breakages' | 'samplePose' | 'region' | 'grips' | 'moveGrip'>;
+type Inspection = PerformanceBindings & Pick<ResolvedTuning<VideoDef>, 'pictureHistory' | 'pictureInputs' | 'lanes' | 'tracks' | 'breakages' | 'samplePose' | 'region' | 'grips' | 'moveGrip'>;
 
 function sameSubject(a: TuningSubject, b: VideoTuningBinding['subject']) {
   if (a.kind === 'still' || a.kind !== b.kind || a.composition !== b.composition) return false;
@@ -31,14 +31,14 @@ function movingCue(timeline: Timeline, moving: Set<string>, scene: string, cue: 
 
 /** A project builds its video from typed knob reads. Lane intervals default to each authored span on that video. */
 export function defineVideoTuning(options: {
-  bindings: readonly VideoTuningBinding[]; groups: readonly TuningGroup[]; presets?: readonly TuningTake[];
+  objects: readonly DirectablePart[]; bindings: readonly VideoTuningBinding[]; presets?: readonly TuningTake[]; migrate?: (saved: TuningValues) => TuningValues;
   build(read: Controls, subject: TuningSubject): VideoDef;
   inspect?(piece: VideoDef, read: Controls, values: TuningValues, lanes: Inspection['lanes'], subject: TuningSubject): Partial<Inspection>;
 }): VideoTuning {
-  const { groups, knobs } = tuningGroups(options.groups);
+  const { objects, groups, knobs } = tuningGroups(options.objects);
   const resolutions = new WeakMap<TuningValues, { subject: VideoTuningBinding['subject']; candidate: ResolvedTuning<VideoDef> }>();
   return {
-    bindings: options.bindings, groups, knobs, presets: options.presets ?? [],
+    bindings: options.bindings, groups, knobs, objects, migrate: options.migrate, presets: options.presets ?? [],
     resolve(subject, input) {
       if (subject.kind === 'still' || !options.bindings.some(binding => sameSubject(subject, binding.subject))) throw new Error('No project tuning binding for this subject');
       const cached = resolutions.get(input);
@@ -93,7 +93,19 @@ export function defineVideoTuning(options: {
         },
         ...inspection,
       };
-      checkPerformanceBindings(knobs, candidate.performances ?? [], candidate.frames);
+      candidate.values = values;
+      candidate.objects = objects;
+      validatePropertyGraph(knobs, candidate);
+      const bound = new Map([...candidate.propertyTracks ?? [], ...candidate.actionStrips ?? [], ...candidate.eventTracks ?? []].map(p => [p.id,p]));
+      candidate.lanes = candidate.lanes.map(lane => {
+        const appearance = bound.get(lane.id);
+        return appearance && !lane.intervals.length ? {...lane,intervals:[{from:appearance.from,end:appearance.end}]} : lane;
+      });
+      const signature = propertyPictureInputs(values, candidate, candidate.lanes);
+      candidate.pictureInputs ??= frame => JSON.stringify([frame, signature(frame), ...(candidate.pictureHistory?.(frame) ?? []).map(signature)]);
+      const tracks = candidate.propertyTracks ?? [], previous = candidate.grips, move = candidate.moveGrip;
+      candidate.grips = frame => [...previous(frame), ...tracks.flatMap(p => p.grip(frame) ?? [])];
+      candidate.moveGrip = (grip, frame, from, to) => tracks.find(p => p.id === grip.knob)?.move(frame,to) ?? move(grip,frame,from,to);
       resolutions.set(input, { subject, candidate });
       return candidate;
     },

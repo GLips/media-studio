@@ -22,3 +22,4 @@ export { REVIEW_THREAD_WORKING_WORD, ReviewThreadWorkingSpinner, useReviewThread
 export { ReviewTuningRoute } from './ui/review-tuning-route.tsx';
 export { TuningViewer } from './ui/tuning-viewer.tsx';
 export { observedProjectEpoch } from './controllers/tuning-generation-response.ts';
+export { respondWithTuningPreview } from './controllers/tuning-preview-response.ts';

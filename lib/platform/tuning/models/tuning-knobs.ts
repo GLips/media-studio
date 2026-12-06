@@ -1,5 +1,4 @@
 import { isTuningCurve, tuningCurveAt } from './tuning-curve.ts';
-import type { PoseJoint } from './pose-joint.ts';
 import type { TuningCurveValue, TuningEditor, TuningJson, TuningKnob, TuningValues } from './tuning.ts';
 
 type KnobOptions<T extends TuningJson> = Pick<TuningKnob<T>, 'label' | 'initial' | 'unit'> & Partial<Pick<TuningKnob<T>, 'placements' | 'live'>>;
@@ -31,13 +30,6 @@ export function numberKnob(id: string, options: NumberOptions): TuningKnob<numbe
     const steps = (value - min) / step;
     return Math.abs(steps - Math.round(steps)) <= 1e-8;
   } });
-}
-
-/** Direct this joint on the picture. Bind its bounded travel with definePoseHandle. */
-export function poseKnob(id: string, options: KnobOptions<number> & { joint: PoseJoint; step?: number; min?: never; max?: never }): TuningKnob<number> {
-  if ('min' in options || 'max' in options) throw new Error(`Pose ${id} takes its limits from the rig joint`);
-  const knob = numberKnob(id, { ...options, min: options.joint.min, max: options.joint.max });
-  return { ...knob, editor: { ...knob.editor, view: 'pose' } };
 }
 
 /** Draw the rig's spring or ease response at the current setting. Progress runs from 0 to 1;

@@ -1,3 +1,4 @@
+import type { TuningJson } from '#lib/platform/tuning/models/tuning.ts';
 import { tuningGripMarkOf } from '#lib/platform/tuning/studio/tuning-field.ts';
 import { tuningColor } from '#lib/platform/tuning/models/color-knob.ts';
 import { Box, UnstyledButton } from '@mantine/core';
@@ -38,7 +39,7 @@ const directions = { x: '↔', y: '↕', both: '↔ ↕' };
 const format = (value: number) => Number(value.toFixed(3)).toString();
 
 /** The inverse belongs to the resolution at grab. Scale each new pointer delta independently for modifier changes. */
-export function TuningPictureGrip(props: TuningGripInput & { verb: string; edgeHeight?: number }) {
+export function TuningPictureGrip(props: TuningGripInput & { verb: string; sample?: TuningJson; edgeHeight?: number }) {
   const cancelled = useRef(false);
   const gesture = useRef<TuningPictureGesture | null>(null);
   const [over, hover] = useState(false);
@@ -48,7 +49,7 @@ export function TuningPictureGrip(props: TuningGripInput & { verb: string; edgeH
   function begin(pointer?: { id: number; x: number; y: number; width: number; height: number }) {
     const g = new TuningPictureGesture(props, pointer);
     gesture.current = g;
-    const start = values[knob.id];
+    const start = props.sample ?? values[knob.id];
     setDragging(true);
     setStartValue(typeof start === 'number' ? start : null);
     return g;
@@ -83,7 +84,7 @@ export function TuningPictureGrip(props: TuningGripInput & { verb: string; edgeH
     const g = gesture.current ?? begin();
     g.nudge(dx, dy, e.shiftKey ? 10 : 1);
   }
-  const current = values[knob.id];
+  const current = props.sample ?? values[knob.id];
   const bubble = stylex.props(styles.bubble, grip.at.x < 0.2 && styles.alignLeft, grip.at.x > 0.8 && styles.alignRight, grip.at.y > 0.88 && styles.above);
   const mark = tuningGripMarkOf(knob, current);
   const delta = startValue !== null && typeof current === 'number' ? current - startValue : null;
@@ -94,7 +95,7 @@ export function TuningPictureGrip(props: TuningGripInput & { verb: string; edgeH
       <polyline points={grip.guide.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke={colors.ground} strokeWidth="3" vectorEffect="non-scaling-stroke"/>
       <polyline points={grip.guide.map(p => `${p.x},${p.y}`).join(' ')} fill="none" stroke={colors.cream} strokeDasharray="3 3" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>
     </svg>}
-    <UnstyledButton ref={attach} onPointerEnter={() => hover(true)} onPointerLeave={() => hover(false)} onFocus={() => hover(true)} aria-label={`${props.verb} · ${knob.label}`} {...stylex.props(styles.handle, props.edgeHeight !== undefined && styles.edge(props.edgeHeight), styles[grip.axis], styles.at(grip.at.x, grip.at.y))}
+    <UnstyledButton data-tuning-grip={knob.id} ref={attach} onPointerEnter={() => hover(true)} onPointerLeave={() => hover(false)} onFocus={() => hover(true)} aria-label={`${props.verb} · ${knob.label}`} {...stylex.props(styles.handle, props.edgeHeight !== undefined && styles.edge(props.edgeHeight), styles[grip.axis], styles.at(grip.at.x, grip.at.y))}
       onPointerDown={e => {
         if (e.button !== 0 || gesture.current) return;
         e.stopPropagation();
@@ -118,7 +119,7 @@ export function TuningPictureGrip(props: TuningGripInput & { verb: string; edgeH
       }}
       onBlur={() => { hover(false); if (gesture.current?.pointerId === undefined) end(true); }}>
       {mark ?? <Box component="span" {...stylex.props(styles.square, grip.guide && styles.joint, ink !== undefined && styles.ink(ink))} />}
-      {!dragging && (!grip.guide || over) && <Box component="span" fz="xs" {...bubble}>{over ? props.verb : knob.label} {directions[grip.axis]}</Box>}
+      {!dragging && ((!grip.guide && knob.editor.view !== 'property') || over) && <Box component="span" fz="xs" {...bubble}>{over ? props.verb : knob.label} {directions[grip.axis]}</Box>}
       {dragging && typeof current === 'string' && <Box component="span" fz="xs" {...bubble}>{current}</Box>}
       {dragging && startValue !== null && typeof current === 'number' && <Box component="span" fz="xs" {...bubble}>
         {format(current)}{knob.unit} · {delta !== null && delta >= 0 ? '+' : ''}{format(delta ?? 0)}{atBound ? ' · limit' : ''}

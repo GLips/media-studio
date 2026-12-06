@@ -1,11 +1,11 @@
+import { validatePropertyGraph } from '#lib/platform/tuning/models/tuning-object.ts';
+import { retimeTrackEvent } from '#lib/platform/tuning/models/property-retime.ts';
 import { sampleTuningExtreme } from './tuning-extremes.ts';
-import { auditPerformanceBeats } from './review-performance-audit.ts';
 import { checkTuningRange, tuningRange } from './review-range-audit.ts';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { ResolvedTuning, Tuning, TuningSubject } from '#lib/platform/tuning/models/tuning.ts';
-import { poseHandleFrame } from '#lib/platform/tuning/models/pose-handle.ts';
+import type { Tuning, TuningSubject } from '#lib/platform/tuning/models/tuning.ts';
 import { tuningGroups } from '#lib/platform/tuning/models/tuning-groups.ts';
 import { initialTuningValues } from '#lib/platform/tuning/models/tuning-values.ts';
 
@@ -22,39 +22,36 @@ function coverage(intervals: readonly { from: number; end: number }[], frames: n
   return covered;
 }
 
-function auditPoseHandle(resolved: ResolvedTuning<unknown>, id: string) {
-  const intervals = resolved.lanes.find(lane => lane.id === id)?.intervals;
-  for (const span of intervals?.length ? intervals : [{ from: 0, end: resolved.frames }]) {
-    const end = Math.min(resolved.frames, span.end);
-    if (end > Math.max(0, span.from) && poseHandleFrame(resolved, { id, intervals: [span] }) === null) {
-      throw new Error(`Pose control ${id} has no on-picture handle in frames ${span.from}–${end - 1}`);
-    }
-  }
-}
-
 function auditSource(tuning: Source) {
-  const declared = new Set(tuningGroups(tuning.groups).knobs.map(knob => knob.id));
+  if (!tuning.objects) throw new Error('Declare an owning object for each directable property');
+  const declared = new Set(tuningGroups(tuning.objects).knobs.map(knob => knob.id));
   for (const knob of tuning.knobs) {
-    if (!declared.delete(knob.id)) throw new Error(`Control ${knob.id} must belong to exactly one group`);
+    if (!declared.delete(knob.id)) throw new Error(`Control ${knob.id} must belong to exactly one declared object`);
   }
   if (declared.size) throw new Error(`Grouped controls missing from the piece: ${[...declared].join(', ')}`);
   const defaults = initialTuningValues(tuning.knobs);
   return tuning.bindings.map(({ subject, path }) => {
     const resolved = tuning.resolve(subject, defaults);
-    const endpoints = auditPerformanceBeats(resolved, tuning.knobs, defaults, values => tuning.resolve(subject, values));
+    validatePropertyGraph(tuning.knobs, resolved);
     const { lanes, fps, frames } = resolved;
     for (const knob of tuning.knobs) {
       const lane = lanes.find(l => l.id === knob.id);
       const range = tuningRange(knob, lane);
       const numeric = range && [range.min, range.max];
-      const valuesAtEnds = endpoints.get(knob.id) ?? numeric ?? knob.editor.extremes ?? knob.editor.choices;
+      const valuesAtEnds = numeric ?? knob.editor.extremes ?? knob.editor.choices;
       if (!valuesAtEnds?.length) throw new Error(`Declare representative extremes for ${knob.label} (${knob.id})`);
-      const candidates = [...valuesAtEnds, ...(knob.comparison ?? []).map(option => option.value)];
+      const events = resolved.eventTracks?.find(track => track.id === knob.id);
+      const endpointsOfEvents = events?.events.filter(e => !events.locked.has(e.id)).flatMap(e => {
+        const bounds = events.bounds?.(e.id) ?? { min:0,max:events.end-events.from-1 };
+        return [bounds.min,bounds.max].map(f => retimeTrackEvent(events,e.id,f+events.from).value);
+      }) ?? [];
+      const prop = resolved.propertyTracks?.find(track => track.id === knob.id);
+      const endpointKeys = prop ? [prop.from,prop.end-1].map(f => prop.key(f,prop.sample(f))[prop.id]) : [];
+      const candidates = [...valuesAtEnds, ...endpointKeys, ...endpointsOfEvents, ...(knob.comparison ?? []).map(option => option.value)];
       for (const value of candidates) {
         const values = { ...defaults, [knob.id]: value };
         try {
           const candidate = tuning.resolve(subject, values);
-          if (knob.editor.view === 'pose') auditPoseHandle(candidate, knob.id);
           sampleTuningExtreme(candidate, knob, values);
         } catch (error) {
           throw new Error(`${knob.id} = ${JSON.stringify(value)}: ${String(error)}`, {cause: error});
@@ -69,7 +66,7 @@ function auditSource(tuning: Source) {
         const seconds = lane?.intervals.length ? coverage(lane.intervals, frames) / fps : undefined;
         const brief = subject.kind !== 'still' && subject.kind !== 'frame' && seconds !== undefined && seconds < 0.25;
         const range = tuningRange(knob, lane);
-        const note = [checkTuningRange(knob, fps), brief && 'Brief accent. Audition it in context or fold it into the phrase.'].filter(Boolean).join(' ');
+        const note = [checkTuningRange(knob, fps, resolved.propertyTracks?.find(p => p.id === id)), brief && 'Brief accent. Audition it in context or fold it into the phrase.'].filter(Boolean).join(' ');
         return { id, label, initial, unit, seconds, range, ...(note && { note }) };
       }),
     }));

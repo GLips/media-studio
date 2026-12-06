@@ -5,20 +5,21 @@ description: Turn a director’s notes into live controls, audition a passage an
 
 # Tuning a piece
 
-Name each control in words someone would say after watching. Group them by subject with `defineVideoTuning({ groups, bindings, build })` from `#studio`. Give each group a target and span. Override placements for individual appearances. Keep IDs and units stable across rounds.
+Name the object the director sees and the parts they can move independently. A brush arm, a hinged stick, a camera target and interference strength can each own motion. Keep property and event IDs stable. Use the rig’s full travel and the artist’s units.
 
-## Direct a performance
+## Author the motion
 
-Establish what the actor is doing before the interruption. Stage the trigger, anticipation and action. Let that action drive the follow-through. A faster turn can throw a hinged stick higher and buy time for a wave. Give recognition and consequence separate beats on the reaction’s curve. At release, carry the last supported motion into the body and the freed prop. Rehearsal and delivery need the same acting parts. Scrub the last gripping frame and the first free frame in both looks.
+Declare properties with `directablePart` and pass the parts under `objects` to `defineVideoTuning` from `#studio`. Each property inherits its owner’s target and appearance. Resolve structural settings against the storyboard first. Use the resulting clock for pictures, handles and checked frames.
 
-- **When.** Return a `performanceLane` in `inspect(...).performances`. Plot the rig’s response. Bind causal beats with `beatKnob` and `beatDrag`. Let followers move toward the next fixed landmark.
-- **Where.** Bind a rig joint with `poseKnob` and `definePoseHandle`. Project its path through the drawing transform or shot camera. Park the handle where its effect reads. Combine handles with `combineTuningGizmos`.
-- **How it feels.** Use `responseCurveKnob` for a drawn motion. Sample that shape with `responseCurveAt` in the rig and show the resulting response against its beats. Compare named shapes with `withTuningComparison`. Use `curveKnob` for a cubic ease, `feelKnob` for a single physical quantity and `colorKnob` for ink and swatches.
+- Declare sampled positions and strengths with `propertyTrack`. Choose a joint, numeric, point, choice or custom domain. Give `bindPropertyTrack` the same lower-layer sample the picture uses. For held drawings, supply both directions of the exposure clock. Project handles through the actual shot.
+- Name the inputs to `drivenProperty`. A stick can read a motor and a brush can inherit its release velocity from earlier exposures. Declare those historical picture reads. Enforce timing order only when physically necessary.
+- Declare an `actionStrip` with its exact writable leaves. Bind its instance with `bindActionStrip`. Apply active masked contributions in take order with `composePropertyLayers`, then sample director keys. A brush wave can leave the face, card and left hand independent.
+- Use `eventTrack` and `bindEventTrack` for attacks or entrances. Use `sectionLength.fill(seconds)` for a moving cut. Source settings can have custom fields, swatches, response curves and world-space gestures.
 
-Declare known failures with `definePoseChecks` so directors can sketch past a broken contact and the baker gets the intended pose and its affected frames.
+## Direct and bake
 
-## Direct a passage
+Expand the part. Drag its picture handle or double-click the curve to key the current exposure. A lone key eases over three local exposures on either side. A second key extends the passage. Use **New passage** for a separate adjustment or **Hold to cut** to sustain it.
 
-Use `sectionLength.fill(seconds)` to author what fills extra time. Check the next cut and music at both limits. Drive sound and picture from the same `rhythmFrames` and show attacks as absolute, half-open tracks. Bind a single cue with `cueKnob`. Bundle related settings with `macroKnob`. Use scalar fields for amounts, `defineTuningGizmo` for custom gestures and `withTuningField` for custom values.
+Move a strip across another part’s beat. Try different counts, periods and sizes. Scrub both sides of release. Declare rig failures with `definePoseChecks`, including requested and achieved contacts when available.
 
-Run `studio review tune <project> --audit`. Loop the extremes with sound, compare takes, then proof the contact or silhouette that changed. Read `--json` before baking. Archive unresolved pins and proof the signed revision at its cue. Post the before/after plates with `--round <file>`. The new round carries compatible draft values and kept takes. Its receipt identifies omissions.
+Run `studio review tune <project> --audit`. Audition extremes with sound, compare takes, and proof the signed revision at its cue. Read `--json` before baking. Archive unresolved pins and post before/after plates with `--round <file>`. When splitting properties, migrate each entire draft and kept take. Check its carry receipt.

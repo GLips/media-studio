@@ -84,3 +84,4 @@ export { checkoutReviewOrigin, frozenReviewOrigin } from '#lib/platform/web/engi
 export { projectTuningReview } from '#lib/output/review/engine/project-tuning-review.ts';
 export { projectDirectoryEpoch } from '#lib/output/render/engine/tuning-source-epoch.ts';
 export { drawTuningFrame } from '#lib/output/render/engine/tuning-frame.ts';
+export { renderTuningPreview, tuningPreviewDirectory } from '#lib/output/render/engine/tuning-preview.ts';

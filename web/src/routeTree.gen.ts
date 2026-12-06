@@ -18,6 +18,7 @@ import { Route as ProjectsProjectRouteImport } from './routes/projects.$project'
 import { Route as ReviewPeaksProjectRouteImport } from './routes/review-peaks.$project'
 import { Route as ReviewStillsProjectRouteImport } from './routes/review-stills.$project'
 import { Route as StudioTuningEpochProjectRouteImport } from './routes/studio-tuning-epoch.$project'
+import { Route as StudioTuningPreviewProjectRouteImport } from './routes/studio-tuning-preview.$project'
 import { Route as ProjectsProjectIndexRouteImport } from './routes/projects.$project.index'
 import { Route as ProjectsProjectLatestRouteImport } from './routes/projects.$project.latest'
 import { Route as ProjectsProjectPlanRouteImport } from './routes/projects.$project.plan'
@@ -70,6 +71,12 @@ const StudioTuningEpochProjectRoute =
     path: '/studio-tuning-epoch/$project',
     getParentRoute: () => rootRouteImport,
   } as any)
+const StudioTuningPreviewProjectRoute =
+  StudioTuningPreviewProjectRouteImport.update({
+    id: '/studio-tuning-preview/$project',
+    path: '/studio-tuning-preview/$project',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ProjectsProjectIndexRoute = ProjectsProjectIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -107,6 +114,7 @@ export interface FileRoutesByFullPath {
   '/review-peaks/$project': typeof ReviewPeaksProjectRoute
   '/review-stills/$project': typeof ReviewStillsProjectRoute
   '/studio-tuning-epoch/$project': typeof StudioTuningEpochProjectRoute
+  '/studio-tuning-preview/$project': typeof StudioTuningPreviewProjectRoute
   '/library/': typeof LibraryIndexRoute
   '/projects/$project/latest': typeof ProjectsProjectLatestRoute
   '/projects/$project/plan': typeof ProjectsProjectPlanRoute
@@ -122,6 +130,7 @@ export interface FileRoutesByTo {
   '/review-peaks/$project': typeof ReviewPeaksProjectRoute
   '/review-stills/$project': typeof ReviewStillsProjectRoute
   '/studio-tuning-epoch/$project': typeof StudioTuningEpochProjectRoute
+  '/studio-tuning-preview/$project': typeof StudioTuningPreviewProjectRoute
   '/library': typeof LibraryIndexRoute
   '/projects/$project/latest': typeof ProjectsProjectLatestRoute
   '/projects/$project/plan': typeof ProjectsProjectPlanRoute
@@ -139,6 +148,7 @@ export interface FileRoutesById {
   '/review-peaks/$project': typeof ReviewPeaksProjectRoute
   '/review-stills/$project': typeof ReviewStillsProjectRoute
   '/studio-tuning-epoch/$project': typeof StudioTuningEpochProjectRoute
+  '/studio-tuning-preview/$project': typeof StudioTuningPreviewProjectRoute
   '/library/': typeof LibraryIndexRoute
   '/projects/$project/latest': typeof ProjectsProjectLatestRoute
   '/projects/$project/plan': typeof ProjectsProjectPlanRoute
@@ -157,6 +167,7 @@ export interface FileRouteTypes {
     | '/review-peaks/$project'
     | '/review-stills/$project'
     | '/studio-tuning-epoch/$project'
+    | '/studio-tuning-preview/$project'
     | '/library/'
     | '/projects/$project/latest'
     | '/projects/$project/plan'
@@ -172,6 +183,7 @@ export interface FileRouteTypes {
     | '/review-peaks/$project'
     | '/review-stills/$project'
     | '/studio-tuning-epoch/$project'
+    | '/studio-tuning-preview/$project'
     | '/library'
     | '/projects/$project/latest'
     | '/projects/$project/plan'
@@ -188,6 +200,7 @@ export interface FileRouteTypes {
     | '/review-peaks/$project'
     | '/review-stills/$project'
     | '/studio-tuning-epoch/$project'
+    | '/studio-tuning-preview/$project'
     | '/library/'
     | '/projects/$project/latest'
     | '/projects/$project/plan'
@@ -205,6 +218,7 @@ export interface RootRouteChildren {
   ReviewPeaksProjectRoute: typeof ReviewPeaksProjectRoute
   ReviewStillsProjectRoute: typeof ReviewStillsProjectRoute
   StudioTuningEpochProjectRoute: typeof StudioTuningEpochProjectRoute
+  StudioTuningPreviewProjectRoute: typeof StudioTuningPreviewProjectRoute
   LibraryIndexRoute: typeof LibraryIndexRoute
 }
 
@@ -271,6 +285,13 @@ declare module '@tanstack/react-router' {
       path: '/studio-tuning-epoch/$project'
       fullPath: '/studio-tuning-epoch/$project'
       preLoaderRoute: typeof StudioTuningEpochProjectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/studio-tuning-preview/$project': {
+      id: '/studio-tuning-preview/$project'
+      path: '/studio-tuning-preview/$project'
+      fullPath: '/studio-tuning-preview/$project'
+      preLoaderRoute: typeof StudioTuningPreviewProjectRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/projects/$project/': {
@@ -340,6 +361,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReviewPeaksProjectRoute: ReviewPeaksProjectRoute,
   ReviewStillsProjectRoute: ReviewStillsProjectRoute,
   StudioTuningEpochProjectRoute: StudioTuningEpochProjectRoute,
+  StudioTuningPreviewProjectRoute: StudioTuningPreviewProjectRoute,
   LibraryIndexRoute: LibraryIndexRoute,
 }
 export const routeTree = rootRouteImport

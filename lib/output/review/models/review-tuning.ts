@@ -1,5 +1,6 @@
+import type { ContactEvidence } from '#lib/platform/tuning/models/pose-joint.ts';
 import type { RoundArrival, RoundControl } from './review-tuning-arrival.ts';
-import type { TuningChange, TuningNoteContext, TuningRoundKey, TuningSeen, TuningSnapshot, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
+import type { ResolvedTuning, TuningChange, TuningNoteContext, TuningRoundKey, TuningSeen, TuningSnapshot, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import { tuningSnapshotDigest } from '#lib/platform/tuning/models/tuning-values.ts';
 import type { ReviewOp } from './review-ops.ts';
 import { parseProjectRef } from '#lib/platform/project/models/project-ref.ts';
@@ -10,10 +11,21 @@ export type ReviewTuningDifference = {
   edge?: { scene: string; before: number; after: number; changesSceneEnd: boolean };
 };
 
+/** Stable authoring identity read with each saved take. Samplers stay in that round's source generation. */
+export function performanceSchema(resolved: ResolvedTuning<unknown>) {
+  if (!resolved.objects) return undefined;
+  return {version: 1 as const, parts: resolved.objects.map(part => ({id:part.id,properties:part.properties.map(p => {
+    const track = resolved.propertyTracks?.find(t => t.id === p.id);
+    const action = resolved.actionStrips?.find(t => t.id === p.id);
+    return {id:p.id, kind:p.editor.view, ...(track && {clock:track.clock.id ?? track.id, drivers:track.drivers}),
+      ...(action && {definition:action.definition ?? action.id, writes:action.writes})};
+  })}))};
+}
 export type ReviewTuningRecord = {
+  performance?: ReturnType<typeof performanceSchema>;
   current: TuningSnapshot; original: TuningTake; presets: readonly TuningTake[]; kept: TuningTake[];
   frames?: number; controls?: RoundControl[]; arrival?: RoundArrival;
-  bakeIntent?: { instruction: string; breakages: { id: string; label: string; from: number; end: number }[] };
+  bakeIntent?: { instruction: string; breakages: { id: string; label: string; from: number; end: number; samples?: (ContactEvidence & {frame: number})[] }[] };
   differences: ReviewTuningDifference[];
   pairs: Extract<TuningChange, { kind: 'pair' }>[];
   operations: { id: string; digest: string; kind: TuningChange['kind'] | 'note'; landed: boolean; at: string; author: ReviewAuthor; revision: number }[];

@@ -2,26 +2,28 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createStageFrameCache } from './three-stage-frame-cache.ts';
 
-test('rehearsals replay completed frames, reuse the oldest slot, and release it when the candidate changes', () => {
+import { picturePreviewBudget } from '#lib/picture/frame/studio/picture-preview-budget.ts';
+
+test('a held view does no work and two panes share one budget across edits and wraps', () => {
+  const budget = picturePreviewBudget(2);
   const events: string[] = [];
-  let slots = 0;
-  const cache = createStageFrameCache(64 * 1024 * 1024, {
-    allocate() {
-      const id = ++slots;
-      return {id, destroy: () => events.push('free ' + id)};
-    },
-    capture: slot => events.push('save ' + slot.id),
-    present: slot => events.push('show ' + slot.id),
-  });
-  const take = {scale: .5};
-  function draw(frame: number) {
-    if (!cache.show(take, frame)) cache.save(frame);
+  let next = 0;
+  function stage() {
+    return createStageFrameCache(1, {
+      allocate() { const id = ++next; return { id, destroy: () => events.push('free ' + id) }; },
+      capture: slot => events.push('save ' + slot.id),
+      present: slot => events.push('show ' + slot.id),
+    }, budget);
   }
-  [1, 2, 1, 2, 3].forEach(draw);
-  assert.equal(slots, 2);
-  assert.deepEqual(events, ['save 1', 'save 2', 'show 1', 'show 2', 'save 1']);
-  assert.equal(cache.show({...take}, 3), false);
-  assert.deepEqual(events.slice(-2), ['free 2', 'free 1']);
-  cache.clear();
-  assert.equal(events.length, 7);
+  const a = stage(), b = stage();
+  a.save('wire');
+  assert.equal(a.show('wire'), true);
+  a.save('colour');
+  assert.equal(a.show('wire'), true);
+  b.save('actor at 45°');
+  assert.equal(a.show('colour'), false);
+  assert.equal(a.show('wire'), true);
+  a.clear();
+  b.clear();
+  assert.deepEqual(events, ['save 1', 'save 2', 'show 1', 'save 3', 'free 2', 'free 1', 'free 3']);
 });

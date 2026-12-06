@@ -1,37 +1,37 @@
-import type { PictureDraft } from '#lib/picture/frame/models/picture-draft.ts';
+import { rehearsalBudget, rehearsalBytes } from '#lib/picture/frame/studio/picture-preview-budget.ts';
 
-/** A bounded cache of completed exposures for one live stage and candidate. Reuse the oldest slot on long passages. */
+/** Caches declared layer inputs. All stage instances share one LRU texture budget. */
 export function createStageFrameCache<T extends { destroy(): void }>(bytesPerFrame: number, ops: {
   allocate(): T; capture(frame: T): void; present(frame: T): void;
-}) {
-  const capacity = Math.floor(128 * 1024 * 1024 / bytesPerFrame);
-  const frames = new Map<number, T>();
-  let candidate: PictureDraft | null = null;
-  function clear() {
-    for (const texture of frames.values()) texture.destroy();
-    frames.clear();
-    candidate = null;
-  }
+}, budget = rehearsalBudget) {
+  const capacity = Math.floor(rehearsalBytes / bytesPerFrame);
+  const frames = new Map<string, { texture: T; dispose: () => void }>();
+  let visible: string | null = null;
   return {
-    clear, capacity,
-    show(scope: PictureDraft, frame: number) {
-      if (scope !== candidate) { clear(); candidate = scope; }
-      const texture = frames.get(frame);
-      if (!texture) return false;
-      ops.present(texture);
+    clear() {
+      for (const { dispose } of frames.values()) { budget.drop(dispose); dispose(); }
+      visible = null;
+    },
+    capacity,
+    has: (key: string) => frames.has(key),
+    show(key: string) {
+      // A held canvas already displays these pixels, even after its cache copy was evicted.
+      if (key === visible) return true;
+      const hit = frames.get(key);
+      if (!hit) return false;
+      budget.touch(hit.dispose, bytesPerFrame);
+      ops.present(hit.texture);
+      visible = key;
       return true;
     },
-    save(frame: number) {
+    save(key: string) {
+      visible = key;
       if (!capacity) return;
-      const first = frames.keys().next();
-      let texture: T | undefined;
-      if (frames.size >= capacity && !first.done) {
-        texture = frames.get(first.value);
-        frames.delete(first.value);
-      }
-      texture ??= ops.allocate();
-      frames.set(frame, texture);
+      const texture = ops.allocate();
+      const dispose = () => { frames.delete(key); texture.destroy(); };
       ops.capture(texture);
+      frames.set(key, { texture, dispose });
+      budget.touch(dispose, bytesPerFrame);
     },
   };
 }

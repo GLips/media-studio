@@ -7,8 +7,10 @@
 // bytes depend only on its props. Live or as a draft (picture-draft.ts), it draws one exposure, parts kept for its
 // life; a draft draws at its scale and reports its actors (acting-marks.ts).
 
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { PicturePreviewCache } from '#lib/picture/frame/studio/picture-preview-cache.ts';
+import { acquireThreeSurface } from './three-stage-surface.ts';
 import { getRemotionEnvironment, useBufferState, useDelayRender } from 'remotion';
 import {
   ACESFilmicToneMapping, BackSide, BoxGeometry, DirectionalLight, Mesh, MeshBasicMaterial, MeshLambertMaterial, PCFShadowMap, PerspectiveCamera,
@@ -29,7 +31,7 @@ import { setThreeShotCamera } from '#lib/picture/shot-camera/studio/three-shot-c
 import { lensExposures, type LensExposure } from '#lib/picture/lens/models/lens-exposures.ts';
 import { shotCameraExposed, type LensFocusTilt, type ShotCameraLensFocus } from '#lib/picture/lens/models/lens-focus.ts';
 import { shutterMomentAt } from '#lib/picture/lens/models/lens-shutter.ts';
-import { createThreeKeptParts, createThreeStageGpu, threeSceneResources, type ThreeBloom, type ThreeEnvironment, type ThreeStageGpu, type ThreeStageLook } from './three-stage-gpu.ts';
+import { createThreeKeptParts, threeSceneResources, type ThreeBloom, type ThreeEnvironment, type ThreeStageGpu, type ThreeStageLook } from './three-stage-gpu.ts';
 
 export type { ThreeBloom, ThreeEnvironment } from './three-stage-gpu.ts';
 
@@ -70,9 +72,13 @@ export type ThreeLens = { focus: number; aperture: number; tilt?: LensFocusTilt 
  */
 export function ThreeStage({
   draw, samples = 1, shutter = 0.5, lens, softShadows = 0, bloom, transparent = false, backdrop = '#000000',
-  box: given, shadows = false, environment = false, toneMapping = ACESFilmicToneMapping, exposure = 1,
+  rehearsal, heldView, box: given, shadows = false, environment = false, toneMapping = ACESFilmicToneMapping, exposure = 1,
 }: {
   draw: (sample: ThreeSample) => ThreeFrame;
+  /** Stable name of this stage within its scene. Keeps device, geometry and pipelines across live remounts. */
+  rehearsal?: string;
+  /** Name every input to a held image (camera, set, lighting and lens). Equal keys replay identical stage pixels. */
+  heldView?: string;
   /**
    * 1 is a plain render; `lens`, motion blur and `softShadows` need 8 or more, and a smear longer than about 10 px an
    * exposure strobes. Played live, a stage draws one, so a blockout plays at its pace.
@@ -95,7 +101,8 @@ export function ThreeStage({
   toneMapping?: ToneMapping;
   exposure?: number;
 }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const host = useRef<HTMLDivElement>(null);
+  const preview = useContext(PicturePreviewCache);
   const [gpu, setGpu] = useState<ThreeStageGpu | null>(null);
   const { delayRender, continueRender, cancelRender } = useDelayRender(), { delayPlayback } = useBufferState();
   const { fps, ...size } = useVideoFormat(), pictureDrawn = usePictureDrawn(), draft = usePictureDraft(), frameNo = usePageTraceFrame(), stage = useId();
@@ -107,6 +114,7 @@ export function ThreeStage({
 
   // A device and canvas output for each size; let go of with it. Scrubbing the Studio mounts a stage per scene. A pass
   // drawing no picture makes none, so draws nothing.
+  const generation = preview?.generation, pane = preview?.pane;
   useLayoutEffect(() => {
     if (!pictureDrawn) return undefined;
     const handle = delayRender('making the three.js stage\'s GPU device');
@@ -116,8 +124,9 @@ export function ThreeStage({
       if (open) { continueRender(handle); hold?.unblock(); }
       open = false;
     };
-    const drawnOn = canvas.current!;
-    const making = threeStageCanvasFreed(drawnOn).then(() => createThreeStageGpu(drawnOn, { width: w, height: h, transparent, draft: drafting }));
+    const surface = acquireThreeSurface(host.current!, { width: w, height: h, transparent, draft: drafting },
+      replayable && generation ? JSON.stringify([generation, pane, host.current!.closest('[data-scene]')?.getAttribute('data-scene'), rehearsal, w, h, transparent]) : undefined, !!rehearsal);
+    const making = surface.gpu;
     making.then((made) => {
       if (!live) return undefined;
       // Set within the hold, so the frame's own hold starts before this one lets go.
@@ -128,11 +137,11 @@ export function ThreeStage({
     });
     return () => {
       live = false;
-      threeStageCanvasesInUse.set(drawnOn, making.then((made) => made.dispose(), () => {}));
+      surface.release();
       setGpu(null);
       release();
     };
-  }, [w, h, transparent, drafting, pictureDrawn, delayRender, continueRender, cancelRender, replayable, delayPlayback]);
+  }, [w, h, transparent, drafting, pictureDrawn, delayRender, continueRender, cancelRender, replayable, delayPlayback, generation, pane, rehearsal]);
 
   useLayoutEffect(() => {
     if (!gpu) return undefined;
@@ -147,19 +156,23 @@ export function ThreeStage({
       const marks = readActingMarks(scene, camera, { stage, frame: frameNo, box });
       if (marks.length) logToRenderHost(ACTING_MARKS_PREFIX, JSON.stringify(marks));
     } : undefined;
-    let drawing: Promise<void> | undefined;
+    let key: string | null = null;
+    if (replayable && preview) key = heldView === undefined ? JSON.stringify([frameNo, preview.inputs(frameNo)]) : JSON.stringify(['held', heldView, toneMapping, exposure, backdrop, shadows, bloom, lens, softShadows, environment === true || environment === false ? environment : environment.key]);
     gpu.owner.checked('drawing a three.js stage\'s frame', () => {
-      if (replayable && gpu.cache.show(draft, frameNo)) return;
+      if (key !== null) {
+        const identity = key;
+        preview?.layer?.(frameNo, rehearsal ?? stage, { bytes: w * h * 4,
+          resident: () => gpu.cache.has(identity), settle: () => gpu.owner.webgpu.queue.onSubmittedWorkDone() });
+        if (gpu.cache.show(key)) return;
+      }
       drawThreeStageFrame(gpu, {
         draw, samples: THREE_STAGE_LIVE || drafting ? 1 : samples, live: THREE_STAGE_LIVE || drafting, shutter, lens, softShadows, shadows, environment, fps, w, h,
         look: { toneMapping, exposure, bloom, transparent, backdrop }, report,
       });
-      if (replayable) {
-        gpu.cache.save(frameNo);
-        const hold = delayPlayback();
-        drawing = gpu.owner.webgpu.queue.onSubmittedWorkDone().finally(hold.unblock);
-      }
-    }).then(() => drawing).then(release, (error: Error) => {
+      if (key !== null) gpu.cache.save(key);
+      // The queue orders draw, save and present. Browser compositing waits for the submitted work;
+      // stopping the media clock for its fence on every live frame serializes CPU and GPU.
+    }).then(release, (error: Error) => {
       if (live) cancelRender(error);
     });
     return () => {
@@ -168,18 +181,11 @@ export function ThreeStage({
     };
   });
 
-  return <canvas ref={canvas} data-rehearsal-capacity={replayable ? gpu?.cache.capacity : undefined} {...unmeasuredAttrs('three.js scene')} width={w} height={h} style={{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h }} />;
+  return <div ref={host} {...unmeasuredAttrs('three.js scene')} style={{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h }} />;
 }
 
 /** Whether stages here are played live rather than rendered: read once, since a page is one or the other. */
 const THREE_STAGE_LIVE = !getRemotionEnvironment().isRendering;
-
-/**
- * Each canvas's last stage, settling once it has let go of the canvas. A stage made for a new size waits for it: one
- * still being made would otherwise configure the canvas after its successor, and its dispose unconfigure the successor's.
- */
-const threeStageCanvasesInUse = new WeakMap<HTMLCanvasElement, Promise<void>>();
-const threeStageCanvasFreed = (canvas: HTMLCanvasElement) => threeStageCanvasesInUse.get(canvas) ?? Promise.resolve();
 
 /**
  * One frame's drawing. `live` keeps parts for the stage's life rather than the frame's. `report` is shown the first
@@ -200,7 +206,7 @@ function drawThreeStageFrame(stage: ThreeStageGpu, { draw, samples, live, shutte
 
   const count = Math.max(1, Math.round(samples));
   const exposures = lensExposures(count), threeLens = lens && threeShotLens(lens);
-  const target = stage.exposureTarget(count), frame = stage.beginFrame(count);
+  const target = stage.exposureTarget(count), frame = stage.beginFrame(count, live && count === 1 && !look.bloom);
   const camera = new PerspectiveCamera();
   let previous = new Set<{ dispose(): void }>();
   // A render keeps parts for its frame alone, so no frame's pixels depend on one drawn before it.

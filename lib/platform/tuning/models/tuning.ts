@@ -1,4 +1,4 @@
-import type { PerformanceLane } from './tuning-performance.ts';
+import type { PerformanceBindings, DirectablePart } from './tuning-object.ts';
 import type { PoseBreakage } from './pose-joint.ts';
 
 // Contracts shared by authored pieces, the live reviewer and the render worker. Only descriptors and values cross the wire.
@@ -30,7 +30,7 @@ export type TuningGroup = {
 export type TuningEditor<T extends TuningJson> = {
   validate(value: TuningJson): value is T;
   /** Built-in control the reviewer can present for this domain value. */
-  view: 'number' | 'choice' | 'curve' | 'timing' | 'beat' | 'pose' | 'feel' | 'response' | 'color' | 'custom';
+  view: 'number' | 'choice' | 'curve' | 'timing' | 'feel' | 'response' | 'color' | 'custom' | 'property' | 'strip' | 'events';
   /** Translate an incompatible setting from a previous round. Return undefined to report a carry omission. */
   carry?(saved: TuningJson, previousUnit: string | undefined, values: TuningValues): T | undefined;
   min?: number; max?: number; step?: number; choices?: readonly T[];
@@ -59,21 +59,22 @@ export type TuningSwatch = { label: string; color: string; value?: string };
 export type TuningCanvasGrip = { knob: string; target: string; at: TuningPoint; axis: 'x' | 'y' | 'both'; label?: string;
   guide?: readonly TuningPoint[]; audition?: { from: number; end: number; park: number; loop: boolean } };
 export type TuningCurveValue = 'original' | { x1: number; y1: number; x2: number; y2: number };
-export type ResolvedTuning<Piece> = {
+export type ResolvedTuning<Piece> = PerformanceBindings & {
+  objects?: readonly DirectablePart[]; values?: TuningValues; pictureInputs?(this: void, frame: number): string; pictureHistory?(frame: number): readonly number[];
   piece: Piece; fps: number; frames: number; lanes: readonly TuningResolvedLane[];
   tracks?: readonly TuningTrack[];
-  performances?: readonly PerformanceLane[];
   /** Known rig failures at this exposure, in normalized picture coordinates. */
   breakages?(frame: number): readonly PoseBreakage<TuningPoint>[];
   /** Numeric landmarks from the same model used to draw this exposure. */
   samplePose?(frame: number): readonly number[];
   magnets: readonly { frame: number; label: string; kind: 'word' | 'beat' | 'cue' }[];
   region(target: string, frame: number): TuningRect | null;
-  grips(frame: number): readonly TuningCanvasGrip[];
-  moveGrip(grip: TuningCanvasGrip, frame: number, from: TuningPoint, to: TuningPoint): TuningValues;
+  grips(this: void, frame: number): readonly TuningCanvasGrip[];
+  moveGrip(this: void, grip: TuningCanvasGrip, frame: number, from: TuningPoint, to: TuningPoint): TuningValues;
   moveEdge(id: string, desiredFrame: number): TuningValues; // inverse of this clock, checks grid/bounds
 };
 export type Tuning<Piece> = {
+  objects: readonly DirectablePart[]; migrate?(saved: TuningValues): TuningValues;
   groups: readonly TuningGroup[]; knobs: readonly TuningKnob[]; presets: readonly TuningTake[];
   resolve(subject: TuningSubject, values: TuningValues): ResolvedTuning<Piece>;
 };

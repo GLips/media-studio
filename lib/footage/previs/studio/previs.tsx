@@ -1,5 +1,6 @@
 // previs.tsx: a previs scene playing its previs clip (see previs.ts) in place of its blockout.
 
+import { HeldImage } from '#lib/picture/frame/studio/held-image.tsx';
 import { Video } from '@remotion/media';
 import { AbsoluteFill, Freeze, Sequence, useVideoConfig } from 'remotion';
 import { previsClipStretches, type PrevisClip } from './previs.ts';
@@ -38,7 +39,8 @@ export function PrevisClipPlayer({ scene, clip, clock }: { scene: LaidScene; cli
     return (
       <Sequence key={start} from={start} durationInFrames={frames} premountFor={fps}>
         {rate === 0
-          ? <Freeze frame={first}><Video src={clip.src} muted objectFit="cover" style={style} /></Freeze>
+          ? <HeldImage identity={JSON.stringify([clip.src, first, fps])}>{publish =>
+            <Freeze frame={first}><Video src={clip.src} muted objectFit="cover" style={style} onVideoFrame={publish} /></Freeze>}</HeldImage>
           : <Video src={clip.src} muted objectFit="cover" style={style} trimBefore={first} playbackRate={rate} />}
       </Sequence>
     );

@@ -1,6 +1,7 @@
 // A plain-data stand-in for the music reel's turn: two boxes exchange places over eight frames on a 120 BPM grid.
 import { defineTuningGizmo } from './tuning-gizmo.ts';
 import { numberKnob, curveKnob } from './tuning-knobs.ts';
+import { directablePart } from './tuning-object.ts';
 import { tuningGroups } from './tuning-groups.ts';
 import { tuningCurveAt } from './tuning-curve.ts';
 import { canonicalTuningValues, initialTuningValues } from './tuning-values.ts';
@@ -14,7 +15,7 @@ const reveal: TuningTimingKnob = { ...numericReveal, editor: { ...numericReveal.
 const ease = curveKnob('turn.ease', { label: 'How it arrives', initial: 'original', placements: targets });
 const size = numberKnob('turn.panelSize', { label: 'Incoming panel size', unit: '×', initial: 1, min: 0.5, max: 1.5, step: 0.05, placements: [{ target: 'after' }] });
 const snap = numberKnob('turn.arrivalSnap', { label: 'Arrival snap', initial: 0, min: 0, max: 1, step: 0.1, placements: targets });
-const { groups, knobs } = tuningGroups([{ id: 'arrival', label: 'Panel arrival', knobs: [reveal, ease, size, snap] }]);
+const { objects, groups, knobs } = tuningGroups([directablePart({ id: 'arrival', label: 'Panel arrival', properties: [reveal, ease, size, snap] })]);
 const initial = initialTuningValues(knobs);
 
 function read<T extends TuningJson>(control: TuningKnob<T>, values: TuningValues): T {
@@ -25,7 +26,7 @@ function read<T extends TuningJson>(control: TuningKnob<T>, values: TuningValues
 
 /** A resolver the viewer can use without React, a fitted track or a render checkout. Frame coordinates are reel-wide. */
 export const musicReelTuning: Tuning<{ progress(frame: number): number }> = {
-  groups, knobs,
+  objects, groups, knobs,
   presets: [{ key: 'snap', label: 'Snap', values: { ...initial, [snap.id]: 0.7 } }],
   resolve(subject, input) {
     if ((subject.kind !== 'video' && subject.kind !== 'frame') || subject.composition !== 'music-reel') throw new Error('Expected the fixture music reel');
@@ -58,7 +59,7 @@ export const musicReelTuning: Tuning<{ progress(frame: number): number }> = {
     });
     const curve = Array.from({ length: 9 }, (_, i) => ({ frame: edge + i, value: progress(edge + i) }));
     return {
-      piece: { progress }, fps: 30, frames: 180, region, grips: panel.grips, moveGrip: panel.moveGrip,
+      objects, values, piece: { progress }, fps: 30, frames: 180, region, grips: panel.grips, moveGrip: panel.moveGrip,
       lanes: [
         { id: reveal.id, intervals: [{ from: start, end: edge }], grip: { frame: edge, edge: reveal.edge } },
         { id: ease.id, intervals: [{ from: edge, end: edge + 8 }], curve },

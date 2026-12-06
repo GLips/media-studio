@@ -90,7 +90,7 @@ export async function createThreeStageGpu(canvas: HTMLCanvasElement, { width, he
   const single = three.targetInto(exposed);
   let msaa: RenderTarget | null = null;
   const shown = three.targetInto(output.texture);
-  const image = new ExternalTexture(developed);
+  const image = new ExternalTexture(developed), directImage = new ExternalTexture(exposed);
 
   /**
    * Tone maps the lens's image and encodes it for the canvas. Encoded alone, a transparent (premultiplied) image would
@@ -99,12 +99,12 @@ export async function createThreeStageGpu(canvas: HTMLCanvasElement, { width, he
    */
   const backdrop = uniform(new Vector3()), exposure = uniform(1);
   let looked: ThreeStageOutputPass | null = null;
-  const outputPass = ({ toneMapping: mapping, transparent: clear }: ThreeStageLook) => {
-    const key = `${mapping}|${clear}`;
+  const outputPass = ({ toneMapping: mapping, transparent: clear }: ThreeStageLook, direct: boolean) => {
+    const key = `${mapping}|${clear}|${direct}`;
     if (looked?.key !== key) {
       looked?.pass.material.dispose();
       // Read at the pixel drawn: the lens's rows run down, as the target's do.
-      const lit = texture(image, screenUV);
+      const lit = texture(direct ? directImage : image, screenUV);
       // toneMapping gives a vec4 (its colour's alpha kept), whatever its types say.
       const light: Node<'vec3'> = mapping === NoToneMapping ? lit.rgb : toneMapping(mapping, exposure, lit).rgb;
       const cover: Node<'float'> = clear ? clamp(lit.a, 0, 1) : float(1);
@@ -133,8 +133,9 @@ export async function createThreeStageGpu(canvas: HTMLCanvasElement, { width, he
      * A frame of `count` exposures: `addExposure` hands the lens each one just rendered, then `show` develops them,
      * looked at as `look` says, onto the canvas.
      */
-    beginFrame(count: number) {
-      const frame = lens.beginFrame(count);
+    beginFrame(count: number, direct: boolean) {
+      // A single unbloomed exposure is already the linear, premultiplied image the lens would return.
+      const frame = direct ? null : lens.beginFrame(count);
       const submitted = (label: string, encode: (encoder: GPUCommandEncoder) => void) => {
         const encoder = device.createCommandEncoder({ label });
         encode(encoder);
@@ -142,17 +143,17 @@ export async function createThreeStageGpu(canvas: HTMLCanvasElement, { width, he
         device.queue.submit([encoder.finish()]);
       };
       return {
-        addExposure: () => submitted('three stage exposure', (encoder) => frame.exposureImage(encoder, exposedView)),
+        addExposure: () => { if (frame) submitted('three stage exposure', (encoder) => frame.exposureImage(encoder, exposedView)); },
         show: (look: ThreeStageLook) => {
           const { bloom } = look;
-          submitted('three stage develop', (encoder) => frame.develop(encoder, {
+          if (frame) submitted('three stage develop', (encoder) => frame.develop(encoder, {
             bloom: bloom ? { sigma: bloom.sigma, strength: bloom.strength, glow: { threshold: bloom.threshold } } : null,
             into: developedView, format: LINEAR_IMAGE, encoding: { kind: 'linear' },
           }));
           backdrop.value.setFromColor(new Color(look.transparent ? look.backdrop : '#000000'));
           exposure.value = look.exposure;
           renderer.setRenderTarget(shown);
-          outputPass(look).render(renderer);
+          outputPass(look, direct).render(renderer);
           renderer.setRenderTarget(null);
           output.present();
         },
@@ -178,6 +179,7 @@ export async function createThreeStageGpu(canvas: HTMLCanvasElement, { width, he
       for (const t of [single, msaa, shown]) t?.dispose();
       looked?.pass.material.dispose();
       image.dispose();
+      directImage.dispose();
       for (const t of rooms.values()) t.dispose();
       lens.dispose();
       exposed.destroy();

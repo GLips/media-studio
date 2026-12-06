@@ -96,7 +96,6 @@ export function TuningControlField(props: FieldProps) {
     <TuningFeelField {...props} value={value} />
     <NumericEntry {...props} value={value} />
   </>;
-  if (typeof value === 'number' && (knob.editor.view === 'pose' || knob.editor.view === 'beat')) return <NumericEntry {...props} value={value} />;
   if (typeof value === 'number') return <Box {...stylex.props(s.scalar)}>
     <TuningScalarField {...props} bounds={props.lane.grip?.bounds} value={value} />
     <NumericEntry {...props} value={value} />

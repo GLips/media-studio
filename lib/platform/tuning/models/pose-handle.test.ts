@@ -1,34 +1,30 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { combineTuningGizmos } from './tuning-gizmo.ts';
-import { definePoseJoint } from './pose-joint.ts';
-import { poseKnob } from './tuning-knobs.ts';
-import { definePoseHandle } from './pose-handle.ts';
+import { numberDomain } from './property-domain.ts';
+import { propertyTrack, bindPropertyTrack } from './property-track.ts';
 
-const knob = poseKnob('opening', { label: 'Hinge', initial: 45, joint: definePoseJoint({min: 15, max: 123}), step: 5 });
-const values = { opening: 45, weight: .8 };
-const point = (angle: number) => ({ x: .5 + .3 * Math.cos(angle * Math.PI / 180), y: .5 - .3 * Math.sin(angle * Math.PI / 180) });
-const path = definePoseHandle(knob, values, {
-  target: 'board', aspect: 16/9, project: (frame, angle) => frame === 5 ? point(angle) : null,
-});
+const point = (degrees: number) => ({x: .5 + .3 * Math.cos(degrees*Math.PI/180), y: .5 - .3 * Math.sin(degrees*Math.PI/180)});
 
-test('a projected hinge follows its arc, lands once on the joint grid and stops at the last legal detent', () => {
-  const [grip] = path.grips(5);
-  assert.deepEqual(grip.at, point(45));
-  assert.deepEqual(grip.guide?.[0], point(15));
-  assert.deepEqual(grip.guide?.at(-1), point(120));
-  assert.deepEqual(path.grips(6), []);
-  assert.deepEqual(path.moveGrip(grip, 5, grip.at, point(73)), { opening: 75, weight: .8 });
-  assert.deepEqual(path.moveGrip(grip, 5, grip.at, point(133)), { opening: 120, weight: .8 });
-
-});
-
-test('two joints sharing a target receive their own inverse and have one hit region', () => {
-  const weight = poseKnob('weight', { label: 'Weight', initial: .8, joint: definePoseJoint({min: 0, max: 1}) });
-  const aim = definePoseHandle(weight, values, { target: 'board', project: (_frame, x) => ({ x, y: .7 }) });
-  const rig = combineTuningGizmos(path, aim);
-  const [, grip] = rig.grips(5);
-  assert.equal(rig.region('board', 5)?.x, point(45).x);
-  assert.equal(rig.region('missing', 5), null);
-  assert.deepEqual(rig.moveGrip(grip, 5, grip.at, { x: .4, y: .9 }), { opening: 45, weight: .4 });
+test('a scalar property traces only the selected arc, reuses it on drag and reaches the full joint travel', () => {
+  const hinge = propertyTrack('opening', {label: 'Hinge', domain: numberDomain({min: 15, max: 123, step: 5})});
+  let calls = 0;
+  const path = bindPropertyTrack(hinge, {opening: hinge.initial, weight: .8}, {from: 1, end: 10,
+    base: () => 45, aspect: 16/9, project: (frame, angle) => {
+      calls++;
+      return frame === 5 ? point(angle) : {x: -1, y: 1};
+    }});
+  assert.deepEqual(path.grip(5)?.at, point(45));
+  assert.equal(calls, 1);
+  assert.equal(path.grip(6), null);
+  const guide = path.guide?.(5);
+  assert.deepEqual(guide?.[0], point(15));
+  assert.deepEqual(guide?.at(-1), point(123));
+  const traced = calls;
+  for (const [desired, expected] of [[73,75],[133,123]]) {
+    const values = path.move(5,point(desired));
+    assert.ok(hinge.editor.validate(values.opening));
+    assert.equal(hinge.sample(values.opening,4,45),expected);
+    assert.equal(values.weight,.8);
+  }
+  assert.equal(calls,traced);
 });

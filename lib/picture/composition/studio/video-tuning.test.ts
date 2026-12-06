@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sectionLength } from '#lib/timing/storyboard/models/section-length.ts';
+import { directablePart } from '#lib/platform/tuning/models/tuning-object.ts';
 import { initialTuningValues } from '#lib/platform/tuning/models/tuning-values.ts';
 import { defineStoryboard } from '#lib/timing/storyboard/models/storyboard.ts';
 import { defineVideo } from '#lib/picture/video/studio/video.ts';
@@ -22,7 +23,7 @@ function credit(fps: number, disconnect = false) {
   });
   return defineVideoTuning({
     bindings: [{ subject, path: 'out/video.mp4' }, { subject: proof, path: 'out/stills/card.png' }],
-    groups: [{ id: 'credit', label: 'Closing credit', knobs: [hold] }],
+    objects: [directablePart({ id: 'credit', label: 'Closing credit', properties: [hold] })],
     inspect: piece => ({ tracks: [{ label: 'Picture', intervals: [{
       label: 'Logo fade', from: piece.timeline.scene('fade').from, end: piece.timeline.end,
     }] }] }),

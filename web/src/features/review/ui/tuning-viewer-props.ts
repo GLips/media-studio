@@ -10,9 +10,9 @@ export type TuningViewerFrame<P> = TuningPane & { resolved: ResolvedTuning<P>; f
   /** A single live draft runs on its media clock, including audio buffering and the native loop. */
   playback?: { started: number; from: number; range?: { from: number; end: number } };
 };
-export type TuningStageTake<P> = { resolved: ResolvedTuning<P>; offset: number; audible: boolean; side: TuningPane['side'] };
+export type TuningStageTake<P> = { values?: TuningValues; resolved: ResolvedTuning<P>; offset: number; audible: boolean; side: TuningPane['side'] };
 export type TuningStage<P> = {
-  screen: boolean; take: TuningStageTake<P>; peer?: TuningStageTake<P>;
+  selection?: string; screen: boolean; take: TuningStageTake<P>; peer?: TuningStageTake<P>;
   frame: number; fps: number; frames: number; rate: number; muted: boolean;
   playback?: { started: number; from: number; range?: { from: number; end: number }; loop: boolean };
 };

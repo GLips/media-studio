@@ -7,7 +7,7 @@ import type { Tuning, TuningJson, TuningNoteContext, TuningReview, TuningRoundKe
 import { canonicalTuningValues, tuningSnapshotDigest } from '#lib/platform/tuning/models/tuning-values.ts';
 import { applyReviewOpsToFile, ReviewOpRefused, type ReviewOp } from '../models/review-ops.ts';
 import type { ReviewDecision, ReviewFile, ReviewSignoff } from '../models/review-threads.ts';
-import { reviewTuningTopic, type ReviewTuningDifference, type ReviewTuningRecord, type ReviewTuningNote } from '../models/review-tuning.ts';
+import { performanceSchema, reviewTuningTopic, type ReviewTuningDifference, type ReviewTuningRecord, type ReviewTuningNote } from '../models/review-tuning.ts';
 import { reviewTuningSubjectName } from '../models/review-tuning-handoff.ts';
 import type { ProjectLocation } from './project-media.ts';
 import { newReviewId, readReviewFile, updateReviewFile } from './review-file.ts';
@@ -40,7 +40,7 @@ export function createTuningDecision(file: ReviewFile, at: string, source: Revie
   const seed = startTuningRound(latestTuningDecision(file, source.round), source.round, source.tuning);
   const candidate = source.tuning.resolve(source.round.subject, seed.current.values);
   return { id, at, topic: reviewTuningTopic(source.round), question: `Which settings should go into ${reviewTuningSubjectName(source.round.subject)}?`, state: 'open', choose: 'one',
-    tuning: { ...seed, frames: candidate.frames, bakeIntent: tuningBakeIntent(candidate), presets: source.tuning.presets, differences: differences(source, seed.original.values, seed.current.values), pairs: [], operations: [] },
+    tuning: { ...seed, performance: performanceSchema(candidate), frames: candidate.frames, bakeIntent: tuningBakeIntent(candidate), presets: source.tuning.presets, differences: differences(source, seed.original.values, seed.current.values), pairs: [], operations: [] },
     candidates: [seed.original, { key: 'current', label: 'Current', values: seed.current.values }].map(t => ({ key: t.key, label: t.label, meta: {}, text: JSON.stringify(t.values) })) };
 }
 
@@ -61,7 +61,9 @@ function differences(source: ReviewTuningSource, before: TuningValues, after: Tu
 
 function validatedTake(source: ReviewTuningSource, take: TuningTake): TuningTake {
   if (!take.key.trim() || !take.label.trim()) refuse('a take needs a key and a label');
-  return { ...take, values: canonicalTuningValues(source.tuning.knobs, take.values) };
+  const values = canonicalTuningValues(source.tuning.knobs, take.values);
+  source.tuning.resolve(source.round.subject,values);
+  return { ...take, values };
 }
 
 function checkSeen(source: ReviewTuningSource, values: TuningValues, seen: TuningNoteContext['seen']) {

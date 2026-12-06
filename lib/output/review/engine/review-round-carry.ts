@@ -2,23 +2,32 @@ import { canonicalTuningValues, initialTuningValues, sameTuningValue } from '#li
 import type { Tuning, TuningCarryIssue, TuningRoundKey, TuningTake, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 import type { ReviewDecision, ReviewFile } from '../models/review-threads.ts';
 import { inferControlChanges, previousControls, roundControls, type RoundArrival } from '../models/review-tuning-arrival.ts';
-import { reviewTuningTopic, type ReviewTuningRecord } from '../models/review-tuning.ts';
+import { performanceSchema, reviewTuningTopic, type ReviewTuningRecord } from '../models/review-tuning.ts';
 
 function carriedValues(tuning: Tuning<unknown>, round: TuningRoundKey, record: ReviewTuningRecord, defaults: TuningValues, take: TuningTake, issues: TuningCarryIssue[]) {
+  let saved = take.values;
+  let failure = '';
+  try { saved = tuning.migrate?.(saved) ?? saved; }
+  catch (error) { failure = 'whole-take conversion failed: ' + String(error); }
+  const previousProperties = record.performance?.parts.flatMap(p => p.properties);
+  const properties = previousProperties && performanceSchema(tuning.resolve(round.subject,defaults))?.parts.flatMap(p => p.properties);
   const next = { ...defaults };
   const knobs = new Map(tuning.knobs.map(k => [k.id, k]));
   const previous = new Map(previousControls(record).map(k => [k.id, k]));
   function omit(id: string, reason: string) {
-    issues.push({ takeKey: take.key, take: take.label, id, control: previous.get(id)?.label ?? id, value: take.values[id], reason });
+    issues.push({ takeKey: take.key, take: take.label, id, control: previous.get(id)?.label ?? id, value: saved[id] ?? take.values[id], reason });
   }
-  for (const [id, value] of Object.entries(take.values)) {
+  for (const [id, value] of Object.entries(saved)) {
     const knob = knobs.get(id), old = previous.get(id);
-    if (!knob) omit(id, 'control removed');
+    const oldProperty = previousProperties?.find(p => p.id === id), property = properties?.find(p => p.id === id);
+    const bindingChanged = oldProperty && property && (oldProperty.clock !== property.clock || oldProperty.definition !== property.definition);
+    if (!knob) omit(id, failure || 'control removed');
+    else if (bindingChanged && sameTuningValue(value,take.values[id])) omit(id, 'property clock or action definition changed');
     else {
       const unitChanged = old && (old.domain || old.unit !== undefined) && old.unit !== knob.unit;
-      if (!unitChanged && knob.editor.validate(value)) next[id] = value;
+      if ((!unitChanged || saved[id] !== take.values[id]) && knob.editor.validate(value)) next[id] = value;
       else {
-        const migrated = knob.editor.carry?.(value, old?.unit, take.values);
+        const migrated = knob.editor.carry?.(value, old?.unit, saved);
         if (migrated !== undefined && knob.editor.validate(migrated)) next[id] = migrated;
         else omit(id, unitChanged ? 'unit changed' : 'outside the new settings');
       }
@@ -27,7 +36,10 @@ function carriedValues(tuning: Tuning<unknown>, round: TuningRoundKey, record: R
   // Some projects constrain pairs of otherwise valid controls. Try the complete take first so coupled
   // settings survive together. On failure retain each compatible edit and identify the rejected values.
   try {
-    tuning.resolve(round.subject, next);
+    const current = tuning.resolve(round.subject, next);
+    for (const track of current.eventTracks ?? []) {
+      if (track.missing.length) omit(track.id, 'source events no longer present: ' + track.missing.join(', '));
+    }
     return canonicalTuningValues(tuning.knobs, next);
   } catch {
     const compatible = { ...defaults };

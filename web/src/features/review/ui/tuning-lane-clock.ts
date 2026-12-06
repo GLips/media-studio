@@ -1,3 +1,4 @@
+import { actionSpanFrames } from '#lib/platform/tuning/models/action-strip.ts';
 import type { useTuningTransport } from './use-tuning-transport.ts';
 import type { ReactNode } from 'react';
 import type { ResolvedTuning, TuningKnob, TuningResolvedLane, TuningTake, TuningTrack, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
@@ -51,7 +52,9 @@ export function tuningEditFrames(clock: TuningClock, scenes?: TuningTrack): numb
     ...(scenes?.intervals ?? []).flatMap(i => [i.from, i.end]),
     ...clock.magnets.filter(tick => tick.kind === 'cue').map(tick => tick.frame),
     ...clock.lanes.flatMap(lane => lane.grip ? [lane.grip.frame] : []),
-    ...(clock.performances ?? []).flatMap(lane => lane.beats.map(beat => beat.frame)),
+    ...(clock.propertyTracks ?? []).flatMap(p => p.layer.runs.flatMap(r => r.keys.map(k => p.clock.toFrame(k.at)))),
+    ...(clock.actionStrips ?? []).flatMap(s => [s.from+s.placement.at, s.from+s.placement.at+Math.ceil(actionSpanFrames(s.placement,s.tailFrames))]),
+    ...(clock.eventTracks ?? []).flatMap(t => t.events.map(e => t.from+e.frame)),
     ...(clock.tracks ?? []).flatMap(track => track.intervals.flatMap(i => [i.from, i.end])),
   ];
   return [...new Set(frames.filter(at => at >= 0 && at < clock.frames))].toSorted((a, b) => a - b);
@@ -70,32 +73,17 @@ export function tuningBeatLength(clock: TuningClock, frame: number): number | un
   return beats[index] - beats[index - 1];
 }
 
-export type BeatAddress = { performance: string; beat: string; values: TuningValues };
-
-function beatAt(clock: TuningClock, marker: BeatAddress) {
-  return clock.performances?.find(l => l.id === marker.performance)?.beats.find(b => b.id === marker.beat);
-}
-
-export function tuningGripFrame(clock: TuningClock, id: string, marker?: BeatAddress) {
-  return marker ? beatAt(clock, marker)?.frame : clock.lanes.find(l => l.id === id)?.grip?.frame;
-}
-
-/** A drag uses the inverse and values caught on pointer-down, even as new candidates are resolved. */
-export function moveTuningGrip(clock: TuningClock, id: string, frame: number, marker?: BeatAddress) {
-  if (!marker) return clock.moveEdge(id, frame);
-  const beat = beatAt(clock, marker);
-  if (beat?.drag?.knob !== id) throw new Error(`Missing editable beat ${marker.performance}.${marker.beat}`);
-  if (frame === beat.frame) return marker.values;
-  return { ...marker.values, [id]: beat.drag.valueAtFrame(Math.max(0, Math.min(clock.frames - 1, frame))) };
+export function tuningGripFrame(clock: TuningClock, id: string) {
+  return clock.lanes.find(l => l.id === id)?.grip?.frame;
 }
 
 type Magnet = TuningClock['magnets'][number];
 const priority = { cue: 0, word: 1, beat: 2 };
 
 /** Probe the binding once at grab. Only ticks that stayed put can attract the dragged cue. */
-export function tuningReferenceTicks(clock: TuningClock, resolve: TuningLanesProps['resolve'], id: string, edge: number, marker?: BeatAddress): Magnet[] {
-  let displaced = resolve(moveTuningGrip(clock, id, clock.frames, marker));
-  if (tuningGripFrame(displaced, id, marker) === edge) displaced = resolve(moveTuningGrip(clock, id, 0, marker));
+export function tuningReferenceTicks(clock: TuningClock, resolve: TuningLanesProps['resolve'], id: string, edge: number): Magnet[] {
+  let displaced = resolve(clock.moveEdge(id, clock.frames));
+  if (tuningGripFrame(displaced, id) === edge) displaced = resolve(clock.moveEdge(id, 0));
   return clock.magnets.filter(m => displaced.magnets.some(n => n.kind === m.kind && n.frame === m.frame && n.label === m.label))
     .toSorted((a, b) => priority[a.kind] - priority[b.kind]);
 }
@@ -111,10 +99,10 @@ export function tuningMagnetAt(raw: number, px: number, ticks: readonly Magnet[]
 }
 
 /** Move by a frame or fitted beat, crossing a coarse authored grid to the next distinct representable edge. */
-export function tuningNudge(clock: TuningClock, resolve: TuningLanesProps['resolve'], id: string, from: number, step: number, marker?: BeatAddress) {
+export function tuningNudge(clock: TuningClock, resolve: TuningLanesProps['resolve'], id: string, from: number, step: number) {
   const at = (request: number) => {
-    const values = moveTuningGrip(clock, id, request, marker);
-    return { values, frame: tuningGripFrame(resolve(values), id, marker) ?? from };
+    const values = clock.moveEdge(id, request);
+    return { values, frame: tuningGripFrame(resolve(values), id) ?? from };
   };
   const desired = from + step, direction = Math.sign(step);
   const first = at(desired);

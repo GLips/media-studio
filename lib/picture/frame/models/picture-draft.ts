@@ -7,6 +7,8 @@
  */
 export type PictureDraft = {
   readonly scale: number;
+  /** Use the live reviewer’s rehearsal look, including when preparing a slow passage offscreen. */
+  readonly rehearsal?: boolean;
   /** Replay completed stage frames within one immutable live candidate. Replace this draft when its source or values change. */
   readonly cacheFrames?: boolean;
 };

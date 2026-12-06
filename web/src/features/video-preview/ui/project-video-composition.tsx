@@ -5,7 +5,7 @@ import { resolveCompositionVideo } from '#lib/picture/composition/studio/video-t
 import type { ProjectVideoModules } from '../controllers/project-video-modules.ts';
 
 // Render GPU stages at rehearsal resolution. DOM text and video plates keep their source detail.
-const rehearsal = { scale: .5 };
+const rehearsal = { scale: .5, rehearsal: true };
 
 /** Live review draws the candidate through the render composition's own picture root. */
 export function ProjectVideoComposition({ modules, captions, tuningSubject, tuningValues }: CompositionTuningProps & {

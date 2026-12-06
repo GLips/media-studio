@@ -380,10 +380,10 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
    * caller owns, in `tabs` at once (the render's, unless given); returns each frame's file. Repeats are rendered once.
    * `lossless` writes PNGs, for comparing frames: JPEG can round a ±1 difference away.
    */
-  async function renderStills(dir: string, wanted: number[], { w, captions = false, tabs, lossless }: { w?: number; captions?: boolean; tabs?: number; lossless?: boolean } = {}) {
+  async function renderStills(dir: string, wanted: number[], { w, captions = false, tabs, lossless, inputProps = props({ captions }) }: { w?: number; captions?: boolean; tabs?: number; lossless?: boolean; inputProps?: VideoProps } = {}) {
     const frames = [...new Set(wanted)];
     await drawChunks('stills', frames, {
-      inputProps: props({ captions }), take: renderStillsInto(dir, lossless ? 'png' : 'jpeg'), ...(w !== undefined && { width: w }), ...(tabs !== undefined && { tabs }),
+      inputProps, take: renderStillsInto(dir, lossless ? 'png' : 'jpeg'), ...(w !== undefined && { width: w }), ...(tabs !== undefined && { tabs }),
     });
     const fileFor = renderStillsByFrame(dir);
     const missing = frames.filter((frame) => !fileFor(frame));
@@ -521,7 +521,7 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
    * start to `frames`' end are walked for their clips, so a sound ringing into `frames` is heard, but not one
    * a later scene places before its own start. The clips are mixed at the sample rate (sound-mix.ts).
    */
-  async function gatherSound({ out, inputProps = props(), frames, timeline: given }: { out: string; inputProps?: VideoProps; frames?: RenderSnapshot['frames']; timeline?: TimelineReport }): Promise<string | null> {
+  async function gatherSound({ out, inputProps = props(), frames, timeline: given }: { out: string; inputProps?: VideoProps; frames?: RenderSnapshot['frames']; timeline?: Pick<TimelineReport,'fps' | 'durationInFrames'> }): Promise<string | null> {
     const timeline = given ?? await readTimeline(), sink = soundClipReportSink();
     const { from, end } = frames ?? { from: 0, end: timeline.durationInFrames };
     await inBrowser('sound', async (browser, watch) => {
@@ -536,7 +536,7 @@ export async function openRenderSession(project: string, { workers, lens = 'fast
   }
 
   /** The video's sound, as gatherSound, or a silent wav for one that plays none, which mastering refuses. */
-  async function renderAudio(sound: { out: string; inputProps?: VideoProps; frames?: RenderSnapshot['frames']; timeline?: TimelineReport }): Promise<string> {
+  async function renderAudio(sound: { out: string; inputProps?: VideoProps; frames?: RenderSnapshot['frames']; timeline?: Pick<TimelineReport,'fps' | 'durationInFrames'> }): Promise<string> {
     if (!(await gatherSound(sound))) await mixSoundClips([], { from: 0, seconds: 1, out: sound.out, fileOf: soundFileOf });
     return sound.out;
   }

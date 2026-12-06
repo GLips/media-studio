@@ -1,4 +1,3 @@
-import type { PerformanceLane } from '#lib/platform/tuning/models/tuning-performance.ts';
 import type { ResolvedTuning, TuningKnob, TuningValues } from '#lib/platform/tuning/models/tuning.ts';
 
 import type { TuningPane } from './tuning-compare-pane.tsx';
@@ -21,35 +20,45 @@ export function tuningComparedFrame(frame: number, master: Clock, follower: Cloc
   return Math.max(0, Math.min(follower.frames - 1, Math.round(seconds * follower.fps)));
 }
 
-/** A following cut may serve as a fixed drag limit. Audition the last acting beat inside the authored placements. */
-export function performanceAudition<P>(candidate: ResolvedTuning<P>, lane: PerformanceLane) {
-  const controls = new Set(lane.beats.map(beat => beat.drag?.knob));
-  const spans = candidate.lanes.filter(control => controls.has(control.id)).flatMap(control => control.intervals);
-  const last = lane.beats.at(-1)!;
-  const end = spans.some(span => span.end === last.frame) && !spans.some(span => span.from <= last.frame && last.frame < span.end)
-    ? lane.beats.at(-2)?.frame ?? last.frame : last.frame;
-  return {from: lane.beats[0].frame, end};
+type Span = { from: number; end: number };
+
+/** Pick the bound appearance containing the playhead or, when auditioning a control, the nearest one. */
+function appearance<P>(candidate: ResolvedTuning<P>, control: string | undefined, frame: number, nearest: boolean) {
+  const bindings = [...candidate.propertyTracks ?? [], ...candidate.actionStrips ?? [], ...candidate.eventTracks ?? []];
+  const object = candidate.objects?.find(o => o.properties.some(p => p.id === control));
+  const ids = new Set(object?.properties.map(p => p.id));
+  const direct = bindings.filter(p => p.id === control);
+  const related = bindings.filter(p => ids.has(p.id) || ('drivers' in p && p.drivers.includes(control ?? '')));
+  let spans: readonly Span[] = bindings;
+  if (direct.length) spans = direct;
+  else if (related.length) spans = related;
+  else if (control) spans = candidate.lanes.find(lane => lane.id === control)?.intervals ?? [];
+  const distance = (span: Span) => Math.max(span.from - frame, 0, frame - (span.end - 1));
+  const found = spans.toSorted((a,b) => distance(a) - distance(b) || (a.end-a.from) - (b.end-b.from))[0];
+  return found && (nearest || distance(found) === 0) ? { from: found.from, end: found.end - 1 } : undefined;
+}
+
+/** Last playable frame of the selected source appearance on its own candidate clock. */
+export function passageLastFrame<P>(candidate: ResolvedTuning<P>, local: number, selected?: string) {
+  return appearance(candidate, selected, local, false)?.end;
 }
 
 export function controlComparisonAudition<P>(control: TuningKnob, values: TuningValues, master: ResolvedTuning<P>,
-  resolve: (values: TuningValues) => ResolvedTuning<P>, join: number) {
-  const spans = master.lanes.find(lane => lane.id === control.id)?.intervals ?? [];
-  const performance = master.performances?.find(lane => spans.some(span =>
-    lane.beats[0].frame < span.end && lane.beats[lane.beats.length - 1].frame >= span.from));
-  if (!performance) return undefined;
-  const range = performanceAudition(master, performance);
+  resolve: (values: TuningValues) => ResolvedTuning<P>, join: number, playhead = join) {
+  const range = appearance(master, control.id, playhead, true);
+  if (!range) return undefined;
   for (const option of control.comparison ?? []) {
     const candidate = resolve({ ...values, [control.id]: option.value });
-    const variant = candidate.performances?.find(lane => lane.id === performance.id);
-    if (!variant) continue;
-    const bounds = performanceAudition(candidate, variant), offset = tuningComparedOffset(master, candidate, join);
+    const offset = tuningComparedOffset(master, candidate, join);
+    const bounds = appearance(candidate, control.id, (playhead / master.fps + offset) * candidate.fps, true);
+    if (!bounds) continue;
     range.from = Math.min(range.from, Math.round((bounds.from / candidate.fps - offset) * master.fps));
     range.end = Math.max(range.end, Math.round((bounds.end / candidate.fps - offset) * master.fps));
   }
-  return range;
+  return { from: Math.max(0, range.from), end: Math.min(master.frames - 1, range.end) };
 }
 
 export function stageTake<P>(slot: TuningPane, resolve: (values: TuningValues) => ResolvedTuning<P>, master: ResolvedTuning<P>, join: number) {
   const candidate = resolve(slot.take.values);
-  return { side: slot.side, audible: slot.audible, resolved: candidate, offset: tuningComparedOffset(master, candidate, join) };
+  return { side: slot.side, audible: slot.audible, values: slot.take.values, resolved: candidate, offset: tuningComparedOffset(master, candidate, join) };
 }

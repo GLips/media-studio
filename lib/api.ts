@@ -150,6 +150,7 @@ export { BakedFramesPlayer } from '#lib/picture/baked-frames/studio/baked-frames
 export { STILL_FEED_SIZES, STILL_PRESETS, type StillFitReport, type StillPreset } from '#lib/picture/stills/models/still-presets.ts';
 export { CoverImage, FitText, STILL_CARD_TILT, StillCard, StillHud, defineStills, stillDesign, useStillFrame, type StillAxes, type StillCardTilt, type StillDesign, type StillFocus, type StillImage, type StillsDef } from '#lib/picture/stills/studio/stills.tsx';
 export { checkSourcePins, fitTake, onTake, pinnedSourceTime, sceneTimeOf, takeFrameAt, takeMouseAt, takeShot, takeTimeAt, type Take, type TakeFit, type TakeFrame, type TakeMark } from '#lib/footage/capture/studio/take.ts';
+export { HeldImage } from '#lib/picture/frame/studio/held-image.tsx';
 export { ThreeStage, softboxEnvironment, type ThreeBloom, type ThreeEnvironment, type ThreeFrame, type ThreeLens, type ThreeSample } from '#lib/picture/film/studio/three-stage.tsx';
 export { markActingActor, markActingPart, type ActingActorMarking } from '#lib/picture/film/studio/three-acting-marks.ts';
 export type { ActingFailure } from '#lib/picture/film/models/acting-marks.ts';
@@ -326,12 +327,11 @@ export { PaintedShot, PaintedShotCanvas } from '#lib/paint/shot/studio/painted-s
 export { defineVideoTuning, type VideoTuningBinding, type VideoTuning } from '#lib/picture/composition/studio/video-tuning.ts';
 /** Describe a bounded value, a choice of treatments, or an arrival curve. */
 export { combineTuningGizmos, defineTuningGizmo } from '#lib/platform/tuning/models/tuning-gizmo.ts';
-export { definePoseHandle } from '#lib/platform/tuning/models/pose-handle.ts';
 export { definePoseJoint, definePoseChecks, type PoseBreakage } from '#lib/platform/tuning/models/pose-joint.ts';
 export { colorKnob, tuningColor } from '#lib/platform/tuning/models/color-knob.ts';
 export { withTuningField } from '#lib/platform/tuning/studio/tuning-field.ts';
 export { withTuningComparison } from '#lib/platform/tuning/models/tuning-comparison.ts';
-export { defineTuningKnob, numberKnob, narrowRange, macroKnob, poseKnob, feelKnob, choiceKnob, curveKnob } from '#lib/platform/tuning/models/tuning-knobs.ts';
+export { defineTuningKnob, numberKnob, narrowRange, macroKnob, feelKnob, choiceKnob, curveKnob } from '#lib/platform/tuning/models/tuning-knobs.ts';
 /** Sample the authored ease or the reviewer's cubic at normalized progress. */
 export { tuningCurveAt } from '#lib/platform/tuning/models/tuning-curve.ts';
 export { responseCurveKnob, responseCurveAt, type TuningResponseCurve } from '#lib/platform/tuning/models/response-curve.ts';
@@ -341,8 +341,14 @@ export { initialTuningValues, canonicalTuningValues } from '#lib/platform/tuning
 export { cueKnob } from '#lib/timing/storyboard/models/cue-knob.ts';
 export { sectionLength } from '#lib/timing/storyboard/models/section-length.ts';
 export { tuningMomentFrame, withTimingEdge } from '#lib/timing/storyboard/models/timing-edge.ts';
+export { directablePart, type DirectablePart } from '#lib/platform/tuning/models/tuning-object.ts';
+export { numberDomain, jointDomain, pointDomain, choiceDomain, type PropertyDomain } from '#lib/platform/tuning/models/property-domain.ts';
+export { composePropertyLayers, drivenProperty } from '#lib/platform/tuning/models/property-layers.ts';
+export { propertyTrack, bindPropertyTrack, type PropertyTrack, type BoundProperty, type PropertyClock } from '#lib/platform/tuning/models/property-track.ts';
+export { setPropertyKey, type PropertyKeys, type PropertyRun } from '#lib/platform/tuning/models/property-keys.ts';
+export { actionStrip, bindActionStrip, actionSpanFrames, type ActionPlacement, type ActionExposure } from '#lib/platform/tuning/models/action-strip.ts';
+export { eventTrack, bindEventTrack, type TrackEvent, type EventEdits } from '#lib/platform/tuning/models/event-track.ts';
 export { tuningGroups } from '#lib/platform/tuning/models/tuning-groups.ts';
-export { performanceLane, beatDrag, beatKnob, type PerformanceBeat, type PerformanceLane } from '#lib/platform/tuning/models/tuning-performance.ts';
 export { rhythmFrames, type RhythmPacing } from '#lib/platform/tuning/models/tuning-rhythm.ts';
 export type { Tuning, TuningCanvasGrip, TuningCurveValue, TuningEditor, TuningGroup, TuningJson, TuningKnob, TuningMoment, TuningPlacement, TuningPoint, TuningRect, TuningSpan, TuningSubject, TuningTake, TuningTrack, TuningValues, ResolvedTuning } from '#lib/platform/tuning/models/tuning.ts';
 /** Declare the exact design, preset and variant that a native still review resolves. */

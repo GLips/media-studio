@@ -50,10 +50,10 @@ const styles = stylex.create({
   count: { marginInlineStart: 'auto', color: colors.dim, fontFamily: fonts.mono, },
 });
 
-type PictureResolution = Pick<ResolvedTuning<never>, 'region' | 'grips' | 'moveGrip'>;
+type PictureResolution = Pick<ResolvedTuning<never>, 'region' | 'grips' | 'moveGrip' | 'propertyTracks'>;
 type PictureMap = { resolved: PictureResolution; knobs: readonly TuningKnob[]; frame: number; target: string | null; names?: Readonly<Record<string, string>> };
 type PictureOverlay = PictureMap & TuningPictureEdit & {
-  values: TuningValues; onTarget: (id: string, point: TuningPoint) => void; onNote: (point: TuningPoint) => void;
+  values: TuningValues; selectedProperty?: string | null; onTarget: (id: string, point: TuningPoint) => void; onNote: (point: TuningPoint) => void;
   onPan?(dx: number, dy: number): void; editable?: boolean; suspended?: boolean; sourceSize: { width: number; height: number };
   onNoteHere: () => void;
   baseline?: PictureResolution; stride?: { id: string; actions: ReactNode }; requested?: string;
@@ -98,6 +98,7 @@ export function TuningPictureOverlay(props: PictureOverlay) {
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const [overlap, setOverlap] = useState<{ ids: string[]; point: TuningPoint } | null>(null);
+  const [nearby, setNearby] = useState<readonly string[]>([]);
   const press = useRef<{ x: number; y: number; panned: boolean } | null>(null);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const ids = useMemo(() => tuningTargetIds(knobs), [knobs]);
@@ -107,11 +108,20 @@ export function TuningPictureOverlay(props: PictureOverlay) {
   if (suspended) return null;
   const label = shown ? tuningLabelAnchor(shown, root, !!props.onPan) : null;
   const ghost = target && props.baseline?.region(target, frame);
-  const grips = props.editable === false ? [] : (props.editResolution ?? resolved).grips(frame);
+  const grips = props.editable === false ? [] : (props.editResolution ?? resolved).grips(frame).toSorted(
+    (a,b) => Number(a.knob === props.selectedProperty) - Number(b.knob === props.selectedProperty));
   const requested = target && props.requested && props.editResolution?.region(target, frame);
   return (
     <Box ref={setRoot} aria-label="Picture targets" {...stylex.props(styles.overlay)}
-      onPointerDownCapture={() => { setCursor(null); setFocused(null); }}
+      onPointerDownCapture={e => {
+        setCursor(null); setFocused(null);
+        const mark = e.target instanceof Element && e.target.closest('[data-tuning-grip]');
+        const box = root?.getBoundingClientRect();
+        if (!box || !mark) { setNearby([]); return; }
+        const hits = grips.filter(g => Math.abs(box.left+box.width*g.at.x-e.clientX) <= 13 &&
+          Math.abs(box.top+box.height*g.at.y-e.clientY) <= 13);
+        setNearby(hits.length > 1 ? hits.map(g => g.knob) : []);
+      }}
       onPointerDown={e => {
         if (e.button !== 0 || e.target !== e.currentTarget) return;
         e.stopPropagation();
@@ -162,16 +172,24 @@ export function TuningPictureOverlay(props: PictureOverlay) {
       </>}
       {grips.map(grip => {
         const knob = knobs.find(k => k.id === grip.knob);
+        const track = (props.editResolution ?? resolved).propertyTracks?.find(p => p.id === grip.knob);
+        const guide = grip.knob === props.selectedProperty ? track?.guide?.(frame) : undefined;
         const rect = (props.editResolution ?? resolved).region(grip.target, frame);
         const edgeHeight = grip.axis === 'x' && rect && Math.abs(grip.at.y - rect.y - rect.height / 2) < 0.001 &&
           Math.min(Math.abs(grip.at.x - rect.x), Math.abs(grip.at.x - rect.x - rect.width)) < 0.001 ? rect.height : undefined;
-        return knob && <TuningPictureGrip edgeHeight={edgeHeight} key={grip.knob + grip.target} {...props} resolved={props.editResolution ?? resolved} grip={grip} knob={knob}
+        return knob && <TuningPictureGrip edgeHeight={edgeHeight} key={grip.knob + grip.target} {...props} resolved={props.editResolution ?? resolved} grip={guide ? {...grip, guide} : grip} knob={knob}
+          sample={track?.sample(frame)}
           verb={grip.label ?? (knob.unit === '×' ? 'Drag to resize' : `Drag to adjust ${knob.label}`)}
           onBegin={id => { onTarget(grip.target, grip.at); props.onBegin(id); }} />;
       })}
       {grips.filter(g => g.target === target && g.knob === props.stride?.id).map(g => <Box key={g.knob}
         {...stylex.props(styles.actions, styles.anchor(Math.max(.22, g.at.x), Math.min(.9, g.at.y)))}>{props.stride?.actions}</Box>)}
-      {overlap && target && overlap.ids.includes(target) && <Box {...stylex.props(styles.overlaps)}>
+      {nearby.length > 1 && <Box aria-label="Choose overlapping handle" {...stylex.props(styles.overlaps)}>
+        {grips.filter(g => nearby.includes(g.knob)).map(g => <UnstyledButton key={g.knob} fz="xs"
+          aria-pressed={g.knob === props.selectedProperty} {...stylex.props(styles.button)}
+          onClick={() => {props.onSelectGrip?.(g); setNearby([]);}}>{g.label ?? g.knob}</UnstyledButton>)}
+      </Box>}
+      {!nearby.length && overlap && target && overlap.ids.includes(target) && <Box {...stylex.props(styles.overlaps)}>
         <Text component="span" {...stylex.props(styles.caption)}>Also here</Text>
         {overlap.ids.filter(id => id !== target).map(id => <UnstyledButton fz="sm" key={id} {...stylex.props(styles.button)}
           onClick={() => { setCursor(null); onTarget(id, overlap.point); }}>
